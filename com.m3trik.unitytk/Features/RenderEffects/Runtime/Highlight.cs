@@ -12,7 +12,9 @@ namespace M3trik.Unitytk.RenderEffects
     /// highlight is above 0 (a map hides an added glow) and is back at rest. A
     /// <see cref="pulse"/> swings the glow between the two colours on its own, within the
     /// keyed intensity: up, held bright, down, held dim, as the DCC side keys it; a
-    /// <see cref="pulseFloor"/> keeps its low point lit. A <see cref="halo"/> marks the part
+    /// <see cref="pulseFloor"/> keeps its low point lit, and a <see cref="pulseDesaturation"/> has its color
+    /// swing with it, to a grayer one of the same hue and lightness at its low point (with a floor of 1 the
+    /// pulse is in its color alone, and it never fades). A <see cref="halo"/> marks the part
     /// instead: no glow on its surfaces at any size, but a mark by one rule on its size on screen,
     /// for each camera as it draws (<see cref="OutlineShare"/>). Small or mid-size, a plain ring
     /// around its outline (<see cref="GlowCard"/>): one even band of its colour, <see cref="RingPixels"/> wide at any
@@ -49,6 +51,11 @@ namespace M3trik.Unitytk.RenderEffects
     /// the view across, so it stays whole for a part anywhere in the view's middle half, the two
     /// crossfading while its reach is two to three fifths of the way from the view's middle to its edge,
     /// so a person standing at that size sees no flicker between them.
+    /// A pulse's grayer color (<see cref="Desaturated"/>) is OKLab's (Ottosson 2020, the space CSS Color 4's
+    /// <c>oklch()</c> is): a color's chroma taken down at its own lightness and hue. Unity's own
+    /// <c>Color.RGBToHSV</c> was weighed and not adopted: less HSV saturation at one value lightens a blue to
+    /// white, and at one brightness turns it teal; a mix with gray in linear light turns it violet (the three
+    /// rendered side by side on the cue blue).
     /// </remarks>
     [AddComponentMenu("Rendering/Highlight")]
     [DisallowMultipleComponent]
@@ -108,6 +115,12 @@ namespace M3trik.Unitytk.RenderEffects
                  "above 0 it never goes out while it is on.")]
         [Range(0f, 1f)]
         public float pulseFloor;
+
+        [Tooltip("How far the pulse takes its color toward gray at its low point, 0 to 1: its glow and its mark swing from the " +
+                 "color to a grayer one of the same hue and lightness and back. 0 (default): its color as it is, the " +
+                 "delivery's pulse. With a floor of 1 the pulse is in its color alone: it never fades.")]
+        [Range(0f, 1f)]
+        public float pulseDesaturation;
 
         [Tooltip("Mark the part instead of glowing on it, in its colour, by the pulse, with no tint on its surfaces at any size, so it " +
                  "shows its own look. By the part's size on screen, for each camera: a ring of glow around a small or mid-size part (a " +
@@ -246,39 +259,87 @@ namespace M3trik.Unitytk.RenderEffects
         /// </summary>
         internal float PulseAt(float seconds)
         {
+            float floor = Mathf.Clamp01(pulseFloor);
+            return floor + (1f - floor) * WaveAt(seconds);
+        }
+
+        /// <summary>
+        /// Where the pulse's swing is <paramref name="seconds"/> after it was switched on, 0 (its low) to 1 (its peak),
+        /// before its floor: what its color follows (<see cref="ColorAt"/>), whatever its floor. Once it has beaten
+        /// <see cref="pulseCount"/> times, up once more and held at 1; 1 while it does not pulse.
+        /// </summary>
+        internal float WaveAt(float seconds)
+        {
             if (!pulse || pulsePeriod <= 0f) return 1f;
             float period = Mathf.Max(0.05f, pulsePeriod);
             float ramp = Mathf.Clamp(pulseRamp, 0f, 0.5f) * period;
             float bright = Mathf.Clamp(pulseDuty, 0f, 1f) * period;
             // Up, held, down within one swing: a duty and ramp past it would cut the fall short (a jump to dim).
             float hold = Mathf.Clamp(bright - ramp, 0f, period - 2f * ramp);
-            float floor = Mathf.Clamp01(pulseFloor);
             float beaten = pulseCount * period;
             if (pulseCount >= 0 && seconds >= beaten)
             {
                 // Its count beaten: up once more, as its next beat would come up (never a jump), and held there, as the
                 // DCC keys a counted pulse (pythontk's RampKeys.pulse).
-                float up = ramp > 0f ? Mathf.Clamp01((seconds - beaten) / ramp) : 1f;
-                return floor + (1f - floor) * up;
+                return ramp > 0f ? Mathf.Clamp01((seconds - beaten) / ramp) : 1f;
             }
             float t = Mathf.Repeat(Mathf.Max(0f, seconds), period);
-            float wave;
-            if (t < ramp) wave = t / ramp;
-            else if (t < ramp + hold) wave = 1f;
-            else if (t < ramp + hold + ramp) wave = 1f - (t - ramp - hold) / ramp;
-            else wave = 0f;
-            return floor + (1f - floor) * wave;
+            if (t < ramp) return t / ramp;
+            if (t < ramp + hold) return 1f;
+            if (t < ramp + hold + ramp) return 1f - (t - ramp - hold) / ramp;
+            return 0f;
         }
 
         /// <summary>
-        /// The mark's colour <paramref name="seconds"/> after it was switched on, linear: <see cref="color"/> as it
-        /// is set, with no gain, so a ring, an outline and an arrow glowing that colour read as one colour on screen; its
-        /// alpha the opacity, by the pulse within the intensity (<see cref="CurrentAt"/>): opaque at the peak, its floor
-        /// between beats.
+        /// Its color <paramref name="seconds"/> after it was switched on, linear: <see cref="color"/> as it is set at the
+        /// pulse's peak, and between beats that far toward gray (<see cref="pulseDesaturation"/>, by <see cref="WaveAt"/>);
+        /// <see cref="color"/> itself where none is asked or it does not pulse.
+        /// </summary>
+        internal Color ColorAt(float seconds)
+        {
+            Color full = MaterialColor.Decode(color);
+            if (!pulse || pulseDesaturation <= 0f) return full;
+            return Color.Lerp(Desaturated(full, pulseDesaturation), full, WaveAt(seconds));
+        }
+
+        /// <summary>
+        /// <paramref name="linear"/> with its chroma less by <paramref name="share"/> (0: as it is; 1: gray), its lightness,
+        /// its hue and its alpha kept: the same color, grayer (OKLab: this type's remarks).
+        /// </summary>
+        /// <param name="linear">A color, linear RGB.</param>
+        /// <param name="share">How much of its chroma to take away, 0 to 1.</param>
+        /// <returns>The grayer color, linear RGB, no component below 0.</returns>
+        internal static Color Desaturated(Color linear, float share)
+        {
+            float keep = 1f - Mathf.Clamp01(share);
+            if (keep >= 1f) return linear;
+            const float third = 1f / 3f;
+            float l = Mathf.Pow(Mathf.Max(0f, 0.4122214708f * linear.r + 0.5363325363f * linear.g + 0.0514459929f * linear.b), third);
+            float m = Mathf.Pow(Mathf.Max(0f, 0.2119034982f * linear.r + 0.6806995451f * linear.g + 0.1073969566f * linear.b), third);
+            float s = Mathf.Pow(Mathf.Max(0f, 0.0883024619f * linear.r + 0.2817188376f * linear.g + 0.6299787005f * linear.b), third);
+            float lightness = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s;
+            float a = (1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s) * keep;
+            float b = (0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s) * keep;
+            l = lightness + 0.3963377774f * a + 0.2158037573f * b;
+            m = lightness - 0.1055613458f * a - 0.0638541728f * b;
+            s = lightness - 0.0894841775f * a - 1.2914855480f * b;
+            l *= l * l;
+            m *= m * m;
+            s *= s * s;
+            return new Color(Mathf.Max(0f, 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s),
+                             Mathf.Max(0f, -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s),
+                             Mathf.Max(0f, -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s), linear.a);
+        }
+
+        /// <summary>
+        /// The mark's color <paramref name="seconds"/> after it was switched on, linear: its color then
+        /// (<see cref="ColorAt"/>: <see cref="color"/> as it is set unless its pulse swings it toward gray), with no gain,
+        /// so a ring, an outline and an arrow glowing that color read as one color on screen; its alpha the opacity, by
+        /// the pulse within the intensity (<see cref="CurrentAt"/>): opaque at the peak, its floor between beats.
         /// </summary>
         internal Color HaloAt(float seconds)
         {
-            Color mark = MaterialColor.Decode(color);
+            Color mark = ColorAt(seconds);
             mark.a = CurrentAt(seconds);
             return mark;
         }
@@ -329,16 +390,21 @@ namespace M3trik.Unitytk.RenderEffects
         internal bool DimLit => !halo && (colorDim.r > 0f || colorDim.g > 0f || colorDim.b > 0f);
 
         /// <summary>The glow added now where it glows on its parts (<see cref="On"/>), linear RGB: between the two colours by <see cref="Current"/>.</summary>
-        public Color Glow
+        public Color Glow => GlowAt(Clock - _started, PresenceAt(Clock));
+
+        /// <summary>
+        /// The glow added <paramref name="seconds"/> after it was switched on, come in by <paramref name="presence"/>,
+        /// linear RGB: between its dim color and its color then (<see cref="ColorAt"/>) by the pulse within the intensity.
+        /// </summary>
+        /// <param name="seconds">Seconds since it was switched on.</param>
+        /// <param name="presence">How far it has come in, 0 (gone) to 1 (whole).</param>
+        internal Color GlowAt(float seconds, float presence)
         {
-            get
-            {
-                // The whole glow fades in and out (to nothing added, the part's own look), not only its pulse.
-                float shown = Mathf.Clamp01(intensity) * PulseAt(Clock - _started);
-                Color glow = Color.Lerp(MaterialColor.Decode(colorDim), MaterialColor.Decode(color), shown) * PresenceAt(Clock);
-                glow.a = 1f;
-                return glow;
-            }
+            // The whole glow fades in and out (to nothing added, the part's own look), not only its pulse.
+            float shown = Mathf.Clamp01(intensity) * PulseAt(seconds);
+            Color glow = Color.Lerp(MaterialColor.Decode(colorDim), ColorAt(seconds), shown) * presence;
+            glow.a = 1f;
+            return glow;
         }
 
         /// <summary>Count its pulse from now, as switching it on does: a new look given it (a later step's).</summary>

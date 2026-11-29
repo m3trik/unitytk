@@ -42,11 +42,12 @@ namespace M3trik.Unitytk.Indicators
         public float rate = 1.5f;
 
         /// <summary>
-        /// The <see cref="color"/> of an indicator just added, the cue blue (#4DA6FF): every cue's alike, a marker's ring and the
+        /// The <see cref="color"/> of an indicator just added, the cue blue (#2491FF): every cue's alike, a marker's ring and the
         /// Tasks kit's highlight marks too. Lighter than the production blue a part's own keyed glow takes (pythontk's
-        /// EffectRecipe.pulse_bright, #0054DD), which, drawn as a line or an arrow, read too dark.
+        /// EffectRecipe.pulse_bright, #0054DD), which, drawn as a line or an arrow, read too dark; saturated enough that a
+        /// highlight pulsing from it to its grayer blue swings clearly (#4DA6FF, a seventh less saturated, before).
         /// </summary>
-        public static Color DefaultColor => new Color(0.3f, 0.65f, 1f);
+        public static Color DefaultColor => new Color(0.14f, 0.57f, 1f);
 
         [Tooltip("The colour of the arrow it makes (an authored arrow keeps its own).")]
         public Color color = DefaultColor;

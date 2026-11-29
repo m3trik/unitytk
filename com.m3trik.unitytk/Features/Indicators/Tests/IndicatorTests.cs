@@ -404,8 +404,11 @@ namespace M3trik.Unitytk.Indicators.Tests
         {
             // The candidates rendered in the course side by side (#0054DD, #4DA6FF, #66B8FF), the user took #4DA6FF: a clear blue on
             // the beige walls, the dark cabinet and the red door alike, where #66B8FF read washed out.
-            Color highlight = new Color(0.3f, 0.65f, 1f);
-            Assert.That(Indicator.DefaultColor, Is.EqualTo(highlight), "the cue blue, #4DA6FF: every cue's, lighter than a part's keyed glow");
+            // Then (2026-11-29): "we might use a slightly more saturated blue for our highlights: that way they can pulse from
+            // their blue to a desaturated blue". The same hue, as light, its saturation 0.86 for 0.70: #2491FF, rendered in the
+            // course beside #4DA6FF and #3399FF, each pulsing to its grayer blue.
+            Color highlight = new Color(0.14f, 0.57f, 1f);
+            Assert.That(Indicator.DefaultColor, Is.EqualTo(highlight), "the cue blue, #2491FF: every cue's, lighter than a part's keyed glow");
             IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
             _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var indicator = new GameObject("Indicator").AddComponent<Indicator>();

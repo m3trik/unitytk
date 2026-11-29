@@ -107,14 +107,23 @@ namespace M3trik.Unitytk.Kits.Tasks
         [Min(-1f)]
         public int pulses = -1;
 
-        /// <summary>The <see cref="highlightFloor"/> of new settings: a pulse that swings clearly and never goes out.</summary>
-        public const float DefaultHighlightFloor = 0.3f;
+        /// <summary>The <see cref="highlightFloor"/> of new settings: a highlight that never fades between beats (its pulse is in its color: <see cref="highlightDesaturation"/>).</summary>
+        public const float DefaultHighlightFloor = 1f;
 
-        [Tooltip("The least a pulsing highlight glows between its pulse's beats, a share of its peak: three tenths by default, " +
-                 "so it swings clearly and never goes out while it shows; 0 dims it to the part's own look, as the delivery's own " +
-                 "pulse does, for the fullest swing.")]
+        [Tooltip("The least a pulsing highlight shows between its pulse's beats, a share of its peak: 1 (default) never fades, " +
+                 "its pulse a swing in its color alone (highlightDesaturation); lower fades it between beats as well, 0 to the " +
+                 "part's own look, as the delivery's own pulse does.")]
         [Range(0f, 1f)]
         public float highlightFloor = DefaultHighlightFloor;
+
+        /// <summary>The <see cref="highlightDesaturation"/> of new settings: a swing from the color to a clearly grayer one, still that color.</summary>
+        public const float DefaultHighlightDesaturation = 0.65f;
+
+        [Tooltip("How far a pulsing highlight's color goes gray between its pulse's beats: it swings from its color to a grayer " +
+                 "one of the same hue and lightness and back, so it never fades (0.65 by default). 0 keeps its color: its " +
+                 "pulse is then its floor's fade alone.")]
+        [Range(0f, 1f)]
+        public float highlightDesaturation = DefaultHighlightDesaturation;
 
         [Tooltip("A highlight's ring (round a small or mid-size part) has a thin dark line along its inner edge, setting it off a " +
                  "bright or busy scene, as an arrow's outline does. Off (default): a plain ring. A large part's outline has none.")]

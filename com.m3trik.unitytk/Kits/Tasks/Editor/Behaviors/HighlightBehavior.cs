@@ -18,9 +18,9 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// where its rows mark it differently, each row's look is enabled during its step (<see cref="HighlightLook"/>).
     /// </summary>
     [TaskBehavior("highlight",
-                      About = "The object is highlighted while its step runs, pulsing (as long as it runs, or so many times and then lit, as its pulses say): the part itself glowing, a ring round a small one or an outline round a region, as its mark says; its style, colour, strength, floor, pulses and ring size are its settings.",
+                      About = "The object is highlighted while its step runs, pulsing from its color to a grayer one and back (as long as it runs, or so many times and then lit, as its pulses say): the part itself glowing, a ring round a small one or an outline round a region, as its mark says; its style, color, strength, floor, desaturation, pulses and ring size are its settings.",
                       Settings = new[] { nameof(TaskSettings.style), nameof(TaskSettings.mark), nameof(TaskSettings.color), nameof(TaskSettings.highlightStrength), nameof(TaskSettings.pulses),
-                                         nameof(TaskSettings.highlightFloor), nameof(TaskSettings.highlightEdge), nameof(TaskSettings.ringSize),
+                                         nameof(TaskSettings.highlightFloor), nameof(TaskSettings.highlightDesaturation), nameof(TaskSettings.highlightEdge), nameof(TaskSettings.ringSize),
                                          nameof(TaskSettings.highlightNeutral), nameof(TaskSettings.cueWhen) })]
     internal sealed class HighlightBehavior : IManifestBehavior
     {
@@ -100,12 +100,16 @@ namespace M3trik.Unitytk.Kits.Tasks
                 // its size on screen; the user's next act never goes out.
                 bool around = own.mark != HighlightMark.Full;
                 MarkShape shape = ShapeOf(own.mark);
-                float floor = own.highlightFloor;  // its low point, on what is acted on or only looked at (0: the part's own look)
+                // Its pulse's low point, on what is acted on or only looked at: how much of it shows there (1: all of it;
+                // 0: the part's own look) and how far toward gray its color is.
+                float floor = own.highlightFloor;
                 Color color = GlowColor(own);
                 Highlight glow = RenderEffectsActions.AddHighlight(node, pulse, ctx: ctx, halo: around, floor: floor, color: color,
                                                                    ringEdge: own.highlightEdge, shape: shape, ringSize: own.ringSize,
-                                                                   neutral: own.highlightNeutral, pulseCount: own.pulses, ease: own.cueEase);
+                                                                   neutral: own.highlightNeutral, pulseCount: own.pulses, ease: own.cueEase,
+                                                                   desaturation: own.highlightDesaturation);
                 RenderEffectsActions.SetPulse(glow, pulse, ctx);
+                RenderEffectsActions.SetDesaturation(glow, own.highlightDesaturation, ctx);
                 RenderEffectsActions.SetEase(glow, own.cueEase, ctx);
                 RenderEffectsActions.SetRingEdge(glow, own.highlightEdge, ctx);
                 if (LooksDiffer(scene, path))

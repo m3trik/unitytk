@@ -289,10 +289,14 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var kit = ScriptableObject.CreateInstance<TaskSettings>();
             var boxGlow = box.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
             var signGlow = _instance.transform.Find("SIGN").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
-            Assert.That((boxGlow.halo, boxGlow.pulseFloor, boxGlow.intensity, boxGlow.On), Is.EqualTo((true, kit.highlightFloor, 1f, false)),
-                        "the user's next act: marked around at any size, never out between beats, the box itself never tinted");
-            Assert.That((signGlow.halo, signGlow.pulseFloor, signGlow.intensity), Is.EqualTo((true, 0f, 1f)),
-                        "a part only pointed out is marked as plainly; no floor is asked of a look");
+            // The kit's default mark is the part itself glowing (the user, 2026-11-28: "on most things we want a full
+            // highlight"); this held the earlier default, a mark around every part, and no floor on a look, and failed.
+            Assert.That((boxGlow.halo, boxGlow.pulseFloor, boxGlow.pulseDesaturation, boxGlow.intensity, boxGlow.On),
+                        Is.EqualTo((false, kit.highlightFloor, kit.highlightDesaturation, 1f, true)),
+                        "the user's next act: the box itself glowing, its pulse's low point and color its settings'");
+            Assert.That((signGlow.halo, signGlow.pulseFloor, signGlow.pulseDesaturation, signGlow.intensity),
+                        Is.EqualTo((false, kit.highlightFloor, kit.highlightDesaturation, 1f)),
+                        "a part only pointed out is marked as plainly, by the same settings");
             UnityEngine.Object.DestroyImmediate(kit);
             var sequence = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>();
             var page = GameObject.Find("Placard").transform.Find("A02").GetComponent<M3trik.Unitytk.Panels.PlacardPage>();

@@ -228,7 +228,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         // Asked for one colour across the cues: an arrow glows its colour as is (its emission the colour), so a ring and an
         // outline draw the highlight's colour with no gain either: no opacity taken from its brightest channel (the default
         // blue's ring was 72% opaque), no dimmer colour between beats, never added over the scene (lighter than the colour
-        // over anything but black). The pulse is in the opacity alone.
+        // over anything but black). The pulse is in the opacity alone, until a desaturation is asked (the test after this).
         [Test]
         public void A_mark_draws_the_highlights_colour_as_is_by_the_pulse()
         {
@@ -257,6 +257,60 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             {
                 ring.Dispose();
             }
+        }
+
+        // User 2026-11-29: "we might use a slightly more saturated blue for our highlights: that way they can pulse from their
+        // blue to a desaturated blue." A cue that fades between beats is at its faintest for a share of every beat; one whose
+        // pulse is a swing in its color stays whole. Rendered in the course: today's fade beside the swing, each mark.
+        [Test]
+        public void A_pulse_can_swing_its_color_toward_gray_and_never_fade()
+        {
+            var highlight = _stage.Node("Screw").AddComponent<Highlight>();
+            highlight.intensity = 1f;
+            highlight.pulse = true;
+            highlight.pulsePeriod = 1f;
+            highlight.pulseDuty = 0.5f;
+            highlight.pulseRamp = 0.25f;
+            highlight.color = new Color(0.14f, 0.57f, 1f);
+            Color full = MaterialColor.Decode(highlight.color);
+            Assert.That(highlight.pulseDesaturation, Is.EqualTo(0f), "by default its color stays as it is: the delivery's pulse");
+            Stage.AssertRgb(highlight.ColorAt(0.875f), full, "none asked: its color at the pulse's low too");
+            highlight.pulseFloor = 1f;
+            highlight.pulseDesaturation = 0.65f;
+            Color gray = Highlight.Desaturated(full, 0.65f);
+            Color peak = highlight.HaloAt(0.3f), low = highlight.HaloAt(0.875f), half = highlight.HaloAt(0.125f);
+            Stage.AssertRgb(peak, full, "its color as it is at the peak");
+            Stage.AssertRgb(low, gray, "the grayer one between beats");
+            Stage.AssertRgb(half, Color.Lerp(gray, full, 0.5f), "half way up, half way between the two");
+            Assert.That((peak.a, low.a), Is.EqualTo((1f, 1f)), "a floor of 1: whole the whole time, the pulse in its color alone");
+            Stage.AssertRgb(highlight.GlowAt(0.875f, 1f), gray, "its glow on the part itself swings as its mark does");
+            Stage.AssertRgb(highlight.GlowAt(0.3f, 1f), full, "and is its color at the peak");
+            highlight.pulseFloor = 0.4f;
+            Stage.AssertRgb(highlight.HaloAt(0.875f), gray, "with a floor under 1 it fades too: the grayer color");
+            Assert.That(highlight.HaloAt(0.875f).a, Is.EqualTo(0.4f).Within(1e-5f), "at its floor's opacity");
+            highlight.pulseCount = 2;
+            Stage.AssertRgb(highlight.ColorAt(30f), full, "its count beaten: held lit at its color");
+            highlight.pulse = false;
+            Stage.AssertRgb(highlight.ColorAt(0.875f), full, "steady: its color");
+        }
+
+        // The grayer color is the same blue, grayer: reached through a color's lightness, chroma and hue (OKLab), where a
+        // mix with gray in linear light turned the cue blue violet and a lower HSV saturation at one brightness turned it
+        // teal (the three rendered side by side). Held to the reference's own numbers.
+        [Test]
+        public void A_desaturated_color_keeps_its_hue_and_its_lightness()
+        {
+            Color blue = MaterialColor.Decode(new Color(0.14f, 0.57f, 1f, 0.5f));  // #2491FF
+            Stage.AssertRgb(Highlight.Desaturated(blue, 0f), blue, "none: as it is");
+            Color low = Highlight.Desaturated(blue, 0.65f);
+            Stage.AssertRgb(low, new Color(0.176781f, 0.294578f, 0.483537f), "65% less chroma: #7594B9, by OKLab's reference");
+            Assert.That(low.a, Is.EqualTo(0.5f), "its alpha as given");
+            Assert.That(low.b > low.g && low.g > low.r, "still a blue: its channels in the order they were");
+            Color gray = Highlight.Desaturated(blue, 1f);
+            Stage.AssertRgb(gray, new Color(0.282076f, 0.282076f, 0.282076f), "all of it: the gray as light as the blue");
+            Stage.AssertRgb(Highlight.Desaturated(gray, 0.65f), gray, "a gray stays the gray it is");
+            Stage.AssertRgb(Highlight.Desaturated(blue, 7f), gray, "a share past 1 is 1");
+            Stage.AssertRgb(Highlight.Desaturated(Color.black, 0.65f), Color.black, "black stays black");
         }
 
         // The recorded demos: a small part under its own glow read as a blue dot (a brass screw), and a large one washed out

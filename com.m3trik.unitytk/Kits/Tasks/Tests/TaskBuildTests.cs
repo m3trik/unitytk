@@ -157,11 +157,17 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             // The maintainer (2026-11-28): "Do all highlight types (ring, outline, etc) pulse (they should by default)?"
             Assert.That(glow.pulse, Is.True, "by default it pulses, even where the user only looks (they act on each latch, not on the pair)");
             Assert.That(glow.pulseFloor, Is.EqualTo(_settings.highlightFloor), "its low point its settings', as every pulsing highlight's is");
+            Assert.That(glow.pulseDesaturation, Is.EqualTo(_settings.highlightDesaturation), "and how far its color goes gray there");
             // The user (2026-11-28): at a floor of 0.4 the pulses "don't seem quite as pronounced as they should be"; at 0 (to the
-            // part's own look between beats) "too pronounced. make the default highlight a bit more standard": between the two,
-            // nearer the one that missed by a little.
-            Assert.That(ScriptableObject.CreateInstance<TaskSettings>().highlightFloor, Is.EqualTo(TaskSettings.DefaultHighlightFloor).And.EqualTo(0.3f),
-                        "by default it dims to three tenths of its peak between beats");
+            // part's own look between beats) "too pronounced. make the default highlight a bit more standard": 0.3 then.
+            // The user (2026-11-29): "we might use a slightly more saturated blue for our highlights: that way they can pulse
+            // from their blue to a desaturated blue": the pulse a swing in its color, the highlight whole the whole time.
+            var fresh = ScriptableObject.CreateInstance<TaskSettings>();
+            Assert.That((fresh.highlightFloor, fresh.highlightDesaturation), Is.EqualTo((TaskSettings.DefaultHighlightFloor, TaskSettings.DefaultHighlightDesaturation)),
+                        "its defaults are the kit's own");
+            Assert.That((fresh.highlightFloor, fresh.highlightDesaturation), Is.EqualTo((1f, 0.65f)),
+                        "by default it never fades between beats: its color goes 65% of the way to gray and back");
+            Object.DestroyImmediate(fresh);
             // Walked 2026-11-28: a full highlight in the cue blue, light added to the part's surfaces, washed a red door white.
             Color blue = M3trik.Unitytk.RenderEffects.Highlight.DefaultColor;
             float share = ScriptableObject.CreateInstance<TaskSettings>().highlightStrength;
