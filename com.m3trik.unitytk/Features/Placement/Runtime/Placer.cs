@@ -221,12 +221,13 @@ namespace M3trik.Unitytk.Placement
 
         /// <summary>
         /// Where an arrow points at <paramref name="part"/>: its tip <paramref name="gap"/> off the
-        /// part's side, its body in free space, seen from <paramref name="eyes"/>; above the part where
-        /// that works (the usual arrow), else across the line of sight (never end-on), else beside, else
-        /// straight out of what the part is mounted on (a button on a panel, a nut on a door: the one way
-        /// clear of the panel, whichever way the panel faces), which is also where it goes when no way is
-        /// free. Its rotation turns <c>+Y</c> from the tip toward the tail, so an arrow made tip-down at its
-        /// origin points at the part.
+        /// part's side, its body in free space, seen from <paramref name="eyes"/>; above the part and out of
+        /// what it is mounted on where that works (the usual arrow; a screw's comes out of its flange, never
+        /// along it), else across the line of sight (never end-on), else beside, else straight out of what
+        /// the part is mounted on (a button on a panel, a nut on a door: the one way clear of the panel,
+        /// whichever way the panel faces). Where no way is both free and seen, the best free one; only where
+        /// none is free, out of the mount. Its rotation turns <c>+Y</c> from the tip toward the tail, so an
+        /// arrow made tip-down at its origin points at the part.
         /// </summary>
         /// <param name="part">What it points at: its renderers' bounds.</param>
         /// <param name="partRoot">Its node (null: none).</param>

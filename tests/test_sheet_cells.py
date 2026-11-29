@@ -257,6 +257,19 @@ class WordsTestCase(UnityTkTestCase):
         self.assertEqual(book.roles("checklist", {"checklistShow": "Hide"}), set())
         self.assertEqual(book.roles("answer", {"answerKind": "Otherwise"}), {"advances", "entered", "otherwise"})
 
+    def test_a_ghost_carries_its_span_on_its_own_row(self):
+        """``ghost | DOOR``: the builder that makes the part see-through brings it back as its span ends, so the
+        span rides the row that shows it (its ``until``), never a second row. Added: 2026-11-27"""
+        plan = _plan(
+            "A01,Explain,This is the lid.,,,ghost,DOOR_GRP,,,,,,until=A02,",
+            ",,,,,highlight,LID_GRP,,,,,,,",
+            "A02,Next,Go on.,,,ghost,LID_GRP,,,,,,,",
+        )
+        ghost = plan.steps[0].actions[0]
+        self.assertEqual((ghost.behavior, ghost.fields.get("until"), ghost.warnings), ("ghost", "A02", []))
+        self.assertEqual([a.behavior for a in plan.steps[1].actions], ["ghost"], "no closing row is made")
+        self.assertEqual(plan.steps[1].actions[0].fields.get("until", ""), "")
+
     def test_a_name_is_found_exactly_and_each_issue_names_its_cell(self):
         actions = self._one(
             "A01,Open,Open it.,,,use,HATCH,SPANNER,A02,,,,,",

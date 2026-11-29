@@ -63,8 +63,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
+        // Moved toward the eye by its light's radius, a card's lower half stood before the case the light sits in, and
+        // drew through it: at the light's centre, depth-tested, the case hides it.
         [Test]
-        public void A_card_sits_just_before_its_light_and_never_under_its_least_size()
+        public void A_card_sits_at_its_lights_centre_and_never_under_its_least_size()
         {
             var target = _stage.Made(new RenderTexture(100, 200, 16));
             var camera = _stage.Node("Eye").AddComponent<Camera>();
@@ -74,8 +76,8 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             const float radius = 0.002f;  // a 4 mm lens, 10 m off
 
             IndicatorGlow.Place(camera, new Vector3(0f, 0f, 10f), radius, out Vector3 position, out float size);
-            Assert.That(position.z, Is.EqualTo(10f - radius).Within(1e-5f), "before the lens by its own radius");
-            float least = IndicatorGlow.MinPixels / 200f * 2f * Mathf.Tan(30f * Mathf.Deg2Rad) * (10f - radius);
+            Assert.That(position, Is.EqualTo(new Vector3(0f, 0f, 10f)), "at the lens's centre, never before it");
+            float least = IndicatorGlow.MinPixels / 200f * 2f * Mathf.Tan(30f * Mathf.Deg2Rad) * 10f;
             Assert.That(size, Is.EqualTo(least).Within(1e-5f), "far off: MinPixels across");
             Assert.That(size, Is.GreaterThan(2f * radius * IndicatorGlow.Halo));
 
@@ -144,6 +146,9 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 var adds = new PureRenderPipelineHost("Adds") { Lit = _stage.Table };  // the project's shaders, an additive switch
                 Assert.That(first.Glow.Ready(adds), Is.True);
                 Assert.That(adds.Added.Select(m => m.name), Is.EqualTo(new[] { "Indicator Glow" }), "added over the scene, as the viewer's");
+                Material card = first.Glow.Card;  // depth-tested, writing none: the scene before the light hides it
+                if (card.HasProperty("_ZTest")) Assert.That(card.GetFloat("_ZTest"), Is.EqualTo((float)UnityEngine.Rendering.CompareFunction.LessEqual));
+                if (card.HasProperty("_ZWrite")) Assert.That(card.GetFloat("_ZWrite"), Is.EqualTo(0f));
                 Assert.That((Discs(), Cards()), Is.EqualTo((discs + 1, cards + 1)), "its own card");
 
                 first.HideGlow();  // switched off: its OnDisable's, which a scene's unload and a domain reload send too

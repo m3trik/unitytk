@@ -73,6 +73,38 @@ namespace M3trik.Unitytk.Interaction.Tests
         }
 
         [Test]
+        public void A_tool_rigged_tip_at_its_pivot_is_held_by_its_middle_tip_away_and_its_held_pose_turns_and_moves_it()
+        {
+            // Rigged as the kit asks (its pivot at its tip, its body behind it), a tool came into the hand pivot first,
+            // its body pointing away and its tip at the eyes: held backwards.
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.transform.SetParent(_key.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0f, 0.1f);
+            body.transform.localScale = new Vector3(0.02f, 0.02f, 0.2f);
+            _key.TakeBy(_hand);
+            Arrive(_key);
+            Transform anchor = _hand.Anchor;
+            Assert.That(Vector3.Distance(body.transform.position, anchor.position), Is.LessThan(1e-3f), "held by its middle");
+            Assert.That(Vector3.Dot(_key.transform.position - body.transform.position, anchor.forward), Is.EqualTo(0.1f).Within(1e-3f),
+                        "its tip away from the eyes");
+            Assert.That(Vector3.Dot(_key.transform.up, anchor.up), Is.GreaterThan(0.99f), "upright");
+
+            // A person's own pose in hand, kept as the part's fields: turned to show its other side, moved to be seen.
+            _key.heldRotation = new Vector3(0f, 180f, 0f);
+            _key.heldPosition = new Vector3(0f, 0.05f, 0f);
+            _key.Tick(0f);
+            Assert.That(Vector3.Distance(body.transform.position, anchor.position + anchor.up * 0.05f), Is.LessThan(1e-3f), "moved");
+            Assert.That(Vector3.Dot(_key.transform.position - body.transform.position, anchor.forward), Is.EqualTo(-0.1f).Within(1e-3f),
+                        "turned about the hand's up: its tip now at the eyes");
+
+            // A part held by its pivot's middle (no tip) is held as it stands, its axes the hand's.
+            _wrench.TakeBy(_hand);
+            Arrive(_wrench);
+            Assert.That((_wrench.transform.position, _wrench.transform.rotation), Is.EqualTo((anchor.position, anchor.rotation)));
+        }
+
+        [Test]
         public void Its_move_takes_its_travel_seconds_paced_by_how_far_it_goes_or_none()
         {
             _key.TakeBy(_hand);  // 1.8 m to the hand

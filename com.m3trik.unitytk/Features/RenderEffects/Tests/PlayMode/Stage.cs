@@ -63,6 +63,42 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             return renderer;
         }
 
+        /// <summary>
+        /// A camera at the origin looking along +Z, drawn by hand (<see cref="Frame"/>), into a target of its own
+        /// <paramref name="width"/> by <paramref name="height"/> with a 24-bit depth (a stencil with it, as every camera
+        /// target Unity makes has), cleared to black.
+        /// </summary>
+        public Camera Eye(int width, int height, float fieldOfView = 60f)
+        {
+            var eye = Node("Eye").AddComponent<Camera>();
+            eye.enabled = false;
+            eye.targetTexture = Made(new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB));
+            eye.fieldOfView = fieldOfView;
+            eye.nearClipPlane = 0.05f;
+            eye.clearFlags = CameraClearFlags.SolidColor;
+            eye.backgroundColor = Color.black;
+            return eye;
+        }
+
+        /// <summary>What <paramref name="eye"/> (an <see cref="Eye"/>) draws now: its target's pixels, bottom row first.</summary>
+        public Color32[] Frame(Camera eye)
+        {
+            RenderTexture target = eye.targetTexture, active = RenderTexture.active;
+            eye.Render();
+            try
+            {
+                RenderTexture.active = target;
+                var read = Made(new Texture2D(target.width, target.height, TextureFormat.RGBA32, false));
+                read.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                read.Apply();
+                return read.GetPixels32();
+            }
+            finally
+            {
+                RenderTexture.active = active;
+            }
+        }
+
         public Color BaseColor(Material material) => material.GetColor(Table.BaseColor);
 
         /// <summary>The emission a material shows, linear (its colour decoded).</summary>

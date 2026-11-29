@@ -6,7 +6,9 @@ namespace M3trik.Unitytk.Interaction
     /// Selects its <see cref="Target"/> by itself once what the target requires, held in a hand,
     /// comes within <see cref="reach"/> of it: a part brought to its slot. It selects for the hand
     /// that holds it (<see cref="Holdable.Holder"/>), whichever hand that is, and acts while enabled
-    /// (a step enables it as it runs), once each time.
+    /// (a step enables it as it runs), once each time. A part a clip has (<see cref="Holdable.IsLent"/>:
+    /// the slot's own clip seating it, the target selected already) is the clip's to move, not the
+    /// hand's to bring: it selects nothing, so the clip is never set off again from its start.
     /// </summary>
     /// <remarks>
     /// Prior art: the XR Interaction Toolkit's socket interactor snaps a grab interactable into
@@ -28,12 +30,13 @@ namespace M3trik.Unitytk.Interaction
 
         Target Owner => _target != null ? _target : _target = GetComponent<Target>();
 
-        /// <summary>Whether <paramref name="hand"/> holds what the target requires within reach of it.</summary>
+        /// <summary>Whether <paramref name="hand"/> holds what the target requires within reach of it, brought there by the
+        /// hand (not carried by a clip).</summary>
         /// <param name="hand">A hand (null: none).</param>
         public bool InReach(Hand hand)
         {
             Target target = Owner;
-            if (hand == null || target.requires == null || !hand.Holds(target.requires)) return false;
+            if (hand == null || target.requires == null || !hand.Holds(target.requires) || target.requires.IsLent) return false;
             return Vector3.Distance(target.requires.transform.position, transform.position) <= reach;
         }
 

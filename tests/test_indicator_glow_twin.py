@@ -74,6 +74,16 @@ class TestIndicatorGlowTwin(unittest.TestCase):
         self.assertRegex(self.js, r"radius\s*\*\s*Math\.max\(scale\.x,\s*scale\.y,\s*scale\.z\)")
         self.assertRegex(self.cs, r"local\.radius\s*\*\s*Mathf\.Max\(")
 
+    def test_the_card_is_occluded_at_its_lights_centre_as_the_viewers(self):
+        """The card stands at its light's centre, depth-tested, never moved toward
+        the eye: moved by the light's radius, its lower half stood before the case
+        the light sits in, which could not hide it. Added: 2026-11-27"""
+        self.assertRegex(self.js, r"depthTest:\s*true")
+        self.assertRegex(self.js, r"mesh\.localToWorld\(world\.copy\(centre\)\);\s*card\.position\.copy\(world\);")
+        self.assertNotIn("addScaledVector(toEye", self.js)
+        self.assertRegex(self.cs, r"position\s*=\s*centre\s*;")
+        self.assertRegex(self.cs, r"_ZTest")
+
 
 if __name__ == "__main__":
     unittest.main()

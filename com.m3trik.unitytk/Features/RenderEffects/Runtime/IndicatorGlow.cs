@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
+using CompareFunction = UnityEngine.Rendering.CompareFunction;
 using Object = UnityEngine.Object;
 
 namespace M3trik.Unitytk.RenderEffects
@@ -76,9 +77,10 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// Where a light of bounding sphere <paramref name="centre"/>, <paramref name="radius"/> has its card for
-        /// <paramref name="camera"/>, and how wide: just in front of the light (by its own radius, so the surface it
-        /// sits on clips none of it), <see cref="Halo"/> times its size, at least <see cref="MinPixels"/> across on the
-        /// camera's screen at its distance from the eye.
+        /// <paramref name="camera"/>, and how wide: at the light's centre, depth-tested there, so what stands before the
+        /// light (the case it sits in) hides it (moved toward the eye, its lower half stood before that case),
+        /// <see cref="Halo"/> times its size, at least <see cref="MinPixels"/> across on the camera's screen at its
+        /// distance from the eye.
         /// </summary>
         /// <param name="camera">The camera drawing.</param>
         /// <param name="centre">The light's bounding sphere's centre, world space (<see cref="Sphere"/>).</param>
@@ -87,12 +89,10 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="size">Its width, world units.</param>
         public static void Place(Camera camera, Vector3 centre, float radius, out Vector3 position, out float size)
         {
-            Vector3 toEye = camera.transform.position - centre;
-            float away = toEye.magnitude;
-            position = away > radius ? centre + toEye / away * radius : centre;
+            position = centre;
             float least = 0f;
             if (!camera.orthographic && camera.pixelHeight > 0)
-                least = MinPixels / camera.pixelHeight * 2f * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * Mathf.Max(away - radius, 0f);
+                least = MinPixels / camera.pixelHeight * 2f * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * Vector3.Distance(camera.transform.position, centre);
             size = Mathf.Max(2f * radius * Halo, least);
         }
 
@@ -228,6 +228,10 @@ namespace M3trik.Unitytk.RenderEffects
                 return false;
             }
             host.SetAdditive(material);  // false where it has none: the material is unchanged, blended as written
+            // Depth-tested, writing no depth, as the viewer's: the scene before the light hides it (a shader with no
+            // such switch, the Built-in pipeline's unlit, tests depth so already).
+            if (material.HasProperty("_ZTest")) material.SetFloat("_ZTest", (float)CompareFunction.LessEqual);
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
             _failed = false;
             _material = material;
             _disc = disc;

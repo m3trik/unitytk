@@ -325,6 +325,15 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
+        public void A_fade_to_see_through_rests_shown()
+        {
+            // Added 2026-11-27: a ghost's fade to 0.25 made its Fade rest at 0.75, the part see-through before its step.
+            FadeTo ghost = RenderEffectsActions.AddFadeTo(_door, FadeTo.GhostAlpha);
+            Assert.That(ghost.alpha, Is.EqualTo(FadeTo.GhostAlpha));
+            Assert.That(_door.GetComponent<Fade>().alpha, Is.EqualTo(1f), "shown, as authored, until its step");
+        }
+
+        [Test]
         public void Each_adds_switched_on_where_asked_and_names_a_repeated_node_by_its_path()
         {
             Highlight glow = RenderEffectsActions.AddHighlight(_door, false, startEnabled: true);
@@ -344,6 +353,58 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             {
                 UnityEngine.Object.DestroyImmediate(twin);
             }
+        }
+
+        // A mark outlines a large part with a shader of the package's own, which a player build keeps only where a scene
+        // references it: a highlight made to mark, or set to, holds it, one made before the outline included.
+        [Test]
+        public void A_marking_highlight_holds_its_outlines_shader_so_a_player_build_keeps_it()
+        {
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, halo: true);
+            Assert.That(glow.outlineShader, Is.Not.Null, "made to mark: it holds the outline's shader");
+            Assert.That(glow.outlineShader.name, Is.EqualTo(HighlightOutline.ShaderName));
+            glow.outlineShader = null;  // one made before the outline was
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity), Is.True, "its mark as asked, its shader not held");
+            Assert.That(glow.outlineShader, Is.Not.Null, "held now");
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity), Is.False, "a second build changes nothing");
+        }
+
+        // A ring's dark edge is made with its highlight, so a dry run plans what its live run makes, and set on one made before.
+        [Test]
+        public void A_rings_edge_is_made_with_its_highlight_and_set_on_one_made_before()
+        {
+            Highlight made = RenderEffectsActions.AddHighlight(_door, true, halo: true);
+            Assert.That(made.ringEdge, Is.True, "made with it by default, as an arrow's outline is");
+            UnityEngine.Object.DestroyImmediate(made);
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, halo: true, ringEdge: true);
+            Assert.That(glow.ringEdge, Is.True, "made with it");
+            Assert.That(RenderEffectsActions.SetRingEdge(glow, true), Is.False, "one so already gets nothing");
+            Assert.That(RenderEffectsActions.SetRingEdge(glow, false), Is.True);
+            Assert.That(glow.ringEdge, Is.False);
+            var plan = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.SetRingEdge(glow, true, plan), Is.True, "planned");
+            Assert.That(glow.ringEdge, Is.False, "a dry run changes nothing");
+        }
+
+        // A mark's shape is its author's (by size, a ring, an outline): made with its highlight, so a dry run plans what its
+        // live run makes with nothing set after it, and set on one made before.
+        [Test]
+        public void A_marks_shape_is_made_with_its_highlight_and_set_on_one_made_before()
+        {
+            Highlight made = RenderEffectsActions.AddHighlight(_door, true, halo: true);
+            Assert.That(made.shape, Is.EqualTo(MarkShape.Auto), "by size by default, as before");
+            UnityEngine.Object.DestroyImmediate(made);
+            var plan = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.AddHighlight(_door, true, ctx: plan, halo: true, shape: MarkShape.Ring), Is.Null, "planned");
+            Assert.That(plan.Changes.Count(), Is.EqualTo(1), "one highlight planned");
+            Assert.That(_door.GetComponent<Highlight>() == null, Is.True, "a dry run makes nothing");
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, halo: true, shape: MarkShape.Ring);
+            Assert.That(glow.shape, Is.EqualTo(MarkShape.Ring), "made with it");
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity, shape: MarkShape.Ring), Is.False, "one so already gets nothing");
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity, shape: MarkShape.Outline), Is.True);
+            Assert.That(glow.shape, Is.EqualTo(MarkShape.Outline));
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity, new OpContext(dryRun: true), MarkShape.Ring), Is.True, "planned");
+            Assert.That(glow.shape, Is.EqualTo(MarkShape.Outline), "a dry run changes nothing");
         }
     }
 }

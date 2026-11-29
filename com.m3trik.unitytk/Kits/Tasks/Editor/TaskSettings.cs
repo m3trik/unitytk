@@ -153,6 +153,16 @@ namespace M3trik.Unitytk.Kits.Tasks
         [ColorUsage(false, true)]
         public Color highlightColor = RenderEffects.Highlight.DefaultColor;
 
+        [Tooltip("The least a highlight on the user's next act glows between its pulse's beats, a share of its peak: it never goes out " +
+                 "while they have that to do (0: it dims to nothing, as the delivery's own pulse does). A highlight that only points " +
+                 "something out keeps none.")]
+        [Range(0f, 1f)]
+        public float highlightFloor = 0.4f;
+
+        [Tooltip("A highlight's ring (round a small or mid-size part) has a thin dark line along its inner edge, setting it off a " +
+                 "bright or busy scene, as an arrow's outline does (on by default, as the arrow's is). Off: the ring alone. A large part's outline has none.")]
+        public bool highlightEdge = true;
+
         [Tooltip("How long a fade in or out takes, in seconds (the sheet's fade).")]
         [Min(0f)]
         public float fadeSeconds = RenderEffects.FadeTo.DefaultSeconds;

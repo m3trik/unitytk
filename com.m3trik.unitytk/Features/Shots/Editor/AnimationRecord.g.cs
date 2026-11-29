@@ -43,10 +43,10 @@ public static partial class AnimationRecord
             /// </summary>
             public int? version;
             /// <summary>
-            /// The scene's shots in timeline order, the order of the file's takes -- a stale
-            /// one (every object it names gone and nothing keyed in its frames) too, unless the
-            /// scene leaves stale shots out. Empty in a scene that animates and declares no
-            /// shot: the record then states the rate alone.
+            /// One entry a take of the scene's shots, in timeline order, the order of the
+            /// file's takes -- a stale shot's (every object it names gone and nothing keyed in
+            /// its frames) too, unless the scene leaves stale shots out. Empty in a scene that
+            /// animates and declares no shot: the record then states the rate alone.
             /// </summary>
             public List<Shot> shots;
             /// <summary>
@@ -73,13 +73,16 @@ public static partial class AnimationRecord
             }
         }
 
-        /// <summary>One shot: the take it is, by name, and what a clip cannot hold.</summary>
+        /// <summary>
+        /// One take of a shot, by name, and what a clip cannot hold: a shot's own takes each
+        /// have an entry, a shot that holds none is its one take.
+        /// </summary>
         public sealed class Shot
         {
             /// <summary>
-            /// The shot's clip name, unique ignoring case: the name of the file's take for this
-            /// shot (one take per shot, spanning its range) and the join key to the imported
-            /// animation clip.
+            /// The take's clip name, unique ignoring case: the name of the file's take for it
+            /// (one of the shot's own takes, else the shot's one take, spanning its range) and
+            /// the join key to the imported animation clip.
             /// </summary>
             public string clip;
             /// <summary>What the shot shows, as free text; absent when it has none.</summary>

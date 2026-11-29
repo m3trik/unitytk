@@ -1135,9 +1135,19 @@ namespace M3trik.Unitytk.Manifests
             // Given back where an edit for every row of it took it away: that edit goes (every row of it again).
             if (known == null && on && sheets && row >= 0)
                 known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && e.behavior == behavior && e.row == -1 && !e.add);
+            string leaf = target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1);
+            // Given back for every row: each edit that took a row of it away goes, whichever row it named.
+            if (on && sheets && row < 0)
+            {
+                List<Manifest.Edit> taken = manifest.edits.FindAll(e => e != null && e.step == step && e.target == target && e.behavior == behavior && !e.add);
+                if (taken.Count == 0) return false;
+                if (ctx != null && !ctx.ShouldChange(manifest, $"go by the sheet again for {behavior} on '{leaf}' in {step}")) return true;
+                foreach (Manifest.Edit each in taken) manifest.edits.Remove(each);
+                ctx.Edited(manifest);
+                return true;
+            }
             bool wanted = sheets ? !on : on;  // an edit is kept only where it differs from the sheet
             if (wanted == (known != null)) return false;
-            string leaf = target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1);
             string what = wanted ? (on ? $"give '{leaf}' {behavior} in {step}" : $"leave {behavior} out for '{leaf}' in {step}")
                                  : $"go by the sheet again for {behavior} on '{leaf}' in {step}";
             if (ctx != null && !ctx.ShouldChange(manifest, what)) return true;

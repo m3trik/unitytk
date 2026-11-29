@@ -303,6 +303,37 @@ namespace M3trik.Unitytk.Manifests.Tests
             }
         }
 
+        // The recorded demo: SCREW_4's highlight turned off from its chip's menu (one row) stayed off after its card's
+        // Turn On Here (every row), which dropped only an edit for every row.
+        [Test]
+        public void Given_back_for_every_row_a_behavior_taken_away_from_one_row_comes_back()
+        {
+            const string twice =
+                "{\"version\": 2, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
+                "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"two\"}}]}]}";
+            var plan = SheetPlan.Read(twice, "test", out _);
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            var text = new TextAsset(twice);
+            try
+            {
+                manifest.plan = text;
+                Assert.That(ManifestsActions.SetAssigned(manifest, "S01", "A", "test_part", false, null, 0), Is.True);
+                Assert.That(ManifestsActions.SetAssigned(manifest, "S01", "A", "test_part", false, null, 1), Is.True);
+                Assert.That(ManifestsActions.Effective(plan, manifest).steps[0].actions, Is.Empty, "premise: each row taken away alone");
+                Assert.That(ManifestsActions.SetAssigned(manifest, "S01", "A", "test_part", true), Is.True, "given back for every row");
+                Assert.That(manifest.edits, Is.Empty, "each row's edit goes");
+                Assert.That(ManifestsActions.Effective(plan, manifest).steps[0].actions.Select(a => a.Field("value")), Is.EqualTo(new[] { "one", "two" }),
+                            "both rows as the sheet writes them");
+                Assert.That(ManifestsActions.SetAssigned(manifest, "S01", "A", "test_part", true), Is.False, "said twice: nothing left to give back");
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+                Object.DestroyImmediate(text);
+            }
+        }
+
         [Test]
         public void A_steps_own_behavior_is_turned_off_and_back_as_an_objects_is()
         {

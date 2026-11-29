@@ -303,7 +303,8 @@ namespace M3trik.Unitytk.Placement
         /// under the spot where <paramref name="grounded"/>), around the part at the stand-off, with room for a body and
         /// outside every keep-out box, its eyes seeing the part; of those, the one that sees most of it and of
         /// <paramref name="also"/>; a named <paramref name="side"/> outranks sight, the delivery's outer side only breaks
-        /// ties; then the nearest ring, then the nearest to <paramref name="near"/>.
+        /// ties; then the nearest ring, then the nearest to <paramref name="near"/>. Where none sees it (a door shut before
+        /// it), the best spot a body stands on all the same, never one from bounds alone.
         /// </summary>
         /// <param name="target">What they look at.</param>
         /// <param name="feet">Where they stand.</param>
@@ -356,9 +357,10 @@ namespace M3trik.Unitytk.Placement
             Vec? lead = named ?? outer;
             Vec first = lead ?? h1;
             Vec floorBase = centre.With(ui, level);
-            double best = 0.0;
-            bool any = false;
+            double best = 0.0, bestStanding = 0.0;
+            bool any = false, standing = false;
             feet = aim = default;
+            Vec standingFeet = default, standingAim = default;  // the best spot a body stands on, where none sees the part
             for (int ring = 0; ring < 3; ring++)
                 for (int k = 0; k < 24; k++)
                 {
@@ -376,7 +378,6 @@ namespace M3trik.Unitytk.Placement
                     if (Rays != null && Rays.OccupiedCapsule(spot + up * (Knees * u + radius), spot + up * top, radius)) continue;
                     if (Within(keepOut, spot, bodyHeight > 0 ? spot[ui] + bodyHeight * u : eyes[ui], radius)) continue;
                     double seen = Seen(eyes, target, owners);
-                    if (seen <= 0.0) continue;
                     double others = 0.0;
                     if (also != null && also.Count > 0)
                     {
@@ -387,6 +388,17 @@ namespace M3trik.Unitytk.Placement
                     if (near.HasValue) score -= 0.5 * Norm(spot - near.Value) / u;
                     if (named.HasValue) score += 6.0 * Dot(way, named.Value);
                     else if (outer.HasValue) score += Dot(way, outer.Value);
+                    if (seen <= 0.0)
+                    {
+                        // Not seen from here, but a body stands here: where no spot sees the part (a door shut before
+                        // it), the best of these, never a spot from bounds alone (behind a wall, outside the room).
+                        if (standing && !(score > bestStanding + Eps)) continue;
+                        standing = true;
+                        bestStanding = score;
+                        standingFeet = spot;
+                        standingAim = centre.With(ui, spot[ui]);
+                        continue;
+                    }
                     if (any && !(score > best + Eps)) continue;
                     any = true;
                     best = score;
@@ -394,6 +406,12 @@ namespace M3trik.Unitytk.Placement
                     aim = centre.With(ui, spot[ui]);
                 }
             if (any) return true;
+            if (standing)
+            {
+                feet = standingFeet;
+                aim = standingAim;
+                return false;
+            }
             Vec plain = lead ?? Outer(target);
             feet = floorBase + plain * (Reach(extents, plain) + off);
             aim = centre.With(ui, level);
@@ -476,9 +494,10 @@ namespace M3trik.Unitytk.Placement
 
         /// <summary>
         /// Where an arrow's tip rests by <paramref name="target"/>, and the point it points at: the tip just off the part,
-        /// its body and its bob in free space with room to turn, seen from the eyes; above where that works, else across
-        /// the line of sight (never end-on), else beside, else straight out of what the part is mounted on, where it also
-        /// goes when nothing is free. Its body lies behind the tip, away from the aim.
+        /// its body and its bob in free space with room to turn, seen from the eyes; above and out of what the part is
+        /// mounted on where that works, else across the line of sight (never end-on), else beside, else straight out of
+        /// the mount, its tip seeing the part. Where no way is both free and seen, the best free one; only where none is
+        /// free, straight out of the mount. Its body lies behind the tip, away from the aim.
         /// </summary>
         /// <param name="target">What it points at.</param>
         /// <param name="tip">Where its tip rests.</param>
@@ -510,14 +529,16 @@ namespace M3trik.Unitytk.Placement
             {
                 up, UnitOf(up + toEyes), toEyes, UnitOf(toEyes + side), UnitOf(toEyes - side), UnitOf(up + side),
                 UnitOf(up - side), side, -side, UnitOf(face + up), face,
+                -face,  // the other side of what it is mounted on: free where the eyes were guessed on the wrong side
             };
             Vec TipOf(Vec way) => centre + way * (Reach(extents, way) + off);
             tip = mount.HasValue ? TipOf(face) : centre + up * (extents[ui] + off);
             aim = centre;
             Vec sight = UnitOf(centre - from);
             double endOn = 1.0 - Math.Cos(EndOn * Degrees);
-            double best = 0.0;
-            bool any = false;
+            double best = 0.0, bestHidden = 0.0;
+            bool any = false, hidden = false;
+            Vec hiddenTip = tip;
             for (int i = 0; i < ways.Length; i++)
             {
                 Vec way = ways[i];
@@ -528,16 +549,28 @@ namespace M3trik.Unitytk.Placement
                 if (Rays != null && Rays.OccupiedCapsule(at + way * (0.01 * u), tail + way * (Math.Max(0.0, travel) * u), Math.Max(0.005 * u, size * 0.3)))
                     continue;
                 int seen = (Clear(from, at) ? 1 : 0) + (Clear(from, tail) ? 1 : 0);
-                if (seen == 0) continue;
-                // Read best across the line of sight; within EndOn of it, it is no arrow at all.
+                // Read best across the line of sight; within EndOn of it, it is no arrow at all. Out of what the part is
+                // mounted on, as much as above: one lying along that surface points along it (a screw's on a flange). Its
+                // tip sees the part (its points, as the eyes do: a part's middle may be inside what it is fixed into).
                 double across = 1.0 - Math.Abs(Dot(way, sight));
-                double score = seen * 5.0 + 3.0 * Dot(way, up) + 3.0 * across - (across < endOn ? 8.0 : 0.0)
-                               - (Clear(at, centre, owners) ? 0.0 : 5.0) - i * 0.01;
+                double score = seen * 5.0 + 3.0 * Dot(way, up) + (mount.HasValue ? 3.0 * Dot(way, mount.Value) : 0.0)
+                               + 3.0 * across - (across < endOn ? 8.0 : 0.0)
+                               - (Seen(at, target, owners) > 0.0 ? 0.0 : 5.0) - i * 0.01;
+                if (seen == 0)
+                {
+                    // Free, though not seen: where no way is both, the arrow stands here, never in what is not free.
+                    if (hidden && !(score > bestHidden + Eps)) continue;
+                    hidden = true;
+                    bestHidden = score;
+                    hiddenTip = at;
+                    continue;
+                }
                 if (any && !(score > best + Eps)) continue;
                 any = true;
                 best = score;
                 tip = at;
             }
+            if (!any && hidden) tip = hiddenTip;
             return any;
         }
 

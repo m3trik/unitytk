@@ -501,6 +501,23 @@ namespace M3trik.Unitytk.Interaction.Tests
             }
         }
 
+        // Posing samples a clip, which writes every value it keys, a component's as well as a transform's (a fade's
+        // opacity): a part a later take fades out was left hidden from the task's start (the demo's old filter and its
+        // screws, under the intro's see-through door).
+        [Test]
+        public void A_pose_gives_back_the_component_values_its_clips_key_as_it_gives_back_the_parts()
+        {
+            var lamp = Child("LAMP", Vector3.zero).AddComponent<Light>();
+            lamp.intensity = 1f;
+            var take = new AnimationClip { name = "Take" };
+            take.SetCurve("LAMP", typeof(Light), "m_Intensity", AnimationCurve.Linear(0, 1, 1, 0));
+
+            using (Interactions.PosedAfter(_root, new[] { take }))
+                Assert.That(lamp.intensity, Is.EqualTo(0f).Within(1e-4f), "posed as the take leaves it");
+
+            Assert.That(lamp.intensity, Is.EqualTo(1f).Within(1e-4f), "and given back after");
+        }
+
         // The window a caller gives (a sheet's) had no test of its own: one side given keeps what is found for the other,
         // both found is the entry's Auto, and a second run plans nothing.
         [Test]
@@ -920,6 +937,31 @@ namespace M3trik.Unitytk.Interaction.Tests
             Assert.That(near.Check(), Is.True, "a player's frame");
             Assert.That(selectedBy, Is.SameAs(holding), "the hand holding it brought it near");
             Assert.That(empty.Held, Is.Null);
+        }
+
+        [Test]
+        public void A_slot_never_selects_itself_for_a_part_a_clip_carries_near_it()
+        {
+            // A click selected the slot; its clip, lent the part in hand, seats it: the part comes near the slot by the
+            // clip, not by the hand, and a second selection would play the clip again from its start.
+            var ctx = new OpContext();
+            Interactions.MakeHoldable(_key, ctx);
+            Target slot = Interactions.MakeTarget(_lock, _key, ctx);
+            SelectNear near = Interactions.AddSelectNear(_lock, ctx: ctx);
+            near.enabled = true;
+            var hand = Interactions.AddHand(Child("HAND", new Vector3(0, 2, 0)), ctx);
+            var part = _key.GetComponent<Holdable>();
+            hand.Take(part);
+            int selected = 0;
+            slot.onSelected.AddListener(_ => selected++);
+            part.Lend();
+            _key.transform.position = _lock.transform.position;
+            Assert.That(near.InReach(hand), Is.False, "a clip has it");
+            Assert.That(near.Check(), Is.False);
+            Assert.That(selected, Is.Zero);
+            part.Reclaim();
+            _key.transform.position = _lock.transform.position;
+            Assert.That(near.Check(), Is.True, "back in the hand, brought near: the slot's own selection");
         }
 
         [Test]

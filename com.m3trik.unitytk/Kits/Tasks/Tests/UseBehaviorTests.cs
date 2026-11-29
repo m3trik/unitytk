@@ -227,6 +227,14 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(_instance.transform.Find("SIGN").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>().pulse, Is.False,
                         "the task only points the sign out: a steady glow, never the pulse that means act on it");
             Assert.That(box.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>().pulse, Is.True, "A03 has the user act on the box: it pulses");
+            var kit = ScriptableObject.CreateInstance<TaskSettings>();
+            var boxGlow = box.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            var signGlow = _instance.transform.Find("SIGN").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            Assert.That((boxGlow.halo, boxGlow.pulseFloor, boxGlow.intensity, boxGlow.On), Is.EqualTo((true, kit.highlightFloor, 1f, false)),
+                        "the user's next act: marked around at any size, never out between beats, the box itself never tinted");
+            Assert.That((signGlow.halo, signGlow.pulseFloor, signGlow.intensity), Is.EqualTo((true, 0f, 1f)),
+                        "a part only pointed out is marked as plainly; no floor is asked of a look");
+            UnityEngine.Object.DestroyImmediate(kit);
             var sequence = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>();
             var page = GameObject.Find("Placard").transform.Find("A02").GetComponent<M3trik.Unitytk.Panels.PlacardPage>();
             Assert.That(page.waiting, Is.EqualTo(new[] { "Next" }));

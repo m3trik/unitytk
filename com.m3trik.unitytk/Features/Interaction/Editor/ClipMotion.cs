@@ -39,9 +39,12 @@ namespace M3trik.Unitytk.Interaction
             if (root == null) throw new ArgumentNullException(nameof(root), "name the delivery's root");
             var posed = new Posed(root);
             if (clips == null) return posed;
+            var sampled = new List<AnimationClip>();
             foreach (AnimationClip clip in clips)
+                if (clip != null) sampled.Add(clip);
+            posed.KeepValues(root, sampled);
+            foreach (AnimationClip clip in sampled)
             {
-                if (clip == null) continue;
                 HashSet<string> moving = Moving(clip);
                 List<string> tools = Paths(root, Lends(root, clip));
                 foreach (string own in tools)
@@ -80,6 +83,27 @@ namespace M3trik.Unitytk.Interaction
             readonly List<(Transform part, Vector3 position, Quaternion rotation, Vector3 scale, bool active)> _parts =
                 new List<(Transform, Vector3, Quaternion, Vector3, bool)>();
 
+            // The component values the clips key (an effect's opacity or glow), as they stood: sampling a clip writes
+            // them as it writes a transform, so they go back with the parts.
+            readonly List<(SerializedObject owner, string property, float value)> _values =
+                new List<(SerializedObject, string, float)>();
+
+            internal void KeepValues(GameObject root, IEnumerable<AnimationClip> clips)
+            {
+                foreach (AnimationClip clip in clips)
+                    foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip))
+                    {
+                        if (binding.type == typeof(Transform) || binding.type == typeof(GameObject)) continue;
+                        Transform part = binding.path.Length == 0 ? root.transform : root.transform.Find(binding.path);
+                        Component owner = part != null ? part.GetComponent(binding.type) : null;
+                        if (owner == null) continue;
+                        var serialized = new SerializedObject(owner);
+                        SerializedProperty property = serialized.FindProperty(binding.propertyName);
+                        if (property != null && property.propertyType == SerializedPropertyType.Float)
+                            _values.Add((serialized, binding.propertyName, property.floatValue));
+                    }
+            }
+
             internal Posed(GameObject root)
             {
                 foreach (Transform part in root.GetComponentsInChildren<Transform>(true))
@@ -97,6 +121,13 @@ namespace M3trik.Unitytk.Interaction
             {
                 foreach (var kept in _parts)
                     if (kept.part != null) Put(kept);
+                foreach (var (owner, property, value) in _values)  // each kept before any clip sampled
+                {
+                    if (owner.targetObject == null) continue;
+                    owner.Update();
+                    owner.FindProperty(property).floatValue = value;
+                    owner.ApplyModifiedPropertiesWithoutUndo();
+                }
             }
 
             static void Put((Transform part, Vector3 position, Quaternion rotation, Vector3 scale, bool active) kept)

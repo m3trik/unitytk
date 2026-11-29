@@ -25,6 +25,22 @@ namespace M3trik.Unitytk.RenderEffects
         [Range(0f, 1f)]
         public float alpha = 1f;
 
+        /// <summary>
+        /// The opacity <paramref name="node"/> is shown at: the <see cref="alpha"/> of every enabled Fade at or above it,
+        /// multiplied, none past an <see cref="EffectExempt"/> (as none writes past one); 1 under none.
+        /// </summary>
+        /// <param name="node">What is shown.</param>
+        internal static float AlphaAt(Transform node)
+        {
+            float a = 1f;
+            for (Transform t = node; t != null; t = t.parent)
+            {
+                if (t.TryGetComponent(out Fade fade) && fade.Live) a *= Mathf.Clamp01(fade.alpha);
+                if (EffectExempt.On(t)) break;
+            }
+            return a;
+        }
+
         /// <summary>The opacity shown: <see cref="alpha"/> times that of every enabled Fade above it.</summary>
         public float EffectiveAlpha
         {

@@ -173,19 +173,27 @@ namespace M3trik.Unitytk.RenderEffects
         static bool Near(float a, float b) => a == b || Mathf.Approximately(a, b);
 
         /// <summary>
-        /// Put a <see cref="Highlight"/> on <paramref name="node"/> at full intensity (pulsing
-        /// where <paramref name="pulse"/>), switched off unless <paramref name="startEnabled"/>: it
-        /// glows while something enables it (a sequence's step, as it runs). One that has a
+        /// Put a <see cref="Highlight"/> on <paramref name="node"/> (pulsing where <paramref name="pulse"/>),
+        /// switched off unless <paramref name="startEnabled"/>: it glows while something enables it (a
+        /// sequence's step, as it runs). It is made with its mark as given, so a new one needs no
+        /// <see cref="SetMark"/> after it, and a dry run plans what the live run does. One that has a
         /// Highlight gets nothing.
         /// </summary>
         /// <param name="node">The subtree root to light: every renderer under it, a scene object.</param>
         /// <param name="pulse">Swing the glow on its own; off: a steady glow (a light turned on).</param>
         /// <param name="startEnabled">Make it glowing from the start; false: off until something enables it.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="halo">Mark each part with a glow around it (<see cref="Highlight.halo"/>).</param>
+        /// <param name="floor">The least its pulse glows, a share of its peak (<see cref="Highlight.pulseFloor"/>, 0 to 1).</param>
+        /// <param name="intensity">How strongly it lights the parts themselves (<see cref="Highlight.intensity"/>, 0 to 1).</param>
+        /// <param name="ringEdge">Line its ring's inner edge with a thin dark line (<see cref="Highlight.ringEdge"/>; on by default, as an arrow's outline is).</param>
+        /// <param name="shape">Its mark's shape where it marks (<see cref="Highlight.shape"/>): by size, a ring or an outline.</param>
         /// <returns>The Highlight; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
-        public static Highlight AddHighlight(GameObject node, bool pulse = true, bool startEnabled = false, OpContext ctx = null)
+        public static Highlight AddHighlight(GameObject node, bool pulse = true, bool startEnabled = false, OpContext ctx = null,
+                                             bool halo = false, float floor = 0f, float intensity = 1f, bool ringEdge = true,
+                                             MarkShape shape = MarkShape.Auto)
         {
             InScene(node);
             Highlight existing = node.GetComponent<Highlight>();
@@ -194,7 +202,12 @@ namespace M3trik.Unitytk.RenderEffects
             if (ctx != null && !ctx.ShouldCreate(key, pulse ? "add a pulsing highlight" : "add a steady glow"))
                 return null;
             Highlight highlight = ctx.AddComponent<Highlight>(node);
-            highlight.intensity = 1f;
+            highlight.intensity = Mathf.Clamp01(intensity);
+            highlight.halo = halo;
+            highlight.shape = shape;
+            if (halo) highlight.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+            highlight.pulseFloor = Mathf.Clamp01(floor);
+            highlight.ringEdge = ringEdge;
             highlight.pulse = pulse;
             highlight.enabled = startEnabled;
             ctx.Edited(highlight);
@@ -219,6 +232,23 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
+        /// Have <paramref name="glow"/>'s ring lined inside with a thin dark edge (<paramref name="edge"/>), or not
+        /// (<see cref="Highlight.ringEdge"/>). One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
+        /// <param name="edge">Line the ring's inner edge.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetRingEdge(Highlight glow, bool edge, OpContext ctx = null)
+        {
+            if (glow == null || glow.ringEdge == edge) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, edge ? "line its ring with a dark edge" : "its ring without a dark edge")) return true;
+            glow.ringEdge = edge;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        /// <summary>
         /// Have <paramref name="glow"/> swing on its own (<paramref name="pulse"/>) or glow steady
         /// (<see cref="Highlight.pulse"/>). One so already gets nothing.
         /// </summary>
@@ -231,6 +261,36 @@ namespace M3trik.Unitytk.RenderEffects
             if (glow == null || glow.pulse == pulse) return false;
             if (ctx != null && !ctx.ShouldChange(glow, pulse ? "pulse" : "glow steady")) return true;
             glow.pulse = pulse;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        /// <summary>
+        /// Have <paramref name="glow"/> mark its parts with a glow around them (<see cref="Highlight.halo"/>) in
+        /// <paramref name="shape"/> (<see cref="Highlight.shape"/>), keep its pulse's low point at <paramref name="floor"/> of its
+        /// peak (<see cref="Highlight.pulseFloor"/>, 0 to 1), and light the parts themselves at <paramref name="intensity"/>
+        /// (<see cref="Highlight.intensity"/>, 0 to 1). A mark holds its outline's shader (<see cref="Highlight.outlineShader"/>),
+        /// so a player build keeps it. One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
+        /// <param name="halo">Mark each part with a glow around it, so a small one reads from afar.</param>
+        /// <param name="floor">The least its pulse glows, a share of its peak; 0 dims to nothing.</param>
+        /// <param name="intensity">How strongly it lights the parts themselves.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="shape">Its mark's shape where it marks: by size, a ring or an outline.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetMark(Highlight glow, bool halo, float floor, float intensity, OpContext ctx = null, MarkShape shape = MarkShape.Auto)
+        {
+            floor = Mathf.Clamp01(floor);
+            intensity = Mathf.Clamp01(intensity);
+            if (glow == null || (glow.halo == halo && glow.shape == shape && Mathf.Approximately(glow.pulseFloor, floor)
+                                 && Mathf.Approximately(glow.intensity, intensity) && (!halo || glow.outlineShader != null))) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, "mark its parts as its settings say")) return true;
+            glow.halo = halo;
+            glow.shape = shape;
+            if (halo && glow.outlineShader == null) glow.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+            glow.pulseFloor = floor;
+            glow.intensity = intensity;
             ctx.Edited(glow);
             return true;
         }
@@ -273,7 +333,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>
         /// Put a <see cref="FadeTo"/> on <paramref name="node"/>, switched off unless
         /// <paramref name="startEnabled"/>, that fades its <see cref="Fade"/> (added where it has
-        /// none, starting at the other end: hidden for a fade in) to <paramref name="alpha"/> each
+        /// none, hidden for a fade in and shown for any other: a fade out, a ghost's see-through) to <paramref name="alpha"/> each
         /// time something enables it (a sequence's step, as it starts or ends). One fading to
         /// <paramref name="alpha"/> already gets nothing.
         /// </summary>
@@ -300,7 +360,7 @@ namespace M3trik.Unitytk.RenderEffects
                 if (ctx == null || ctx.ShouldCreate(fadeKey, "add a Fade"))
                 {
                     Fade fade = ctx.AddComponent<Fade>(node);
-                    fade.alpha = 1f - alpha;
+                    fade.alpha = alpha >= 1f ? 0f : 1f;  // hidden before a fade in; shown before a fade out or a ghost
                     ctx.Edited(fade);
                 }
             }

@@ -72,9 +72,9 @@ public static partial class AudioRecord
         public sealed class Cue
         {
             /// <summary>
-            /// The clip that plays the cue: the name of the file's take for it (one take per
-            /// shot, named after the shot), matched ignoring case; '' in a file with no shots,
-            /// whose one take is the clip.
+            /// The clip that plays the cue: the name of the file's take for it (one of a shot's
+            /// own takes, else the shot's one take, named after it), matched ignoring case; ''
+            /// in a file with no shots, whose one take is the clip.
             /// </summary>
             public string clip;
             /// <summary>

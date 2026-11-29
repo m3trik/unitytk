@@ -20,6 +20,9 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>A fade's length by default: the effect recipe's (<c>fade_frames</c> at its reference rate), as a delivery keys one.</summary>
         public const float DefaultSeconds = EffectRecipeDefaults.FadeFrames / EffectRecipeDefaults.ReferenceFps;
 
+        /// <summary>The opacity a ghosted part holds by default (see-through, still shown): the effect recipe's <c>ghost_opacity</c>, as a delivery keys one.</summary>
+        public const float GhostAlpha = EffectRecipeDefaults.GhostOpacity;
+
         [Tooltip("The opacity it fades to: 0 hidden, 1 as authored.")]
         [Range(0f, 1f)]
         public float alpha;

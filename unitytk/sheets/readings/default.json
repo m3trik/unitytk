@@ -67,6 +67,14 @@
         }
       }
     ],
+    "ghost": [
+      {
+        "behavior": "ghost",
+        "fields": {
+          "until": "{until}"
+        }
+      }
+    ],
     "set": [
       {
         "behavior": "set_state",
