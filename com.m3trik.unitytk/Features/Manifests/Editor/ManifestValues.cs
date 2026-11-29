@@ -173,7 +173,7 @@ namespace M3trik.Unitytk.Manifests
             IEnumerable<Manifest.Tune> tunes = planned == null ? manifest.tunes : manifest.tunes.Concat(planned);
             foreach (int row in place >= 0 ? new[] { -1, place } : new[] { -1 })
                 foreach (Manifest.Tune tune in tunes)
-                    if (tune != null && tune.step == (step ?? "") && tune.target == (target ?? "") && tune.row == row && (behavior == null || tune.behavior == behavior))
+                    if (tune != null && tune.step == (step ?? "") && tune.target == (target ?? "") && tune.row == row && (behavior == null || ManifestBehaviors.Same(tune.behavior, behavior)))
                         values.AddRange(tune.values);
             return values;
         }

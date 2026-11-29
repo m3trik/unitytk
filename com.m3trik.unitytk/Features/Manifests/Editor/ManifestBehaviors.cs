@@ -36,6 +36,35 @@ namespace M3trik.Unitytk.Manifests
         public static string Current(string saved) => Saved(saved).behavior;
 
         /// <summary>
+        /// Whether two names say one behavior (<see cref="Current"/>): what a manifest keys a row's switch, edit and own values
+        /// by, so a value saved under a part's or a former name (<c>take</c>) and a row named either way (a sentence sheet's
+        /// <c>take</c>, a row as written's <c>grab</c>) meet.
+        /// </summary>
+        /// <param name="a">A behavior's name.</param>
+        /// <param name="b">Another.</param>
+        public static bool Same(string a, string b) => a == b || (!string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && Current(a) == Current(b));
+
+        /// <summary>
+        /// The blocks whose parts a manifest once kept values for as the family <paramref name="family"/> (a part's
+        /// <see cref="ManifestBehaviorAttribute.Family"/>: <c>fade</c> was <c>fade_in</c> and <c>fade_out</c>, now
+        /// <c>show</c>'s and <c>hide</c>'s), where no block keeps that family now; empty for any other name.
+        /// </summary>
+        /// <param name="family">A family's name as a manifest saved it.</param>
+        public static IReadOnlyList<string> Regrouped(string family)
+        {
+            var blocks = new List<string>();
+            if (string.IsNullOrEmpty(family)) return blocks;
+            foreach (string name in Types().Keys)
+            {
+                ManifestBehaviorAttribute mark = _marks[name];
+                if (mark.Family == family && !string.IsNullOrEmpty(mark.Of) && FamilyOf(mark.Of) != family && !blocks.Contains(mark.Of))
+                    blocks.Add(mark.Of);
+            }
+            blocks.Sort(StringComparer.Ordinal);
+            return blocks;
+        }
+
+        /// <summary>
         /// What a saved name means now: its block, and the part of it the name was, where it was one (a manifest saved
         /// before its builders were folded into blocks: <c>pause</c> is <c>button</c>'s part <c>pause</c>); empty
         /// where the name is a block's own, or a former name of one.
@@ -124,8 +153,9 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="behavior">A behavior's name.</param>
         public static string FamilyOf(string behavior)
         {
-            ManifestBehaviorAttribute mark = Mark(behavior);
-            return mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant) ? mark.Family : behavior;
+            string now = Current(behavior);  // a part's family is its block's: a sentence sheet's fade_in reads show's values
+            ManifestBehaviorAttribute mark = Mark(now);
+            return mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant) ? mark.Family : now;
         }
 
         /// <summary>

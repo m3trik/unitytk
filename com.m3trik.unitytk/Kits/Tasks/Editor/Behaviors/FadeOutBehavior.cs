@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="TaskKit.FadeReturnedCode"/>).
     /// </summary>
     [TaskBehavior("fade_out", Of = "hide", About = "The object fades away as its step ends (one its step returns goes back shown, by its settings).",
-                      Settings = new[] { nameof(TaskSettings.fade), nameof(TaskSettings.fadeReturned) })]
+                      Settings = new[] { nameof(TaskSettings.fade), nameof(TaskSettings.fadeReturned) }, Family = "fade", Variant = "out")]
     internal sealed class FadeOutBehavior : IManifestBehavior
     {
         /// <inheritdoc/>

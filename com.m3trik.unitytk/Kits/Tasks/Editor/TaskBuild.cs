@@ -143,7 +143,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             Manifest manifest = scene.Manifest;
             List<string> goesOn = TaskBehaviors.With(t => t.GoesOn).ToList();
-            if (manifest != null && goesOn.Any(manifest.off.Contains)) return;
+            if (manifest != null && goesOn.Any(manifest.IsOff)) return;
             foreach (var step in plan.steps)
             {
                 if (!scene.Builds(step.id) || !GoesOn(step, scene)) continue;

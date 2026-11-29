@@ -331,7 +331,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 for (int i = 0; step.actions != null && i < step.actions.Count; i++)
                 {
                     var action = step.actions[i];
-                    bool off = manifest != null && manifest.off.Contains(action.behavior);
+                    bool off = manifest != null && manifest.IsOff(action.behavior);
                     var token = new Token
                     {
                         behavior = action.behavior, label = BehaviorLabel(action.behavior), text = action.text ?? "", source = i,
@@ -345,7 +345,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 {
                     Manifest.Edit edit = manifest.edits[i];
                     if (edit == null || !edit.add || edit.step != step.id) continue;
-                    bool off = manifest.off.Contains(edit.behavior);
+                    bool off = manifest.IsOff(edit.behavior);
                     var added = new Token
                     {
                         behavior = edit.behavior, label = BehaviorLabel(edit.behavior), added = true, off = off, offEverywhere = off,
@@ -366,7 +366,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 {
                     behavior = row.behavior, label = BehaviorLabel(row.behavior), text = row.text ?? "", row = at, source = row.source,
                     off = row.off, added = row.added, status = row.Status,
-                    offEverywhere = row.off && manifest != null && manifest.off.Contains(row.behavior),
+                    offEverywhere = row.off && manifest != null && manifest.IsOff(row.behavior),
                 };
                 // The sheet's row says itself (its chip, where a block's part builds it); a row its block made beside it (a ring,
                 // the pad an answer brings, a span's end) says its part, as it is set.

@@ -9,14 +9,15 @@ namespace M3trik.Unitytk.Kits.Tasks
     // list holds, and the list a tick finds. Two rows pair by their traits (TaskBehaviors.Pairs), never by name.
     static class Checklists
     {
-        // The items a row's label lists: an item a line, as the sheet's format writes a list (an old sentence's label, on one
-        // line: split at commas and semicolons), quotes trimmed. The sheet's check splits the sheet's label by the same rule
-        // (sheet_check.py _list_items); this splits the label the row is built with, which a list behavior declaring it among
-        // its Fields lets a person set in the manifest, past the reader: the plan cannot carry the items.
-        internal static List<string> Items(string label)
+        // The items a row's label lists: an item a line, as the sheet's format writes a list (written: a row as written, which
+        // a comma in an item never splits); an old sentence's label on one line split at its commas and semicolons; quotes
+        // trimmed. The sheet's check splits the sheet's label by the same rule (sheet_check.py _list_items); this splits the
+        // label the row is built with, which a list behavior declaring it among its Fields lets a person set in the manifest,
+        // past the reader: the plan cannot carry the items.
+        internal static List<string> Items(string label, bool written = false)
         {
             string text = label ?? "";
-            char[] by = text.IndexOf('\n') >= 0 ? new[] { '\n', '\r' } : new[] { ',', ';' };
+            char[] by = written || text.IndexOf('\n') >= 0 ? new[] { '\n', '\r' } : new[] { ',', ';' };
             return text.Split(by).Select(item => item.Trim().Trim('\'', '"')).Where(item => item.Length > 0).ToList();
         }
 
@@ -24,7 +25,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         // row of its behavior, each once, in their order.
         internal static List<string> Items(SheetPlan.Shape.PlanAction list, ManifestScene scene)
         {
-            List<string> items = Items(list.Field(TaskKit.Fields.Label));
+            List<string> items = Items(list.Field(TaskKit.Fields.Label), !string.IsNullOrEmpty(list.chip));
             if (items.Count > 0) return items;
             foreach (var (_, later) in PlanOrder.From(scene.Plan, list).Skip(1))
             {

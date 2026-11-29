@@ -275,16 +275,17 @@ class _SheetCheckInternal:
             )
 
     @staticmethod
-    def _list_items(label) -> List[str]:
-        """A list row's own items: its label an item a line, as the format writes a list (an old sentence's label,
-        on one line: split at commas and semicolons), unquoted. The Unity kit splits a list's label by the same rule
+    def _list_items(label, written: bool = False) -> List[str]:
+        """A list row's own items: its label an item a line, as the format writes a list (*written*: a row as
+        written, which a comma in an item never splits; an old sentence's label, on one line: split at commas and
+        semicolons), unquoted. The Unity kit splits a list's label by the same rule
         as it builds the row (``Checklists.Items``): it splits the label the row is built with, which a list behavior
         declaring ``label`` among its fields lets a person set in the manifest, past this reader, so the plan cannot
         carry the items for both."""
         text = label or ""
         return [
             i.strip().strip("'\"")
-            for i in re.split(r"[\r\n]" if "\n" in text else r"[,;]", text)
+            for i in re.split(r"[\r\n]" if written or "\n" in text else r"[,;]", text)
             if i.strip().strip("'\"")
         ]
 
@@ -307,7 +308,7 @@ class _SheetCheckInternal:
                     "write the questions: a step per question, its options its rows, the right one marked",
                 )
             elif "lists" in roles:
-                items = cls._list_items(label)
+                items = cls._list_items(label, context.is_written(a))
                 if not items:
                     for _, later, later_roles in flat[n + 1 :]:
                         if "lists" in later_roles:

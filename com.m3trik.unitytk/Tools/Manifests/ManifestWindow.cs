@@ -450,7 +450,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>Whether <paramref name="behavior"/> is off for the manifest (<see cref="Manifest.off"/>).</summary>
         /// <param name="behavior">A behavior's name.</param>
-        public bool IsOff(string behavior) => _manifest != null && _manifest.off.Contains(behavior);
+        public bool IsOff(string behavior) => _manifest != null && _manifest.IsOff(behavior);
 
         /// <summary>
         /// Turn <paramref name="behavior"/> and the rest of its family (<see cref="ManifestBehaviors.Family"/>: Fade's
@@ -559,8 +559,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (_plan != null)
                 foreach (var step in _plan.steps)
-                    if (step.actions != null && step.actions.Exists(a => a.behavior == behavior)) return true;
-            return _manifest != null && _manifest.edits.Exists(e => e != null && e.behavior == behavior);
+                    if (step.actions != null && step.actions.Exists(a => ManifestBehaviors.Same(a.behavior, behavior))) return true;
+            return _manifest != null && _manifest.edits.Exists(e => e != null && ManifestBehaviors.Same(e.behavior, behavior));
         }
 
         // Run an action as a menu item does (one undo step, a progress bar, its issues in the Console), keeping what it said

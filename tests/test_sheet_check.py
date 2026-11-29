@@ -317,6 +317,18 @@ class CellSheetCheckTestCase(UnityTkTestCase):
         self.assertEqual([(i.severity, i.reason) for i in empty.items], [("error", "the sheet holds no step")])
         self.assertFalse(empty.passed)
 
+    def test_a_list_as_written_holds_an_item_a_line_a_comma_in_one_its_own(self):
+        """A one-line list with a comma was two items, so its check named an item no list held (the fold's review,
+        2026-11-29: the format writes a list an item a line; the comma rule is an old sentence's)."""
+        check = self._check(
+            "A01,List,Do it.,,,,,,,,,,,", ',,,,,list,,,,,"Open the lid, then close it",,,',
+            "A02,One,Done.,,,,,,,,,,,", ',,,,,check,,,,,"Open the lid, then close it",,,')
+        self.assertEqual(self._lines(check), [])
+        two = self._check(
+            "A01,List,Do it.,,,,,,,,,,,", ',,,,,list,,,,,"Lid\nDoor",,,',
+            "A02,One,Done.,,,,,,,,,,,", ",,,,,check,,,,,Door,,,")
+        self.assertEqual(self._lines(two), [], "an item a line")
+
     def test_a_sheet_with_no_notes_column_reads_and_a_missing_column_is_said_once(self):
         """A sheet in cells without its Notes column (which nothing reads) could not be read at all. Added: 2026-11-25"""
         check = self._check(

@@ -31,7 +31,15 @@ namespace M3trik.Unitytk.Kits.Tasks
                 if (Blocks.Is(row, "when", "start")) made.settings[nameof(TaskSettings.pauseWhen)] = "Start";
             }
             else if (to == "exit") made = Blocks.Kit(row, "exit");
-            else made = Blocks.Kit(row, "goto");  // a step's ID, or restart: the reader made it the first step's
+            else
+            {
+                made = Blocks.Kit(row, "goto");  // a step's ID, or restart: the first step again, as the reader makes a sheet's
+                if (to == "restart" && made.restart != true && plan?.steps != null && plan.steps.Count > 0)
+                {
+                    made.restart = true;
+                    made.to = plan.steps[0].id;  // a row added in the Manifest window, which no reader read
+                }
+            }
             // Offered as its step starts is a Next's alone: any other choice ends its step, so is offered as it ends.
             if (to != "next" && Blocks.Is(row, "when", "start"))
                 made.warnings.Add(Blocks.Stray(row, "when", $"a button row with To {Blocks.Cell(row, "to")}"));

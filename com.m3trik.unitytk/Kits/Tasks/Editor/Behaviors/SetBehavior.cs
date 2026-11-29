@@ -28,7 +28,8 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             var set = Blocks.Kit(row, "");
             string state = Blocks.Setting(row, "state");
-            if (state.Length > 0) set.fields["state"] = state;  // the state its targets' light switches to
+            // The state its targets' light switches to: the sheet's, where a person gave the row none of its own (the window's).
+            if (state.Length > 0 && string.IsNullOrEmpty(set.Field("state"))) set.fields["state"] = state;
             yield return new ManifestRow(step.id, set);
         }
 

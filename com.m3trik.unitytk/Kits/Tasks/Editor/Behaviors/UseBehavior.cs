@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             bool near = Blocks.Is(row, "trigger", "near"), held = Blocks.Is(row, "trigger", "hold");
             var use = Blocks.Kit(row, near ? "place" : "");
             string with = row.Field("with");
-            if (!string.IsNullOrEmpty(with)) use.fields[TaskKit.Fields.Tool] = with;
+            if (!string.IsNullOrEmpty(with) && string.IsNullOrEmpty(use.Field(TaskKit.Fields.Tool))) use.fields[TaskKit.Fields.Tool] = with;  // a person's own first
             if (held)
             {
                 bool timed = Blocks.Written(row, "hold").Length > 0;

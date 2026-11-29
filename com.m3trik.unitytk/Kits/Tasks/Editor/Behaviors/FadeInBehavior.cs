@@ -11,7 +11,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// <c>also</c> highlighting it besides), one builder registered under both names: each target, hidden until
     /// then, fades in as its step starts and stays.
     /// </summary>
-    [TaskBehavior("fade_in", Of = "show", About = "The object, hidden until then, fades in as its step starts.",
+    [TaskBehavior("fade_in", Of = "show", Family = "fade", Variant = "in", About = "The object, hidden until then, fades in as its step starts.",
                   Settings = new[] { nameof(TaskSettings.fade) })]
     [TaskBehavior("show", About = "The object, hidden until then, appears as its step starts and stays.",
                   Settings = new[] { nameof(TaskSettings.fade) })]

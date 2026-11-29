@@ -811,7 +811,28 @@ namespace M3trik.Unitytk.Manifests
                 changed |= now != saved;
                 return now;
             }
-            for (int i = 0; i < manifest.off.Count; i++) manifest.off[i] = Now(manifest.off[i]);
+            string path = AssetDatabase.GetAssetPath(manifest);
+            for (int i = 0; i < manifest.off.Count; i++)
+            {
+                // A part switched off is its block switched off now: said where the block has other ways of being built.
+                var (block, part) = ManifestBehaviors.Saved(manifest.off[i]);
+                if (part.Length > 0 && ManifestBehaviors.Parts(block).Count > 1)
+                    ImportLog.Warning(path, $"'{part}' was switched off, and it is one way {block} is built now: {block} is switched off " +
+                                            $"whole. To build {block}'s other rows, switch {block} on in the Manifest window and turn off the rows meant.");
+                manifest.off[i] = Now(manifest.off[i]);
+            }
+            // A value kept for a family whose parts are now blocks' (fade: show and hide) is each block's own.
+            foreach (Manifest.Tune family in manifest.tunes.Where(t => t != null && t.step == "" && t.target == "" && t.row == -1).ToList())
+            {
+                IReadOnlyList<string> blocks = ManifestBehaviors.Regrouped(family.behavior);
+                if (blocks.Count == 0) continue;
+                foreach (string block in blocks)
+                    if (!manifest.tunes.Exists(t => t != null && t.step == "" && t.target == "" && t.row == -1 && t.behavior == block))
+                        manifest.tunes.Add(new Manifest.Tune { step = "", target = "", behavior = block, row = -1,
+                                                               values = family.values.Select(v => new Manifest.Value { name = v.name, value = v.value }).ToList() });
+                manifest.tunes.Remove(family);
+                changed = true;
+            }
             int switched = manifest.off.Count;
             manifest.off = manifest.off.Distinct().ToList();  // two parts switched off: their block, once
             changed |= manifest.off.Count != switched;
@@ -827,9 +848,9 @@ namespace M3trik.Unitytk.Manifests
             // merged by a guess: the build goes by the first, and a person keeps the one meant. (An upgrade runs as the manifest
             // is first read, outside any action: the kernel's line for that.)
             foreach (var twice in manifest.tunes.Where(t => t != null).GroupBy(t => (t.step, t.target, t.behavior, t.row)).Where(g => g.Count() > 1))
-                ImportLog.Warning(AssetDatabase.GetAssetPath(manifest),
+                ImportLog.Warning(path,
                                   $"{twice.Count()} saved values now name one row ({twice.Key.behavior} on '{twice.Key.target}' in {twice.Key.step}): " +
-                                  "the build goes by the first; keep the one meant in the Manifest window and revert the other.");
+                                  "the build goes by the first. To keep another, revert the object in the Manifest window and set the values meant again.");
             foreach (Manifest.Value value in manifest.built)
             {
                 // step|target|behavior|row|setting, the target a path of its own '|'s: the behavior third from the end.
@@ -1165,7 +1186,7 @@ namespace M3trik.Unitytk.Manifests
                          Func<Manifest.Tune, string> read, Action<Manifest.Tune, string> write, string value, Func<string, string> action)
         {
             target ??= "";
-            Manifest.Tune tune = manifest.tunes.Find(t => t != null && t.step == step && t.target == target && t.behavior == behavior && t.row == row);
+            Manifest.Tune tune = manifest.tunes.Find(t => t != null && t.step == step && t.target == target && ManifestBehaviors.Same(t.behavior, behavior) && t.row == row);
             if ((tune == null ? null : read(tune)) == value) return false;
             if (ctx != null && !ctx.ShouldChange(manifest, action(target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1)))) return true;
             if (tune == null) manifest.tunes.Add(tune = new Manifest.Tune { step = step, target = target, behavior = behavior, row = row });
@@ -1489,19 +1510,19 @@ namespace M3trik.Unitytk.Manifests
                         {
                             var action = each.actions[i];
                             if (row >= 0 && i != row) continue;
-                            sheets |= action.behavior == behavior && (target.Length == 0
+                            sheets |= ManifestBehaviors.Same(action.behavior, behavior) && (target.Length == 0
                                 ? action.targets == null || action.targets.Count == 0
                                 : action.targets != null && action.targets.Contains(target));
                         }
-            Manifest.Edit known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && e.behavior == behavior && e.row == row);
+            Manifest.Edit known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.behavior, behavior) && e.row == row);
             // Given back where an edit for every row of it took it away: that edit goes (every row of it again).
             if (known == null && on && sheets && row >= 0)
-                known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && e.behavior == behavior && e.row == -1 && !e.add);
+                known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.behavior, behavior) && e.row == -1 && !e.add);
             string leaf = target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1);
             // Given back for every row: each edit that took a row of it away goes, whichever row it named.
             if (on && sheets && row < 0)
             {
-                List<Manifest.Edit> taken = manifest.edits.FindAll(e => e != null && e.step == step && e.target == target && e.behavior == behavior && !e.add);
+                List<Manifest.Edit> taken = manifest.edits.FindAll(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.behavior, behavior) && !e.add);
                 if (taken.Count == 0) return false;
                 if (ctx != null && !ctx.ShouldChange(manifest, $"go by the sheet again for {behavior} on '{leaf}' in {step}")) return true;
                 foreach (Manifest.Edit each in taken) manifest.edits.Remove(each);
@@ -1555,7 +1576,7 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="plan">The sheet's plan.</param>
         /// <param name="manifest">The manifest (null: the plan as it is).</param>
         public static SheetPlan.Shape.Payload Effective(SheetPlan.Shape.Payload plan, Manifest manifest)
-            => Effective(plan, manifest, null);
+            => Effective(plan, manifest, null);  // a copy wherever a block's row is expanded (IManifestBlock), else as its edits leave it
 
         // Effective, with where each row came from (and the rows left out) noted per step for the assessment; then every row of a
         // block as its builder makes it (Expand).
@@ -1582,7 +1603,8 @@ namespace M3trik.Unitytk.Manifests
         static SheetPlan.Shape.Payload Expand(SheetPlan.Shape.Payload plan, Dictionary<string, Origin> origins)
         {
             if (plan == null || plan.steps == null) return plan;
-            static bool Expands(SheetPlan.Shape.PlanAction a) => a != null && string.IsNullOrEmpty(a.part) && ManifestBehaviors.Find(a.behavior) is IManifestBlock;
+            static bool Expands(SheetPlan.Shape.PlanAction a) => a != null && string.IsNullOrEmpty(a.part) && !string.IsNullOrEmpty(a.chip)
+                                                                   && ManifestBehaviors.Find(a.behavior) is IManifestBlock;
             if (!plan.steps.Exists(s => s.actions != null && s.actions.Exists(Expands))) return plan;
             var made = new Dictionary<string, List<(SheetPlan.Shape.PlanAction action, (int, bool, List<string>, bool) origin, ManifestRow.At at)>>(StringComparer.Ordinal);
             var later = new Dictionary<string, List<(SheetPlan.Shape.PlanAction, (int, bool, List<string>, bool), ManifestRow.At)>>(StringComparer.Ordinal);
@@ -1662,7 +1684,7 @@ namespace M3trik.Unitytk.Manifests
                             Manifest.Edit edit = manifest.EditOf(step.id, target, action.behavior, i);
                             if (edit != null && !edit.add) dropped.Add(target);
                         }
-                    bool off = manifest != null && manifest.off.Contains(action.behavior);
+                    bool off = manifest != null && manifest.IsOff(action.behavior);
                     off |= !own && dropped.Count > 0 && dropped.Count == action.targets.Count;
                     off |= own && manifest != null && manifest.EditOf(step.id, "", action.behavior, i) is Manifest.Edit gone && !gone.add;
                     if (off)
@@ -1716,15 +1738,16 @@ namespace M3trik.Unitytk.Manifests
                 if (manifest != null)
                     foreach (Manifest.Edit edit in manifest.edits)
                     {
-                        if (edit == null || !edit.add || edit.step != step.id || manifest.off.Contains(edit.behavior)) continue;
+                        if (edit == null || !edit.add || edit.step != step.id || manifest.IsOff(edit.behavior)) continue;
                         bool own = string.IsNullOrEmpty(edit.target);
-                        if (made.actions.Exists(a => a.behavior == edit.behavior && (own ? a.targets == null || a.targets.Count == 0
+                        if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.behavior) && (own ? a.targets == null || a.targets.Count == 0
                                                                                       : a.targets != null && a.targets.Contains(edit.target)))) continue;
                         string leaf = own ? step.id : edit.target.Substring(edit.target.LastIndexOf('|') + 1);
                         made.actions.Add(Tuned(new SheetPlan.Shape.PlanAction
                         {
                             behavior = edit.behavior,
                             part = edit.part ?? "",
+                            chip = string.IsNullOrEmpty(edit.part) ? edit.behavior : "",
                             settings = Written(edit.settings),
                             targets = own ? new List<string>() : new List<string> { edit.target },
                             text = $"{edit.behavior} {leaf} (added in this project)",

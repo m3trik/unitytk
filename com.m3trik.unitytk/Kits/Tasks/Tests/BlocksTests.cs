@@ -31,8 +31,11 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         // Each row built, as "step block/part [targets] kit settings, then each named field", in the order its step runs them.
-        static string[] Built(SheetPlan.Shape.Payload plan, params string[] fields)
-            => ManifestsActions.Effective(plan, null).steps.SelectMany(s => s.actions.Select(a => Said(s.id, a, fields))).ToArray();
+        static string[] Built(SheetPlan.Shape.Payload plan, params string[] fields) => Listed(ManifestsActions.Effective(plan, null), fields);
+
+        // Each row of a plan as built already (Effective with a manifest), said as Built says it.
+        static string[] Listed(SheetPlan.Shape.Payload built, params string[] fields)
+            => built.steps.SelectMany(s => s.actions.Select(a => Said(s.id, a, fields))).ToArray();
 
         static string Said(string step, SheetPlan.Shape.PlanAction row, string[] fields)
         {
@@ -243,6 +246,137 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             {
                 UnityEngine.Object.DestroyImmediate(root);
             }
+        }
+
+        // A manifest held by the test alone, upgraded as a manifest is first read.
+        static Manifest Saved(Action<Manifest> fill)
+        {
+            var manifest = UnityEngine.ScriptableObject.CreateInstance<Manifest>();
+            fill(manifest);
+            ManifestsActions.Upgrade(manifest);
+            return manifest;
+        }
+
+        [Test]
+        public void A_sentence_sheets_rows_meet_what_a_manifest_saved_under_any_of_their_names()
+        {
+            // The fold's review (2026-11-29, S1): Upgrade saved block names (grab, point) while a sentence sheet's rows keep the
+            // kit's part names (take, arrow), so a switch, an edit and an own value saved before were found by nothing.
+            var plan = Plan(("A01", new[]
+            {
+                "{\"behavior\": \"take\", \"text\": \"Take the key\", \"targets\": [\"TABLE|KEY_GRP\"]}",
+                "{\"behavior\": \"arrow\", \"text\": \"Arrow at the key\", \"targets\": [\"TABLE|KEY_GRP\"]}",
+                "{\"behavior\": \"highlight\", \"text\": \"Highlight the key\", \"targets\": [\"TABLE|KEY_GRP\"]}",
+            }));
+            Manifest manifest = Saved(m =>
+            {
+                m.off.Add("take");
+                m.edits.Add(new Manifest.Edit { step = "A01", target = "TABLE|KEY_GRP", behavior = "arrow", add = false, row = -1 });
+                m.tunes.Add(new Manifest.Tune { step = "A01", target = "TABLE|KEY_GRP", behavior = "highlight", row = 2,
+                                                values = new List<Manifest.Value> { new Manifest.Value { name = "color", value = "#FF0000" } } });
+            });
+            try
+            {
+                Assert.That((manifest.off.Single(), manifest.edits.Single().behavior), Is.EqualTo(("grab", "point")), "saved under the blocks");
+                Assert.That(Listed(ManifestsActions.Effective(plan, manifest)), Is.EqualTo(new[] { "A01 highlight/ [TABLE|KEY_GRP]" }),
+                            "the take still off, the arrow still taken away");
+                Assert.That(manifest.TuneOf("A01", "TABLE|KEY_GRP", "take"), Is.Null);
+                Assert.That(manifest.IsOff("take") && manifest.IsOff("grab") && !manifest.IsOff("highlight"));
+                Assert.That(manifest.EditOf("A01", "TABLE|KEY_GRP", "arrow"), Is.SameAs(manifest.edits.Single()), "found by the row's own name");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
+        public void A_value_kept_for_the_fade_family_is_shows_and_hides_own()
+        {
+            // The fold's review (S1): fade_in and fade_out were the family fade; a value a person kept for it was read by nothing
+            // once show and hide were blocks of their own.
+            Manifest manifest = Saved(m => m.tunes.Add(new Manifest.Tune
+            {
+                step = "", target = "", behavior = "fade", row = -1,
+                values = new List<Manifest.Value> { new Manifest.Value { name = "fade", value = "0.2" } },
+            }));
+            try
+            {
+                Assert.That(manifest.tunes.Select(t => (t.behavior, t.Get("fade"))).OrderBy(t => t.behavior),
+                            Is.EqualTo(new[] { ("hide", "0.2"), ("show", "0.2") }), "each block's own, the family's gone");
+                Assert.That(ManifestBehaviors.FamilyOf("fade_out"), Is.EqualTo("hide"), "a sentence sheet's fade_out reads hide's");
+                Assert.That(ManifestsActions.IsLinked(manifest, "hide", "fade"), Is.False);
+                Assert.That(M3trik.Unitytk.Tools.Manifests.ManifestLines.BehaviorLabel("fade_in"), Is.EqualTo("Fade in"), "a sentence row's label as it was");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
+        public void A_part_switched_off_widening_to_its_block_is_said()
+        {
+            // The fold's review (S2): "Teleport ring" off became every travel off, with nothing said.
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning,
+                new System.Text.RegularExpressions.Regex("'marker' was switched off, and it is one way travel is built now"));
+            Manifest manifest = Saved(m => m.off.Add("marker"));
+            UnityEngine.Object.DestroyImmediate(manifest);
+        }
+
+        [Test]
+        public void A_persons_own_row_value_stands_over_what_its_block_derives_and_a_restart_added_here_goes_to_the_first_step()
+        {
+            // The fold's review (S2): a set's state, a use's tool and an answer's value given in the window were overwritten
+            // by the block's reading of the sheet; a restart button added in the window went to a step named "restart".
+            var plan = Plan(("A01", new[]
+            {
+                Row("set", "'targets': ['CABINET|BUTTON_GRP'], 'settings': {'state': 'amber'}"),
+                Row("use", "'targets': ['CABINET|DOOR_GRP'], 'clip': 'A01', 'fields': {'with': 'TABLE|KEY_GRP'}"),
+            }), ("A02", new string[0]));
+            Manifest manifest = Saved(m =>
+            {
+                m.tunes.Add(new Manifest.Tune { step = "A01", target = "CABINET|BUTTON_GRP", behavior = "set", row = 0,
+                                                fields = new List<Manifest.Value> { new Manifest.Value { name = "state", value = "green" } } });
+                m.tunes.Add(new Manifest.Tune { step = "A01", target = "CABINET|DOOR_GRP", behavior = "use", row = 1,
+                                                fields = new List<Manifest.Value> { new Manifest.Value { name = "tool", value = "TABLE|WRENCH_GRP" } } });
+                m.edits.Add(new Manifest.Edit { step = "A02", target = "", behavior = "button", add = true, row = -1 });
+                m.tunes.Add(new Manifest.Tune { step = "A02", target = "", behavior = "button", row = -1,
+                                                fields = new List<Manifest.Value> { new Manifest.Value { name = "to", value = "restart" } } });
+            });
+            try
+            {
+                Assert.That(Listed(ManifestsActions.Effective(plan, manifest), "state", "tool", "to"), Is.EqualTo(new[]
+                {
+                    "A01 set/ [CABINET|BUTTON_GRP] state:green", "A01 use/ [CABINET|DOOR_GRP] tool:TABLE|WRENCH_GRP", "A02 button/goto to:A01",
+                }));
+                Assert.That(ManifestsActions.Effective(plan, manifest).steps[1].actions.Single().restart, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
+        public void A_sentence_sheets_row_named_like_a_block_builds_as_it_reads()
+        {
+            // The fold's review (S2, S3): a sentence sheet's use, answer and pad rows were read as rows written in cells: a timed
+            // press lost its seconds with a stray warning, and an answer brought a second pad beside the sheet's own.
+            var plan = Plan(("C10", new[]
+            {
+                "{\"behavior\": \"number_pad\", \"text\": \"A number pad appears\"}",
+                "{\"behavior\": \"answer\", \"text\": \"Entering 11 triggers C11\", \"to\": \"C11\", \"fields\": {\"value\": \"11\"}}",
+                "{\"behavior\": \"use\", \"text\": \"Pressing the lid a while\", \"targets\": [\"CABINET|LID\"], \"clip\": \"C10\", " +
+                "\"settings\": {\"useTrigger\": \"TimedPress\", \"hold\": \"3\"}}",
+            }), ("C11", new string[0]));
+            Assert.That(Built(plan, "value"), Is.EqualTo(new[]
+            {
+                "C10 number_pad/", "C10 answer/ value:11", "C10 use/ [CABINET|LID] hold=3 useTrigger=TimedPress",
+            }), "as its reading wrote it: no block reads a row not written in cells");
+            Assert.That(ManifestsActions.Effective(plan, null).steps[0].actions.SelectMany(a => a.warnings ?? new List<string>()), Is.Empty);
+            Assert.That(Checklists.Items("Open the lid, then close it", written: true), Is.EqualTo(new[] { "Open the lid, then close it" }),
+                        "a list as written: an item a line, a comma in it its own");
         }
 
         [Test]

@@ -198,13 +198,20 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="row">Which of the step's rows (<see cref="Entry.row"/>): its own, else one kept for every row; -1: the one kept for every row.</param>
         public Edit EditOf(string step, string target, string behavior, int row = -1) => Find(edits, step, target, behavior, row);
 
+        /// <summary>
+        /// Whether <paramref name="behavior"/> is switched off here (<see cref="off"/>), by whatever name it was saved or a row
+        /// says it (<see cref="ManifestBehaviors.Same"/>).
+        /// </summary>
+        /// <param name="behavior">A behavior's name.</param>
+        public bool IsOff(string behavior) => off.Exists(name => ManifestBehaviors.Same(name, behavior));
+
         // The entry of list for one object's behavior in a step: row's own, else the one kept for every row.
         static T Find<T>(List<T> list, string step, string target, string behavior, int row) where T : Entry
         {
             T every = null;
             foreach (T each in list)
             {
-                if (each == null || each.step != step || each.target != (target ?? "") || each.behavior != behavior) continue;
+                if (each == null || each.step != step || each.target != (target ?? "") || !ManifestBehaviors.Same(each.behavior, behavior)) continue;
                 if (each.row == row) return each;
                 if (each.row == -1) every = each;
             }

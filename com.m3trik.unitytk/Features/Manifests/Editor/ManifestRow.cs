@@ -6,7 +6,7 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>Where a row stands among its step's rows.</summary>
         public enum At
         {
-            /// <summary>Where its row is (a row of its own step), or after the step's rows (another step's).</summary>
+            /// <summary>Where its row is (a row of its own step), or after the step's own rows and before what it ends with (another step's).</summary>
             Here = 0,
             /// <summary>Before the step's other rows: what its step starts with (a teleport, a span that ends as it starts).</summary>
             Start = 1,

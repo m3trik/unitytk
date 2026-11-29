@@ -23,13 +23,13 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var other in step.actions ?? new List<SheetPlan.Shape.PlanAction>())
             {
                 if (ReferenceEquals(other, row)) break;
-                if (other != null && (other.behavior == row.behavior || other.part == "number_pad")) first = false;
+                if (other != null && (other.behavior == row.behavior || ManifestBehaviors.BuiltBy(other) == "number_pad")) first = false;
             }
             if (first) yield return new ManifestRow(step.id, Blocks.Made(row, "number_pad"));
             var answer = Blocks.Kit(row, "");
             string label = (row.Field(TaskKit.Fields.Label) ?? "").Trim();
             if (label == "*") answer.settings[nameof(TaskSettings.answerKind)] = nameof(AnswerKind.Otherwise);  // any other value
-            else if (label.Length > 0) answer.fields[TaskKit.Fields.Value] = label;
+            else if (label.Length > 0 && string.IsNullOrEmpty(answer.Field(TaskKit.Fields.Value))) answer.fields[TaskKit.Fields.Value] = label;
             yield return new ManifestRow(step.id, answer);
         }
 
