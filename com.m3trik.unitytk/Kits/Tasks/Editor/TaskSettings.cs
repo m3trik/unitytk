@@ -49,8 +49,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         public float arrowMerge = DefaultArrowMerge;
 
         [Header("Look")]
-        [Tooltip("Every cue's colour: a highlight's mark, an arrow and its edge cue, a teleport's ring (the sheet's color sets a " +
-                 "row's). Default: the cue blue, every cue's own default too.")]
+        [Tooltip("Every cue's colour: a highlight's glow and mark, an arrow and its edge cue, a teleport's ring (the sheet's color " +
+                 "sets a row's). Default: the highlight blue (#0054DD), the one the DCC tool keys a highlight in, every cue's own " +
+                 "default too.")]
         [ColorUsage(false, true)]
         [FormerlySerializedAs("highlightColor")]
         public Color color = Indicator.DefaultColor;
@@ -60,17 +61,17 @@ namespace M3trik.Unitytk.Kits.Tasks
         [FormerlySerializedAs("highlightStyle")]
         public HighlightStyle style = HighlightStyle.Pulse;
 
-        [Tooltip("How a highlight marks its object (the sheet's mark). Full: the object itself glows (in the delivery's deeper " +
-                 "highlight blue while the colour is left at the cue blue: light on a surface reads paler than a line). Ring: a ring round it, " +
+        [Tooltip("How a highlight marks its object (the sheet's mark). Full: the object itself glows, as a delivery's highlight " +
+                 "does. Ring: a ring round it, " +
                  "for a small part a glow alone would not show (a nut, a button, a tool as it is introduced). Border: an outline " +
                  "along its edges, for a region pointed out (a control panel).")]
         public HighlightMark mark = HighlightMark.Full;
 
         [Tooltip("How strongly a full highlight glows on its object: the share of its colour added to its surfaces as light. " +
-                 "A quarter tints a part and keeps its own look; added whole, a large part washes pale (a red door turned " +
-                 "lavender). A ring and a border are drawn in the colour as it is.")]
+                 "1 (default): added whole, as the DCC tool keys a highlight; less tints a part and keeps more of its own look. " +
+                 "A ring and a border are drawn in the colour as it is.")]
         [Range(0f, 1f)]
-        public float highlightStrength = 0.25f;
+        public float highlightStrength = 1f;
 
         [Tooltip("How long the arrows the kit makes are, tip to tail, in metres (the sheet's size: the scale of the parts they point at).")]
         [Min(0.01f)]
@@ -107,23 +108,14 @@ namespace M3trik.Unitytk.Kits.Tasks
         [Min(-1f)]
         public int pulses = -1;
 
-        /// <summary>The <see cref="highlightFloor"/> of new settings: a highlight that never fades between beats (its pulse is in its color: <see cref="highlightDesaturation"/>).</summary>
-        public const float DefaultHighlightFloor = 1f;
+        /// <summary>The <see cref="highlightFloor"/> of new settings: a pulse that falls to nothing between beats, as the DCC tool keys it.</summary>
+        public const float DefaultHighlightFloor = 0f;
 
-        [Tooltip("The least a pulsing highlight shows between its pulse's beats, a share of its peak: 1 (default) never fades, " +
-                 "its pulse a swing in its color alone (highlightDesaturation); lower fades it between beats as well, 0 to the " +
-                 "part's own look, as the delivery's own pulse does.")]
+        [Tooltip("The least a pulsing highlight shows between its pulse's beats, a share of its peak: 0 (default) falls to the " +
+                 "part's own look, as the DCC tool keys a highlight's pulse, a ring and an outline alike; above 0 it never goes " +
+                 "out while it shows.")]
         [Range(0f, 1f)]
         public float highlightFloor = DefaultHighlightFloor;
-
-        /// <summary>The <see cref="highlightDesaturation"/> of new settings: a swing from the color to a clearly grayer one, still that color.</summary>
-        public const float DefaultHighlightDesaturation = 0.65f;
-
-        [Tooltip("How far a pulsing highlight's color goes gray between its pulse's beats: it swings from its color to a grayer " +
-                 "one of the same hue and lightness and back, so it never fades (0.65 by default). 0 keeps its color: its " +
-                 "pulse is then its floor's fade alone.")]
-        [Range(0f, 1f)]
-        public float highlightDesaturation = DefaultHighlightDesaturation;
 
         [Tooltip("A highlight's ring (round a small or mid-size part) has a thin dark line along its inner edge, setting it off a " +
                  "bright or busy scene, as an arrow's outline does. Off (default): a plain ring. A large part's outline has none.")]

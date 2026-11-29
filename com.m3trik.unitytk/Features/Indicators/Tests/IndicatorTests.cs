@@ -404,11 +404,11 @@ namespace M3trik.Unitytk.Indicators.Tests
         {
             // The candidates rendered in the course side by side (#0054DD, #4DA6FF, #66B8FF), the user took #4DA6FF: a clear blue on
             // the beige walls, the dark cabinet and the red door alike, where #66B8FF read washed out.
-            // Then (2026-11-29): "we might use a slightly more saturated blue for our highlights: that way they can pulse from
-            // their blue to a desaturated blue". The same hue, as light, its saturation 0.86 for 0.70: #2491FF, rendered in the
-            // course beside #4DA6FF and #3399FF, each pulsing to its grayer blue.
-            Color highlight = new Color(0.14f, 0.57f, 1f);
-            Assert.That(Indicator.DefaultColor, Is.EqualTo(highlight), "the cue blue, #2491FF: every cue's, lighter than a part's keyed glow");
+            // Then (2026-11-29), asked which blue every cue takes: "Let's use the same default highlight settings as the
+            // mayatk/tentacle highlight tool", and for the arrows and rings "#0054DD for everything": the production blue
+            // pythontk's effect recipe keys (its pulse_bright), as an 8-bit color editor gives it.
+            Color highlight = new Color(0f, 84f / 255f, 221f / 255f);
+            Assert.That(Indicator.DefaultColor, Is.EqualTo(highlight), "the highlight blue, #0054DD: every cue's, a part's keyed glow's too");
             IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
             _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var indicator = new GameObject("Indicator").AddComponent<Indicator>();

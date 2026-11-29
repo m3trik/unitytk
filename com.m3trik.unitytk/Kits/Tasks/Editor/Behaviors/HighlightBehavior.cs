@@ -18,9 +18,9 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// where its rows mark it differently, each row's look is enabled during its step (<see cref="HighlightLook"/>).
     /// </summary>
     [TaskBehavior("highlight",
-                      About = "The object is highlighted while its step runs, pulsing from its color to a grayer one and back (as long as it runs, or so many times and then lit, as its pulses say): the part itself glowing, a ring round a small one or an outline round a region, as its mark says; its style, color, strength, floor, desaturation, pulses and ring size are its settings.",
+                      About = "The object is highlighted while its step runs, pulsing (as long as it runs, or so many times and then lit, as its pulses say): the part itself glowing, a ring round a small one or an outline round a region, as its mark says; its style, color, strength, floor, pulses and ring size are its settings.",
                       Settings = new[] { nameof(TaskSettings.style), nameof(TaskSettings.mark), nameof(TaskSettings.color), nameof(TaskSettings.highlightStrength), nameof(TaskSettings.pulses),
-                                         nameof(TaskSettings.highlightFloor), nameof(TaskSettings.highlightDesaturation), nameof(TaskSettings.highlightEdge), nameof(TaskSettings.ringSize),
+                                         nameof(TaskSettings.highlightFloor), nameof(TaskSettings.highlightEdge), nameof(TaskSettings.ringSize),
                                          nameof(TaskSettings.highlightNeutral), nameof(TaskSettings.cueWhen) })]
     internal sealed class HighlightBehavior : IManifestBehavior
     {
@@ -39,19 +39,15 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>
         /// The colour a highlight by <paramref name="own"/> glows: its colour, as given, for a mark around the part (a ring, a
-        /// border: lines, which the cue blue is light enough to show) and for any colour set for it; for a part that glows
-        /// on its own surfaces while the colour is left at the cue blue, the delivery's highlight colour
-        /// (<see cref="Highlight.DefaultColor"/>, the deeper blue the DCC keys), and either at the share of it a full
-        /// highlight is added at (<see cref="TaskSettings.highlightStrength"/>). Light added to a surface reads far paler
-        /// than a line of it: the cue blue, added whole, washed a red door white, and the deeper blue lavender.
+        /// border); for a part that glows on its own surfaces, at the share of it a full highlight is added at
+        /// (<see cref="TaskSettings.highlightStrength"/>: whole by default, as the DCC tool keys a highlight).
         /// </summary>
         /// <param name="own">The settings the highlight is built by.</param>
         internal static Color GlowColor(TaskSettings own)
         {
             if (own.mark != HighlightMark.Full) return own.color;
-            Color glow = own.color == Indicators.Indicator.DefaultColor ? Highlight.DefaultColor : own.color;
             float share = Mathf.Clamp01(own.highlightStrength);
-            return new Color(glow.r * share, glow.g * share, glow.b * share, glow.a);
+            return new Color(own.color.r * share, own.color.g * share, own.color.b * share, own.color.a);
         }
 
         /// <summary>Whether the plan's highlight rows of the node at <paramref name="path"/> give it more than one look (its mark, its colour, its pulses).</summary>
@@ -100,16 +96,12 @@ namespace M3trik.Unitytk.Kits.Tasks
                 // its size on screen; the user's next act never goes out.
                 bool around = own.mark != HighlightMark.Full;
                 MarkShape shape = ShapeOf(own.mark);
-                // Its pulse's low point, on what is acted on or only looked at: how much of it shows there (1: all of it;
-                // 0: the part's own look) and how far toward gray its color is.
-                float floor = own.highlightFloor;
+                float floor = own.highlightFloor;  // its low point, on what is acted on or only looked at (0: the part's own look)
                 Color color = GlowColor(own);
                 Highlight glow = RenderEffectsActions.AddHighlight(node, pulse, ctx: ctx, halo: around, floor: floor, color: color,
                                                                    ringEdge: own.highlightEdge, shape: shape, ringSize: own.ringSize,
-                                                                   neutral: own.highlightNeutral, pulseCount: own.pulses, ease: own.cueEase,
-                                                                   desaturation: own.highlightDesaturation);
+                                                                   neutral: own.highlightNeutral, pulseCount: own.pulses, ease: own.cueEase);
                 RenderEffectsActions.SetPulse(glow, pulse, ctx);
-                RenderEffectsActions.SetDesaturation(glow, own.highlightDesaturation, ctx);
                 RenderEffectsActions.SetEase(glow, own.cueEase, ctx);
                 RenderEffectsActions.SetRingEdge(glow, own.highlightEdge, ctx);
                 if (LooksDiffer(scene, path))

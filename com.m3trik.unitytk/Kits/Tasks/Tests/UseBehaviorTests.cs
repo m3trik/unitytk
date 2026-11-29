@@ -291,11 +291,9 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var signGlow = _instance.transform.Find("SIGN").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
             // The kit's default mark is the part itself glowing (the user, 2026-11-28: "on most things we want a full
             // highlight"); this held the earlier default, a mark around every part, and no floor on a look, and failed.
-            Assert.That((boxGlow.halo, boxGlow.pulseFloor, boxGlow.pulseDesaturation, boxGlow.intensity, boxGlow.On),
-                        Is.EqualTo((false, kit.highlightFloor, kit.highlightDesaturation, 1f, true)),
-                        "the user's next act: the box itself glowing, its pulse's low point and color its settings'");
-            Assert.That((signGlow.halo, signGlow.pulseFloor, signGlow.pulseDesaturation, signGlow.intensity),
-                        Is.EqualTo((false, kit.highlightFloor, kit.highlightDesaturation, 1f)),
+            Assert.That((boxGlow.halo, boxGlow.pulseFloor, boxGlow.intensity, boxGlow.On), Is.EqualTo((false, kit.highlightFloor, 1f, true)),
+                        "the user's next act: the box itself glowing, its pulse's low point its settings'");
+            Assert.That((signGlow.halo, signGlow.pulseFloor, signGlow.intensity), Is.EqualTo((false, kit.highlightFloor, 1f)),
                         "a part only pointed out is marked as plainly, by the same settings");
             UnityEngine.Object.DestroyImmediate(kit);
             var sequence = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>();

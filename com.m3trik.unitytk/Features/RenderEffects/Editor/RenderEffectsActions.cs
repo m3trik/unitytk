@@ -194,14 +194,13 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="neutral">Draw the part neutral while it glows on it (<see cref="Highlight.neutral"/>).</param>
         /// <param name="pulseCount">How many times it pulses, then holds lit (<see cref="Highlight.pulseCount"/>; -1: as long as it is on).</param>
         /// <param name="ease">How long it takes to fade in and out as it is switched, in seconds (<see cref="Highlight.ease"/>; 0: at once).</param>
-        /// <param name="desaturation">How far its pulse takes its color toward gray at its low point (<see cref="Highlight.pulseDesaturation"/>, 0 to 1; 0: its color as it is).</param>
         /// <returns>The Highlight; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static Highlight AddHighlight(GameObject node, bool pulse = true, bool startEnabled = false, OpContext ctx = null,
                                              bool halo = false, float floor = 0f, float intensity = 1f, Color? color = null, bool ringEdge = false,
                                              MarkShape shape = MarkShape.Auto, float ringSize = 0f, bool neutral = false,
-                                             int pulseCount = EffectRecipeDefaults.PulseCount, float ease = 0f, float desaturation = 0f)
+                                             int pulseCount = EffectRecipeDefaults.PulseCount, float ease = 0f)
         {
             InScene(node);
             Highlight existing = node.GetComponent<Highlight>();
@@ -215,7 +214,6 @@ namespace M3trik.Unitytk.RenderEffects
             highlight.shape = shape;
             if (halo) highlight.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
             highlight.pulseFloor = Mathf.Clamp01(floor);
-            highlight.pulseDesaturation = Mathf.Clamp01(desaturation);
             highlight.ringEdge = ringEdge;
             highlight.ringSize = Mathf.Max(0f, ringSize);
             highlight.neutral = neutral;
@@ -246,24 +244,6 @@ namespace M3trik.Unitytk.RenderEffects
             if (glow == null || glow.pulseCount == count) return false;
             if (ctx != null && !ctx.ShouldChange(glow, PulsesSaid(count))) return true;
             glow.pulseCount = count;
-            ctx.Edited(glow);
-            return true;
-        }
-
-        /// <summary>
-        /// Have <paramref name="glow"/>'s pulse take its color <paramref name="share"/> of the way toward gray at its low
-        /// point and back (<see cref="Highlight.pulseDesaturation"/>; 0: its color as it is). One so already gets nothing.
-        /// </summary>
-        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
-        /// <param name="share">How far toward gray, 0 to 1; outside that, the nearer end.</param>
-        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
-        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
-        public static bool SetDesaturation(Highlight glow, float share, OpContext ctx = null)
-        {
-            share = Mathf.Clamp01(share);
-            if (glow == null || Mathf.Approximately(glow.pulseDesaturation, share)) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, share > 0f ? $"pulse {share:0.##} of the way toward gray" : "pulse in its color as it is")) return true;
-            glow.pulseDesaturation = share;
             ctx.Edited(glow);
             return true;
         }

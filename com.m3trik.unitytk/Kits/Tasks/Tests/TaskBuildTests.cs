@@ -157,25 +157,30 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             // The maintainer (2026-11-28): "Do all highlight types (ring, outline, etc) pulse (they should by default)?"
             Assert.That(glow.pulse, Is.True, "by default it pulses, even where the user only looks (they act on each latch, not on the pair)");
             Assert.That(glow.pulseFloor, Is.EqualTo(_settings.highlightFloor), "its low point its settings', as every pulsing highlight's is");
-            Assert.That(glow.pulseDesaturation, Is.EqualTo(_settings.highlightDesaturation), "and how far its color goes gray there");
-            // The user (2026-11-28): at a floor of 0.4 the pulses "don't seem quite as pronounced as they should be"; at 0 (to the
-            // part's own look between beats) "too pronounced. make the default highlight a bit more standard": 0.3 then.
-            // The user (2026-11-29): "we might use a slightly more saturated blue for our highlights: that way they can pulse
-            // from their blue to a desaturated blue": the pulse a swing in its color, the highlight whole the whole time.
+            // The user (2026-11-29), asked which blue and which pulse: "Let's use the same default highlight settings as the
+            // mayatk/tentacle highlight tool", for the rings, outlines and arrows too ("#0054DD for everything"), and the rings
+            // fading fully as its glow does. That tool keys pythontk's effect recipe: its bright color added whole, falling to
+            // its dim (black: nothing) between beats, at the recipe's cadence, which a plain Highlight takes by default.
             var fresh = ScriptableObject.CreateInstance<TaskSettings>();
-            Assert.That((fresh.highlightFloor, fresh.highlightDesaturation), Is.EqualTo((TaskSettings.DefaultHighlightFloor, TaskSettings.DefaultHighlightDesaturation)),
-                        "its defaults are the kit's own");
-            Assert.That((fresh.highlightFloor, fresh.highlightDesaturation), Is.EqualTo((1f, 0.65f)),
-                        "by default it never fades between beats: its color goes 65% of the way to gray and back");
-            Object.DestroyImmediate(fresh);
-            // Walked 2026-11-28: a full highlight in the cue blue, light added to the part's surfaces, washed a red door white.
-            Color blue = M3trik.Unitytk.RenderEffects.Highlight.DefaultColor;
-            float share = ScriptableObject.CreateInstance<TaskSettings>().highlightStrength;
-            Assert.That(share, Is.EqualTo(0.25f), "a full highlight is added at a quarter of its colour by default");
-            Assert.That(glow.color, Is.EqualTo(new Color(blue.r * share, blue.g * share, blue.b * share, blue.a)).Using(UnityEngine.TestTools.Utils.ColorEqualityComparer.Instance),
-                        "a part glowing on its own surfaces glows the delivery's highlight blue while the colour is left at the cue blue, at that share: a tint, never a wash");
-            Assert.That(ScriptableObject.CreateInstance<TaskSettings>().color, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultColor),
-                        "the cue blue, every cue's default");
+            var plain = new GameObject("plain").AddComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            try
+            {
+                Assert.That((fresh.highlightFloor, fresh.highlightStrength), Is.EqualTo((plain.pulseFloor, 1f)),
+                            "a pulse that falls to nothing between beats, its color added whole: the DCC tool's");
+                Assert.That(TaskSettings.DefaultHighlightFloor, Is.EqualTo(fresh.highlightFloor), "its default the kit's own constant");
+                var near = new UnityEngine.TestTools.Utils.ColorEqualityComparer(0.002f);
+                Assert.That(fresh.color, Is.EqualTo(plain.color).Using(near), "every cue's default is the DCC tool's highlight color (#0054DD)");
+                Assert.That(fresh.color, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultColor), "an arrow's alike: one color");
+                Assert.That(glow.color, Is.EqualTo(plain.color).Using(near), "a part glowing on its own surfaces glows as a delivery's highlight does");
+                Assert.That((glow.colorDim, glow.pulsePeriod, glow.pulseDuty, glow.pulseRamp),
+                            Is.EqualTo((plain.colorDim, plain.pulsePeriod, plain.pulseDuty, plain.pulseRamp)),
+                            "falling to the recipe's dim color, at the recipe's cadence");
+            }
+            finally
+            {
+                Object.DestroyImmediate(plain.gameObject);
+                Object.DestroyImmediate(fresh);
+            }
             // The user (2026-11-28): "the border highlights are a nice option, but it shouldn't be default. on most things we
             // want a full highlight"; rings "there might be one or two actual cases where we need them".
             Assert.That(glow.halo, Is.False, "by default the part itself glows (a full highlight): no ring, no border");

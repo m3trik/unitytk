@@ -455,27 +455,6 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(glow.pulseCount, Is.EqualTo(3), "the look's count, from its step's start");
         }
 
-        // How far a pulse takes its color toward gray is made with its highlight, so a dry run plans what its live run
-        // makes with nothing set after it, and set on one made before.
-        [Test]
-        public void A_pulses_desaturation_is_made_with_its_highlight_and_set_on_one_made_before()
-        {
-            Highlight made = RenderEffectsActions.AddHighlight(_door, true);
-            Assert.That(made.pulseDesaturation, Is.EqualTo(0f), "none by default: the delivery's pulse");
-            UnityEngine.Object.DestroyImmediate(made);
-            var plan = new OpContext(dryRun: true);
-            Assert.That(RenderEffectsActions.AddHighlight(_door, true, ctx: plan, desaturation: 0.65f), Is.Null, "planned");
-            Assert.That(plan.Changes.Count(), Is.EqualTo(1), "one highlight planned, its desaturation with it");
-            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, desaturation: 0.65f);
-            Assert.That(glow.pulseDesaturation, Is.EqualTo(0.65f), "made with it");
-            Assert.That(RenderEffectsActions.SetDesaturation(glow, 0.65f), Is.False, "one so already gets nothing");
-            Assert.That(RenderEffectsActions.SetDesaturation(glow, 3f), Is.True);
-            Assert.That(glow.pulseDesaturation, Is.EqualTo(1f), "past 1 is 1");
-            Assert.That(RenderEffectsActions.SetDesaturation(glow, 0.2f, new OpContext(dryRun: true)), Is.True, "planned");
-            Assert.That(glow.pulseDesaturation, Is.EqualTo(1f), "a dry run changes nothing");
-            Assert.That(RenderEffectsActions.SetDesaturation(null, 0.2f), Is.False, "none to set: nothing");
-        }
-
         // A mark's shape is its author's (by size, a ring, an outline): made with its highlight, so a dry run plans what its
         // live run makes with nothing set after it, and set on one made before.
         [Test]
