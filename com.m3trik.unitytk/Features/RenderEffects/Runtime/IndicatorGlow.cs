@@ -27,24 +27,36 @@ namespace M3trik.Unitytk.RenderEffects
     /// its light is first lit before a camera, added over the scene where the pipeline's host has an additive switch
     /// (<see cref="IRenderPipelineHost.SetAdditive"/>: URP's), else blended over it as written (the Built-in pipeline's
     /// unlit shaders blend by their alpha alone): a player build includes it where the project's materials use it.
-    /// Where the pipeline has no host or the build no such shader, no card is drawn, said once. A light a Fade or
-    /// Highlight covers is that effect's, and has none. A card has no size cap, as the viewer's has none: a part given
+    /// Where the pipeline has no host or the build no such shader, no card is drawn, said once. A light under a Fade
+    /// glows as its part shows (the Fade writes its twin, the track's emission in it): its card's opacity times the
+    /// Fade's, none where the part is hidden, as the viewer's card takes its material's opacity; under a Highlight it
+    /// glows as ever. A card has no size cap, as the viewer's has none: a part given
     /// states is an indicator, and a large one glows <see cref="Halo"/> times its own size; a cap would change both
     /// twins together, the viewer's first.
     /// </remarks>
     public sealed class IndicatorGlow : IDisposable
     {
-        /// <summary>The least a lit indicator's glow covers on screen, in pixels across.</summary>
-        public const float MinPixels = 10f;
+        /// <summary>The least a lit indicator's glow covers on screen, in pixels across: enough for its colour and its
+        /// flashing to read from where a person stands, no more (at 10 a board's LEDs drew as balls several lenses wide).</summary>
+        public const float MinPixels = 6f;
 
-        /// <summary>The glow's width over its light's, close up: a halo just past the lens.</summary>
-        public const float Halo = 2.5f;
+        /// <summary>The glow's width over its light's, close up: a halo just past the lens (at 2.5 the card reached well
+        /// past the lens, and the panel a light sits flush in cut its far half away).</summary>
+        public const float Halo = 1.4f;
 
         /// <summary>Below this emission (its largest channel, linear) the light reads as off.</summary>
         public const float LitAbove = 0.01f;
 
         readonly EmissionTrack _track;
-        readonly List<(Renderer renderer, Color colour)> _cards = new List<(Renderer renderer, Color colour)>();
+        readonly List<(Renderer renderer, Color colour, Vector3 centre, float radius)> _cards = new List<(Renderer, Color, Vector3, float)>();
+        // Each mesh's lights of the track's material: its islands, measured once (Islands).
+        readonly Dictionary<(Mesh, Material), List<(Vector3 centre, float radius)>> _islands = new Dictionary<(Mesh, Material), List<(Vector3, float)>>();
+        readonly List<(Vector3 centre, float radius)> _unmeshed = new List<(Vector3, float)>(1);
+        readonly List<Renderer> _lights = new List<Renderer>();  // its scope's renderers wearing its material, whoever writes them
+        readonly List<Renderer> _found = new List<Renderer>();
+        EffectWriter _scannedFor;  // the track's writer the lights were found under: another (a rescan, a Fade's taking them) finds them again
+        Material _scannedMaterial;
+        bool _scanned;
         readonly MaterialPropertyBlock _colour = new MaterialPropertyBlock();
         readonly Dictionary<Mesh, (Vector3 centre, float radius)> _spheres = new Dictionary<Mesh, (Vector3, float)>();
         Material _material;
@@ -147,23 +159,144 @@ namespace M3trik.Unitytk.RenderEffects
         /// largest channel, at most 1); none where it is not. One list, filled again on each call: a frame allocates
         /// nothing.
         /// </summary>
-        internal List<(Renderer renderer, Color colour)> Cards()
+        internal List<(Renderer renderer, Color colour, Vector3 centre, float radius)> Cards()
         {
             _cards.Clear();
             EmissionTrack track = _track;
-            if (track == null || !track.Live || track.states.Count == 0 || track.writer == null) return _cards;
+            if (track == null || !track.Live || track.states.Count == 0 || track.material == null) return _cards;
             Color emission = track.Emission;
             float lit = Mathf.Max(emission.r, Mathf.Max(emission.g, emission.b));
             if (lit < LitAbove) return _cards;
-            var colour = new Color(emission.r, emission.g, emission.b, Mathf.Min(1f, lit));
-            IReadOnlyList<Renderer> renderers = track.writer.Renderers;
-            for (int r = 0; r < renderers.Count; r++)
+            if (!_scanned || _scannedFor != track.writer || _scannedMaterial != track.material) Scan(track);
+            for (int r = 0; r < _lights.Count; r++)
             {
-                Renderer renderer = renderers[r];
-                if (renderer != null && renderer.enabled && !renderer.forceRenderingOff && renderer.gameObject.activeInHierarchy)
-                    _cards.Add((renderer, colour));
+                Renderer renderer = _lights[r];
+                if (renderer == null || !renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy) continue;
+                float shown = Fade.AlphaAt(renderer.transform);
+                if (shown <= 0f) continue;
+                var colour = new Color(emission.r, emission.g, emission.b, Mathf.Min(1f, lit) * shown);
+                Transform at = renderer.transform;
+                Vector3 scale = at.lossyScale;
+                float largest = Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+                List<(Vector3 centre, float radius)> lights = Islands(renderer, track.material);
+                for (int i = 0; i < lights.Count; i++)
+                    _cards.Add((renderer, colour, at.TransformPoint(lights[i].centre), lights[i].radius * largest));
             }
             return _cards;
+        }
+
+        // The lights renderer draws of material, in its mesh's space: an island each of its submeshes' triangles wearing it
+        // (one mesh may hold many: a board's fourteen lights combined), measured once per mesh. Its bounds where it has no mesh.
+        List<(Vector3 centre, float radius)> Islands(Renderer renderer, Material material)
+        {
+            Mesh mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh
+                      : renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
+            if (mesh == null)
+            {
+                Bounds box = renderer.localBounds;
+                _unmeshed.Clear();
+                _unmeshed.Add((box.center, box.extents.magnitude));
+                return _unmeshed;
+            }
+            if (_islands.TryGetValue((mesh, material), out List<(Vector3 centre, float radius)> found)) return found;
+            var submeshes = new List<int>();
+            Material[] worn = renderer.sharedMaterials;
+            for (int i = 0; i < worn.Length && i < mesh.subMeshCount; i++)
+                if (worn[i] != null && EffectWriter.Authored(worn[i]) == material) submeshes.Add(i);
+            found = Islands(mesh, submeshes);
+            _islands[(mesh, material)] = found;
+            return found;
+        }
+
+        /// <summary>
+        /// The separate lights the triangles of <paramref name="submeshes"/> of <paramref name="mesh"/> make: each island of
+        /// them (welded by position, a lens's hard edges splitting its vertices), a sphere in the mesh's space as three.js
+        /// measures one, about its box's centre and reaching its farthest vertex, as the viewer measures each light; a
+        /// submesh's bounds where a player cannot read the mesh (the editor reads every one).
+        /// </summary>
+        /// <param name="mesh">The mesh.</param>
+        /// <param name="submeshes">The submeshes wearing the light's material.</param>
+        internal static List<(Vector3 centre, float radius)> Islands(Mesh mesh, IReadOnlyList<int> submeshes)
+        {
+            var found = new List<(Vector3 centre, float radius)>();
+            if (submeshes.Count == 0) return found;
+            if (!mesh.isReadable && !Application.isEditor)
+            {
+                foreach (int s in submeshes)
+                {
+                    Bounds box = mesh.GetSubMesh(s).bounds;
+                    found.Add((box.center, box.extents.magnitude));
+                }
+                return found;
+            }
+            var vertices = new List<Vector3>(mesh.vertexCount);
+            mesh.GetVertices(vertices);
+            var welded = new int[vertices.Count];
+            var at = new Dictionary<Vector3Int, int>();
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                Vector3 v = vertices[i] * 1e5f;  // one spot to a hundred-thousandth of a unit
+                var key = new Vector3Int(Mathf.RoundToInt(v.x), Mathf.RoundToInt(v.y), Mathf.RoundToInt(v.z));
+                if (!at.TryGetValue(key, out int w)) at[key] = w = at.Count;
+                welded[i] = w;
+            }
+            var root = new int[at.Count];
+            for (int i = 0; i < root.Length; i++) root[i] = i;
+            int Find(int x)
+            {
+                while (root[x] != x) x = root[x] = root[root[x]];
+                return x;
+            }
+            var corners = new List<int>();
+            var triangles = new List<int>();
+            foreach (int s in submeshes)
+            {
+                mesh.GetTriangles(triangles, s);
+                for (int t = 0; t + 2 < triangles.Count; t += 3)
+                {
+                    int a = Find(welded[triangles[t]]);
+                    root[Find(welded[triangles[t + 1]])] = a;
+                    root[Find(welded[triangles[t + 2]])] = a;
+                }
+                corners.AddRange(triangles);
+            }
+            var boxes = new Dictionary<int, Bounds>();
+            foreach (int v in corners)
+            {
+                int island = Find(welded[v]);
+                if (boxes.TryGetValue(island, out Bounds box)) box.Encapsulate(vertices[v]);
+                else box = new Bounds(vertices[v], Vector3.zero);
+                boxes[island] = box;
+            }
+            var far = new Dictionary<int, float>();
+            foreach (int v in corners)
+            {
+                int island = Find(welded[v]);
+                float d = (vertices[v] - boxes[island].center).sqrMagnitude;
+                if (!far.TryGetValue(island, out float most) || d > most) far[island] = d;
+            }
+            foreach (KeyValuePair<int, Bounds> island in boxes) found.Add((island.Value.center, Mathf.Sqrt(far[island.Key])));
+            return found;
+        }
+
+        // Find the lights again: every renderer in the track's scope wearing its material as authored, whether the track
+        // writes it or a Fade or Highlight over it does (wearing that effect's twin); none where another track leads it.
+        void Scan(EmissionTrack track)
+        {
+            _scanned = true;
+            _scannedFor = track.writer;
+            _scannedMaterial = track.material;
+            _lights.Clear();
+            if (!track.Leads()) return;
+            RenderEffect.ScopeOf(track).GetComponentsInChildren(true, _found);
+            foreach (Renderer renderer in _found)
+                foreach (Material worn in renderer.sharedMaterials)
+                    if (worn != null && EffectWriter.Authored(worn) == track.material)
+                    {
+                        _lights.Add(renderer);
+                        break;
+                    }
+            _found.Clear();
         }
 
         /// <summary>
@@ -186,16 +319,21 @@ namespace M3trik.Unitytk.RenderEffects
                 return;
             }
             if (camera == null || camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;
-            List<(Renderer renderer, Color colour)> cards = Cards();
+            List<(Renderer renderer, Color colour, Vector3 centre, float radius)> cards = Cards();
             if (cards.Count == 0 || !Ready(RenderPipelineHosts.Current)) return;
             Quaternion facing = camera.transform.rotation;  // the quad's front (-Z) toward the camera
-            var draw = new RenderParams(_material) { camera = camera, matProps = Colour(cards[0].colour, _colourProperty) };
+            Color shown = cards[0].colour;
+            var draw = new RenderParams(_material) { camera = camera, matProps = Colour(shown, _colourProperty) };
             for (int i = 0; i < cards.Count; i++)
             {
-                Renderer renderer = cards[i].renderer;
-                Sphere(renderer, _spheres, out Vector3 centre, out float radius);
-                Place(camera, centre, radius, out Vector3 position, out float size);
-                draw.layer = renderer.gameObject.layer;
+                var card = cards[i];
+                if (card.colour != shown)  // a light under a fade of its own: its own opacity
+                {
+                    shown = card.colour;
+                    draw.matProps = Colour(shown, _colourProperty);
+                }
+                Place(camera, card.centre, card.radius, out Vector3 position, out float size);
+                draw.layer = card.renderer.gameObject.layer;
                 Graphics.RenderMesh(draw, _quad, 0, Matrix4x4.TRS(position, facing, Vector3.one * size));
             }
         }

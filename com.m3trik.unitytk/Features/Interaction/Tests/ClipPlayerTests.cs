@@ -165,6 +165,75 @@ namespace M3trik.Unitytk.Interaction.Tests
             Assert.That(_lid.localPosition.x, Is.EqualTo(1.5f).Within(1e-4), "told not to wait: it plays at once, the holdable catching up");
         }
 
+        // The course's B08 (the user, 2026-11-28): "if i click the second screw to remove it before the first screw animation
+        // is finished, the tool use breaks": the tool left the first screw for the second while the first still turned, and
+        // went back to the hand under the second as the first ended.
+        [Test]
+        public void A_clip_asked_for_while_its_tool_works_for_another_waits_its_turn_and_the_other_hurries_to_its_end()
+        {
+            var finished = new List<string>();
+            _player.onFinished.AddListener(finished.Add);
+            var hand = new GameObject("hand").AddComponent<Hand>();
+            hand.transform.SetParent(_root.transform);
+            var tool = Child("TOOL").gameObject.AddComponent<Holdable>();
+            tool.enabled = false;  // brought where it goes at once: no frames move it here
+            hand.Take(tool);
+            _player.Play("Open", tool, _door);
+            _player.Advance(0.25f);
+            Assert.That(tool.WorkingAt, Is.SameAs(_door), "at work on the first");
+
+            _player.Play("Lift", tool, _lid);  // the next selected before the first is done
+            Assert.That(tool.WorkingAt, Is.SameAs(_door), "the tool stays on the first");
+            Assert.That(_player.IsPlaying("Lift"), Is.False, "the second waits its turn");
+            Assert.That(_player.Busy, "and is still to play");
+            _player.Play("Lift", tool, _lid);  // asked again: nothing more
+            _player.Advance(_player.hurrySeconds * 0.5f);
+            Assert.That(_door.localPosition.x, Is.GreaterThan(1.1f), "the first hurries: past where its own pace had it (0.85)");
+            Assert.That(finished, Is.Empty, "not ended yet: it plays its rest, fast, it does not jump");
+            _player.Advance(_player.hurrySeconds);
+            Assert.That(finished, Is.EqualTo(new[] { "Open" }), "the first ends");
+            Assert.That(_door.localPosition.x, Is.EqualTo(2f).Within(1e-4), "at its last pose");
+            Assert.That(_player.IsPlaying("Lift"), "then the second plays");
+            Assert.That(tool.WorkingAt, Is.SameAs(_lid), "the tool gone straight on to it");
+            Assert.That(hand.Holds(tool), "never let go between");
+            _player.Advance(1f);
+            Assert.That(finished, Is.EqualTo(new[] { "Open", "Lift" }), "at its own pace, to its end");
+            Assert.That(tool.WorkingAt, Is.Null, "the work done, it goes back to the hand");
+            Assert.That(_player.Busy, Is.False);
+
+            _player.Play("Open", tool, _door);
+            _player.Play("Open", tool, _door);  // the same one selected twice
+            _player.Advance(0.5f);
+            Assert.That(_door.localPosition.x, Is.EqualTo(1f).Within(1e-4), "at it already: not begun again, not hurried");
+        }
+
+        // The user (2026-11-28): the key, its last use in A01 done, flew back to the hand for the door's take and went to the
+        // cart only as the step ended. A clip that returns its tool sends it home as it ends, out of the hand.
+        [Test]
+        public void A_tool_the_clip_returns_goes_home_as_it_ends_not_back_to_the_hand()
+        {
+            var hand = new GameObject("hand").AddComponent<Hand>();
+            hand.transform.SetParent(_root.transform);
+            var tool = Child("TOOL").gameObject.AddComponent<Holdable>();
+            tool.transform.localPosition = new Vector3(0f, 5f, 0f);  // on its cart
+            tool.CaptureHome();
+            tool.enabled = false;  // brought where it goes at once: no frames move it here
+            hand.Take(tool);
+            _player.Find("Open").returns.Add(tool);
+            _player.Play("Open", tool, _door);
+            _player.Advance(5f);
+            Assert.That(hand.Holds(tool), Is.False, "out of the hand as the clip ends");
+            Assert.That(tool.WorkingAt, Is.Null, "its work done");
+            tool.Arrive();  // switched off, it takes no frames: its flight home done at once
+            Assert.That(Vector3.Distance(tool.transform.localPosition, new Vector3(0f, 5f, 0f)), Is.LessThan(1e-4f), "home, where it rests");
+
+            _player.Find("Open").returns.Clear();
+            hand.Take(tool);
+            _player.Play("Open", tool, _door);
+            _player.Advance(5f);
+            Assert.That(hand.Holds(tool), "a clip that does not return it gives it back to the hand, as before");
+        }
+
         // A lent holdable switched off never moved on (its LateUpdate is a frame's own), so the clip waited at its first
         // pose for good, and its end, which a step waits on, never came.
         [Test]
@@ -247,6 +316,31 @@ namespace M3trik.Unitytk.Interaction.Tests
         // How many clip layers the player's graph holds.
         int Layers() => ((System.Collections.IList)typeof(ClipPlayer)
             .GetField("_layers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(_player)).Count;
+
+        [Test]
+        public void A_clip_leaves_the_parts_it_only_holds_as_an_earlier_clip_left_them()
+        {
+            // The course's plugs (2026-11-27): each plug's take keys both plugs, the other at the pose it holds, so pulling the
+            // second plug out put the first back in. Each layer writes only what its clip moves (Entry.moves; Entry.holds off).
+            AnimationClip Both(string name, string moves, float to, string holds, float at)
+            {
+                var clip = new AnimationClip { name = name };
+                clip.SetCurve(moves, typeof(Transform), "localPosition.x", AnimationCurve.Linear(0f, 0f, 1f, to));
+                clip.SetCurve(holds, typeof(Transform), "localPosition.x", AnimationCurve.Constant(0f, 1f, at));
+                return clip;
+            }
+            _player.clips.Clear();
+            _player.clips.Add(new ClipPlayer.Entry { clip = Both("Upper", "DOOR", 2f, "LID", 0f), moves = { "DOOR" }, holds = { "LID" } });
+            _player.clips.Add(new ClipPlayer.Entry { clip = Both("Lower", "LID", 3f, "DOOR", 0f), moves = { "LID" }, holds = { "DOOR" } });
+            _player.Play("Upper");
+            _player.Advance(5f);
+            _player.Play("Lower");
+            _player.Advance(5f);
+            Assert.That((_door.localPosition.x, _lid.localPosition.x), Is.EqualTo((2f, 3f)), "each where its own clip left it");
+            _player.Play("Upper");  // played again: its layer moves above, and still holds nothing back
+            _player.Advance(5f);
+            Assert.That(_lid.localPosition.x, Is.EqualTo(3f).Within(1e-4), "a layer moved over another keeps its own mask");
+        }
 
         [Test]
         public void A_clip_played_again_takes_the_place_of_its_finished_layer_and_the_poses_stand()

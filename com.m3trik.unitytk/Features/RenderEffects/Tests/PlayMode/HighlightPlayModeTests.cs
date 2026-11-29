@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             var highlight = node.AddComponent<Highlight>();
             highlight.intensity = 1f;
             highlight.pulse = true;
-            highlight.loop = true;
+            highlight.pulseCount = -1;
             highlight.pulsePeriod = 1f;
             highlight.pulseDuty = 0.5f;
             highlight.pulseRamp = 0.5f;
@@ -124,6 +124,31 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             yield return new WaitForSecondsRealtime(0.25f);
             Assert.That(game.Current, Is.EqualTo(gameAt), "game time stands still while paused: the pulse holds");
             Assert.That(real.Current - realAt, Is.GreaterThan(0.1f), "real time runs on: the pulse rises");
+        }
+
+        // scripts-a6's frame review (2026-11-28): a step's highlight was there in one frame and gone in the next. In Play Mode,
+        // where frames move it on, one with an ease comes in over its ease as it is switched on and, asked to go (a step's
+        // switch: Switching.Set), goes out over it and then switches itself off; nothing of its glow is left.
+        [UnityTest]
+        public IEnumerator With_an_ease_it_comes_in_over_frames_and_switched_off_goes_out_then_off()
+        {
+            GameObject node = _stage.Node("Cue");
+            node.SetActive(false);
+            var highlight = node.AddComponent<Highlight>();
+            highlight.intensity = 1f;
+            highlight.ease = 0.2f;
+            highlight.unscaledTime = true;
+            node.SetActive(true);
+            float first = highlight.Current;
+            Assert.That(first, Is.LessThan(0.2f), "next to nothing as it comes on");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Assert.That(highlight.Current, Is.EqualTo(1f).Within(1e-3f), "whole once it has come in");
+            M3trik.Unitytk.Contracts.Switching.Set(highlight, false);
+            Assert.That(highlight.enabled, Is.True, "asked to go: it eases out, still on");
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.That(highlight.Current, Is.LessThan(0.9f).And.GreaterThan(0f), "on its way out");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Assert.That(highlight.enabled, Is.False, "gone: it switched itself off");
         }
     }
 }

@@ -13,7 +13,8 @@ namespace M3trik.Unitytk.Kernel
     /// (<see cref="IRenderPipelineHost.SetBlended"/>). It writes a complete state --
     /// the shader, every map slot (cleared first), the values, keywords, alpha mode,
     /// faces and the maps' tiling -- so nothing an earlier mapping left behind survives,
-    /// and it never assigns a shader of its own or a property block. What the target
+    /// and it never assigns a shader of its own (but to a shaped ghost's twin, its shader's ghost,
+    /// <see cref="GhostOf"/>) or a property block. What the target
     /// cannot show is said, one sentence each, in the losses a caller passes. It also
     /// makes a material's twins (<see cref="Twin"/>: its copy in a state an effect asks
     /// for -- blended, glowing or emitting -- by the pipeline's own switches) and writes
@@ -140,7 +141,9 @@ namespace M3trik.Unitytk.Kernel
         /// A twin of <paramref name="original"/> for <paramref name="state"/>: a copy that
         /// differs only by what the state switches, through <paramref name="host"/>'s table
         /// and blend switch -- blended for <see cref="TwinState.Blended"/> (a material
-        /// already drawn in a transparent queue stays as it is), its emission on and its
+        /// already drawn in a transparent queue stays as it is), and for <see cref="TwinState.Shaped"/> drawn by its
+        /// shader's ghost (<see cref="GhostOf"/>; one with none fades evenly, said in <paramref name="losses"/>), its
+        /// emission on and its
         /// emission map set aside for <see cref="TwinState.Glowing"/>, its emission on and
         /// its map kept for <see cref="TwinState.Emitting"/> (<see cref="Normalized"/>: a
         /// glow takes the place of an emission). An effect instances it while the effect
@@ -168,6 +171,7 @@ namespace M3trik.Unitytk.Kernel
             if (table == null || state == TwinState.None) return null;
             var twin = new Material(original) { name = $"{original.name} ({TwinLabel(state)})" };
             string shader = original.shader != null ? original.shader.name : "its shader";
+            if ((state & TwinState.Shaped) != 0) Ghost(twin, losses);
             if ((state & TwinState.Blended) != 0 && twin.renderQueue <= (int)RenderQueue.GeometryLast
                 && !host.SetBlended(twin, true))
                 losses?.Add($"{shader} has no blend switch the {host.Name} pipeline's host knows: an opacity below 1 is not shown");
@@ -210,32 +214,106 @@ namespace M3trik.Unitytk.Kernel
         /// keys its twins by this.
         /// </summary>
         public static TwinState Normalized(TwinState state)
-            => (state & TwinState.Glowing) != 0 ? state & ~TwinState.Emitting : state;
+        {
+            if ((state & TwinState.Shaped) != 0) state |= TwinState.Blended;  // a shaped see-through is a blended one
+            return (state & TwinState.Glowing) != 0 ? state & ~TwinState.Emitting : state;
+        }
+
+        /// <summary>What every shader's ghost is named under (<see cref="GhostOf"/>).</summary>
+        public const string GhostPrefix = "Hidden/m3trik/Ghost/";
+
+        /// <summary>
+        /// The name of <paramref name="shader"/>'s ghost: the shader a shaped see-through's twin wears
+        /// (<see cref="TwinState.Shaped"/>), the shader itself with its output's opacity graded from the part's middle to its
+        /// rim and a depth pass before it, for a part drawn by its nearest surface alone. Built-in's Standard has one
+        /// (<c>GhostStandard.shader</c>); URP's Lit, and every Lit made of it (the Lightmaps feature's Baked Lit), have one
+        /// made of the project's own Lit on import. A twin holds its ghost, so a player build keeps it.
+        /// </summary>
+        /// <param name="shader">The shader's name (<c>Standard</c>, <c>Universal Render Pipeline/Lit</c>).</param>
+        public static string GhostOf(string shader) => GhostPrefix + shader;
+
+        // Its shader's ghost on a twin, its queue kept (the blend switch then sets it); a shader with none is left, and
+        // its ghost fades evenly.
+        static void Ghost(Material twin, ICollection<string> losses)
+        {
+            string own = twin.shader != null ? twin.shader.name : null;
+            Shader ghost = own != null ? Shader.Find(GhostOf(own)) : null;
+            if (ghost == null)
+            {
+                losses?.Add($"{own ?? "its shader"} has no ghost ({GhostOf(own ?? "<its shader>")}): a shaped ghost fades evenly");
+                return;
+            }
+            int queue = twin.renderQueue;
+            twin.shader = ghost;
+            twin.renderQueue = queue;
+        }
+
+        /// <summary>
+        /// Write a shaped ghost's values onto <paramref name="twin"/> (a <see cref="TwinState.Shaped"/> twin's instance;
+        /// a twin no ghost draws, <see cref="GhostOf"/>, is left): its part's box (<paramref name="space"/>, world to
+        /// the box, -1 to 1 on each axis), its rim's opacity over its middle's (<paramref name="rim"/>: 1 an even
+        /// see-through), the share of the way in from its rim the grade spans (<paramref name="falloff"/>), and whether it
+        /// shows its nearest surface alone (<paramref name="nearest"/>: its depth drawn first). Values alone, as
+        /// <see cref="SetTwinValues"/> writes them.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="twin"/> is null.</exception>
+        public static void SetShape(Material twin, Matrix4x4 space, float rim, float falloff, bool nearest)
+        {
+            if (twin == null) throw new ArgumentNullException(nameof(twin));
+            if (twin.shader == null || !twin.shader.name.StartsWith(GhostPrefix, StringComparison.Ordinal)) return;
+            twin.SetMatrix("_GhostSpace", space);
+            twin.SetFloat("_GhostRim", Mathf.Max(0f, rim));
+            twin.SetFloat("_GhostFalloff", Mathf.Clamp01(falloff));
+            twin.SetFloat("_GhostDepth", nearest ? 1f : 0f);
+        }
+
+        /// <summary>
+        /// The base colour a neutral twin shows (<see cref="SetTwinValues"/>), as a material stores colour: a mid gray, its
+        /// map set aside, so a glow added to it reads as its own colour whatever the part's (a red door glows blue, not pink).
+        /// </summary>
+        public static readonly Color NeutralColor = new Color(0.5f, 0.5f, 0.5f, 1f);
 
         /// <summary>
         /// Write an effect's values onto <paramref name="twin"/>, an instance of
         /// <paramref name="original"/>'s twin: its opacity, the original's times
         /// <paramref name="alpha"/>, and, when given, its <paramref name="emission"/> (linear
-        /// RGB, above 1 where brighter), each where the shader has the slot. Values alone,
+        /// RGB, above 1 where brighter), each where the shader has the slot; its base colour and map
+        /// the original's, or, <paramref name="neutral"/>, <see cref="NeutralColor"/> and none. Values alone,
         /// never a keyword, pass or queue, so the instance keeps its template's variant. For
         /// a shader the table names it allocates nothing (an effect writes it every frame its
         /// value moves); another's main colour is looked up by name.
         /// </summary>
         /// <param name="host">The render pipeline's host, or null: nothing is written.</param>
+        /// <param name="neutral">Show a neutral base (<see cref="NeutralColor"/>, no map) in place of the original's.</param>
         /// <exception cref="ArgumentNullException"><paramref name="twin"/> or <paramref name="original"/> is null.</exception>
-        public static void SetTwinValues(Material twin, Material original, IRenderPipelineHost host, float alpha, Color? emission)
+        public static void SetTwinValues(Material twin, Material original, IRenderPipelineHost host, float alpha, Color? emission, bool neutral = false)
+            => SetTwinValues(twin, original, host, alpha, emission, neutral ? 1f : 0f);
+
+        /// <summary>
+        /// <see cref="SetTwinValues(Material, Material, IRenderPipelineHost, float, Color?, bool)"/>, its base
+        /// <paramref name="neutral"/> of the way from the original's colour to <see cref="NeutralColor"/> (0 to 1: a
+        /// highlight easing in or out), its map the original's until the base is wholly neutral (a map cannot be weighed
+        /// in a twin: it goes once the colour has, where a glow at its peak covers it).
+        /// </summary>
+        /// <param name="neutral">How far its base is neutral, 0 (the original's) to 1 (<see cref="NeutralColor"/>, no map).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="twin"/> or <paramref name="original"/> is null.</exception>
+        public static void SetTwinValues(Material twin, Material original, IRenderPipelineHost host, float alpha, Color? emission, float neutral)
         {
             if (twin == null) throw new ArgumentNullException(nameof(twin));
             if (original == null) throw new ArgumentNullException(nameof(original));
             LitTable table = host?.Lit;
             if (table == null) return;
             alpha = Mathf.Clamp01(alpha);
-            bool slot = Opacity(twin, original, table.BaseColor, alpha);
-            slot |= Opacity(twin, original, table.UnlitColor, alpha);
-            Opacity(twin, original, table.MetaColor, alpha);
+            neutral = Mathf.Clamp01(neutral);
+            bool slot = Opacity(twin, original, table.BaseColor, alpha, neutral);
+            slot |= Opacity(twin, original, table.UnlitColor, alpha, neutral);
+            Opacity(twin, original, table.MetaColor, alpha, neutral);
             // A shader the table does not name (a feature's own): its main colour, as Unity's
             // Material.color reads it ([MainColor], else _Color).
-            if (!slot) Opacity(twin, original, MainColor(original.shader), alpha);
+            if (!slot) Opacity(twin, original, MainColor(original.shader), alpha, neutral);
+            BaseMap(twin, original, table.BaseMap, neutral);
+            BaseMap(twin, original, table.UnlitMap, neutral);
+            BaseMap(twin, original, table.MetaMap, neutral);
             if (!emission.HasValue || !Has(twin, table.EmissionColor)) return;
             Color e = emission.Value;
             e.a = 1f;
@@ -266,13 +344,23 @@ namespace M3trik.Unitytk.Kernel
                    && material.GetTexture(table.EmissionMap) != null;
         }
 
-        static bool Opacity(Material twin, Material original, string property, float alpha)
+        static bool Opacity(Material twin, Material original, string property, float alpha, float neutral = 0f)
         {
             if (!Has(twin, property) || !Has(original, property)) return false;
             Color c = original.GetColor(property);
+            if (neutral > 0f) c = new Color(Mathf.Lerp(c.r, NeutralColor.r, neutral), Mathf.Lerp(c.g, NeutralColor.g, neutral),
+                                            Mathf.Lerp(c.b, NeutralColor.b, neutral), c.a);
             c.a *= alpha;
             twin.SetColor(property, c);
             return true;
+        }
+
+        // A twin's base map: the original's, or none where its base is wholly neutral.
+        static void BaseMap(Material twin, Material original, string property, float neutral)
+        {
+            if (!Has(twin, property) || !Has(original, property)) return;
+            Texture own = neutral >= 1f ? null : original.GetTexture(property);
+            if (twin.GetTexture(property) != own) twin.SetTexture(property, own);
         }
 
         // The colour property a shader marks [MainColor], else _Color, else null.
@@ -284,12 +372,13 @@ namespace M3trik.Unitytk.Kernel
             return shader.FindPropertyIndex("_Color") >= 0 ? "_Color" : null;
         }
 
-        // The twin's name after its state: Blended, Glowing, Emitting, or Blended+ either.
+        // The twin's name after its state: Blended or Shaped, Glowing, Emitting, or Blended+ or Shaped+ either.
         static string TwinLabel(TwinState state)
         {
             string glow = (state & TwinState.Glowing) != 0 ? "Glowing" : (state & TwinState.Emitting) != 0 ? "Emitting" : null;
             if ((state & TwinState.Blended) == 0) return glow;
-            return glow == null ? "Blended" : "Blended+" + glow;
+            string see = (state & TwinState.Shaped) != 0 ? "Shaped" : "Blended";
+            return glow == null ? see : see + "+" + glow;
         }
 
         /// <summary>

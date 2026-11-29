@@ -347,7 +347,7 @@ namespace M3trik.Unitytk.ShadowPlane
             else
             {
                 if (missing.Count > 0)
-                    ImportLog.Warning(assetPath, $"shadows: {missing.Count} horizon map(s) the record names are not in the model's " +
+                    ImportLog.Warning(assetPath, $"shadows: {Core.Counted.Of(missing.Count, "horizon map")} the record names {(missing.Count == 1 ? "is" : "are")} not in the model's " +
                                                  $"media: {string.Join(", ", missing)}; their planes draw nothing. Re-export the file " +
                                                  "with its maps embedded.");
                 ImportLog.Info(assetPath, $"shadows: {wiredPlanes.Count} of {payload.planes.Count} shadow plane(s) bound.");

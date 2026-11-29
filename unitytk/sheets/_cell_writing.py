@@ -24,9 +24,10 @@ _UNSAID = ("advance", "buttons", "number_pad", "placard", "hold")
 #: The behaviors that are their targets and nothing else, and the word each is written as.
 _PLAIN = {
     "highlight": "highlight", "turn_on": "highlight", "take": "take", "return": "return", "select": "select",
-    "note": "note",
     "fade_in": "fade_in", "show": "fade_in", "fade_out": "fade_out",
 }
+#: The shown things a later row takes away, each the word it is written as and the setting saying it goes.
+_SHOWN = {"display": ("display", "pipShow"), "checklist": ("checklist", "checklistShow")}
 #: The behaviors whose choice ends their step: a teleport written after one happens as the step ends.
 _ENDS = ("pause", "goto", "exit", "quiz")
 #: The template's field (pythontk's ``ColumnMap``) each of a row's cells is written in.
@@ -103,6 +104,7 @@ class _CellWriting:
         section: Optional[Tuple[str, str]] = None
         shown: Dict[str, Dict[str, Any]] = {}  # what is on show, by behavior: its row's cells and its step
         self.ring: Optional[Dict[str, str]] = None  # a ring put up for the teleport that follows it
+        self.checks: List[str] = []  # the steps of the checks since the checklist on show
         for at, step in enumerate(self.plan.steps):
             if (step.section, step.section_title) != section:
                 section = (step.section, step.section_title)
@@ -121,15 +123,36 @@ class _CellWriting:
             page = fields.get("placard", "") or next(
                 ((a.fields or {}).get("label", "") for a in step.actions if a.behavior == "placard"), ""
             )
-            parts.append(dict(step=self.ids[step.id], name=step.name, voice=fields.get("voice", ""),
-                              placard=page, audio=self.audio.get(step.id, "")))
-            parts.extend(made)
+            head = dict(step=self.ids[step.id], name=step.name, voice=fields.get("voice", ""),
+                        placard=page, audio=self.audio.get(step.id, ""), notes=step.notes or "")
+            parts.append(head)
+            parts.extend(made)  # written once every step is read: a later row may still say until when on these
+        for behavior, on in shown.items():
+            self._ended(behavior, on, None)
         return [part if isinstance(part, list) else self._row(**part) for part in parts]
+
+    def _ended(self, behavior: str, on: Dict[str, Any], step) -> None:
+        """*on*, shown by *behavior*'s row, goes as *step* starts (None: it stayed to the task's end, as an old sheet's
+        shown thing did): its row says until when, where its word's default says otherwise."""
+        if step is not None:
+            until = "until=%s" % ("step" if on["step"] == step.id else self.ids[step.id])
+            on["cells"]["settings"] = "; ".join(filter(None, [on["cells"].get("settings", ""), until]))
+            return
+        # Left on show to the end: the default is a display's own step, a checklist's step after its last check.
+        last = self.plan.steps[-1].id if self.plan.steps else ""
+        if behavior == "checklist" and (not self.checks or self.checks[-1] == last):
+            return  # done with the last step (or never): the default is the old sheet's
+        if behavior == "display" and on["step"] == last:
+            return  # its step is the last: the default is the old sheet's
+        self._leave(on["step"], on["text"], "it stayed on show to the task's end, and a %s now goes %s: say until when "
+                                            "(Settings until=<a step's ID>), or leave it so" % (
+                                                _SHOWN[behavior][0], "after its last check" if behavior == "checklist" else "as its step ends"))
 
     def _action(self, at: int, step, action, ended: bool, shown) -> Optional[Dict[str, str]]:
         """One action's cells, or None where a cell sheet needs no row for it (or it ends a span)."""
         behavior, fields, settings = action.behavior, action.fields or {}, dict(action.settings or {})
-        cells = {"notes": action.text or "", "target": self._names(action.targets or ())}
+        # Its Notes: the old wording, which nothing reads, and the note rows beside it.
+        cells = {"notes": "; ".join(filter(None, [action.text or "", action.notes or ""])), "target": self._names(action.targets or ())}
         said: List[str] = []
         if behavior in _UNSAID:
             return None
@@ -139,15 +162,15 @@ class _CellWriting:
             return {"notes": action.text or ""}  # its words kept, for the person who says what it is
         if behavior in _PLAIN:
             cells["action"] = _PLAIN[behavior]
-        elif behavior == "indicate":
-            cells["action"] = "indicate"
+        elif behavior == "arrow":
+            cells["action"] = "arrow"
             arrows = fields.get("arrows") or []
             if len(arrows) == 1:  # the arrow an artist made: where it happens
                 said.append("where=%s" % self._names(arrows))
             elif arrows:
                 self._leave(step.id, action.text, "name each arrow on a row of its own: indicate <its part>, "
                                                   "Settings where=<its arrow>")
-        elif behavior == "set_state":
+        elif behavior == "set":
             cells["action"] = "set"
             said.append("state=%s" % fields.get("state", ""))
         elif behavior in ("use", "place", "play"):
@@ -164,7 +187,7 @@ class _CellWriting:
             if trigger == "HoldToPlay":
                 said.append("trigger=hold")
             elif trigger == "TimedPress":
-                seconds = settings.pop("pressSeconds", "")
+                seconds = settings.pop("hold", "")
                 if seconds:
                     said.append("hold=%s" % seconds)
                 else:  # never the kit's own default: the sheet says how long, or a person does
@@ -202,8 +225,9 @@ class _CellWriting:
             if self.ring is not None:  # the ring a row before it put up is this teleport's own
                 said.append("ring=%s" % self.ring.get("until", "step"))
                 self.ring = None
-        elif behavior in ("pip", "marker"):
-            hide = settings.pop("pipShow", "") == "Hide" or settings.pop("markerShow", "") == "Hide"
+        elif behavior in ("display", "marker", "checklist"):
+            hide = (settings.pop("pipShow", "") == "Hide" or settings.pop("markerShow", "") == "Hide"
+                    or settings.pop("checklistShow", "") == "Hide")
             if behavior == "marker" and not action.targets:
                 # A ring that names no viewpoint is the next teleport's: that row says how long it shows.
                 if not hide:
@@ -218,18 +242,22 @@ class _CellWriting:
                 if on is None:
                     self._leave(step.id, action.text, "nothing is on show for it to take away")
                 else:
-                    until = "until=%s" % ("step" if on["step"] == step.id else self.ids[step.id])
-                    on["cells"]["settings"] = "; ".join(filter(None, [on["cells"].get("settings", ""), until]))
+                    self._ended(behavior, on, step)
                 return None
-            if behavior == "pip":
-                cells["action"] = "pip"
-            else:  # a ring at a viewpoint the row names: left for a person, the teleport that goes there says it
+            if behavior == "marker":  # a ring at a viewpoint the row names: left for a person, the teleport that goes there says it
                 self._leave(step.id, action.text, "say the ring on the teleport that goes to %s: Settings ring=step"
                             % cells["target"])
                 return None
-            shown[behavior] = {"cells": cells, "step": step.id}
-        elif behavior in ("checklist", "check"):
+            if behavior in shown:  # what was on show: this one replaces it as its step starts
+                self._ended(behavior, shown.pop(behavior), step)
+            cells["action"] = _SHOWN[behavior][0]
+            if behavior == "checklist":
+                cells["label"] = fields.get("label", "")
+                self.checks = []
+            shown[behavior] = {"cells": cells, "step": step.id, "text": action.text}
+        elif behavior == "check":
             cells.update(action=behavior, label=fields.get("label", ""))
+            self.checks.append(step.id)
         else:
             cells["action"] = behavior
             self._leave(step.id, action.text, "no word is written for the behavior '%s'" % behavior)

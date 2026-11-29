@@ -63,6 +63,60 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         static PlacedSpot Arrow() => Object.FindObjectsByType<PlacedSpot>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                                            .First(s => s.key.StartsWith("indicate/"));
 
+        // Walked 2026-11-28 (the maintainer: "the tools are now being held too far away"): the hand's place set anew, a
+        // rebuild of the scene left the hand where its first build had put it: a rig in the scene was the scene's own, the
+        // build's own included. Where the rig stands stays a person's to keep (the test below).
+        [Test]
+        public void A_rebuild_brings_the_hand_of_the_rig_it_made_where_the_tasks_settings_say()
+        {
+            ManifestsActions.Build(_task, new OpContext());
+            Camera eyes = Camera.main;
+            var hand = eyes.GetComponentInChildren<M3trik.Unitytk.Interaction.Hand>();
+            Assert.That(hand.transform.localPosition, Is.EqualTo(_settings.handInView), "premise: the hand where the settings put it");
+            Vector3 start = eyes.transform.position;
+            _settings.handInView = new Vector3(0.1f, -0.1f, 0.3f);
+            _settings.startBack += 1f;
+            var plan = new OpContext(dryRun: true);
+            ManifestsActions.Build(_task, plan);
+            Assert.That(hand.transform.localPosition, Is.Not.EqualTo(_settings.handInView), "a dry run moves nothing");
+            ManifestsActions.Build(_task, new OpContext());
+            Assert.That(hand.transform.localPosition, Is.EqualTo(_settings.handInView), "its hand, where the settings now say");
+            Assert.That(eyes.transform.position, Is.EqualTo(start), "the rig stays where it stood: its start is set as it is made");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(_task, again);
+            Assert.That(again.Changes, Is.Empty, "and a build after that changes nothing");
+        }
+
+        // scripts-a6's frame review (2026-11-28): every cue popped, an arrow and a highlight there in one frame and gone in the
+        // next, a page's text swapped in one. The task's cue ease reaches each cue it builds (its arrows, its highlights, its
+        // placard), one setting, its default the arrow's own; 0 takes every ease away (a user who wants no motion); a dry run
+        // plans what its live run makes, and a build after that changes nothing.
+        [Test]
+        public void The_tasks_cue_ease_reaches_every_arrow_highlight_and_page_it_builds()
+        {
+            Assert.That(_settings.cueEase, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultEase), "the arrow's own, by default");
+            ManifestAssessment built = ManifestsActions.Build(_task, new OpContext());
+            M3trik.Unitytk.Indicators.Indicator[] arrows() => built.rows.SelectMany(r => r.parts).OfType<M3trik.Unitytk.Indicators.Indicator>().ToArray();
+            M3trik.Unitytk.RenderEffects.Highlight[] glows() => built.rows.SelectMany(r => r.parts).OfType<M3trik.Unitytk.RenderEffects.Highlight>().ToArray();
+            Assume.That(arrows().Length > 0 && glows().Length > 0, "premise: the sample points with arrows and highlights");
+            Assert.That(arrows().All(a => Mathf.Approximately(a.ease, _settings.cueEase)), "each arrow eases as the task says");
+            Assert.That(glows().All(h => Mathf.Approximately(h.ease, _settings.cueEase)), "each highlight too");
+            var placard = Object.FindAnyObjectByType<M3trik.Unitytk.Panels.Placard>();
+            Assert.That(placard.fade, Is.EqualTo(_settings.cueEase), "and its pages");
+
+            _settings.cueEase = 0f;  // no motion
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(_task, dry);
+            var live = new OpContext();
+            built = ManifestsActions.Build(_task, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))),
+                        "a dry run plans what its live run makes");
+            Assert.That(arrows().All(a => a.ease == 0f) && glows().All(h => h.ease == 0f) && placard.fade == 0f, "every cue at once");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(_task, again);
+            Assert.That(again.Changes, Is.Empty, "a build after that changes nothing");
+        }
+
         [Test]
         public void A_rebuild_places_and_builds_the_task_converges_and_keeps_what_was_adjusted()
         {
@@ -100,19 +154,48 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             ManifestsActions.Build(_task, new OpContext());
             const string latches = "CABINET|CABINET_LATCHES_GRP", bolt = "CABINET|BOLT_GRP";
             var glow = ManifestsActions.SceneOf(_task).Node(latches).GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
-            Assert.That((glow.pulse, glow.color), Is.EqualTo((false, M3trik.Unitytk.RenderEffects.Highlight.DefaultColor)),
-                        "by default: steady where the user only looks (they act on each latch, not on the pair), in the delivery's own highlight colour");
+            // The maintainer (2026-11-28): "Do all highlight types (ring, outline, etc) pulse (they should by default)?"
+            Assert.That(glow.pulse, Is.True, "by default it pulses, even where the user only looks (they act on each latch, not on the pair)");
+            Assert.That(glow.pulseFloor, Is.EqualTo(_settings.highlightFloor), "its low point its settings', as every pulsing highlight's is");
+            // The user (2026-11-28): at a floor of 0.4 the pulses "don't seem quite as pronounced as they should be"; at 0 (to the
+            // part's own look between beats) "too pronounced. make the default highlight a bit more standard": between the two,
+            // nearer the one that missed by a little.
+            Assert.That(ScriptableObject.CreateInstance<TaskSettings>().highlightFloor, Is.EqualTo(TaskSettings.DefaultHighlightFloor).And.EqualTo(0.3f),
+                        "by default it dims to three tenths of its peak between beats");
+            // Walked 2026-11-28: a full highlight in the cue blue, light added to the part's surfaces, washed a red door white.
+            Color blue = M3trik.Unitytk.RenderEffects.Highlight.DefaultColor;
+            float share = ScriptableObject.CreateInstance<TaskSettings>().highlightStrength;
+            Assert.That(share, Is.EqualTo(0.25f), "a full highlight is added at a quarter of its colour by default");
+            Assert.That(glow.color, Is.EqualTo(new Color(blue.r * share, blue.g * share, blue.b * share, blue.a)).Using(UnityEngine.TestTools.Utils.ColorEqualityComparer.Instance),
+                        "a part glowing on its own surfaces glows the delivery's highlight blue while the colour is left at the cue blue, at that share: a tint, never a wash");
+            Assert.That(ScriptableObject.CreateInstance<TaskSettings>().color, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultColor),
+                        "the cue blue, every cue's default");
+            // The user (2026-11-28): "the border highlights are a nice option, but it shouldn't be default. on most things we
+            // want a full highlight"; rings "there might be one or two actual cases where we need them".
+            Assert.That(glow.halo, Is.False, "by default the part itself glows (a full highlight): no ring, no border");
+            Assert.That(glow.neutral, Is.False, "over its own colours by default");
             var own = new OpContext();
-            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.highlightStyle), "pulse", own);  // as a sheet writes it
-            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.highlightColor), "#3399FF", own);
-            ManifestsActions.SetTune(_task, "B01", bolt, "fade_out", nameof(TaskSettings.fadeSeconds), "2.5", own);
-            ManifestsActions.SetTune(_task, "B01", "", "play", nameof(TaskSettings.playSpeed), "2", own);
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.style), "steady", own);  // as a sheet writes it
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.color), "#3399FF", own);
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.highlightEdge), "true", own);
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.mark), "ring", own);  // as a sheet writes it
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.ringSize), "0.05", own);  // the sheet's size
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.highlightNeutral), "true", own);
+            ManifestsActions.SetTune(_task, "B01", bolt, "fade_out", nameof(TaskSettings.fade), "2.5", own);
+            ManifestsActions.SetTune(_task, "B01", "", "play", nameof(TaskSettings.speed), "2", own);
             Assert.That(own.Issues.Select(i => i.message), Is.Empty);
             ManifestsActions.Build(_task, new OpContext());
 
-            Assert.That(glow.pulse, Is.True, "pulsing, as its style says");
+            Assert.That(glow.pulse, Is.False, "steady, as its style says");
             Assert.That(ColorUtility.ToHtmlStringRGB(glow.color), Is.EqualTo("3399FF"));
             Assert.That(glow.colorDim, Is.EqualTo(M3trik.Unitytk.RenderEffects.Highlight.DimOf(glow.color)), "its dim colour with it");
+            Assert.That(glow.ringEdge, "its ring's dark edge, as its own setting says (highlightEdge)");
+            Assert.That((glow.halo, glow.shape), Is.EqualTo((true, M3trik.Unitytk.RenderEffects.MarkShape.Ring)), "a ring, as its row's mark says, whatever its size");
+            Assert.That(glow.ringSize, Is.EqualTo(0.05f), "at least as wide as its row's size");
+            Assert.That(glow.neutral, Is.True, "drawn neutral while it glows, as its row asks");
+            ManifestsActions.SetTune(_task, "A01", latches, "highlight", nameof(TaskSettings.mark), "border", own);
+            ManifestsActions.Build(_task, new OpContext());
+            Assert.That((glow.halo, glow.shape), Is.EqualTo((true, M3trik.Unitytk.RenderEffects.MarkShape.Outline)), "a border: an outline along its edges");
             var fade = ManifestsActions.SceneOf(_task).Node(bolt).GetComponents<M3trik.Unitytk.RenderEffects.FadeTo>().Single(f => f.alpha == 0f);
             Assert.That(fade.seconds, Is.EqualTo(2.5f));
             var player = ManifestsActions.Placed(_task.delivery).GetComponent<M3trik.Unitytk.Interaction.ClipPlayer>();
@@ -172,9 +255,9 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var quiet = ManifestsActions.Assess(_task);
             var busy = quiet.steps.SelectMany(s => s.rows).Where(r => r.NeedsBuild)
                             .Select(r => $"{r.step} {r.behavior}: {string.Join(" | ", r.changes.Select(c => c.action))}").ToList();
-            Assert.That(busy.Where(row => !row.Contains(" indicate: ")), Is.Empty,
+            Assert.That(busy.Where(row => !row.Contains(" arrow: ") && !row.Contains(" take: ")), Is.Empty,
                         "what a person adjusted is no work for a build; only a field a behavior keeps as its object's own setting " +
-                        "(an arrow's size) waits on one, which keeps it as that");
+                        "(an arrow's size, a take's held pose) waits on one, which keeps it as that");
             Assert.That(quiet.adjusted.Count, Is.GreaterThan(40), "each is listed, before any build keeps it");
 
             var kept = new OpContext();
@@ -229,7 +312,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                         Is.EqualTo(new[] { "B01 use" }), "said on its row, which a build keeps them for");
             ManifestsActions.Build(_task, new OpContext());
             string[] kept = _task.tunes.Where(t => t.step == "B01").SelectMany(t => t.values).Select(v => v.name).ToArray();
-            Assert.That(kept, Is.SupersetOf(new[] { nameof(TaskSettings.playFrom), nameof(TaskSettings.playSpeed) }), "kept as the row's own");
+            Assert.That(kept, Is.SupersetOf(new[] { nameof(TaskSettings.playFrom), nameof(TaskSettings.speed) }), "kept as the row's own");
             Assert.That(kept, Has.No.Member(nameof(TaskSettings.playUntil)), "what was not changed is not kept");
             Assert.That(_task.tunes.Where(t => t.step == "B01").Select(t => (t.target, t.behavior, t.row)), Is.EqualTo(new[] { ("", "use", 3) }),
                         "under the row itself, never its object: the take is the row's whatever objects it names");
@@ -254,7 +337,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             // A Use or Place row offered its take's window and speed on every object it names (Settings for 'X'), and the build
             // read them for its first object alone: a value set on any other did nothing. The clip player keeps one entry a take.
             const string bolt = "CABINET|BOLT_GRP";
-            string[] take = { nameof(TaskSettings.playSpeed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) };
+            string[] take = { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) };
             foreach (string behavior in new[] { "use", "place" })
             {
                 string[] offered = ManifestsActions.Offered(_task, "B01", bolt, behavior, 3);
@@ -265,12 +348,12 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(ManifestsActions.Offered(_task, "B01", bolt, "use", 3), Does.Contain(nameof(TaskSettings.useTrigger)), "how one object plays it stays its own");
             Assert.That(ManifestsActions.Offered(_task, "B01", "", "play", 4), Is.EquivalentTo(take), "a Play row, which names no object, is offered its own");
             var refused = new OpContext();
-            Assert.That(ManifestsActions.SetTune(_task, "B01", bolt, "use", nameof(TaskSettings.playSpeed), "3", refused, 3), Is.False);
+            Assert.That(ManifestsActions.SetTune(_task, "B01", bolt, "use", nameof(TaskSettings.speed), "3", refused, 3), Is.False);
             Assert.That(refused.Issues.Select(i => i.code), Is.EqualTo(new[] { ManifestsActions.SettingCode }), "refused for one object, and said");
 
             var own = new OpContext();
-            Assert.That(ManifestsActions.SetTune(_task, "B01", "", "use", nameof(TaskSettings.playSpeed), "2", own, 3), Is.True);
-            Assert.That(ManifestsActions.SetTune(_task, "B01", "", "play", nameof(TaskSettings.playSpeed), "3", own), Is.True, "every Play row of the step");
+            Assert.That(ManifestsActions.SetTune(_task, "B01", "", "use", nameof(TaskSettings.speed), "2", own, 3), Is.True);
+            Assert.That(ManifestsActions.SetTune(_task, "B01", "", "play", nameof(TaskSettings.speed), "3", own), Is.True, "every Play row of the step");
             Assert.That(own.Issues, Is.Empty);
             ManifestsActions.Build(_task, new OpContext());
             M3trik.Unitytk.Interaction.ClipPlayer Player() => ManifestsActions.Placed(_task.delivery).GetComponent<M3trik.Unitytk.Interaction.ClipPlayer>();
@@ -284,7 +367,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(ManifestsActions.SetRowField(_task, "B01", bolt, "use", "clip", "B01_1", row: 3), Is.True);
             Assert.That(ManifestsActions.Offered(_task, "B01", bolt, "use", 3), Is.SupersetOf(take), "its row is the object's own");
             Assert.That(ManifestsActions.Offered(_task, "B01", bolt, "use", 3, wholeRow: true), Is.Empty);
-            Assert.That(ManifestsActions.SetTune(_task, "B01", bolt, "use", nameof(TaskSettings.playSpeed), "4", row: 3), Is.True);
+            Assert.That(ManifestsActions.SetTune(_task, "B01", bolt, "use", nameof(TaskSettings.speed), "4", row: 3), Is.True);
             ManifestsActions.Build(_task, new OpContext());
             Assert.That(Player().Find("B01_1").speed, Is.EqualTo(4f), "its own row's take, at its own speed");
         }
@@ -306,7 +389,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             ManifestAssessment quiet = ManifestsActions.Assess(_task);
             Assert.That(quiet.steps.SelectMany(s => s.rows).Where(r => r.NeedsBuild), Is.Empty, "a moved helper is no work for a build");
             var rows = quiet.steps.SelectMany(s => s.rows).Where(r => r.adjusted.Any(a => a.part == spot)).ToList();
-            Assert.That(rows.Select(r => r.behavior), Is.EqualTo(new[] { "indicate" }), "said on the row that placed it");
+            Assert.That(rows.Select(r => r.behavior), Is.EqualTo(new[] { "arrow" }), "said on the row that placed it");
             Assert.That(rows[0].Status, Is.EqualTo(ManifestStatus.Adjusted));
             Assert.That(rows[0].parts, Does.Contain(spot), "and held by it: Select, Edit and Revert reach it");
 
@@ -361,7 +444,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             // that the next build keeps a person's angle as the row's, and a scene built anew gives it again, was never seen.
             _settings.debugTools = false;
             const string door = "CABINET|DOOR_GRP";
-            Assert.That(ManifestsActions.SetAssigned(_task, "A02", door, "pip", true, new OpContext()), Is.True, "a picture of the door, added here");
+            Assert.That(ManifestsActions.SetAssigned(_task, "A02", door, "display", true, new OpContext()), Is.True, "a picture of the door, added here");
             ManifestsActions.Build(_task, new OpContext());
             string pip = TaskKit.PipName(ManifestsActions.Plan(_task, out _), _settings);
             Camera Lens() => GameObject.Find(pip).transform.Find("A02").GetComponent<M3trik.Unitytk.Panels.PipShot>().from.GetComponent<Camera>();
@@ -369,7 +452,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Lens().fieldOfView = 35f;  // as its inspector sets it
 
             ManifestsActions.Build(_task, new OpContext());
-            Assert.That(_task.TuneOf("A02", door, "pip")?.Get(nameof(TaskSettings.pipFieldOfView)), Is.EqualTo("35"), "kept as the row's own");
+            Assert.That(_task.TuneOf("A02", door, "display")?.Get(nameof(TaskSettings.pipFieldOfView)), Is.EqualTo("35"), "kept as the row's own");
             Assert.That(Lens().fieldOfView, Is.EqualTo(35f).Within(1e-4f), "and the camera keeps it");
             var settled = new OpContext(dryRun: true);
             ManifestsActions.Build(_task, settled);
@@ -558,9 +641,9 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(assessed.rows.Select(r => r.Status).Distinct(), Is.SubsetOf(new[] { ManifestStatus.Valid, ManifestStatus.Warned }));
             foreach (ManifestAssessment.Row row in assessed.rows.Where(r => r.behavior == "highlight"))
                 Assert.That(row.parts.OfType<M3trik.Unitytk.RenderEffects.Highlight>(), Is.Not.Empty, $"{row.step}: a highlight row holds its highlight");
-            foreach (ManifestAssessment.Row row in assessed.rows.Where(r => r.behavior == "indicate"))
+            foreach (ManifestAssessment.Row row in assessed.rows.Where(r => r.behavior == "arrow"))
                 Assert.That(row.parts.OfType<M3trik.Unitytk.Indicators.Indicator>(), Is.Not.Empty, $"{row.step}: an arrow row holds its arrow");
-            Assert.That(assessed.rows.Any(r => r.behavior == "highlight") && assessed.rows.Any(r => r.behavior == "indicate"), "the sample has both");
+            Assert.That(assessed.rows.Any(r => r.behavior == "highlight") && assessed.rows.Any(r => r.behavior == "arrow"), "the sample has both");
             foreach (ManifestAssessment.Step step in assessed.steps)
             {
                 Assert.That(step.parts.OfType<M3trik.Unitytk.Steps.Step>().Select(s => s.id), Is.EqualTo(new[] { step.id }), "a step holds its own step");
@@ -620,7 +703,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 var manifest = ScriptableObject.CreateInstance<Manifest>();
                 manifest.settings.Add(settings);
                 made.AddRange(new Object[] { root, settings, manifest });
-                var plan = SheetPlan.Read("{\"version\": 2, \"source\": {\"sheet\": \"" + name + ".csv\"}, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                var plan = SheetPlan.Read("{\"version\": 3, \"source\": {\"sheet\": \"" + name + ".csv\"}, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                           "{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"DOOR_GRP\"}}]}]}",
                                           name, out string refusal);
                 Assert.That(refusal, Is.Null);

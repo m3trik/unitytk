@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         const string PlanPath = "Assets/ManifestsActionsTests.plan.json";
 
         const string Json =
-            "{\"version\": 2, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+            "{\"version\": 3, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
             "{\"id\": \"S01\", \"name\": \"One\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_part\", \"text\": \"Part B\", \"targets\": [\"B\"], \"fields\": {\"value\": \"trigger\"}}]}," +
@@ -88,11 +88,66 @@ namespace M3trik.Unitytk.Manifests.Tests
             ManifestAssessment.BuildPlan plan = assessed.Plan();
             Assert.That((plan.steps, plan.create, plan.update, plan.needsYou, plan.shared), Is.EqualTo((2, 2, 0, 3, 1)));
             Assert.That(plan.Count, Is.EqualTo(3), "the steps a build changes, and one for what they share");
-            Assert.That(plan.Text(), Does.Contain("builds 2 row(s)").And.Contain("3 row(s) wait"));
+            Assert.That(plan.Text(), Does.Contain("builds 2 rows").And.Contain("3 rows wait"));
             Assert.That(assessed.Summary(), Does.Contain("2 to build").And.Contain("3 need you"));
-
             Assert.That(_root.GetComponentsInChildren<BoxCollider>(), Is.Empty, "an assessment changes nothing");
             Assert.That(SceneRoots.Find(TestKit.Root), Is.Null);
+        }
+
+        [Test]
+        public void A_summary_counts_each_row_under_its_own_word()
+        {
+            // scripts-a6's review of the demo (2026-11-28): "5 built, 31 to build" while every row read not built and
+            // nothing was in the scene: a row the delivery built and a row turned off were counted as built here.
+            var assessed = new ManifestAssessment();
+            assessed.steps.Add(new ManifestAssessment.Step { id = "A01" });
+            assessed.rows.Add(new ManifestAssessment.Row { unplaced = true });  // not built: nothing of it can be there yet
+            assessed.rows.Add(new ManifestAssessment.Row { state = ManifestAssessment.State.Upstream });
+            assessed.rows.Add(new ManifestAssessment.Row { off = true });
+            assessed.rows.Add(new ManifestAssessment.Row());  // built, as the sheet says
+            Assert.That(assessed.Summary(), Is.EqualTo("1 step, 4 rows: 1 built, 1 to build, 0 need you, 1 in the delivery, 1 off; 0 warnings"));
+        }
+
+        [Test]
+        public void A_summary_says_what_a_build_changes_that_no_row_says_and_every_warning_shown()
+        {
+            // scripts-a6's review of the demo (2026-11-28): after Read Again, "0 to build" beside Build (1) while B02 read
+            // to update (its own page, no row of it), and a row to update was counted as to build; "0 warnings" while B03
+            // read warning (its step's own note).
+            var part = new GameObject("part");
+            try
+            {
+                var assessed = new ManifestAssessment();
+                var change = new Core.Change { kind = "change", target = "page" };
+                var b01 = new ManifestAssessment.Row { step = "B01" };
+                b01.changes.Add(change);
+                b01.parts.Add(part);  // built, not as the sheet now says
+                var b02 = new ManifestAssessment.Step { id = "B02" };
+                b02.changes.Add(change);
+                b02.parts.Add(part);
+                var b03 = new ManifestAssessment.Step { id = "B03" };
+                b03.notes.Add("no spot was found");
+                var steps = new[] { new ManifestAssessment.Step { id = "B01" }, b02, b03 };
+                var rows = new[] { b01, new ManifestAssessment.Row { step = "B02" }, new ManifestAssessment.Row { step = "B03" } };
+                for (int i = 0; i < 3; i++)
+                {
+                    steps[i].rows.Add(rows[i]);
+                    assessed.steps.Add(steps[i]);
+                    assessed.rows.Add(rows[i]);
+                }
+                Assert.That(assessed.Plan().Count, Is.EqualTo(2), "Build (2): B01 and B02");
+                Assert.That(assessed.Warnings(), Is.EqualTo(1), "the step's own note is shown, so counted");
+                Assert.That(assessed.Summary(), Is.EqualTo(
+                    "3 steps, 3 rows: 2 built, 0 to build, 1 to update, 0 need you; B02 to update (its own parts); 1 warning"));
+                b01.changes.Clear();
+                b02.changes.Clear();
+                assessed.shared.changes.Add(change);
+                Assert.That(assessed.Summary(), Does.Contain("; what the steps share to build;"), "Build (1): what they share alone");
+            }
+            finally
+            {
+                Object.DestroyImmediate(part);
+            }
         }
 
         [Test]
@@ -278,7 +333,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         {
             // A marker shown then hidden in one step: one behavior, two rows on one line; an edit or a value is one row's.
             const string twice =
-                "{\"version\": 2, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"trigger\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -309,7 +364,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void Given_back_for_every_row_a_behavior_taken_away_from_one_row_comes_back()
         {
             const string twice =
-                "{\"version\": 2, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"two\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -527,6 +582,60 @@ namespace M3trik.Unitytk.Manifests.Tests
             }
             finally
             {
+                Object.DestroyImmediate(manifest);
+                AssetDatabase.DeleteAsset(Folder);
+            }
+        }
+
+        [Test]
+        public void A_model_its_plan_names_no_more_leaves_the_manifest_with_its_instance_and_its_staged_copy()
+        {
+            // The course's settings named a second model of placeholder cards nothing read, hidden by a name rule; the
+            // maintainer (2026-11-28): "The manifest should only do what is explicitly outlined in the manifest". Taken off
+            // the course's list, the model stayed: a build followed a re-export, never a list grown shorter.
+            const string Folder = "Assets/ManifestsActionsTests dropped";
+            AssetDatabase.CreateFolder("Assets", "ManifestsActionsTests dropped");
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            manifest.hideFlags = HideFlags.HideAndDontSave;
+            var cards = new GameObject("CARDS");
+            try
+            {
+                GameObject v1 = PrefabUtility.SaveAsPrefabAsset(_root, Folder + "/delivery v1.prefab");
+                GameObject model = PrefabUtility.SaveAsPrefabAsset(cards, Folder + "/cards.prefab");
+                Object.DestroyImmediate(cards);
+                AssetDatabase.CreateFolder(Folder, "cards_Media");
+                Object.DestroyImmediate(_root);
+                File.WriteAllText(Folder + "/task.plan.json", Json.Replace("delivery.fbx", "delivery v1.prefab, cards.prefab"));
+                AssetDatabase.ImportAsset(Folder + "/task.plan.json");
+                manifest.plan = AssetDatabase.LoadAssetAtPath<TextAsset>(Folder + "/task.plan.json");
+                manifest.delivery = v1;
+                manifest.extras.Add(model);
+                PrefabUtility.InstantiatePrefab(model);
+                ManifestsActions.Build(manifest, new OpContext());
+                Assert.That(ManifestsActions.Placed(model), Is.Not.Null, "premise: named, it is built and placed");
+                File.WriteAllText(Folder + "/task.plan.json", Json.Replace("delivery.fbx", "delivery v1.prefab"));  // staged again, named no more
+                AssetDatabase.ImportAsset(Folder + "/task.plan.json");
+
+                var dry = new OpContext(dryRun: true);
+                ManifestsActions.Build(manifest, dry);
+                Assert.That(manifest.extras, Has.Count.EqualTo(1), "a dry run plans it");
+                Assert.That(ManifestsActions.Placed(model), Is.Not.Null);
+                var live = new OpContext();
+                ManifestsActions.Build(manifest, live);
+                Assert.That(live.Changes.Select(c => (c.kind, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.action))), "the plan is the run");
+                Assert.That(manifest.extras, Is.Empty, "the manifest builds it no more");
+                Assert.That(ManifestsActions.Placed(model), Is.Null, "its instance is gone from the scene");
+                Assert.That(AssetDatabase.LoadMainAssetAtPath(Folder + "/cards.prefab"), Is.Null, "with its staged copy");
+                Assert.That(AssetDatabase.IsValidFolder(Folder + "/cards_Media"), Is.False, "and its media");
+                Assert.That(ManifestsActions.Placed(v1), Is.Not.Null, "the delivery stays");
+                var again = new OpContext(dryRun: true);
+                ManifestsActions.Build(manifest, again);
+                Assert.That(again.Changes.Where(c => c.kind == "delete"), Is.Empty, "once gone, nothing more to do");
+                _root = ManifestsActions.Placed(v1);
+            }
+            finally
+            {
+                if (cards != null) Object.DestroyImmediate(cards);
                 Object.DestroyImmediate(manifest);
                 AssetDatabase.DeleteAsset(Folder);
             }
@@ -1074,7 +1183,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 return scene.Source("S01");
             }
             string row(string extra) =>
-                "{\"version\": 2, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
+                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
                 extra + "}]}]}";
             string plain = Source(row(""));
             Assert.That(Source(row(", \"to\": \"S02\"")), Is.Not.EqualTo(plain), "the step it goes to");
@@ -1088,7 +1197,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void An_assessment_finds_only_the_fields_a_behavior_says_name_nodes_or_takes()
         {
             const string rows =
-                "{\"version\": 2, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Its tool is a word\", \"targets\": [\"A\"], \"fields\": {\"tool\": \"no node\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Its anchor is a node\", \"targets\": [\"A\"], \"fields\": {\"anchor\": \"NOPE\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"It plays a take\", \"targets\": [\"A\"], \"clip\": \"Z99\"}]}]}";
@@ -1103,7 +1212,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void A_setting_no_field_of_its_kit_holds_is_said_and_never_shares_a_name_with_a_rows_field()
         {
             const string rows =
-                "{\"version\": 2, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"], \"settings\": {\"sise\": 2}}]}]}";
             var build = new OpContext();
             ManifestAssessment built = ManifestsActions.Build(SheetPlan.Read(rows, "test", out _), _scene, build);
@@ -1257,6 +1366,50 @@ namespace M3trik.Unitytk.Manifests.Tests
             var gone = new OpContext();
             Assert.That(ManifestsActions.Build(manifest, gone), Is.Null);
             Assert.That(gone.Issues.Single().message, Does.Contain("is no longer loaded"));
+        }
+
+        // The play project made from scratch (2026-11-28): the first Build of a manifest made from its plan built the course into
+        // the template's open scene, no scene of its, and saved none of its own (course.unity); the next visit found no scene of it
+        // anywhere. A first build makes its scene, the course built anew there and saved; the open scene is left as it was.
+        [Test]
+        public void A_first_build_of_a_manifest_with_no_scene_yet_makes_its_scene_and_builds_there()
+        {
+            const string Other = "Assets/ManifestsActionsTests other.unity";
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(_root, PrefabPath);
+            Object.DestroyImmediate(_root);
+            File.WriteAllText(PlanPath, Json);
+            AssetDatabase.ImportAsset(PlanPath);
+            const string ManifestPath = "Assets/ManifestsActionsTests.manifest.asset";
+            var made = ScriptableObject.CreateInstance<Manifest>();
+            made.plan = AssetDatabase.LoadAssetAtPath<TextAsset>(PlanPath);
+            made.delivery = prefab;
+            made.scene = "Assets/ManifestsActionsTests.unity";
+            AssetDatabase.CreateAsset(made, ManifestPath);
+            AssetDatabase.SaveAssets();
+            try
+            {
+                // The open scene: another's, saved, holding nothing of it (a new project's template scene). Made before the manifest is
+                // read: a new scene unloads an asset nothing in it holds, a script's reference counting for nothing.
+                EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), Other);
+                Manifest manifest = AssetDatabase.LoadAssetAtPath<Manifest>(ManifestPath);
+                Assert.That((manifest.delivery != null, AssetDatabase.LoadAssetAtPath<SceneAsset>(manifest.scene) == null,
+                             ManifestsActions.Placed(manifest.delivery) == null), Is.EqualTo((true, true, true)),
+                            "premise: a delivery, no scene of its own made, nothing of it open");
+                Assert.That(ManifestsActions.MakesItsScene(manifest), "its first build is to make its scene");
+                var dry = new OpContext(dryRun: true);
+                ManifestsActions.Reset(manifest, discard: false, dry);
+                Assert.That(dry.Changes.Select(c => c.action), Has.Some.EqualTo("build the manifest anew"), "a dry run plans its new scene");
+                Assert.That(ManifestsActions.Reset(manifest, discard: false, new OpContext()), Is.Not.Null);
+                Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(manifest.scene), Is.Not.Null, "its scene made and saved");
+                Assert.That(UnityEngine.SceneManagement.SceneManager.GetActiveScene().path, Is.EqualTo(manifest.scene), "the course built there");
+                Assert.That(ManifestsActions.Placed(manifest.delivery), Is.Not.Null);
+                Assert.That(ManifestsActions.MakesItsScene(manifest), Is.False, "the next build builds in it");
+                Assert.That(EditorSceneManager.OpenScene(Other).GetRootGameObjects(), Is.Empty, "the scene that was open left as it was");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(Other);
+            }
         }
 
         [Test]

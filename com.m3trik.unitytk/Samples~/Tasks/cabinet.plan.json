@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "source": {
     "sheet": "cabinet.csv",
     "delivery": "cabinet.fbx",
@@ -18,18 +18,8 @@
       "fields": {
         "voice": "Welcome to the cabinet service task."
       },
+      "notes": "",
       "actions": [
-        {
-          "behavior": "note",
-          "text": "The cabinet stands in front of you with its tools on the table.",
-          "targets": [],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        },
         {
           "behavior": "advance",
           "text": "Auto Advance",
@@ -39,7 +29,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": "The cabinet stands in front of you with its tools on the table."
         }
       ]
     },
@@ -51,6 +42,7 @@
       "fields": {
         "voice": "Select 'Begin' to start."
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "pause",
@@ -63,7 +55,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -76,6 +69,7 @@
         "voice": "Unlock both latches with the key.",
         "hint": "-Bouncing arrow pointing at the key on the table"
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "highlight",
@@ -88,7 +82,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "teleport",
@@ -101,7 +96,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "take",
@@ -114,7 +110,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
@@ -131,7 +128,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
@@ -148,7 +146,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "return",
@@ -161,7 +160,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "advance",
@@ -172,10 +172,11 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "indicate",
+          "behavior": "arrow",
           "text": "-Bouncing arrow pointing at the key on the table",
           "targets": [
             "TABLE|KEY_GRP"
@@ -185,7 +186,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -198,6 +200,7 @@
         "voice": "Now open the door.",
         "placard": "Select the door to open it"
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "highlight",
@@ -210,7 +213,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
@@ -226,7 +230,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "advance",
@@ -237,7 +242,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -250,6 +256,7 @@
         "voice": "Remove the bolt with the wrench.",
         "hint": "-Bouncing arrow pointing at the wrench on the table"
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "highlight",
@@ -262,7 +269,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "teleport",
@@ -275,7 +283,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "take",
@@ -288,7 +297,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
@@ -305,7 +315,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "play",
@@ -319,7 +330,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "fade_out",
@@ -332,7 +344,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "return",
@@ -345,7 +358,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "advance",
@@ -356,10 +370,11 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "indicate",
+          "behavior": "arrow",
           "text": "-Bouncing arrow pointing at the wrench on the table",
           "targets": [
             "TABLE|WRENCH_GRP"
@@ -369,7 +384,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -381,6 +397,7 @@
       "fields": {
         "voice": "Press the button."
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "select",
@@ -393,7 +410,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -406,6 +424,7 @@
         "voice": "Did the lamp light?",
         "placard": "Did the lamp light?"
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "buttons",
@@ -418,7 +437,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "goto",
@@ -432,7 +452,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "goto",
@@ -446,7 +467,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -458,6 +480,7 @@
       "fields": {
         "voice": "That is not right. Try again."
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "goto",
@@ -471,7 +494,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -483,6 +507,7 @@
       "fields": {
         "voice": "Well done."
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "exit",
@@ -495,7 +520,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     }

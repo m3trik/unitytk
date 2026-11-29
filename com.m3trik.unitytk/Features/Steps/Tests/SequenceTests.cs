@@ -55,6 +55,49 @@ namespace M3trik.Unitytk.Steps.Tests
             Assert.That(end.enabled, Is.True);
         }
 
+        // A part that eases as it is switched, as a cue does: it says what it was asked.
+        sealed class EasedPart : MonoBehaviour, Contracts.IEasedSwitch
+        {
+            public bool easing;
+            public int stays;
+            public bool EaseOff() => easing = true;
+            public void Stay()
+            {
+                easing = false;
+                stays++;
+            }
+        }
+
+        // scripts-a6's frame review (2026-11-28): a step's arrow and highlight were there in one frame and gone in the next.
+        // A step switches its parts as Switching does: one that eases is asked to ease out as its step ends (it switches
+        // itself off once it has), and stays on, easing back, where the next step switches it on again; any other part
+        // goes at once; a rewind is at once for every part.
+        [Test]
+        public void A_part_that_eases_eases_out_as_its_step_ends_and_stays_where_the_next_step_switches_it_on()
+        {
+            Step first = Add("A01", false), second = Add("A02", false);
+            Add("A03", false);
+            var cue = first.gameObject.AddComponent<EasedPart>();
+            var plain = first.gameObject.AddComponent<Light>();
+            first.activates.Add(cue);
+            first.activates.Add(plain);
+            second.activates.Add(cue);
+            _sequence.Begin();
+            Assert.That(cue.enabled && plain.enabled, Is.True, "on while A01 runs");
+            _sequence.Next();
+            Assert.That(plain.enabled, Is.False, "any other part: off at once");
+            Assert.That((cue.enabled, cue.easing, cue.stays), Is.EqualTo((true, false, 1)),
+                        "asked to ease out as A01 ended, then to stay as A02 switched it on again: on throughout");
+            _sequence.Next();
+            Assert.That((cue.enabled, cue.easing), Is.EqualTo((true, true)), "easing out as A02 ended: it switches itself off");
+            cue.enabled = false;  // as it does once eased out
+            _sequence.GoTo("A01");
+            Assert.That(cue.enabled, Is.True, "switched on again: on");
+            Contracts.Switching.Set(plain, true);
+            Assert.That(plain.enabled, Is.True);
+            Contracts.Switching.Set(null, false);  // nothing to switch: nothing
+        }
+
         [Test]
         public void A_step_going_on_by_itself_runs_its_dwell_first()
         {

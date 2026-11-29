@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace M3trik.Unitytk.RenderEffects
 {
@@ -71,16 +72,38 @@ namespace M3trik.Unitytk.RenderEffects
         [Tooltip("Named states, a tint and a weight each: SetState switches to one.")]
         public List<EmissionState> states = new List<EmissionState>();
 
-        /// <summary>The emission shown now, linear RGB: colour times tint times strength times weight.</summary>
-        public Color Emission
+        [Tooltip("Seconds per flash of the state it shows, lit the first half and dark the second, from when SetState " +
+                 "switched to it (a status light's flashing); 0: steady.")]
+        [Min(0f)]
+        [FormerlySerializedAs("blink")]
+        public float flash;
+
+        [Tooltip("How bright a flash is while lit, a multiple of the state's own light (1: as the state is).")]
+        [Min(0f)]
+        public float flashIntensity = 1f;
+
+        // When the flashing began: its lit half first. Game time in play (a paused game holds it), real time in the editor.
+        float _flashFrom;
+        static float Clock => Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
+
+        /// <summary>The emission shown now, linear RGB: colour times tint times strength times weight; flashing, its lit
+        /// half at the flash's intensity and its second half dark.</summary>
+        public Color Emission => EmissionAt(Clock - _flashFrom);
+
+        /// <summary>
+        /// The emission shown <paramref name="since"/> seconds after the state was switched to: colour times tint times
+        /// strength times weight; flashing (<see cref="flash"/>), times <see cref="flashIntensity"/> in the first half of each
+        /// cycle and black in the second.
+        /// </summary>
+        /// <param name="since">Seconds since its state was switched to.</param>
+        internal Color EmissionAt(float since)
         {
-            get
-            {
-                Color e = MaterialColor.Decode(color) * new Color(Mathf.Max(0f, tint.r), Mathf.Max(0f, tint.g), Mathf.Max(0f, tint.b), 1f)
-                          * (Mathf.Max(0f, strength) * Mathf.Clamp01(weight));
-                e.a = 1f;
-                return e;
-            }
+            if (flash > 0f && Mathf.Repeat(since, flash) >= 0.5f * flash) return new Color(0f, 0f, 0f, 1f);
+            float lit = flash > 0f ? Mathf.Max(0f, flashIntensity) : 1f;
+            Color e = MaterialColor.Decode(color) * new Color(Mathf.Max(0f, tint.r), Mathf.Max(0f, tint.g), Mathf.Max(0f, tint.b), 1f)
+                      * (Mathf.Max(0f, strength) * Mathf.Clamp01(weight) * lit);
+            e.a = 1f;
+            return e;
         }
 
         /// <summary>
@@ -88,13 +111,27 @@ namespace M3trik.Unitytk.RenderEffects
         /// from the next frame. An Animator playing this track's curves writes them over it.
         /// </summary>
         /// <returns>False, the track unchanged, for a name it has no state of (said).</returns>
-        public bool SetState(string stateName)
+        public bool SetState(string stateName) => SetState(stateName, 0f);
+
+        /// <summary>
+        /// Switch to the state named <paramref name="stateName"/>, flashing every <paramref name="flashSeconds"/> (lit the
+        /// first half at <paramref name="intensity"/> times the state's light, dark the second, from now; 0: steady): a
+        /// status light's "flashing red".
+        /// </summary>
+        /// <param name="stateName">One of its <see cref="states"/>.</param>
+        /// <param name="flashSeconds">Seconds per flash; 0 or less: steady.</param>
+        /// <param name="intensity">How bright a flash is while lit, a multiple of the state's light (1: as the state is).</param>
+        /// <returns>False, the track unchanged, for a name it has no state of (said).</returns>
+        public bool SetState(string stateName, float flashSeconds, float intensity = 1f)
         {
             foreach (EmissionState state in states)
             {
                 if (!string.Equals(state.name, stateName, StringComparison.Ordinal)) continue;
                 tint = state.tint;
                 weight = Mathf.Clamp01(state.weight);
+                flash = Mathf.Max(0f, flashSeconds);
+                flashIntensity = Mathf.Max(0f, intensity);
+                _flashFrom = Clock;
                 return true;
             }
             EffectWriter.Warn($"'{name}' has no emission state '{stateName}'; it has " +

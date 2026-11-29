@@ -39,8 +39,8 @@ namespace M3trik.Unitytk.Tools.RenderEffects
                 foreach (GameObject root in roots)
                     count += RenderEffectsActions.PrepareMaterials(root, ctx: ctx);
                 int passed = selected.Length - roots.Length;
-                ctx.Log($"Prepare Materials: {count} change(s) for the {roots.Length} selected object(s)" +
-                        (passed > 0 ? $"; {passed} model object(s) passed over (reimport a model to remake its twins)." : "."));
+                ctx.Log($"Prepare Materials: {Core.Counted.Of(count, "change")} for the {Core.Counted.Of(roots.Length, "selected object")}" +
+                        (passed > 0 ? $"; {Core.Counted.Of(passed, "model object")} passed over (reimport a model to remake its twins)." : "."));
                 return count;
             });
 

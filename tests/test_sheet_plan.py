@@ -213,7 +213,7 @@ class SheetPlanTestCase(UnityTkTestCase):
                 "fade_out",
                 "return",
                 "advance",
-                "indicate",
+                "arrow",
             ],
         )
         self.assertEqual(self._behaviors("IN_01"), ["unread", "pause"])
@@ -251,7 +251,7 @@ class SheetPlanTestCase(UnityTkTestCase):
     def test_a_step_reads_a_vague_phrase_against_what_it_shows(self):
         self.assertEqual(self._action("A02", "use").targets, ["CABINET|DOOR_GRP"])
         self.assertEqual(
-            self._action("A01", "indicate").targets,
+            self._action("A01", "arrow").targets,
             ["TOOLS|KEY_GRP"],
             "'on the table' says where, not what",
         )
@@ -429,9 +429,12 @@ class InteractiveSheetTestCase(UnityTkTestCase):
         use = next(a for a in self._acts("B03") if "latch" in a.text)
         self.assertEqual(self._leafs(use.targets), ["CABINET_LATCHES_GRP"])
 
-    def test_a_row_its_author_marks_a_note_is_a_note(self):
-        note = next(a for a in self._acts("B03") if a.behavior == "note")
-        self.assertEqual((note.behavior, note.targets, note.issues), ("note", [], []))
+    def test_a_row_its_author_marks_a_note_is_the_notes_of_the_row_above_it(self):
+        # Revision 4.2 (2026-11-27): a note is no action, nothing builds it; its words are the Notes of the row above.
+        acts = self._acts("B03")
+        self.assertNotIn("note", [a.behavior for a in acts])
+        above = next(a for a in acts if "highlighted area" in a.text)
+        self.assertEqual(above.notes, "The room is quiet")
 
     def test_a_phrase_binds_the_one_listed_name_carrying_its_head_noun(self):
         use = next(a for a in self._acts("B02") if "lever" in a.text)
@@ -920,7 +923,7 @@ class TeleportTestCase(UnityTkTestCase):
         actions = (
             SheetPlan.from_sheet(sheet, index, mapping="interactive").steps[0].actions
         )
-        arrows = [(a.targets, a.issues) for a in actions if a.behavior == "indicate"]
+        arrows = [(a.targets, a.issues) for a in actions if a.behavior == "arrow"]
         self.assertEqual(arrows, [(["CABINET|DOOR_GRP"], []), (["TOOLS|KEY_GRP"], [])])
 
     def test_a_destination_that_is_no_viewpoint_is_an_error(self):
@@ -940,7 +943,7 @@ class TeleportTestCase(UnityTkTestCase):
             [p for p, _ in NODES] + ["ARROWS", "ARROWS|DOOR_ARROW"], [], "d.fbx"
         )
         plan = SheetPlan.from_sheet(sheet, index, mapping="interactive")
-        door, key = [a for a in plan.steps[0].actions if a.behavior == "indicate"]
+        door, key = [a for a in plan.steps[0].actions if a.behavior == "arrow"]
         self.assertEqual(
             (door.field("arrows"), door.issues), (["ARROWS|DOOR_ARROW"], [])
         )
@@ -1240,6 +1243,51 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         self.assertEqual(index.find("key_geo"), ["TOOLS|KEY_GRP|KEY_GEO"])
         self.assertEqual(index.find("KEY"), ["TOOLS|KEY_GRP"])
 
+    def test_an_object_is_its_own_node_inside_its_group(self):
+        """A rig's chain ``<N>_GRP > <N> > <N>_GEO`` stood for by its group: a converted sheet named
+        SCREWDRIVER_GRP, and a hand held the offset group, where the takes move SCREWDRIVER inside it.
+        Fixed: 2026-11-27 -- the node named the object itself, where it holds every mesh of the chain; else
+        the top."""
+        index = DeliveryIndex(
+            [
+                "TABLE",
+                "TABLE|DRIVER_GRP",
+                "TABLE|DRIVER_GRP|DRIVER",
+                "TABLE|DRIVER_GRP|DRIVER|DRIVER_GEO",
+                "TABLE|LAMP_GRP",
+                "TABLE|LAMP_GRP|LAMP",
+                "TABLE|LAMP_GRP|LAMP_GEO",
+                "TABLE|LOCK_GRP",
+                "TABLE|LOCK_GRP|LOCK_GEO",
+                "TABLE|DOOR_GRP",
+                "TABLE|DOOR_GRP|DOOR_LOC",
+                "TABLE|DOOR_GRP|DOOR_LOC|DOOR",
+                "TABLE|DOOR_GRP|DOOR_LOC|DOOR|DOOR_GEO",
+            ],
+            ["OPEN"],
+            "table.fbx",
+            moved={"OPEN": ("TABLE|DOOR_GRP|DOOR_LOC",)},
+            worn={
+                "TABLE|DRIVER_GRP|DRIVER|DRIVER_GEO": ["m"],
+                "TABLE|LAMP_GRP|LAMP_GEO": ["m"],
+                "TABLE|LOCK_GRP|LOCK_GEO": ["m"],
+                "TABLE|DOOR_GRP|DOOR_LOC|DOOR|DOOR_GEO": ["m"],
+            },
+        )
+        self.assertEqual(index.objects["DOOR"], ("TABLE|DOOR_GRP",), "its take moves the pivot above the object: never skipped")
+        self.assertEqual(index.own_node("TABLE|DOOR_GRP|DOOR_LOC"), "TABLE|DOOR_GRP|DOOR_LOC", "what moves is named")
+        self.assertEqual(index.objects["DRIVER"], ("TABLE|DRIVER_GRP|DRIVER",), "the object, inside its group")
+        self.assertEqual(index.find("driver"), ["TABLE|DRIVER_GRP|DRIVER"], "the tolerant reading names it")
+        self.assertEqual(index.objects["LAMP"], ("TABLE|LAMP_GRP",), "LAMP holds no mesh (its mesh is beside it): the group")
+        self.assertEqual(index.objects["LOCK"], ("TABLE|LOCK_GRP",), "no node named the object: the group")
+        self.assertEqual(index.own_node("TABLE|DRIVER_GRP"), "TABLE|DRIVER_GRP|DRIVER")
+        self.assertEqual(
+            index.own_node("TABLE|DRIVER_GRP|DRIVER|DRIVER_GEO"),
+            "TABLE|DRIVER_GRP|DRIVER|DRIVER_GEO",
+            "below the object: itself",
+        )
+        self.assertEqual(index.named("DRIVER_GRP"), ["TABLE|DRIVER_GRP"], "a name as written still names its own node")
+
 
 class NodeMatcherTestCase(unittest.TestCase):
     PATHS = [
@@ -1380,11 +1428,11 @@ class ClauseBookTestCase(unittest.TestCase):
             "hold",
             {"targets": ["Screwdriver"]},
         ),
-        ("Pip screen fades away", "contents", "pip_hide", {}),
+        ("Pip screen fades away", "contents", "display_hide", {}),
         (
             "PiP screen appears showing the far side",
             "contents",
-            "pip",
+            "display",
             {"targets": ["the far side"]},
         ),
         (
@@ -1443,7 +1491,7 @@ class ClauseBookTestCase(unittest.TestCase):
         (
             "The solenoid LED turns amber",
             "contents",
-            "set_state",
+            "set",
             {"targets": ["The solenoid LED"], "state": "amber"},
         ),
         (
@@ -1458,7 +1506,7 @@ class ClauseBookTestCase(unittest.TestCase):
         (
             "-Bouncing arrows pointing at both screws",
             "hint",
-            "indicate",
+            "arrow",
             {"targets": ["both screws"]},
         ),
         (
@@ -1480,7 +1528,7 @@ class ClauseBookTestCase(unittest.TestCase):
         "press_hold": ("use", {"useTrigger": "HoldToPlay"}),
         "marker_show": ("marker", {}),
         "marker_hide": ("marker", {"markerShow": "Hide"}),
-        "pip_hide": ("pip", {"pipShow": "Hide"}),
+        "display_hide": ("display", {"pipShow": "Hide"}),
         "checklist_hide": ("checklist", {"checklistShow": "Hide"}),
         "answer_else": ("answer", {"answerKind": "Otherwise"}),
     }
@@ -1591,7 +1639,7 @@ class ClauseBookTestCase(unittest.TestCase):
             behavior="note", detect=[r"^tip:\s+(?P<text>.+)$"], column="hint", order=5
         )
         either = ClauseSpec(
-            behavior="indicate",
+            behavior="arrow",
             detect=[r"^arrow at\s+(?P<targets>.+)$"],
             column="any",
             order=6,

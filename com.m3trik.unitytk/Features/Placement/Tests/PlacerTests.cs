@@ -385,5 +385,89 @@ namespace M3trik.Unitytk.Placement.Tests
             Assert.That(offset.x, Is.GreaterThan(0f));
             Assert.That(offset.z < preferred.z - 1e-4f || Mathf.Abs(offset.y - preferred.y) > 1e-4f, "moved off the part it would hide");
         }
+
+        [Test]
+        public void A_panel_never_comes_up_where_a_moving_part_passes()
+        {
+            // The course's placards stood where a door swung through them (2026-11-27): the step's takes sweep is an obstacle too.
+            var eyes = new Vector3(0, 1.6f, 0);
+            var preferred = new Vector3(-0.4f, -0.2f, 0.8f);
+            var half = new Vector2(0.3f, 0.2f);
+            var door = new Bounds(eyes + preferred, new Vector3(0.4f, 0.6f, 0.4f));  // where a door passes mid-swing
+            Assert.That(Placer.Panel(eyes, Quaternion.identity, preferred, half, null, out Vector3 offset,
+                                     sweep: new[] { new Placer.OrientedBox(door) }), Is.True);
+            Assert.That(offset, Is.Not.EqualTo(preferred), "off where the door passes");
+            var at = eyes + offset;
+            Assert.That(door.Contains(at), Is.False);
+            Assert.That(Placer.Panel(eyes, Quaternion.identity, preferred, half, null, out offset, sweep: new Placer.OrientedBox[0]), Is.True);
+            Assert.That(offset, Is.EqualTo(preferred), "nothing moves: where it comes up by itself");
+        }
+
+        // The search asked only whether a panel's middle was seen: the course's key pad page stood with its right side behind
+        // the open door's frame, its Enter key cut (2026-11-28). It is seen whole: its middle and its corners.
+        [Test]
+        public void A_panel_whose_side_something_hides_is_placed_where_it_is_seen_whole()
+        {
+            var eyes = new Vector3(0, 1.6f, 0);
+            var preferred = new Vector3(-0.4f, -0.2f, 0.8f);
+            var half = new Vector2(0.15f, 0.1f);
+            // A thin post half a metre out, before the panel's left side as the eyes see it at its own offset, its middle clear.
+            Box("POST", new Vector3(-0.345f, 1.4f, 0.5f), new Vector3(0.05f, 0.4f, 0.02f));
+            Physics.SyncTransforms();
+            Assert.That(Physics.Raycast(eyes, (eyes + preferred - eyes).normalized, preferred.magnitude), Is.False, "premise: its middle is seen");
+            Assert.That(Placer.Panel(eyes, Quaternion.identity, preferred, half, null, out Vector3 offset), Is.True);
+            Assert.That(offset, Is.Not.EqualTo(preferred), "not where its side is hidden");
+            Vector3 at = eyes + offset;
+            Quaternion facing = Quaternion.LookRotation(at - eyes, Vector3.up);
+            foreach (float x in new[] { -half.x, half.x })
+                foreach (float y in new[] { -half.y, half.y })
+                {
+                    Vector3 corner = at + facing * new Vector3(x, y, 0f);
+                    Assert.That(Physics.Raycast(eyes, (corner - eyes).normalized, (corner - eyes).magnitude - 0.01f), Is.False, "each corner seen");
+                }
+        }
+
+        // With nothing wholly clear, the panel kept its own offset (2026-11-27: the course's A02 placard stood inside the
+        // cabinet behind the shut door it asks to open). It takes the best it has: the spot crossing the fewest passes.
+        [Test]
+        public void With_no_spot_wholly_clear_a_panel_takes_the_one_crossing_the_fewest_passes()
+        {
+            var eyes = new Vector3(0, 1.6f, 0);
+            var preferred = new Vector3(-0.4f, -0.2f, 0.8f);
+            var half = new Vector2(0.15f, 0.1f);
+            var everywhere = new Placer.OrientedBox(new Bounds(eyes + new Vector3(0f, 0f, 0.6f), new Vector3(3f, 3f, 1.4f)));
+            var itsSide = new Placer.OrientedBox(new Bounds(eyes + new Vector3(-0.6f, 0f, 0.6f), new Vector3(1.1f, 3f, 1.4f)));
+            Assert.That(Placer.Panel(eyes, Quaternion.identity, preferred, half, null, out Vector3 offset,
+                                     sweep: new[] { everywhere, itsSide }), Is.False, "none is wholly clear");
+            Assert.That(offset.x, Is.GreaterThan(0f), "the other side, which one pass crosses, over its own, which two do");
+        }
+
+        // A door half open was its world box: the whole square its slab cuts across, so every spot beside the user fell in one
+        // (2026-11-27: the course's A02, A04 and E01 had no placard spot clear). A part is its own turned box.
+        [Test]
+        public void A_turned_part_keeps_a_panel_off_its_slab_and_no_further()
+        {
+            var eyes = new Vector3(0, 1.6f, 0);
+            var preferred = new Vector3(-0.4f, -0.2f, 0.8f);
+            var half = new Vector2(0.15f, 0.1f);
+            Vector3 spot = eyes + preferred;
+            Quaternion turned = Quaternion.Euler(0f, 45f, 0f);
+            Vector3 across = turned * Vector3.right, through = turned * Vector3.forward;
+            // A slab 1 m wide, 1.2 m high, 4 cm thick, turned 45 degrees, standing 0.3 m off the spot along its own normal:
+            // its world box holds the spot, the slab is clear of it.
+            var aside = new Placer.OrientedBox(spot + through * 0.3f, across * 0.5f, Vector3.up * 0.6f, through * 0.02f);
+            var world = new Bounds(aside.center, Vector3.zero);
+            foreach (float a in new[] { -1f, 1f })
+                foreach (float b in new[] { -1f, 1f })
+                    foreach (float c in new[] { -1f, 1f })
+                        world.Encapsulate(aside.center + a * aside.x + b * aside.y + c * aside.z);
+            Assert.That(world.Contains(spot), Is.True, "premise: its world box holds the spot");
+            Assert.That(Placer.Panel(eyes, Quaternion.identity, preferred, half, null, out Vector3 offset, sweep: new[] { aside }), Is.True);
+            Assert.That(offset, Is.EqualTo(preferred), "the slab is clear of it: where it comes up by itself");
+
+            var through_it = new Placer.OrientedBox(spot, across * 0.5f, Vector3.up * 0.6f, through * 0.02f);
+            Assert.That(Placer.Panel(eyes, Quaternion.identity, preferred, half, null, out offset, sweep: new[] { through_it }), Is.True);
+            Assert.That(offset, Is.Not.EqualTo(preferred), "a slab through the spot moves it");
+        }
     }
 }

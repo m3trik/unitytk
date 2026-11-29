@@ -17,10 +17,10 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// </summary>
     [TaskBehavior("use", ActsOn = true,
                       About = "Selecting the object, with the row's tool in hand, plays its take: a click, or by its settings held to play or a timed press.",
-                      Settings = new[] { nameof(TaskSettings.useTrigger), nameof(TaskSettings.pressSeconds), nameof(TaskSettings.releaseRewinds),
-                                         nameof(TaskSettings.refusedReply), nameof(TaskSettings.playSpeed), nameof(TaskSettings.playFrom),
+                      Settings = new[] { nameof(TaskSettings.useTrigger), nameof(TaskSettings.hold), nameof(TaskSettings.releaseRewinds),
+                                         nameof(TaskSettings.refusedReply), nameof(TaskSettings.speed), nameof(TaskSettings.playFrom),
                                          nameof(TaskSettings.playUntil) },
-                      RowSettings = new[] { nameof(TaskSettings.playSpeed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
+                      RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                       Suffix = new[] { nameof(TaskSettings.useTrigger) },
                       Fields = new[] { "clip", "tool" })]
     internal sealed class UseBehavior : IManifestBehavior, IManifestBound, ITaskPageContent
@@ -43,7 +43,6 @@ namespace M3trik.Unitytk.Kits.Tasks
             string named = action.Field(TaskKit.Fields.Tool);
             GameObject tool = string.IsNullOrEmpty(named) ? null : scene.Node(named).gameObject;
             if (tool != null) scene.MakeHoldable(tool, ctx);
-            Rows.OneTool(action, step, scene, ctx);
             Clips.Play(action, step, scene, ctx);
             foreach (string path in action.targets)
             {
@@ -54,6 +53,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 Clips.Trigger(node, action.clip, step, scene, tool, own.useTrigger, own, ctx);
                 scene.EnableDuring(step.id, node, node.GetComponent<Target>(), ctx);
             }
+            Rows.OneTool(action, step, scene, ctx);
         }
 
         /// <inheritdoc/>

@@ -161,11 +161,21 @@ namespace M3trik.Unitytk.Interaction
         /// <summary>Whether it is still on a move (into the hand, to a target, into a clip, or back).</summary>
         public bool Travelling => _travelled < 1f;
 
-        /// <summary>Let <paramref name="hand"/> take it (a target's selection passes the hand).</summary>
+        /// <summary>
+        /// Whether it was put in place for good (<see cref="Leave"/>, <see cref="StayAtWork"/>) and nothing has offered it
+        /// since (<see cref="Offer"/>): a selection takes it nowhere, so a second click on a part just fitted never pulls
+        /// it out of its slot again.
+        /// </summary>
+        public bool Placed { get; private set; }
+
+        /// <summary>Offer it to be taken again after it was put in place: what its target does as a step switches it on.</summary>
+        public void Offer() => Placed = false;
+
+        /// <summary>Let <paramref name="hand"/> take it (a target's selection passes the hand); one put in place stays there (<see cref="Placed"/>).</summary>
         /// <param name="hand">The hand; null does nothing.</param>
         public void TakeBy(Hand hand)
         {
-            if (hand != null) hand.Take(this);
+            if (hand != null && !Placed) hand.Take(this);
         }
 
         /// <summary>Let it go: it moves back where it rests, and the hand holding it lets go.</summary>
@@ -243,6 +253,7 @@ namespace M3trik.Unitytk.Interaction
             Hand holder = Holder;
             Holder = null;
             _workAt = null;
+            Placed = true;
             if (holder != null) holder.Released(this);
             SwitchCollidersOn();
             onReturned.Invoke();
@@ -265,6 +276,7 @@ namespace M3trik.Unitytk.Interaction
             _goingIn = _comingOut = false;
             Hand holder = Holder;
             Holder = null;
+            Placed = true;
             if (holder != null) holder.Released(this);
             SwitchCollidersOn();
             onReturned.Invoke();
@@ -297,7 +309,8 @@ namespace M3trik.Unitytk.Interaction
         }
 
         /// <summary>
-        /// Where it stands in a hand whose anchor is <paramref name="anchor"/>: held by its middle, the tip it works with
+        /// Where it stands in a hand whose anchor is <paramref name="anchor"/>: held by its middle (its own shape's, never a cue
+        /// hung under it: <see cref="Kernel.IOverlay"/>), the tip it works with
         /// (its pivot and <see cref="tipPosition"/>) pointing away from the eyes and its up kept up where it can be; then
         /// moved by <see cref="heldPosition"/> and turned by <see cref="heldRotation"/>, in the anchor's axes. A part
         /// whose tip is its middle (a part rigged at its centre, or nothing drawn) has no end to point: it is held with
@@ -324,7 +337,8 @@ namespace M3trik.Unitytk.Interaction
         // How far its tip stands from its middle, at least, as a share of its size, for it to have an end to point away.
         const float TipAhead = 0.25f;
 
-        // Its middle and half its size, in its own axes, from what it draws (its meshes and those under it), read once.
+        // Its middle and half its size, in its own axes, from what it draws (its meshes and those under it, never a cue hung
+        // under it: Kernel.SceneBounds.Overlaid), read once: the same in Edit Mode and Play Mode, whatever a cue has made.
         void Middle(out Vector3 middle, out float reach)
         {
             if (!_measured)
@@ -335,7 +349,7 @@ namespace M3trik.Unitytk.Interaction
                 Matrix4x4 into = transform.worldToLocalMatrix;
                 foreach (MeshFilter filter in GetComponentsInChildren<MeshFilter>(true))
                 {
-                    if (filter.sharedMesh == null) continue;
+                    if (filter.sharedMesh == null || Kernel.SceneBounds.Overlaid(filter.transform, transform)) continue;
                     Bounds own = filter.sharedMesh.bounds;
                     Matrix4x4 to = into * filter.transform.localToWorldMatrix;
                     for (int corner = 0; corner < 8; corner++)
@@ -370,6 +384,7 @@ namespace M3trik.Unitytk.Interaction
         // A hand took it.
         internal void HeldBy(Hand hand)
         {
+            Placed = false;
             if (!IsLent) Depart();
             if (Holder == null) SwitchCollidersOff();
             Holder = hand;
@@ -580,6 +595,7 @@ namespace M3trik.Unitytk.Interaction
             foreach (Transform child in under)
             {
                 if (child.GetComponent<Holdable>() != null) continue;  // a holdable inside it poses itself
+                if (child.TryGetComponent(out Kernel.IOverlay _)) continue;  // a cue hung under it places itself
                 _parts.Add(new Part { at = child, position = child.localPosition, rotation = child.localRotation, scale = child.localScale });
                 Collect(child);
             }

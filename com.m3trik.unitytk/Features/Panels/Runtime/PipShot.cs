@@ -21,8 +21,18 @@ namespace M3trik.Unitytk.Panels
         [Tooltip("An authored spot to look from (the eyes' side, cutting away what stands between, when empty).")]
         public Transform from;
 
+        [Tooltip("A place of its own in the scene for the card to come up at, facing as it faces (placed for its step, clear of " +
+                 "the scene and of the placard: moved in the scene); empty: where the view's style puts it.")]
+        public Transform at;
+
         [Tooltip("What the picture shows, in words.")]
         public string caption = "";
+
+        [Tooltip("A still image it shows instead of a part close up (a row's image).")]
+        public Texture2D image;
+
+        [Tooltip("A video it plays instead of a part close up, looping (a row's video).")]
+        public UnityEngine.Video.VideoClip video;
 
         /// <summary>The view it shows on: the one named, else the scene's switched-on one; null when there is none.</summary>
         public PipView View => view != null ? view : PipView.InScene();
@@ -32,12 +42,14 @@ namespace M3trik.Unitytk.Panels
         public bool Show()
         {
             PipView on = View;
-            if (on == null || target == null)
+            if (on == null || (target == null && image == null && video == null))
             {
-                Debug.LogWarning($"{name}: {(on == null ? "no PiP view in the scene to show on; add one (PanelsActions.MakePip)" : "no part to show; name it")}.", this);
+                Debug.LogWarning($"{name}: {(on == null ? "no PiP view in the scene to show on; add one (PanelsActions.MakePip)" : "nothing to show; name a part, an image or a video")}.", this);
                 return false;
             }
-            on.Show(target, caption, this, from);
+            if (image != null) on.ShowImage(image, caption, this);
+            else if (video != null) on.ShowVideo(video, caption, this);
+            else on.Show(target, caption, this, from, at);
             return true;
         }
 

@@ -19,6 +19,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     {
         readonly List<string> _choices = new List<string>();
         readonly Dictionary<string, string> _replies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly List<string> _right = new List<string>();
 
         internal TaskPage(string text)
         {
@@ -36,6 +37,14 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// selected without its tool says): the task gets its placard though no step has a page.
         /// </summary>
         public bool OnPlacard { get; set; }
+
+        /// <summary>
+        /// What a row of the step does to what stays on the placard past its step (a list): true, puts it up from the step
+        /// on; false, takes it away as the step starts; null, neither. A step something stays up over has a page of its own
+        /// (its name; its voice line where it has no placard text), so the placard says what the step is, where the step
+        /// stands the user, at the size a page has there.
+        /// </summary>
+        public bool? Stays { get; set; }
 
         /// <summary>The labels the page offers, a button each, in the order offered.</summary>
         public IReadOnlyList<string> Choices => _choices;
@@ -57,6 +66,19 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>Have choosing <paramref name="label"/> say <paramref name="reply"/>, the page staying.</summary>
         /// <param name="label">The button's label.</param>
         /// <param name="reply">What it says.</param>
+        /// <summary>The right choices among its buttons (a question's answer), in the order named.</summary>
+        public IReadOnlyList<string> RightChoices => _right;
+
+        /// <summary>Whether a wrong choice marks the right ones (the answer shown): any wrong row asks for it.</summary>
+        public bool Reveals { get; set; }
+
+        /// <summary>Name <paramref name="label"/> a right choice (a question's answer).</summary>
+        /// <param name="label">The choice's label; empty: nothing.</param>
+        public void Right(string label)
+        {
+            if (!string.IsNullOrEmpty(label) && !_right.Contains(label)) _right.Add(label);
+        }
+
         public void Reply(string label, string reply)
         {
             if (!string.IsNullOrEmpty(label)) _replies[label] = reply;
@@ -76,20 +98,24 @@ namespace M3trik.Unitytk.Kits.Tasks
             return false;
         }
 
-        // The task's placard (named placard): a page per step with something to show (every step, where the
-        // task asks), filled by its rows, shown while it runs, its Next held back where the step asks the user to
-        // act, and placed clear of what the step shows.
+        // The task's placard (named placard): a page per step with something to show, or that a list stays up over
+        // (every step, where the task asks), filled by its rows, shown while it runs, its Next held back where the step
+        // asks the user to act, and placed clear of what the step shows.
         internal static void BuildAll(SheetPlan.Shape.Payload plan, string placard, ManifestScene scene, OpContext ctx)
         {
             if (!PlacardNeeded(plan, scene)) return;
             TaskSettings settings = scene.Settings<TaskSettings>();
             bool every = settings.pages == PlacardPages.EveryStep;
             Placard shownOn = SceneRoots.Find<Placard>(placard);
+            bool up = false;  // a list stays up on the placard, in the plan's order (Stays)
             foreach (var step in plan.steps)
             {
-                if (!scene.Builds(step.id)) continue;
                 TaskPage filled = Of(step, scene);
-                if (!every && !filled.Shows) continue;  // nothing of its own to show: no page
+                if (filled.Stays.HasValue) up = filled.Stays.Value;
+                if (!scene.Builds(step.id)) continue;
+                // Nothing of its own to show, and nothing up over it: no page. Up over it, the placard shows: a page says
+                // what the step is there, rather than the last page's place and size with no heading.
+                if (!every && !filled.Shows && !up) continue;
                 using System.IDisposable own = scene.For(step.id);  // the page is its step's
                 string title = string.IsNullOrEmpty(step.name) ? step.id : step.name;
                 string text = string.IsNullOrEmpty(filled.Text) ? step.Field(TaskKit.Fields.Voice) : filled.Text;
@@ -99,6 +125,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 foreach (Transform shown in Shown(step, scene)) PanelsActions.KeepClear(placard, step.id, shown, ctx);
                 Spots.Panel(scene, step, placard, shownOn, Shown(step, scene), ctx);
                 foreach (var reply in filled._replies) PanelsActions.AddReply(placard, step.id, reply.Key, reply.Value, ctx);
+                if (filled._right.Count > 0 && filled._replies.Count > 0) PanelsActions.SetRight(placard, step.id, filled._right, filled.Reveals, ctx);
                 if (page != null) scene.EnableDuring(step.id, page.gameObject, page, ctx);
                 else scene.EnableDuring<PlacardPage>(step.id, PanelsActions.PlannedPage(placard, step.id), ctx);
             }
@@ -147,7 +174,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         // What step's rows show the user or ask them to act on (every node a row names but a place,
         // and the tools its rows use), each once: what its page keeps clear of.
-        static IEnumerable<Transform> Shown(SheetPlan.Shape.PlanStep step, ManifestScene scene)
+        internal static IEnumerable<Transform> Shown(SheetPlan.Shape.PlanStep step, ManifestScene scene)
         {
             var seen = new HashSet<Transform>();
             if (step.actions == null) yield break;

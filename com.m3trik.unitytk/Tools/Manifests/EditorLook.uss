@@ -1,6 +1,8 @@
 /* The manifest windows' look (EditorLook): a dark, muted panel style. A status is a shape first and a colour
-   second: red an error, sand a warning, blue what a build has to do, green what is done, amber what this
-   project changed, teal what the delivery's own build made, grey what is off or locked. Every colour is a
+   second: red an error, sand a warning, blue what a build has to do, green what is done, teal what the delivery's
+   own build made, grey what is off or locked. An edit (what this project or the scene set over the sheet's or the
+   build's) is no status: its lavender beside whatever its status is (a chip's edge; words italic) (the Shot Manifest's redline colour,
+   pythontk's StepStatus.EDIT_COLOR). Every colour is a
    variable here, once; a window's own sheet and the rules below read them. */
 
 .unitytk {
@@ -8,7 +10,7 @@
     --unitytk-warn: #D4B878;
     --unitytk-info: #88B8D0;
     --unitytk-valid: #9CC69B;
-    --unitytk-edit: #E0A040;
+    --unitytk-edit: #B0A0D4;
     --unitytk-upstream: rgb(126, 196, 182);
     --unitytk-quiet: #888888;
     /* each status's outline: its colour, see-through */
@@ -16,7 +18,7 @@
     --unitytk-warn-line: rgba(212, 184, 120, 0.6);
     --unitytk-info-line: rgba(136, 184, 208, 0.55);
     --unitytk-valid-line: rgba(156, 198, 155, 0.45);
-    --unitytk-edit-line: rgba(224, 160, 64, 0.7);
+    --unitytk-edit-line: rgba(176, 160, 212, 0.85);
     --unitytk-upstream-line: rgba(126, 196, 182, 0.55);
     --unitytk-menu: rgb(51, 51, 51);
     --unitytk-border: rgb(40, 40, 40);
@@ -128,6 +130,12 @@
     height: 1px;
     margin: 3px 5px 3px 10px;
     background-color: var(--unitytk-separator);
+}
+
+/* A search field leading a menu (WindowMenu.Search). */
+.window-menu__search {
+    width: auto;
+    margin: 2px 4px 3px 4px;
 }
 
 .window-menu__heading {

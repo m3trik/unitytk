@@ -1,8 +1,9 @@
 // ----------------------------------------------------------------------------
 // HighlightOutline.shader -- the marks a Highlight draws: the outline round a
 // large part (HighlightOutline beside it draws it, four materials of this one
-// pass) and the ring round a small one (GlowCard, its band as _MainTex, worked
-// out from each pixel's radius, with an optional dark edge just inside it), each
+// pass) and the ring round a small one (GlowCard: an even band worked out from
+// each pixel's radius, its edges smoothed over a pixel, with an optional dark
+// edge just inside it), each
 // in the highlight's colour as is, blended over the scene, on either pipeline.
 //
 // Legacy CG on purpose, as ShadowPlane.shader: the pass has no LightMode tag and
@@ -37,8 +38,8 @@ Shader "Hidden/m3trik/HighlightOutline"
     Properties
     {
         _Color("Colour (alpha: the opacity)", Color) = (1, 1, 1, 1)
-        _MainTex("Opacity (its alpha; a ring's band)", 2D) = "white" {}
-        _Ring("Ring (inner radius, edge width: shares of its outer; z 1: a ring)", Vector) = (0, 0, 0, 0)
+        _MainTex("Opacity (its alpha)", 2D) = "white" {}
+        _Ring("Ring (x inner radius, y edge width, w outer radius: shares of the card's; z 1: a ring)", Vector) = (0, 0, 0, 0)
         _EdgeColor("Ring Edge Colour", Color) = (0, 0, 0, 1)
         _Push("Push (pixels out along the outline normals)", Float) = 0
         _Stand("Stand (a share of its distance toward the eye)", Float) = 0
@@ -160,12 +161,17 @@ Shader "Hidden/m3trik/HighlightOutline"
             {
                 if (_Ring.z > 0.5)
                 {
-                    // A ring: the annulus's u is the radius, a share of its outer. Its band from the part's outline (_Ring.x)
-                    // out, by the band's profile; just inside it, _Ring.y wide, its edge in _EdgeColor; nothing further in.
-                    float r = i.uv.x;
-                    if (r >= _Ring.x)
-                        return fixed4(_Color.rgb, _Color.a * tex2D(_MainTex, float2((r - _Ring.x) / max(1.0 - _Ring.x, 1e-5), 0.5)).a);
-                    return r >= _Ring.x - _Ring.y ? fixed4(_EdgeColor.rgb, _Color.a * _EdgeColor.a) : fixed4(0.0, 0.0, 0.0, 0.0);
+                    // A ring: the annulus's uv is the place on it, its length the radius, a share of the card's. An even band
+                    // from _Ring.x to _Ring.w; just inside it, _Ring.y wide, its edge in _EdgeColor; each edge smoothed over a
+                    // pixel (how far the radius runs across one), so it is crisp and never stepped.
+                    float r = length(i.uv);
+                    float pixel = max(fwidth(r), 1e-6);
+                    float band = saturate((r - _Ring.x) / pixel + 0.5) * saturate((_Ring.w - r) / pixel + 0.5);
+                    float edge = _Ring.y > 0.0 ? saturate((r - (_Ring.x - _Ring.y)) / pixel + 0.5) * saturate((_Ring.x - r) / pixel + 0.5) : 0.0;
+                    float cover = band + edge;
+                    if (cover <= 0.0) return fixed4(0.0, 0.0, 0.0, 0.0);
+                    float3 rgb = (_Color.rgb * band + _EdgeColor.rgb * edge) / cover;
+                    return fixed4(rgb, _Color.a * saturate(cover));
                 }
                 float alpha = _Color.a * tex2D(_MainTex, i.uv).a;
                 if (_Band > 0)

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityEngine.Video;
 
 namespace M3trik.Unitytk.Panels
 {
@@ -107,11 +108,21 @@ namespace M3trik.Unitytk.Panels
         readonly List<Renderer> _renderers = new List<Renderer>();  // the target's, gathered as it is shown: framed every frame, allocating nothing
         RenderTexture _texture;
         Camera _camera;
+        VideoPlayer _player;
         float _opacity;
         bool _stale = true;
 
-        /// <summary>The part shown; null while it shows nothing.</summary>
+        /// <summary>The part shown; null while it shows nothing, or a still or a video.</summary>
         public Transform Target { get; private set; }
+
+        /// <summary>The still image shown (<see cref="ShowImage"/>); null while it shows none.</summary>
+        public Texture2D Still { get; private set; }
+
+        /// <summary>The video shown (<see cref="ShowVideo"/>), played into the picture; null while it shows none.</summary>
+        public VideoClip Video { get; private set; }
+
+        /// <summary>Whether it shows anything: a part close up, a still or a video.</summary>
+        public bool Showing => Target != null || Still != null || Video != null;
 
         /// <summary>Where the camera looks from (null: the eyes' side).</summary>
         public Transform From { get; private set; }
@@ -143,10 +154,15 @@ namespace M3trik.Unitytk.Panels
         /// <param name="caption">What the picture shows, in words; null: none.</param>
         /// <param name="by">What shows it (a shot), so that only it takes it away again.</param>
         /// <param name="from">An authored spot to look from; null: the eyes' side.</param>
-        public void Show(Transform target, string caption, Object by = null, Transform from = null)
+        /// <param name="at">A place of its own in the scene for the card, facing as it faces (a shot's spot placed for its
+        /// step); null: where its style puts it.</param>
+        public void Show(Transform target, string caption, Object by = null, Transform from = null, Transform at = null)
         {
+            StopVideo();
+            Still = null;
             Target = target;
             From = from;
+            _at = at;
             Caption = caption ?? "";
             ShownBy = by;
             _renderers.Clear();
@@ -156,13 +172,71 @@ namespace M3trik.Unitytk.Panels
             Render();
         }
 
+        /// <summary>Show <paramref name="image"/>, a still, on the card as the part's picture comes up: no camera draws.</summary>
+        /// <param name="image">The still.</param>
+        /// <param name="caption">What it shows, in words; null: none.</param>
+        /// <param name="by">What shows it (a shot), so that only it takes it away again.</param>
+        public void ShowImage(Texture2D image, string caption, Object by = null) => ShowMedia(image, null, caption, by);
+
+        /// <summary>Play <paramref name="video"/> into the picture, looping, as the part's picture comes up: no camera draws.</summary>
+        /// <param name="video">The video.</param>
+        /// <param name="caption">What it shows, in words; null: none.</param>
+        /// <param name="by">What shows it (a shot), so that only it takes it away again.</param>
+        public void ShowVideo(VideoClip video, string caption, Object by = null) => ShowMedia(null, video, caption, by);
+
+        void ShowMedia(Texture2D image, VideoClip video, string caption, Object by)
+        {
+            StopVideo();
+            Target = null;
+            From = null;
+            _at = null;
+            _renderers.Clear();
+            Still = image;
+            Video = video;
+            Caption = caption ?? "";
+            ShownBy = by;
+            if (video != null) PlayVideo(video);
+            if (!Application.isPlaying) _opacity = Showing ? 1f : 0f;
+            Place();
+            Render();
+        }
+
+        // The video into the picture's texture, by a player of its own beside the card (made the first time).
+        void PlayVideo(VideoClip video)
+        {
+            EnsureCamera();  // the picture's texture: its camera stays off, no part to draw
+            if (_player == null)
+            {
+                var node = new GameObject("PiP Video") { hideFlags = HideFlags.DontSave };
+                node.transform.SetParent(transform, false);
+                _player = node.AddComponent<VideoPlayer>();
+                _player.playOnAwake = false;
+                _player.isLooping = true;
+                _player.renderMode = VideoRenderMode.RenderTexture;
+            }
+            _player.targetTexture = _texture;
+            _player.clip = video;
+            if (Application.isPlaying) _player.Play();
+        }
+
+        void StopVideo()
+        {
+            Video = null;
+            if (_player == null) return;
+            _player.Stop();
+            _player.clip = null;
+        }
+
         /// <summary>Show nothing, unless <paramref name="by"/> names something other than what showed the part.</summary>
         /// <param name="by">What takes it away (a shot); null: whatever showed it.</param>
         public void Clear(Object by = null)
         {
             if (by != null && by != ShownBy) return;
+            StopVideo();
+            Still = null;
             Target = null;
             From = null;
+            _at = null;
             Caption = "";
             ShownBy = null;
             _renderers.Clear();
@@ -276,6 +350,25 @@ namespace M3trik.Unitytk.Panels
         void Place(bool sync)
         {
             Transform view = Eyes;
+            if (!_ownScaleKnown)
+            {
+                _ownScale = transform.localScale;
+                _ownScaleKnown = true;
+            }
+            if (_at != null && style != PipStyle.Anchored)
+            {
+                // A place of its own, as a page's: there exactly, or where the user dragged it from there, alone (the
+                // placard's moves are the placard's); nearer the eyes than it is made to be read at, smaller by as much
+                // (the same angle in the view), as a placard is at a near spot.
+                Pose own = view != null && (_frame.Swing != 0f || _frame.Lift != 0f) ? _frame.Beside(view.position, _at.position, _at.rotation)
+                                                                                   : new Pose(_at.position, _at.rotation);
+                transform.SetPositionAndRotation(own.position, own.rotation);
+                transform.localScale = _ownScale * (view == null ? 1f : Mathf.Clamp(Vector3.Distance(view.position, _at.position) / ReadAt, 0.3f, 1f));
+                if (sync) Physics.SyncTransforms();
+                Frame();
+                return;
+            }
+            transform.localScale = _ownScale;  // where its style puts it: its own size
             Vector3 at;
             switch (style)
             {
@@ -296,8 +389,13 @@ namespace M3trik.Unitytk.Panels
                     // Toward the middle of the view, past the placard's edge.
                     Transform card = beside.transform;
                     float side = Vector3.Dot(card.position - view.position, view.right) > 0f ? -1f : 1f;
-                    float reach = HalfWidth(beside.gameObject) + HalfWidth(gameObject, PictureWidth * 0.5f) + gap;
+                    float half = HalfWidth(beside.gameObject);
+                    float reach = half + HalfWidth(gameObject, PictureWidth * 0.5f) + gap;
                     at = card.position + card.right * side * reach;
+                    _beside = beside;
+                    _besideAt = card.position;
+                    _besideTurn = card.rotation;
+                    _besideHalf = half;
                     break;
             }
             // Facing the eyes; where the user moved it, but at an anchor, which stays where the scene holds it.
@@ -307,6 +405,32 @@ namespace M3trik.Unitytk.Panels
             transform.SetPositionAndRotation(pose.position, pose.rotation);
             if (sync) Physics.SyncTransforms();
             Frame();
+        }
+
+        Transform _at;  // the shown part's own place in the scene for the card (its shot's), over its style's
+        Vector3 _ownScale;  // its size as made; at a place of its own nearer than ReadAt, smaller by as much
+        bool _ownScaleKnown;
+
+        /// <summary>How far from the eyes its card is made to be read at, in metres: its own size there.</summary>
+        public const float ReadAt = 0.9f;
+
+        /// <summary>The place of its own the card stands at for what it shows (its shot's); null: where its style puts it.</summary>
+        public Transform At => _at;
+
+        // The placard it last stood beside, as it stood then (where, turned, how wide): a page it shows since, placed
+        // elsewhere or wider, places the picture again, past the page's new edge.
+        Placard _beside;
+        Vector3 _besideAt;
+        Quaternion _besideTurn;
+        float _besideHalf = -1f;
+
+        // Whether the placard it stands beside stands otherwise than when it last placed itself there.
+        bool BesideMoved()
+        {
+            if (_beside == null) return false;
+            Transform card = _beside.transform;
+            return (card.position - _besideAt).sqrMagnitude > 1e-6f || Quaternion.Angle(card.rotation, _besideTurn) > 0.1f
+                   || Mathf.Abs(HalfWidth(_beside.gameObject) - _besideHalf) > 1e-4f;
         }
 
         void HideAnchorMesh()
@@ -393,6 +517,7 @@ namespace M3trik.Unitytk.Panels
         void OnDestroy()
         {
             if (_camera != null) _camera.targetTexture = null;
+            if (_player != null) _player.targetTexture = null;
             if (_texture == null) return;
             _texture.Release();
             if (Application.isPlaying) Destroy(_texture);
@@ -402,7 +527,7 @@ namespace M3trik.Unitytk.Panels
 
         void LateUpdate()
         {
-            float goal = Target != null ? 1f : 0f;
+            float goal = Showing ? 1f : 0f;
             if (!Mathf.Approximately(_opacity, goal))
             {
                 float seconds = unscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
@@ -410,7 +535,8 @@ namespace M3trik.Unitytk.Panels
                 _stale = true;
                 SwitchCamera();
             }
-            if (Target != null && style == PipStyle.Corner) Place(false);  // riding the eyes: no physics sync every frame
+            if (Showing && style == PipStyle.Corner) Place(false);  // riding the eyes: no physics sync every frame
+            else if (Showing && style == PipStyle.Beside && _at == null && BesideMoved()) Place(false);  // the placard's page moved or grew
             if (_stale) Render();
         }
 
@@ -436,7 +562,8 @@ namespace M3trik.Unitytk.Panels
             }
             _frame.Bind(card, movable && style != PipStyle.Anchored, collapsible, Drag, Collapse, fold);
             VisualElement picture = card.Q("image");
-            picture.style.backgroundImage = _texture != null ? Background.FromRenderTexture(_texture) : default(StyleBackground);
+            picture.style.backgroundImage = Still != null ? Background.FromTexture2D(Still)
+                                          : _texture != null ? Background.FromRenderTexture(_texture) : default(StyleBackground);
             picture.style.display = _frame.Folded ? DisplayStyle.None : DisplayStyle.Flex;
             // Its size the fields', in panel pixels, so where it comes up before the card lays out is where it stays.
             float width = PictureWidth * pixelsPerMetre;
@@ -447,7 +574,7 @@ namespace M3trik.Unitytk.Panels
             label.text = Caption;
             label.style.display = Caption.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             card.style.opacity = _opacity;
-            card.style.display = Target != null || _opacity > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+            card.style.display = Showing || _opacity > 0f ? DisplayStyle.Flex : DisplayStyle.None;
         }
     }
 }

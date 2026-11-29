@@ -276,6 +276,9 @@ namespace M3trik.Unitytk.Manifests
         public AnimationClip Clip(string name)
             => name != null && _clips.TryGetValue(name, out AnimationClip clip) ? clip : null;
 
+        /// <summary>The takes the delivery plays, each once (what <see cref="Clip"/> finds by name).</summary>
+        public IEnumerable<AnimationClip> Clips => _clips.Values;
+
         /// <summary>What is wrong with <paramref name="path"/> here, or null when it names one node.</summary>
         /// <param name="path">A node's path in the delivery.</param>
         /// <param name="what">What the path is to the action (a target, the tool).</param>

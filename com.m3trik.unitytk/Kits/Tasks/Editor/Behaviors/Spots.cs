@@ -65,7 +65,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 if (!Teleports(action) || action == except) continue;
                 Transform at = Existing(scene, each, action);
                 if (first.Item1 == null) first = (at, action, each);
-                if (each == step && PlanOrder.AfterAdvance(each, action)) continue;  // they go there as it ends
+                if (each == step && PlanOrder.AsStepEnds(scene, each, action)) continue;  // they go there as it ends
                 if (at != null) spot = (at, action, each);
             }
             if (spot.Item1 != null || earlierOnly) return spot;
@@ -76,6 +76,42 @@ namespace M3trik.Unitytk.Kits.Tasks
                 Transform later = Existing(scene, each, action);
                 if (later != null) return (later, action, each);
             }
+            return default;
+        }
+
+        // Whether a teleport has stood the user somewhere by the time step runs (one before it, or one early in it), in the
+        // plan's terms (whether its viewpoint is made yet or not); none: they stand where the scene starts them.
+        static bool Stood(ManifestScene scene, PlanStep step)
+        {
+            bool reached = false;
+            foreach (var (each, action) in PlanOrder.All(scene.Plan))
+            {
+                if (each == step) reached = true;
+                else if (reached) break;
+                if (Teleports(action) && !(each == step && PlanOrder.AsStepEnds(scene, each, action))) return true;
+            }
+            return false;
+        }
+
+        // The teleport whose viewpoint stands the user while step runs, chosen as StandingBy chooses among viewpoints that are
+        // all made: what a dry run, before any is made, plans step's spots under.
+        static (PlanAction by, PlanStep at) StandingTeleport(ManifestScene scene, PlanStep step)
+        {
+            (PlanAction, PlanStep) spot = default, first = default;
+            bool reached = false;
+            foreach (var (each, action) in PlanOrder.All(scene.Plan))
+            {
+                if (each == step) reached = true;
+                else if (reached) break;
+                if (!Teleports(action)) continue;
+                if (first.Item1 == null) first = (action, each);
+                if (each == step && PlanOrder.AsStepEnds(scene, each, action)) continue;  // they go there as it ends
+                spot = (action, each);
+            }
+            if (spot.Item1 != null) return spot;
+            if (first.Item1 != null) return first;
+            foreach (var (each, action) in PlanOrder.All(scene.Plan))
+                if (Teleports(action)) return (action, each);
             return default;
         }
 
@@ -92,7 +128,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             // A spot the kit placed is where they stand, facing its forward: it was placed facing what its row faces.
             Transform facing = string.IsNullOrEmpty(faced) || Placed(by) ? null : scene.Node(faced);
             float standOff = settings.standOff;
-            using (Interactions.PosedAfter(scene.Root, PlayedBefore(scene, at, PlanOrder.AfterAdvance(at, by))))
+            using (Interactions.PosedAfter(scene.Root, PlayedBefore(scene, at, PlanOrder.AsStepEnds(scene, at, by))))
             {
                 TravelTo.Stand(spot, facing, facing == null ? 0f : standOff, out Vector3 floor, out Quaternion heading);
                 return (floor + Vector3.up * settings.eyeHeight, heading);
@@ -195,7 +231,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             {
                 // Placed before: its first placement holds (the search runs once); checked, never searched again.
                 if (!kept)
-                    using (At(scene, step, PlanOrder.AfterAdvance(step, action)))
+                    using (At(scene, step, PlanOrder.AsStepEnds(scene, step, action)))
                         if (Placer.Seen(node.transform.position + Vector3.up * settings.eyeHeight, SceneBounds.Of(facing), facing) <= 0f)
                             ctx.Raise(TaskKit.SpotCode, $"{step.id}: {name} no longer sees '{facing.name}' (the scene changed since it was placed): {Again}");
                 scene.Hold(Placements.Place(node, TeleportKey(step, action), facing, PlacedSpot.ToWorld(facing, new Pose(first.placedPosition, first.placedRotation)),
@@ -207,7 +243,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             // Found as the scene then stands; placed once it is back (a spot is kept relative to the part at rest).
             Pose pose;
             List<Bounds> later = MovesThere(scene, step, action);
-            using (At(scene, step, PlanOrder.AfterAdvance(step, action)))
+            using (At(scene, step, PlanOrder.AsStepEnds(scene, step, action)))
             {
                 Bounds part = SceneBounds.Of(facing);
                 Placer.FloorNear(part, out float floor);
@@ -250,7 +286,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         // there as teleport's step ends, that step's own rows are done before and left out.
         static IEnumerable<(PlanStep step, PlanAction action)> RowsThere(ManifestScene scene, PlanStep step, PlanAction teleport)
         {
-            bool after = false, ends = PlanOrder.AfterAdvance(step, teleport);
+            bool after = false, ends = PlanOrder.AsStepEnds(scene, step, teleport);
             foreach (var (each, action) in PlanOrder.All(scene.Plan))
             {
                 if (action == teleport)
@@ -270,7 +306,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         static List<Bounds> MovesThere(ManifestScene scene, PlanStep step, PlanAction teleport)
         {
             var reach = new List<Bounds>();
-            List<AnimationClip> played = PlayedBefore(scene, step, PlanOrder.AfterAdvance(step, teleport));
+            List<AnimationClip> played = PlayedBefore(scene, step, PlanOrder.AsStepEnds(scene, step, teleport));
             foreach (var (_, action) in RowsThere(scene, step, teleport))
             {
                 AnimationClip clip = string.IsNullOrEmpty(action.clip) ? null : scene.Clip(action.clip);
@@ -323,6 +359,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         // An arrow's key: its step and what it points at, named as the plan names a node (its path under the delivery), so
         // the delivery's own name, which a re-export under a new (dated) file name changes, is no part of it; an aim outside
         // the delivery goes by where it stands in the scene.
+        // Under indicate/: the arrow builder's name when its spots were first saved in scenes, kept so they are found again.
         static string PointKey(ManifestScene scene, PlanStep step, Transform aim) => $"indicate/{step.id}/{scene.Under(aim)}";
 
         // Point indicator (on part's child named name) at the things aims names of part (part itself, or
@@ -465,24 +502,228 @@ namespace M3trik.Unitytk.Kits.Tasks
                                    IEnumerable<Transform> keepClear, OpContext ctx)
         {
             Vector3 preferred = made != null ? made.offset : Placard.DefaultOffset;
+            if (!Stood(scene, step))
+            {
+                // Before the task's first teleport the user stands where the scene starts them, which no viewpoint names:
+                // the page comes up before the eyes there, with no spot of its own by a viewpoint they are not at yet.
+                PanelsActions.SetSpot(placard, step.id, preferred, ctx);
+                NoSpot(made, placard, step, ctx);
+                return;
+            }
             (Vector3 eyes, Quaternion heading)? user = User(scene, step);
             if (user == null)
             {
                 bool teleports = false;
                 foreach (var (_, action) in PlanOrder.All(scene.Plan)) teleports |= Teleports(action);
-                if (teleports) PanelsActions.SetSpot(placard, step.id, preferred, ctx);  // a dry run's: the spot is planned
+                if (!teleports) return;
+                PanelsActions.SetSpot(placard, step.id, preferred, ctx);  // a dry run's: the spot is planned
+                // And its place under the viewpoint its live run stands the user on, planned as that run makes it.
+                var (by, stood) = StandingTeleport(scene, step);
+                if (by == null || !scene.Settings<TaskSettings>().placardSpots) return;
+                Transform named = Placed(by) ? null : scene.Node(by.targets[0]);
+                PlannedObject view = named != null ? new PlannedObject(named.name, named.parent)
+                    : ViewpointsActions.PlannedViewpoint(TaskKit.ViewpointsName(scene), TaskKit.ViewpointName(stood, by, scene.Settings<TaskSettings>()));
+                Placements.Place(PanelsActions.AddPageSpot(placard, step.id, view, "PLACARD_" + step.id, ctx), PlacardKey(step), ctx);
                 return;
             }
             Vector3 spot = preferred;
+            List<Placer.OrientedBox> sweep = Sweep(scene, step);
             using (At(scene, step, false))
             {
                 var points = new List<Vector3>();
                 foreach (Transform shown in keepClear) if (shown != null) points.Add(SceneBounds.Of(shown).center);
                 Vector2 half = made != null ? made.HalfExtents : Placard.DefaultHalfExtents;
-                if (!Placer.Panel(user.Value.eyes, user.Value.heading, preferred, half, points, out spot))
-                    ctx.Raise(TaskKit.SpotCode, $"{step.id}: no spot beside the user is clear for the placard: it comes up where it does by itself");
+                if (!Placer.Panel(user.Value.eyes, user.Value.heading, preferred, half, points, out spot, sweep: sweep))
+                    ctx.Raise(TaskKit.SpotCode, $"{step.id}: no spot beside the user is wholly clear for the placard (of the scene, of the " +
+                                                $"eyes' view, of what the step's takes move): it comes up at the least crossed; move {PlacardName(step)} in the scene");
             }
-            PanelsActions.SetSpot(placard, step.id, spot, ctx);
+            PanelsActions.SetSpot(placard, step.id, spot, ctx);  // in front of the eyes: what it does with no place of its own
+            Transform standing = Standing(scene, step);
+            if (!scene.Settings<TaskSettings>().placardSpots || standing == null)
+            {
+                NoSpot(made, placard, step, ctx);
+                return;
+            }
+            // A place of its own in the scene, as every helper the kit places: found once where the search puts it, kept,
+            // moved with Edit in Scene; it rides where the step stands the user.
+            string key = PlacardKey(step);
+            string name = PlacardName(step);
+            GameObject node = PanelsActions.AddPageSpot(placard, step.id, standing, name, ctx);
+            if (node == null)
+            {
+                Placements.Place(new PlannedObject(name, standing), key, ctx);  // a dry run's: the spot is planned
+                return;
+            }
+            // What the search was asked, in the plan's terms: what the user is to see past it and what the step's takes move;
+            // a build keeps the spot first found while these stay, and searches anew where they change.
+            string basis = string.Join(",", keepClear.Where(t => t != null).Select(t => scene.Under(t)).OrderBy(p => p, StringComparer.Ordinal)) + "|" +
+                           string.Join(",", (step.actions ?? new List<PlanAction>()).Where(a => !string.IsNullOrEmpty(a.clip)).Select(a => a.clip));
+            PlacedSpot first = Placements.PlacedAs(node, key, standing, basis);
+            Vector3 at = user.Value.eyes + user.Value.heading * spot;
+            Vector3 away = at - user.Value.eyes;
+            Pose pose = first != null ? PlacedSpot.ToWorld(standing, new Pose(first.placedPosition, first.placedRotation))
+                      : new Pose(at, away.sqrMagnitude < 1e-8f ? user.Value.heading : Quaternion.LookRotation(away, Vector3.up));
+            scene.Hold(Placements.Place(node, key, standing, pose, scene.Tuning(), ctx, basis));
+        }
+
+        // Where the picture of step (pip's shot, a display row's) comes up: a place of its own in the scene, as a page's is, on
+        // the side of the view the placard is not, a little higher (the two flank what the user works on), clear of the
+        // scene, of the eyes' view, of what the step's takes move, and of every page up while the picture shows (their own
+        // spots), covering the fewest of keepClear; from where the user stands as step runs. Beside the placard it stood
+        // toward the middle of the view, over the work, and cut into what stood there (the user, 2026-11-28).
+        internal static void Picture(ManifestScene scene, PlanStep step, PlanAction action, string pip, string placard,
+                                     IEnumerable<Transform> keepClear, OpContext ctx)
+        {
+            TaskSettings settings = scene.Settings<TaskSettings>();
+            if (settings.pipStyle != PipStyle.Beside || !settings.placardSpots || !Stood(scene, step)) return;
+            string key = PictureKey(step), name = PictureName(step);
+            (Vector3 eyes, Quaternion heading)? user = User(scene, step);
+            if (user == null)
+            {
+                // A dry run's, before any viewpoint is made: the spot planned under the viewpoint its live run stands the user on.
+                var (by, stood) = StandingTeleport(scene, step);
+                if (by == null) return;
+                Transform named = Placed(by) ? null : scene.Node(by.targets[0]);
+                PlannedObject view = named != null ? new PlannedObject(named.name, named.parent)
+                    : ViewpointsActions.PlannedViewpoint(TaskKit.ViewpointsName(scene), TaskKit.ViewpointName(stood, by, settings));
+                Placements.Place(PanelsActions.AddShotSpot(pip, step.id, view, name, ctx), key, ctx);
+                return;
+            }
+            Transform standing = Standing(scene, step);
+            if (standing == null) return;
+            Placard card = SceneRoots.Find<Placard>(placard);
+            PipView shown = SceneRoots.Find<PipView>(pip);
+            Vector3 beside = card != null ? card.offset : Placard.DefaultOffset;
+            // The side its step's page stands on, as placed (its own spot; none: the placard's offset): the picture is asked
+            // for the other (a page found room on the right at the cabinet, and a picture asked for the right came up over it).
+            Transform paged = card != null && card.transform.Find(step.id) is Transform leaf && leaf.TryGetComponent(out PlacardPage own) ? own.at : null;
+            float pageSide = paged != null ? (Quaternion.Inverse(user.Value.heading) * (paged.position - user.Value.eyes)).x : beside.x;
+            var preferred = new Vector3((pageSide > 0f ? -1f : 1f) * Mathf.Abs(beside.x), beside.y + PictureLift, beside.z);
+            Vector2 half = shown != null ? new Vector2(shown.PictureWidth, shown.pictureHeight) * 0.5f + PictureFrame : PictureHalf;
+            List<Placer.OrientedBox> sweep = Sweep(scene, step);
+            List<string> over = PagesOver(scene, step, action);
+            if (card != null)
+                foreach (string page in over)
+                {
+                    Transform at = card.transform.Find(page) is Transform child && child.TryGetComponent(out PlacardPage held) ? held.at : null;
+                    if (at == null) continue;
+                    // The box its page hangs in, at the size a placard has there (smaller at a near spot: Placard.Sized).
+                    Vector2 box = Placard.DefaultHalfExtents * Share(user.Value.eyes, at.position, beside);
+                    sweep.Add(new Placer.OrientedBox(at.position, at.right * box.x, at.up * box.y, at.forward * 0.03f));
+                }
+            Vector3 spot;
+            Pose? stacked = null;
+            using (At(scene, step, false))
+            {
+                var points = new List<Vector3>();
+                foreach (Transform each in keepClear) if (each != null) points.Add(SceneBounds.Of(each).center);
+                bool clear = Placer.Panel(user.Value.eyes, user.Value.heading, preferred, half, points, out spot, sweep: sweep);
+                if (!clear && paged != null)
+                {
+                    // No room on the other side (the user close to a cabinet: free space only where the page found it): it
+                    // stands on its page, above it (a picture with its words under it), else below, at the page's size there.
+                    float share = Share(user.Value.eyes, paged.position, beside);
+                    Vector2 small = half * share;
+                    float reach = Placard.DefaultHalfExtents.y * share + PictureGap + small.y;
+                    foreach (float way in new[] { 1f, -1f })
+                    {
+                        Vector3 on = paged.position + paged.up * (way * reach);
+                        if (!Placer.PanelClear(user.Value.eyes, on, paged.rotation, small)) continue;
+                        stacked = new Pose(on, paged.rotation);
+                        break;
+                    }
+                }
+                if (!clear && stacked == null)
+                    ctx.Raise(TaskKit.SpotCode, $"{step.id}: no spot beside the user is wholly clear for the picture (of the scene, of the " +
+                                                $"eyes' view, of the pages up with it, of what the step's takes move): it comes up at the least crossed; move {name} in the scene");
+            }
+            GameObject node = PanelsActions.AddShotSpot(pip, step.id, standing, name, ctx);
+            if (node == null)
+            {
+                Placements.Place(new PlannedObject(name, standing), key, ctx);  // a dry run's: the spot is planned
+                return;
+            }
+            // What the search was asked, in the plan's terms: a build keeps the spot first found while these stay.
+            string basis = string.Join(",", keepClear.Where(t => t != null).Select(t => scene.Under(t)).OrderBy(p => p, StringComparer.Ordinal)) + "|" +
+                           string.Join(",", over);
+            PlacedSpot first = Placements.PlacedAs(node, key, standing, basis);
+            Vector3 world = user.Value.eyes + user.Value.heading * spot;
+            Vector3 away = world - user.Value.eyes;
+            Pose pose = first != null ? PlacedSpot.ToWorld(standing, new Pose(first.placedPosition, first.placedRotation))
+                      : stacked ?? new Pose(world, away.sqrMagnitude < 1e-8f ? user.Value.heading : Quaternion.LookRotation(away, Vector3.up));
+            scene.Hold(Placements.Place(node, key, standing, pose, scene.Tuning(), ctx, basis));
+        }
+
+        // The share of its own size a window has at a spot this far from the eyes: as near as it is to how far its offset
+        // stands it, never under 0.3 (Placard.Sized's rule, which a picture at a place of its own goes by too).
+        static float Share(Vector3 eyes, Vector3 at, Vector3 offset)
+            => offset.magnitude < 1e-4f ? 1f : Mathf.Clamp(Vector3.Distance(eyes, at) / offset.magnitude, 0.3f, 1f);
+
+        // The gap between a picture stood on its page and the page, in metres.
+        const float PictureGap = 0.02f;
+
+        // How much higher than the placard a picture is asked for, in metres; the room its card takes past its picture (its
+        // frame and caption), half each way; and half a typical picture's card, before its view is made.
+        const float PictureLift = 0.12f;
+        static readonly Vector2 PictureFrame = new Vector2(0.02f, 0.04f), PictureHalf = new Vector2(0.2f, 0.18f);
+
+        /// <summary>The key a picture's spot is kept by: its step's.</summary>
+        internal static string PictureKey(PlanStep step) => "picture/" + step.id;
+
+        // The name of the object a picture's spot is.
+        static string PictureName(PlanStep step) => "PIP_" + step.id;
+
+        // The steps whose pages are up while the picture action (step's row) shows: from its step to the one before the next
+        // row of its behavior (the row that takes it away, or shows another).
+        static List<string> PagesOver(ManifestScene scene, PlanStep step, PlanAction action)
+        {
+            var steps = new List<string>();
+            bool reached = false;
+            foreach (var (each, other) in PlanOrder.All(scene.Plan))
+            {
+                if (other == action) reached = true;
+                else if (reached && other.behavior == action.behavior && each != step) break;
+                if (reached && !steps.Contains(each.id)) steps.Add(each.id);
+            }
+            return steps;
+        }
+
+        // Have step's page come up with no spot of its own: one an earlier build gave it let go (a page made now has none).
+        static void NoSpot(Placard made, string placard, PlanStep step, OpContext ctx)
+        {
+            Transform page = made != null ? made.transform.Find(step.id) : null;
+            if (page != null && page.TryGetComponent(out PlacardPage shown) && shown.at != null) PanelsActions.SetAt(placard, step.id, null, ctx);
+        }
+
+        /// <summary>The key a step's placard spot is kept by (<see cref="PlacedSpot.key"/>, <see cref="Manifest.moved"/>).</summary>
+        /// <param name="step">The step.</param>
+        internal static string PlacardKey(PlanStep step) => "placard/" + step.id;
+
+        // The object a step's placard spot is (moved in the scene with Edit in Scene).
+        static string PlacardName(PlanStep step) => "PLACARD_" + step.id;
+
+        // Where what step's takes move passes: each renderer of each part a take moves, turned as it stands, at five moments
+        // of the take, the scene posed as the step finds it and each earlier take of the step played. What a panel never
+        // stands in (a door's slab through its swing, never the square its world box would fill).
+        static List<Placer.OrientedBox> Sweep(ManifestScene scene, PlanStep step)
+        {
+            var swept = new List<Placer.OrientedBox>();
+            if (step.actions == null || scene.Root == null) return swept;
+            var before = new List<AnimationClip>(PlayedBefore(scene, step, false));
+            foreach (PlanAction action in step.actions)
+            {
+                AnimationClip clip = string.IsNullOrEmpty(action.clip) ? null : scene.Clip(action.clip);
+                if (clip == null || before.Contains(clip)) continue;
+                List<Transform> moved = Interactions.Moves(scene.Root, clip);
+                foreach (float share in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
+                    using (Interactions.PosedAt(scene.Root, before, clip, share * clip.length))
+                        foreach (Transform part in moved)
+                            if (part != null)
+                                foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>())
+                                    if (renderer.enabled) swept.Add(Placer.OrientedBox.Of(renderer));
+                before.Add(clip);
+            }
+            return swept;
         }
 
         sealed class Both : IDisposable

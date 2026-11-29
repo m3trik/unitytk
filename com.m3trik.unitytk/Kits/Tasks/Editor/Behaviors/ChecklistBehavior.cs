@@ -71,7 +71,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <inheritdoc/>
         public void Fill(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, TaskPage page, ManifestScene scene)
         {
-            if (!Hides(action, step, scene)) page.OnPlacard = true;  // its list is on the placard
+            bool hides = Hides(action, step, scene);
+            if (!hides) page.OnPlacard = true;  // its list is on the placard
+            page.Stays = !hides;  // up from its step on, or gone as it starts: the steps between have a page each
         }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "behavior": "pip",
+  "behavior": "display",
   "order": 51,
   "description": "A picture-in-picture shows the part the row names (its Asset Names) close up, beside the placard.",
   "detect": [

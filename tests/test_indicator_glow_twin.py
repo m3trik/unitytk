@@ -67,12 +67,27 @@ class TestIndicatorGlowTwin(unittest.TestCase):
         self.assertRegex(self.cs, r"\.SetAdditive\(")
 
     def test_a_lights_size_is_measured_as_the_viewer_measures_it(self):
-        """The viewer's radius is its mesh's bounding sphere times its largest
-        world scale; the package's must be too, never its box's half-diagonal.
-        Added: 2026-11-26"""
-        self.assertIn("boundingSphere.radius", self.js)
+        """Each light is an island of its mesh, welded alike (to a hundred-
+        thousandth of a unit), measured as three.js's bounding sphere (its box's
+        centre, its farthest vertex) times its largest world scale, on both
+        sides: a mesh of fourteen lights is fourteen cards (2026-11-27: one card
+        the whole mesh's size washed the view). Added: 2026-11-26"""
+        self.assertRegex(self.js, r"function islands\(geometry\)")
+        self.assertRegex(self.cs, r"static List<\(Vector3 centre, float radius\)> Islands\(Mesh mesh")
+        self.assertIn("* 1e5)", self.js)
+        self.assertIn("* 1e5f", self.cs)
         self.assertRegex(self.js, r"radius\s*\*\s*Math\.max\(scale\.x,\s*scale\.y,\s*scale\.z\)")
-        self.assertRegex(self.cs, r"local\.radius\s*\*\s*Mathf\.Max\(")
+        self.assertRegex(self.cs, r"radius\s*\*\s*largest")
+
+    def test_the_card_is_occluded_at_its_lights_centre_as_the_viewers(self):
+        """The card stands at its light's centre, depth-tested, never moved toward
+        the eye: moved by the light's radius, its lower half stood before the case
+        the light sits in, which could not hide it. Added: 2026-11-27"""
+        self.assertRegex(self.js, r"depthTest:\s*true")
+        self.assertRegex(self.js, r"mesh\.localToWorld\(world\.copy\(centre\)\);\s*card\.position\.copy\(world\);")
+        self.assertNotIn("addScaledVector(toEye", self.js)
+        self.assertRegex(self.cs, r"position\s*=\s*centre\s*;")
+        self.assertRegex(self.cs, r"_ZTest")
 
     def test_the_card_is_occluded_at_its_lights_centre_as_the_viewers(self):
         """The card stands at its light's centre, depth-tested, never moved toward

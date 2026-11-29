@@ -1,5 +1,5 @@
 {
-  "behavior": "set_state",
+  "behavior": "set",
   "order": 90,
   "description": "Targets' indicator lights switch to a state ('The solenoid LED turns amber'): the default indicator states; a task with others adds its own clause.",
   "detect": [

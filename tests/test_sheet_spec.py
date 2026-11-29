@@ -29,9 +29,11 @@ KIT = Path(__file__).resolve().parent.parent / "com.m3trik.unitytk" / "Kits" / "
 
 #: The settings a template declares that no builder is handed yet: each a gap, listed so it is
 #: closed on purpose (a setting carried leaves this list, and the test says so).
-NOT_CARRIED = {}
+NOT_CARRIED: dict = {}  # none: a display's image and video are carried (revision 4.2, phase 4)
 #: What the reader itself reads of a word's settings (where its row stands among its step's).
 READ_BY_THE_READER = {"play": {"after"}}
+#: The package's constants a kit setting starts at, by their values (``ghostFalloff = Fade.DefaultFalloff``).
+KIT_CONSTANTS = {"DefaultFalloff": "0.5"}
 
 
 def _actions(template: str) -> dict:
@@ -48,7 +50,7 @@ def _read_by(cases) -> set:
 
 
 #: A value of each setting type the templates declare, for a row that sets it.
-VALUES = {"number": "2", "color": "#fff", "object": "NODE_GRP", "span": "step", "clip": "A01", "text": "x",
+VALUES = {"number": "2", "integer": "2", "color": "#fff", "object": "NODE_GRP", "span": "step", "clip": "A01", "text": "x",
           "state": "amber", "step": "A01", "flag": "on"}
 
 
@@ -128,9 +130,33 @@ class SpecTestCase(UnityTkTestCase):
                 for name in list(case.get("pass") or {}) + list(case.get("settings") or {}):
                     self.assertIn(name, fields, f"{word}: the kit's settings hold no {name}")
                 for name, value in (case.get("settings") or {}).items():
+                    if fields[name] == "bool":  # a switch: true or false (the kit's flag, release=rewind's releaseRewinds)
+                        self.assertIn(str(value).lower(), ("true", "false"), f"{word}: {name} is a bool: true or false")
+                        continue
                     enum = KIT / f"{fields[name]}.cs"
                     self.assertTrue(enum.is_file(), f"{word}: {name} is a {fields[name]}, which is no enum of the kit")
                     self.assertRegex(enum.read_text(encoding="utf-8"), rf"\b{value}\b", f"{word}: {name} has no value {value}")
+
+    def test_a_kit_setting_a_word_passes_starts_at_the_words_default(self):
+        """A row that leaves a setting out builds as the word declares (the kit's field holds the default the template
+        names): the highlight's ``style`` default was changed to ``pulse`` in both and held by nothing. Added: 2026-11-28"""
+        settings = (KIT / "TaskSettings.cs").read_text(encoding="utf-8")
+        initial = dict(re.findall(r"public\s+[\w.\[\]]+\s+(\w+)\s*=\s*([^;]+);", settings))
+        actions, checked = _actions("interactive"), 0
+        for word, cases in _words().items():
+            declared = actions[word].get("settings") or {}
+            for case in cases:
+                for sheet_name, field in (case.get("pass") or {}).items():
+                    default = (declared.get(sheet_name) or {}).get("default")
+                    if default is None or field not in initial:
+                        continue
+                    value = initial[field].strip().rsplit(".", 1)[-1]  # HighlightStyle.Pulse, true, 0.4f, Fade.DefaultFalloff
+                    value = KIT_CONSTANTS.get(value, value)
+                    wanted = {"on": "true", "off": "false"}.get(str(default).lower(), str(default).lower())  # a flag's
+                    with self.subTest(word=word, setting=sheet_name):
+                        self.assertEqual(value.lower().rstrip("f"), wanted, f"TaskSettings.{field} starts at {initial[field]}")
+                    checked += 1
+        self.assertGreater(checked, 1)
 
 
 class StarterTestCase(UnityTkTestCase):

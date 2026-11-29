@@ -15,8 +15,9 @@ namespace M3trik.Unitytk.Panels
     /// a scene's commands go on (<see cref="ICommandSurface"/>, read off it beside them).
     /// The arrow in its corner folds its commands away and brings them back; dragged anywhere but a
     /// button it moves as every window does (the windows' shared frame). A reviewer points at it as at a placard: the
-    /// scene's pointer and controllers press it, with no input of its own. A release build shows it only where
-    /// <see cref="releaseBuilds"/> says so (the editor and a development build always do).
+    /// scene's pointer and controllers press it. Its key (<see cref="toggleKey"/>, named on its card) hides it whole and
+    /// shows it again, so it is out of the way of the task it tries (<see cref="WindowKeys"/> reads the key). A release
+    /// build shows it only where <see cref="releaseBuilds"/> says so (the editor and a development build always do).
     /// </summary>
     /// <remarks>
     /// Prior art: Unity's Rendering Debugger is a render pipeline's (no scene commands, no world
@@ -41,8 +42,15 @@ namespace M3trik.Unitytk.Panels
         [Tooltip("The user's eyes (the main camera when empty).")]
         public Transform eyes;
 
-        [Tooltip("Where it rides from the eyes, in metres: right, up and ahead, turned with them.")]
-        public Vector3 offset = new Vector3(-0.35f, 0.12f, 0.9f);
+        [Tooltip("Where it rides from the eyes, in metres: right, up and ahead, turned with them. Nearer than Read At it is " +
+                 "drawn smaller by as much (the same angle in the view), so it stands before what the user works at.")]
+        public Vector3 offset = new Vector3(-0.26f, 0.16f, 0.45f);
+
+        /// <summary>How far ahead of the eyes its card is made to be read at, in metres: its own size there.</summary>
+        public const float ReadAt = 0.9f;
+
+        Vector3 _ownScale;  // its size as made; nearer than ReadAt, smaller by as much
+        bool _ownScaleKnown;
 
         [Tooltip("Its title.")]
         public string title = "Debug";
@@ -67,6 +75,24 @@ namespace M3trik.Unitytk.Panels
 
         [Tooltip("What its fold arrow shows and says.")]
         public WindowFold fold = new WindowFold("Fold its commands away");
+
+        [Tooltip("The key that hides it and shows it again, named on its card (None: no key).")]
+        public KeyCode toggleKey = KeyCode.F1;
+
+        /// <summary>Whether it is shown (<see cref="Show"/>, its key): hidden, nothing of it is drawn or takes a click.</summary>
+        public bool Shown { get; private set; } = true;
+
+        /// <summary>Show it, or hide it whole (what its key does, turn about).</summary>
+        /// <param name="on">Show it.</param>
+        public void Show(bool on)
+        {
+            if (Shown == on) return;
+            Shown = on;
+            _stale = true;
+        }
+
+        /// <summary>What its card's title says: its title, and the key that hides it.</summary>
+        public string Heading => toggleKey == KeyCode.None ? title : $"{title}   ({toggleKey} hides)";
 
         [Tooltip("Show it in a release build too; off: in the editor and a development build only (it switches itself off in a release build).")]
         public bool releaseBuilds;
@@ -175,6 +201,13 @@ namespace M3trik.Unitytk.Panels
             Quaternion turn = WindowFrame.Heading(view);
             Pose pose = _frame.Beside(view.position, view.position + turn * offset, turn);
             transform.SetPositionAndRotation(pose.position, pose.rotation);
+            // In the view's upper left, near the eyes: at 0.9 m it stood inside whatever the user worked at.
+            if (!_ownScaleKnown)
+            {
+                _ownScale = transform.localScale;
+                _ownScaleKnown = true;
+            }
+            transform.localScale = _ownScale * Mathf.Clamp(offset.z / ReadAt, 0.1f, 1f);
         }
 
         void OnEnable()
@@ -192,6 +225,7 @@ namespace M3trik.Unitytk.Panels
 
         void LateUpdate()
         {
+            if (WindowKeys.Pressed(toggleKey)) Show(!Shown);
             Place();
             if (_stale) Render();
         }
@@ -217,7 +251,8 @@ namespace M3trik.Unitytk.Panels
                 card.Add(new VisualElement { name = "commands" });
                 root.Add(card);
             }
-            card.Q<Label>("tab").text = title;
+            card.style.display = Shown ? DisplayStyle.Flex : DisplayStyle.None;  // hidden whole: nothing drawn, nothing to click
+            card.Q<Label>("tab").text = Heading;
             _frame.Folded = !open;
             _frame.Bind(card, movable, true, Drag, on =>
             {

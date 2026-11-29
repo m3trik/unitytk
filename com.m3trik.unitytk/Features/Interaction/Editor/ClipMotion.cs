@@ -34,26 +34,61 @@ namespace M3trik.Unitytk.Interaction
         // How far a key's value must stand from the first for the curve to move anything.
         const float MovedBy = 1e-4f;
 
+        // The parts clip keys by their transforms, by path from the animator's root, sorted: those it moves (a transform curve
+        // whose keys change) and those it only holds (every transform curve of theirs keeps its first value).
+        internal static (List<string> moves, List<string> holds) Parts(AnimationClip clip)
+        {
+            var keyed = new SortedSet<string>(StringComparer.Ordinal);
+            var moving = new HashSet<string>(StringComparer.Ordinal);
+            foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (binding.type != typeof(Transform)) continue;
+                keyed.Add(binding.path);
+                if (moving.Contains(binding.path)) continue;
+                AnimationCurve curve = AnimationUtility.GetEditorCurve(clip, binding);
+                Keyframe[] keys = curve == null ? Array.Empty<Keyframe>() : curve.keys;
+                for (int i = 1; i < keys.Length; i++)
+                    if (Mathf.Abs(keys[i].value - keys[0].value) > MovedBy)
+                    {
+                        moving.Add(binding.path);
+                        break;
+                    }
+            }
+            var moves = new List<string>();
+            var holds = new List<string>();
+            foreach (string path in keyed) (moving.Contains(path) ? moves : holds).Add(path);
+            return (moves, holds);
+        }
+
         internal static IDisposable PosedAfter(GameObject root, IEnumerable<AnimationClip> clips, WindowRules rules)
+            => PosedAt(root, clips, null, 0f, rules);
+
+        // PosedAfter's clips, then take (null: none) seconds into its window: what each moves, its lent tools left out.
+        internal static IDisposable PosedAt(GameObject root, IEnumerable<AnimationClip> clips, AnimationClip take, float seconds, WindowRules rules)
         {
             if (root == null) throw new ArgumentNullException(nameof(root), "name the delivery's root");
             var posed = new Posed(root);
-            if (clips == null) return posed;
             var sampled = new List<AnimationClip>();
-            foreach (AnimationClip clip in clips)
+            foreach (AnimationClip clip in clips ?? Array.Empty<AnimationClip>())
                 if (clip != null) sampled.Add(clip);
-            posed.KeepValues(root, sampled);
-            foreach (AnimationClip clip in sampled)
-            {
-                HashSet<string> moving = Moving(clip);
-                List<string> tools = Paths(root, Lends(root, clip));
-                foreach (string own in tools)
-                    moving.RemoveWhere(path => path == own || path.StartsWith(own + "/", StringComparison.Ordinal));
-                var before = new Posed(root);
-                clip.SampleAnimation(root, ClipWindow.Of(clip, tools, rules).y);
-                before.RestoreExcept(root.transform, moving);
-            }
+            // What the clips key beside transforms (a fade's alpha), kept first: sampling writes it, and it goes back too.
+            posed.KeepValues(root, take != null ? new List<AnimationClip>(sampled) { take } : sampled);
+            foreach (AnimationClip clip in sampled) Sample(root, clip, null, rules);
+            if (take != null) Sample(root, take, seconds, rules);
             return posed;
+        }
+
+        // root posed as clip leaves it (at: that many seconds into its window instead), what it does not move put back.
+        static void Sample(GameObject root, AnimationClip clip, float? at, WindowRules rules)
+        {
+            HashSet<string> moving = Moving(clip);
+            List<string> tools = Paths(root, Lends(root, clip));
+            foreach (string own in tools)
+                moving.RemoveWhere(path => path == own || path.StartsWith(own + "/", StringComparison.Ordinal));
+            Vector2 window = ClipWindow.Of(clip, tools, rules);
+            var before = new Posed(root);
+            clip.SampleAnimation(root, at.HasValue ? Mathf.Clamp(window.x + at.Value, window.x, window.y) : window.y);
+            before.RestoreExcept(root.transform, moving);
         }
 
         internal static List<Transform> Moves(GameObject root, AnimationClip clip)

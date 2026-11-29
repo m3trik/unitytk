@@ -53,6 +53,11 @@ namespace M3trik.Unitytk.Interaction
                      "clip moved) stays at its work, riding it. One it is stopped short of ending goes back to the hand.")]
             public List<Holdable> leaves = new List<Holdable>();
 
+            [Tooltip("The holdables that go back where they rest as the clip ends, out of the hand: a tool this clip is the last " +
+                     "use of in a step that returns it, sent home from the clip's last pose, never first back to the hand. One it is " +
+                     "stopped short of ending goes back to the hand.")]
+            public List<Holdable> returns = new List<Holdable>();
+
             [Tooltip("Seconds into the clip it plays from. A take made for one long animation often pops its parts into place " +
                      "on its first frames and stands still a while: what plays starts where its motion does.")]
             [Min(0f)]
@@ -82,6 +87,13 @@ namespace M3trik.Unitytk.Interaction
 
             [Tooltip("The clip that plays when this one ends (empty: none).")]
             public string then = "";
+
+            [Tooltip("The parts the clip moves, by path under the animator: its layer writes these. Found with its stretch.")]
+            public List<string> moves = new List<string>();
+
+            [Tooltip("The parts the clip keys and never moves (a take that keys every part at the pose it holds), by path under the " +
+                     "animator: its layer leaves them as an earlier clip left them (a plug pulled out stays out when the other one is).")]
+            public List<string> holds = new List<string>();
         }
 
         [Tooltip("The animator the clips play on (this object's when empty).")]
@@ -96,6 +108,15 @@ namespace M3trik.Unitytk.Interaction
         [Tooltip("A clip reached its end (its name).")]
         public ClipEvent onFinished = new ClipEvent();
 
+        /// <summary>The <see cref="hurrySeconds"/> of a player just added.</summary>
+        public const float DefaultHurrySeconds = 0.35f;
+
+        [Tooltip("The longest a clip still takes once another clip asks for the tool or the part it has (the next screw " +
+                 "selected before this one is out), in seconds: it plays its rest that fast, then hands it straight on. 0: it " +
+                 "ends at once.")]
+        [Min(0f)]
+        public float hurrySeconds = DefaultHurrySeconds;
+
         [Tooltip("Play in real time, unaffected by the time scale (a paused or slowed scene).")]
         public bool unscaledTime;
 
@@ -109,9 +130,13 @@ namespace M3trik.Unitytk.Interaction
             public bool rewinding;  // let go: playing back toward its start, where it pauses (Rewind)
             public bool waiting;  // at its first pose, until what it lends and its worker have arrived
             public Holdable worker;
+            public double rush = 1.0;  // how many times faster it plays its rest, once what it has is asked for elsewhere
         }
 
         readonly List<Layer> _layers = new List<Layer>();
+
+        // The clips asked for while another still had what they need (their tool, a part they move), in the order asked.
+        readonly List<(string clip, Holdable worker, Transform at)> _queued = new List<(string, Holdable, Transform)>();
         PlayableGraph _graph;
         AnimationLayerMixerPlayable _mixer;
 
@@ -163,7 +188,7 @@ namespace M3trik.Unitytk.Interaction
             {
                 foreach (Layer layer in _layers)
                     if (!layer.done && !layer.paused) return true;
-                return false;
+                return _queued.Count > 0;  // one waiting its turn is still to play
             }
         }
 
@@ -182,6 +207,12 @@ namespace M3trik.Unitytk.Interaction
         /// screw the clip turns out. A worker the clip lends (it moves it) is the clip's alone.
         /// </summary>
         /// <param name="clip">A clip's name (its take's).</param>
+        /// <remarks>
+        /// A clip asked for while one still playing has what it needs (its tool, or a part both move: the next screw
+        /// selected before this one is out) waits its turn: the one playing hurries to its end
+        /// (<see cref="hurrySeconds"/>), then the tool goes straight on to the next, never back to the hand between; the
+        /// same clip asked for again while it plays is already at it.
+        /// </remarks>
         /// <param name="worker">The tool that works (null: none).</param>
         /// <param name="at">Where it works (null: it does not).</param>
         public void Play(string clip, Holdable worker, Transform at) => Begin(clip, worker, at);
@@ -196,6 +227,14 @@ namespace M3trik.Unitytk.Interaction
                     : $"{name}: its Clip Player has no Animator to play '{clip}' on: add one or name it", this);
                 return;
             }
+            Layer holder = Holder(entry, worker);
+            if (holder != null)
+            {
+                if (holder.entry == entry) return;  // at it already
+                if (!_queued.Exists(queued => queued.clip == clip)) _queued.Add((clip, worker, at));
+                Hurry(holder);
+                return;
+            }
             EnsureGraph();
             DropFinished(entry.clip);
             var playable = AnimationClipPlayable.Create(_graph, entry.clip);
@@ -205,6 +244,7 @@ namespace M3trik.Unitytk.Interaction
             _mixer.SetInputCount(index + 1);
             _graph.Connect(playable, 0, _mixer, index);
             _mixer.SetInputWeight(index, 1f);
+            if (entry.holds.Count > 0 || entry.moves.Count > 0) Mask(index, entry);
             var layer = new Layer { entry = entry, playable = playable };
             _layers.Add(layer);
             foreach (Holdable lent in entry.lends)
@@ -292,6 +332,8 @@ namespace M3trik.Unitytk.Interaction
                     _graph.Disconnect(_mixer, j);
                     _graph.Connect(above, 0, _mixer, j - 1);
                     _mixer.SetInputWeight(j - 1, weight);
+                    Entry moved = _layers[j].entry;
+                    if (moved.holds.Count > 0 || moved.moves.Count > 0) Mask(j - 1, moved);
                 }
                 _mixer.SetInputCount(count - 1);
                 _layers.RemoveAt(i);
@@ -299,11 +341,73 @@ namespace M3trik.Unitytk.Interaction
         }
 
         // The latest layer of clip still short of its end; null when none is.
+        // Each entry's mask: the parts its clip moves on, those it only holds off (made the first time it plays).
+        readonly Dictionary<Entry, AvatarMask> _masks = new Dictionary<Entry, AvatarMask>();
+
+        // Mask the layer at index to what its clip moves (Entry.moves on, Entry.holds off): a later clip moves what it animates
+        // and nothing it merely holds. Every layer gets its own, so a layer moved down never keeps another's.
+        void Mask(int index, Entry entry)
+        {
+            if (!_masks.TryGetValue(entry, out AvatarMask mask) || mask == null)
+            {
+                mask = new AvatarMask { name = entry.clip != null ? entry.clip.name : "clip", hideFlags = HideFlags.DontSave };
+                mask.transformCount = entry.moves.Count + entry.holds.Count;
+                for (int i = 0; i < entry.moves.Count; i++)
+                {
+                    mask.SetTransformPath(i, entry.moves[i]);
+                    mask.SetTransformActive(i, true);
+                }
+                for (int i = 0; i < entry.holds.Count; i++)
+                {
+                    mask.SetTransformPath(entry.moves.Count + i, entry.holds[i]);
+                    mask.SetTransformActive(entry.moves.Count + i, false);
+                }
+                _masks[entry] = mask;
+            }
+            _mixer.SetLayerMaskFromAvatarMask((uint)index, mask);
+        }
+
         Layer Playing(string clip)
         {
             for (int i = _layers.Count - 1; i >= 0; i--)
                 if (!_layers[i].done && _layers[i].entry.clip.name == clip) return _layers[i];
             return null;
+        }
+
+        // The layer playing on that has what entry's clip needs (worker, or a holdable both lend); null when it is all free.
+        Layer Holder(Entry entry, Holdable worker)
+        {
+            foreach (Layer layer in _layers)
+            {
+                if (layer.done || layer.paused) continue;
+                if (Has(layer, worker)) return layer;
+                foreach (Holdable lent in entry.lends)
+                    if (Has(layer, lent)) return layer;
+            }
+            return null;
+        }
+
+        static bool Has(Layer layer, Holdable holdable)
+            => holdable != null && (layer.worker == holdable || layer.entry.lends.Contains(holdable));
+
+        // Have layer play its rest within hurrySeconds (never slower than it plays).
+        void Hurry(Layer layer)
+        {
+            double rest = (layer.entry.End - layer.playable.GetTime()) / Math.Max(0.01f, layer.entry.speed);
+            layer.rush = hurrySeconds <= 0f ? double.PositiveInfinity : Math.Max(layer.rush, rest / hurrySeconds);
+        }
+
+        // Begin each clip that waited its turn, in the order asked, as what it needs has come free.
+        void BeginQueued()
+        {
+            for (int i = 0; i < _queued.Count; i++)
+            {
+                (string clip, Holdable worker, Transform at) = _queued[i];
+                Entry entry = Find(clip);
+                if (entry != null && Holder(entry, worker) != null) continue;
+                _queued.RemoveAt(i--);
+                Begin(clip, worker, at);
+            }
         }
 
         /// <summary>
@@ -340,7 +444,8 @@ namespace M3trik.Unitytk.Interaction
                     continue;
                 }
                 double end = layer.entry.End;
-                double time = Math.Min(layer.playable.GetTime() + step, end);
+                // Hurried, it plays its rest that many times faster (at once, where it is to end at once).
+                double time = double.IsInfinity(layer.rush) ? end : Math.Min(layer.playable.GetTime() + step * layer.rush, end);
                 layer.playable.SetTime(time);
                 if (time >= end) layer.done = layer.ended = true;
             }
@@ -361,16 +466,26 @@ namespace M3trik.Unitytk.Interaction
                 {
                     if (lent == null) continue;
                     if (layer.entry.leaves.Contains(lent)) lent.Leave();
-                    else lent.Reclaim();
+                    else
+                    {
+                        lent.Reclaim();
+                        // Its last use done: home from here, in this frame, before any move toward the hand is shown.
+                        if (layer.entry.returns.Contains(lent)) lent.ReturnHome();
+                    }
                 }
                 if (layer.worker != null)
                 {
                     if (layer.entry.leaves.Contains(layer.worker)) layer.worker.StayAtWork();  // put in place: it stays there
-                    else layer.worker.StopWork();
+                    else
+                    {
+                        layer.worker.StopWork();
+                        if (layer.entry.returns.Contains(layer.worker)) layer.worker.ReturnHome();
+                    }
                 }
                 onFinished.Invoke(layer.entry.clip.name);
                 if (!string.IsNullOrEmpty(layer.entry.then)) Play(layer.entry.then);
             }
+            BeginQueued();  // what waited for a tool or a part these had
         }
 
         /// <summary>
@@ -424,7 +539,15 @@ namespace M3trik.Unitytk.Interaction
                     if (layer.worker != null) layer.worker.StopWork();
                 }
             _layers.Clear();
+            _queued.Clear();
             if (_graph.IsValid()) _graph.Destroy();
+            foreach (AvatarMask mask in _masks.Values)
+                if (mask != null)
+                {
+                    if (Application.isPlaying) Destroy(mask);
+                    else DestroyImmediate(mask);
+                }
+            _masks.Clear();
         }
 
         void Update() => Advance(unscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);

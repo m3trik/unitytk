@@ -63,6 +63,92 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
+        // A light under a Fade was the Fade's alone, and drew no card: a part faded out and back in (a board taken out and
+        // fitted again) kept its lights dark for good, its Fade still on at 1. It glows as its part shows: whole at the
+        // Fade's 1, at its alpha below, none where the part is hidden.
+        [Test]
+        public void A_light_under_a_fade_glows_as_its_part_shows()
+        {
+            var material = _stage.Lit("board_led", new LitSurface { emission = Color.white });
+            var model = _stage.Node("Door");
+            model.AddComponent<Animator>();
+            var board = _stage.Node("Board", model.transform);
+            var lens = _stage.Renderer("Lens", board.transform, material);
+            var track = _stage.Node("board_led", model.transform).AddComponent<EmissionTrack>();
+            track.material = material;
+            track.states.Add(new EmissionState { name = "off", tint = Color.white, weight = 0f });
+            track.states.Add(new EmissionState { name = "green", tint = new Color(0f, 1f, 0f), weight = 1f });
+            track.ShowGlow();
+            try
+            {
+                track.SetState("green");
+                track.Apply();
+                Assert.That(track.Glow.Cards().Single().renderer, Is.SameAs(lens), "premise: lit, carded");
+
+                var fade = board.AddComponent<Fade>();
+                fade.alpha = 1f;
+                fade.Apply();
+                track.Apply();
+                var whole = track.Glow.Cards().Single();
+                Assert.That(whole.renderer, Is.SameAs(lens), "under a Fade at 1: carded still");
+                Assert.That(whole.colour.a, Is.EqualTo(1f).Within(1e-4f));
+
+                fade.alpha = 0.5f;
+                fade.Apply();
+                Assert.That(track.Glow.Cards().Single().colour.a, Is.EqualTo(0.5f).Within(1e-4f), "at the Fade's alpha");
+
+                fade.alpha = 0f;
+                fade.Apply();
+                Assert.That(track.Glow.Cards(), Is.Empty, "none where the part is hidden");
+            }
+            finally
+            {
+                track.HideGlow();
+            }
+        }
+
+        // Fourteen board lights combined into one mesh drew one card sized by the whole mesh, metres across: the view washed in
+        // their colour each time they lit (2026-11-27, the course's walk 5). Each light, an island of the mesh, is carded alone.
+        [Test]
+        public void Lights_combined_into_one_mesh_are_carded_each_alone_at_its_own_size()
+        {
+            var material = _stage.Lit("board_leds", new LitSurface { emission = Color.white });
+            var model = _stage.Node("Door");
+            model.AddComponent<Animator>();
+            // Two 2 mm lenses a metre apart in one mesh, each split along its hard edge (a vertex of its own per triangle).
+            var mesh = _stage.Made(new Mesh { name = "two lights" });
+            mesh.SetVertices(new System.Collections.Generic.List<Vector3>
+            {
+                new Vector3(0f, 0f, 0f), new Vector3(0.002f, 0f, 0f), new Vector3(0f, 0.002f, 0f),
+                new Vector3(0.002f, 0f, 0f), new Vector3(0.002f, 0.002f, 0f), new Vector3(0f, 0.002f, 0f),
+                new Vector3(1f, 0f, 0f), new Vector3(1.002f, 0f, 0f), new Vector3(1f, 0.002f, 0f),
+                new Vector3(1.002f, 0f, 0f), new Vector3(1.002f, 0.002f, 0f), new Vector3(1f, 0.002f, 0f),
+            });
+            mesh.SetTriangles(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, 0);
+            mesh.RecalculateBounds();
+            var lights = _stage.Node("LIGHTS", model.transform);
+            lights.AddComponent<MeshFilter>().sharedMesh = mesh;
+            lights.AddComponent<MeshRenderer>().sharedMaterial = material;
+            var track = _stage.Node("board_leds", model.transform).AddComponent<EmissionTrack>();
+            track.material = material;
+            track.states.Add(new EmissionState { name = "off", tint = Color.white, weight = 0f });
+            track.states.Add(new EmissionState { name = "green", tint = new Color(0f, 1f, 0f), weight = 1f });
+            track.ShowGlow();
+            try
+            {
+                track.SetState("green");
+                track.Apply();
+                var cards = track.Glow.Cards();
+                Assert.That(cards.Count, Is.EqualTo(2), "a card per light");
+                Assert.That(cards.Max(c => c.radius), Is.LessThan(0.002f), "each its own size, never the mesh's");
+                Assert.That(Vector3.Distance(cards[0].centre, cards[1].centre), Is.EqualTo(1f).Within(1e-3f), "each at its own light");
+            }
+            finally
+            {
+                track.HideGlow();
+            }
+        }
+
         // Moved toward the eye by its light's radius, a card's lower half stood before the case the light sits in, and
         // drew through it: at the light's centre, depth-tested, the case hides it.
         [Test]

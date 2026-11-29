@@ -1,5 +1,5 @@
 {
-  "behavior": "pip",
+  "behavior": "display",
   "order": 50,
   "description": "The picture-in-picture goes away.",
   "detect": [

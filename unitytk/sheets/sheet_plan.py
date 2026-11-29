@@ -218,6 +218,14 @@ class PlanAction(SchemaSpec):
         ],
         default_factory=list,
     )
+    notes: str = _field(
+        help=(
+            "The row's Notes, as the sheet writes them: for people, never read or built. Shown on the "
+            "lines of the objects the row acts on (a row that names none: its step's `notes`)."
+        ),
+        example="The latch sticks on the real cabinet: say so on the placard.",
+        default="",
+    )
 
     def field(self, name: str) -> Optional[Union[str, List[str]]]:
         """The row's value named *name*: a declared text field (``clip``, ``to``), else its
@@ -260,6 +268,14 @@ class PlanStep(SchemaSpec):
         },
         default_factory=dict,
     )
+    notes: str = _field(
+        help=(
+            "The Notes its line shows, as the Shot Manifest's step does: the step row's own, then those of "
+            "its rows that name no object, `; ` joined. For people, never read or built."
+        ),
+        example="Film the real latch for the intro.",
+        default="",
+    )
     actions: List[PlanAction] = _field(
         help="The step's rows (its contents, then its hint's), each read as an action.",
         nested=[PlanAction],
@@ -287,10 +303,10 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
     TYPED = True
 
     #: The plan's schema version: the one this writes and the kit reads.
-    VERSION: ClassVar[int] = 2
+    VERSION: ClassVar[int] = 3
 
     version: int = _field(
-        help="The plan's schema version (SheetPlan.VERSION): 2.",
+        help="The plan's schema version (SheetPlan.VERSION): 3.",
         required=True,
         example=2,
     )

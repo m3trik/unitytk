@@ -35,6 +35,13 @@ namespace M3trik.Unitytk.Placement
         /// </summary>
         public const string MovedCode = "unity.placement.moved";
 
+        /// <summary>
+        /// The sheet now places a spot a person adjusted here by other words (its search's <see cref="PlacedSpot.basis"/>
+        /// changed since): the adjustment still wins, and this says so on the row that holds it, whose Revert takes the new
+        /// placement. The one case an adjustment needs a person: every other build keeps it without a word.
+        /// </summary>
+        public const string SearchChangedCode = "unity.placement.search_changed";
+
         /// <summary>The adjustments made to placed spots, by key: what a build's caller keeps (<see cref="Capture"/>).</summary>
         [Serializable]
         public sealed class Tuning
@@ -182,6 +189,10 @@ namespace M3trik.Unitytk.Placement
                 if (given && spot.key == key && spot.relativeTo == relativeTo && tuning != null && tuning.TryGet(key, out _))
                     ctx.Raise(MovedCode, $"the delivery moved '{node.name}' since it was adjusted here: the adjustment still wins " +
                                          "(Revert it to take the delivery's)");
+                else if (!given && basis != null && spot.key == key && !string.IsNullOrEmpty(spot.basis) && spot.basis != basis
+                         && tuning != null && tuning.TryGet(key, out _))
+                    ctx.Raise(SearchChangedCode, $"the sheet places '{node.name}' by other words since it was adjusted here: the adjustment " +
+                                                 "still wins (Revert it to take the new placement)");
                 Fill(spot, key, relativeTo, placed, basis);
                 ctx.Edited(spot);
             }

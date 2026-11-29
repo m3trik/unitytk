@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Manifests
     public static partial class SheetPlan
     {
         /// <summary>A sheet plan's schema version: the one read.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         /// <summary>A sheet plan's declared shape (SheetPlan).</summary>
         public static class Shape
@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Manifests
             /// <summary>A sheet plan: the steps a sheet writes, each row a behavior on the delivery's nodes.</summary>
             public sealed class Payload
             {
-                /// <summary>The plan's schema version (SheetPlan.VERSION): 2.</summary>
+                /// <summary>The plan's schema version (SheetPlan.VERSION): 3.</summary>
                 public int? version;
                 /// <summary>What the plan was read from.</summary>
                 public PlanSource source;
@@ -141,6 +141,12 @@ namespace M3trik.Unitytk.Manifests
                 /// left out. The kit that builds the step reads the names it knows.
                 /// </summary>
                 public IDictionary<string, object> fields;
+                /// <summary>
+                /// The Notes its line shows, as the Shot Manifest's step does: the step row's own,
+                /// then those of its rows that name no object, `; ` joined. For people, never read
+                /// or built.
+                /// </summary>
+                public string notes;
                 /// <summary>The step's rows (its contents, then its hint's), each read as an action.</summary>
                 public List<PlanAction> actions;
 
@@ -149,7 +155,7 @@ namespace M3trik.Unitytk.Manifests
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
                     Wire.Require(o, "PlanStep", "id");
-                    Wire.NotNull(o, "PlanStep", "id", "name", "section", "section_title", "fields", "actions");
+                    Wire.NotNull(o, "PlanStep", "id", "name", "section", "section_title", "fields", "notes", "actions");
                     return new PlanStep
                     {
                         id = Wire.Str(o, "id"),
@@ -157,6 +163,7 @@ namespace M3trik.Unitytk.Manifests
                         section = Wire.Str(o, "section"),
                         section_title = Wire.Str(o, "section_title"),
                         fields = Wire.Dict(o, "fields"),
+                        notes = Wire.Str(o, "notes"),
                         actions = Wire.Objs(o, "actions", PlanAction.Read),
                     };
                 }
@@ -231,13 +238,19 @@ namespace M3trik.Unitytk.Manifests
                 /// its row's names, a typo read past. Stated as `issues` are.
                 /// </summary>
                 public List<string> warnings;
+                /// <summary>
+                /// The row's Notes, as the sheet writes them: for people, never read or built.
+                /// Shown on the lines of the objects the row acts on (a row that names none: its
+                /// step's `notes`).
+                /// </summary>
+                public string notes;
 
                 /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
                 public static PlanAction Read(object value)
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
                     Wire.Require(o, "PlanAction", "behavior", "text");
-                    Wire.NotNull(o, "PlanAction", "behavior", "text", "targets", "clip", "to", "restart", "fields", "issues", "settings", "upstream", "warnings");
+                    Wire.NotNull(o, "PlanAction", "behavior", "text", "targets", "clip", "to", "restart", "fields", "issues", "settings", "upstream", "warnings", "notes");
                     return new PlanAction
                     {
                         behavior = Wire.Str(o, "behavior"),
@@ -251,6 +264,7 @@ namespace M3trik.Unitytk.Manifests
                         settings = Wire.Dict(o, "settings"),
                         upstream = Wire.Strs(o, "upstream"),
                         warnings = Wire.Strs(o, "warnings"),
+                        notes = Wire.Str(o, "notes"),
                     };
                 }
             }

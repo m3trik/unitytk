@@ -69,9 +69,21 @@ namespace M3trik.Unitytk.RenderEffects
             return false;
         }
 
-        /// <summary>The states <paramref name="node"/>'s own effects give what is under it: a Fade's blend, a Highlight's glow.</summary>
+        /// <summary>
+        /// The states <paramref name="node"/>'s own effects give what is under it: a Fade's blend (shaped too where it, or a
+        /// FadeTo of its, shapes its see-through), a Highlight's glow.
+        /// </summary>
         internal static TwinState OwnStates(Transform node)
-            => (node.GetComponent<Fade>() != null ? TwinState.Blended : 0) | (node.GetComponent<Highlight>() != null ? TwinState.Glowing : 0);
+        {
+            TwinState own = node.GetComponent<Highlight>() != null ? TwinState.Glowing : 0;
+            Fade fade = node.GetComponent<Fade>();
+            if (fade == null) return own;
+            own |= TwinState.Blended;
+            if (fade.Shaped) return own | TwinState.Shaped;
+            foreach (FadeTo to in node.GetComponents<FadeTo>())
+                if (to.Shaped) return own | TwinState.Shaped;
+            return own;
+        }
 
         // The states the effects at and above node give it (on: a node's own), up to an exemption, whose own still count.
         static TwinState Over(Transform node, Func<Transform, TwinState> on)

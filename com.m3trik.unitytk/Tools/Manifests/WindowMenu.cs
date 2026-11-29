@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -9,8 +11,9 @@ namespace M3trik.Unitytk.Tools.Manifests
     /// A menu drawn inside its window, in the manifest windows' look (<see cref="EditorLook"/>, the
     /// <c>window-menu</c> classes): a dark menu, never the system's white one. It holds actions (one closes
     /// it), toggles (it stays open while they are ticked, as a checkbox menu does) and sections (an entry
-    /// named <c>Section/Entry</c> is listed under a heading). It closes on a click outside it, on Escape,
-    /// or once the pointer has left it.
+    /// named <c>Section/Entry</c> is listed under a heading), and may lead with a title and a search field
+    /// (<see cref="Search"/>: typing shows only the entries that hold what is typed, Enter picks the first).
+    /// It closes on a click outside it, on Escape, or once the pointer has left it.
     /// </summary>
     /// <remarks>
     /// Prior art: <c>GenericMenu</c> and a <c>ContextualMenuManipulator</c>'s menu are the operating
@@ -25,10 +28,12 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         readonly List<VisualElement> _entries = new List<VisualElement>();
         readonly HashSet<string> _sections = new HashSet<string>();
+        readonly Dictionary<VisualElement, Action> _picks = new Dictionary<VisualElement, Action>();
         VisualElement _overlay, _box;
+        ToolbarSearchField _search;
 
-        /// <summary>Whether it holds no entry yet.</summary>
-        public bool Empty => _entries.Count == 0;
+        /// <summary>Whether it holds no entry yet (a title is none).</summary>
+        public bool Empty => !_entries.Exists(e => e.ClassListContains("window-menu__item"));
 
         /// <summary>Raised once as it closes, however it was closed.</summary>
         public event Action Closed;
@@ -46,12 +51,18 @@ namespace M3trik.Unitytk.Tools.Manifests
             row.Add(Text(path));
             AddHint(row, hint);
             if (run != null)
-                row.RegisterCallback<PointerUpEvent>(e =>
+            {
+                void Pick()
                 {
-                    if (e.button != 0) return;
                     Close();
                     run();
+                }
+                _picks[row] = Pick;
+                row.RegisterCallback<PointerUpEvent>(e =>
+                {
+                    if (e.button == 0) Pick();
                 });
+            }
             _entries.Add(row);
         }
 
@@ -69,14 +80,116 @@ namespace M3trik.Unitytk.Tools.Manifests
             row.Add(Text(path));
             AddHint(row, hint);
             if (changed != null)
-                row.RegisterCallback<PointerUpEvent>(e =>
+            {
+                void Pick()
                 {
-                    if (e.button != 0) return;
                     on = !on;
                     check.EnableInClassList("window-menu__check--on", on);
                     changed(on);
+                }
+                _picks[row] = Pick;
+                row.RegisterCallback<PointerUpEvent>(e =>
+                {
+                    if (e.button == 0) Pick();
                 });
+            }
             _entries.Add(row);
+        }
+
+        /// <summary>Add a title: a heading of its own that no section starts and a search never hides.</summary>
+        /// <param name="text">What it says.</param>
+        public void Title(string text)
+        {
+            var title = new Label(text);
+            title.AddToClassList("window-menu__heading");
+            title.AddToClassList("window-menu__title");
+            _entries.Add(title);
+        }
+
+        /// <summary>
+        /// Lead it with a search field, focused as it opens: typing shows only the entries whose words, or what a hover on
+        /// them says, hold every word typed (any case), each under its heading; Enter picks the first one shown.
+        /// </summary>
+        /// <param name="tooltip">What a hover on the field says.</param>
+        public void Search(string tooltip = "Type to find an entry by its name or what it does; Enter picks the first.")
+        {
+            if (_search != null) return;
+            _search = new ToolbarSearchField { tooltip = tooltip };
+            _search.AddToClassList("window-menu__search");
+            _search.RegisterValueChangedCallback(e => Filter(e.newValue));
+            _search.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+                Pick(Shown());
+                e.StopPropagation();
+            }, TrickleDown.TrickleDown);
+        }
+
+        /// <summary>The words of the entries a search shows now, in order (every entry's before one is typed).</summary>
+        public IReadOnlyList<string> Showing()
+        {
+            var shown = new List<string>();
+            foreach (VisualElement entry in _entries)
+                if (entry.ClassListContains("window-menu__item") && entry.style.display != DisplayStyle.None)
+                    shown.Add(entry.Q<Label>(className: "window-menu__text")?.text ?? "");
+            return shown;
+        }
+
+        /// <summary>Search for <paramref name="words"/>, as typing them in the search field does (<see cref="Search"/>).</summary>
+        /// <param name="words">What is searched for; empty shows every entry.</param>
+        public void Find(string words)
+        {
+            _search?.SetValueWithoutNotify(words ?? "");
+            Filter(words);
+        }
+
+        // Show the entries that hold every word of words (all of them where it is empty), each heading over one shown, the
+        // separators only while nothing is typed.
+        void Filter(string words)
+        {
+            string[] wanted = (words ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            bool all = wanted.Length == 0;
+            VisualElement heading = null;
+            bool any = false;
+            foreach (VisualElement entry in _entries)
+            {
+                if (entry.ClassListContains("window-menu__title")) continue;
+                if (entry.ClassListContains("window-menu__heading"))
+                {
+                    Show(heading, all || any);
+                    heading = entry;
+                    any = false;
+                    continue;
+                }
+                if (entry.ClassListContains("window-menu__separator"))
+                {
+                    Show(entry, all);
+                    continue;
+                }
+                string said = entry.userData as string ?? "";
+                bool shown = all || Array.TrueForAll(wanted, w => said.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+                Show(entry, shown);
+                any |= shown;
+            }
+            Show(heading, all || any);
+        }
+
+        static void Show(VisualElement entry, bool shown)
+        {
+            if (entry != null) entry.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        // The first entry a search shows that does something; null where none does.
+        VisualElement Shown()
+        {
+            foreach (VisualElement entry in _entries)
+                if (_picks.ContainsKey(entry) && entry.style.display != DisplayStyle.None) return entry;
+            return null;
+        }
+
+        void Pick(VisualElement entry)
+        {
+            if (entry != null && _picks.TryGetValue(entry, out Action pick)) pick();
         }
 
         /// <summary>Add a line between entries (none at its top, none twice).</summary>
@@ -99,6 +212,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             _overlay.AddToClassList("window-menu__overlay");
             _box = new VisualElement();
             _box.AddToClassList("window-menu");
+            if (_search != null) _box.Add(_search);
             foreach (VisualElement entry in _entries) _box.Add(entry);
             _overlay.Add(_box);
             window.Add(_overlay);
@@ -132,7 +246,12 @@ namespace M3trik.Unitytk.Tools.Manifests
                 if (e.keyCode == KeyCode.Escape) Close();
             });
             VisualElement overlay = _overlay;
-            overlay.schedule.Execute(() => overlay.Focus());
+            ToolbarSearchField search = _search;
+            overlay.schedule.Execute(() =>
+            {
+                if (search != null) search.Q<TextField>()?.Focus();
+                else overlay.Focus();
+            });
         }
 
         /// <summary>Close it, if it is open.</summary>
@@ -157,6 +276,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 _entries.Add(heading);
             }
             var row = new VisualElement { tooltip = tooltip ?? "" };
+            // What a search reads: its words, and what a hover on it says (its tooltip's plain words).
+            row.userData = (slash > 0 ? path.Substring(slash + 1) : path) + "\n" + Regex.Replace(tooltip ?? "", "<[^>]+>", "");
             row.AddToClassList("window-menu__item");
             if (!enabled) row.AddToClassList("window-menu__item--disabled");
             return row;

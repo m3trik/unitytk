@@ -3,20 +3,25 @@ using System.Collections.Generic;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Steps;
 using M3trik.Unitytk.RenderEffects;
+using UnityEngine;
 
 namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
     /// <c>ghost</c> ("DOOR is ghosted"): each target goes see-through as its step starts, so what is behind it shows (the
     /// filter a row of the step highlights), and comes back for its span's end: as its step ends, or, with the row's
-    /// <c>until</c>, as that step starts. It stays shown throughout, at <see cref="FadeTo.GhostAlpha"/> (the effect
-    /// recipe's <c>ghost_opacity</c>, as a delivery keys one), ramping there and back over <see cref="TaskSettings.fadeSeconds"/>.
+    /// <c>until</c>, as that step starts. It stays shown throughout, at <see cref="TaskSettings.opacity"/> (by default the
+    /// effect recipe's <c>ghost_opacity</c>, as a delivery keys one), ramping there and back over <see cref="TaskSettings.fade"/>.
     /// The fades' parts build it: a <see cref="FadeTo"/> to the ghost's opacity, enabled as the step starts, and one back to 1,
     /// enabled as its span ends. Below 1 a <see cref="Fade"/>'s renderers wear their blended twins (no depth written, drawn
-    /// after the opaque scene), so a ghosted part never hides what it reveals or fights it for depth.
+    /// after the opaque scene), so a ghosted part never hides what it reveals or fights it for depth. Its see-through may be
+    /// shaped (<see cref="FadeTo.Shaped"/>): graded to <see cref="TaskSettings.ghostEdge"/> at its rim over
+    /// <see cref="TaskSettings.ghostFalloff"/> of the way in, so a door clears in the middle and stays framed, and its
+    /// inside hidden (<see cref="TaskSettings.ghostInside"/> off), so its nearest surface alone shows; both fades carry it.
     /// </summary>
-    [TaskBehavior("ghost", About = "The object goes see-through as its step starts, so what is behind it shows, until its span ends (its step, or until a named step starts).",
-                  Settings = new[] { nameof(TaskSettings.fadeSeconds) })]
+    [TaskBehavior("ghost", About = "The object goes see-through as its step starts, so what is behind it shows, until its span ends (its step, or until a named step starts); its rim may stay more opaque than its middle, and its inside hidden.",
+                  Settings = new[] { nameof(TaskSettings.opacity), nameof(TaskSettings.fade), nameof(TaskSettings.ghostEdge),
+                                     nameof(TaskSettings.ghostFalloff), nameof(TaskSettings.ghostInside) })]
     internal sealed class GhostBehavior : IManifestBehavior
     {
         /// <inheritdoc/>
@@ -35,12 +40,16 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (string path in action.targets)
             {
                 var node = scene.Node(path).gameObject;
-                float seconds = scene.Settings<TaskSettings>(step.id, path, action).fadeSeconds;
+                TaskSettings settings = scene.Settings<TaskSettings>(step.id, path, action);
+                float seconds = settings.fade, opacity = Mathf.Clamp(settings.opacity, 0.01f, 1f);
+                float rim = Fade.RimFor(opacity, settings.ghostEdge), falloff = settings.ghostFalloff;
+                bool inside = settings.ghostInside;
                 // The see-through one first: a part with no Fade yet rests shown, never hidden (a fade in's rest).
-                FadeTo ghost = RenderEffectsActions.AddFadeTo(node, FadeTo.GhostAlpha, seconds, ctx: ctx);
+                FadeTo ghost = RenderEffectsActions.AddFadeTo(node, opacity, seconds, ctx: ctx, rim: rim, falloff: falloff, inside: inside);
                 RenderEffectsActions.SetSeconds(ghost, seconds, ctx);
                 scene.EnableDuring(step.id, node, ghost, ctx);
-                FadeTo back = RenderEffectsActions.AddFadeTo(node, 1f, seconds, ctx: ctx);
+                // Back the same way: the grade lifts as the part comes back.
+                FadeTo back = RenderEffectsActions.AddFadeTo(node, 1f, seconds, ctx: ctx, rim: rim, falloff: falloff, inside: inside);
                 RenderEffectsActions.SetSeconds(back, seconds, ctx);
                 if (until == step.id) scene.EnableAtEnd(step.id, node, back, ctx);
                 else scene.EnableDuring(until, node, back, ctx);

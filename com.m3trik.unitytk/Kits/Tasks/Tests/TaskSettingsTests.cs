@@ -9,8 +9,8 @@ using UnityEngine;
 namespace M3trik.Unitytk.Kits.Tasks.Tests
 {
     /// <summary>
-    /// <see cref="TaskSettings"/>: the defaults assume no one task. A task built by them ships no debug tools,
-    /// leaves a scene's own rig as it is (one that travels), hides none of the delivery's meshes, and gets a placard only
+    /// <see cref="TaskSettings"/>: the defaults assume no one task. A task built by them has its debug tools (a release
+    /// build leaves them out by itself), leaves a scene's own rig as it is (one that travels), hides none of the delivery's meshes, and gets a placard only
     /// where a step shows a page on it; a task's own settings ask for each, and name what the build makes.
     /// </summary>
     public class TaskSettingsTests
@@ -41,7 +41,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
         static SheetPlan.Shape.Payload Plan(string steps)
         {
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [" + steps + "]}", "test plan", out string refusal);
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [" + steps + "]}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             return plan;
         }
@@ -50,11 +50,12 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                                  "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}";
 
         [Test]
-        public void The_defaults_ship_no_debug_tools_and_leave_a_rig_that_travels_and_the_deliverys_meshes_alone()
+        public void The_defaults_give_the_task_its_debug_tools_and_leave_a_rig_that_travels_and_the_deliverys_meshes_alone()
         {
             var defaults = ScriptableObject.CreateInstance<TaskSettings>();
+            // Its debug panel by default (the user, 2026-11-28: "bring it back"): a release build leaves it out by itself.
             Assert.That((defaults.debugTools, defaults.rig, defaults.anchorPattern, defaults.pages),
-                        Is.EqualTo((false, TaskRig.Desktop, "", PlacardPages.Needed)));
+                        Is.EqualTo((true, TaskRig.Desktop, "", PlacardPages.Needed)));
             Object.DestroyImmediate(defaults);
 
             // A headset's rig, which the scene declares by its travelling (a Traveler on its origin): its camera a child of it.
@@ -69,7 +70,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             ManifestsActions.Build(Plan(Highlight), new ManifestScene(_root, new AnimationClip[0]) { Manifest = _manifest }, live);
             Assert.That(Object.FindObjectsByType<Viewpoints.Traveler>(FindObjectsSortMode.None).Single().gameObject, Is.SameAs(origin), "no rig given");
             Assert.That(camera.transform.childCount == 0 && Mathf.Approximately(camera.nearClipPlane, near), "the headset's camera as it was");
-            Assert.That(Object.FindAnyObjectByType<Steps.SequenceDebugCommands>(), Is.Null, "no debug tools");
+            Assert.That(Object.FindAnyObjectByType<Steps.SequenceDebugCommands>(), Is.Not.Null, "its debug tools, by default");
             Assert.That(_root.transform.Find("CABINET/UI_SCREEN").GetComponent<Renderer>().enabled, Is.True, "no mesh hidden");
             Assert.That(GameObject.Find("Placard"), Is.Null, "no step shows a page: no placard");
         }
@@ -130,10 +131,10 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(Offered("advance"), Is.Empty, "how long a step runs: the task's pace");
             Assert.That(ManifestBehaviors.SettingsOf("advance"), Is.Null, "so it offers no settings at all");
             Assert.That(Offered("number_pad"), Is.Empty, "the key pad's keys: the task's");
-            Assert.That(Offered("pip"), Has.None.EqualTo(nameof(TaskSettings.pipStyle)).And.None.EqualTo(nameof(TaskSettings.pipAnchorPattern)),
+            Assert.That(Offered("display"), Has.None.EqualTo(nameof(TaskSettings.pipStyle)).And.None.EqualTo(nameof(TaskSettings.pipAnchorPattern)),
                         "where the picture comes up: the task's one screen");
-            Assert.That(Offered("pip"), Does.Contain(nameof(TaskSettings.pipFieldOfView)), "the angle of a picture's own camera is its row's");
-            Assert.That(Offered("turn_on"), Is.EqualTo(new[] { nameof(TaskSettings.highlightColor) }), "a steady glow's colour is its row's");
+            Assert.That(Offered("display"), Does.Contain(nameof(TaskSettings.pipFieldOfView)), "the angle of a picture's own camera is its row's");
+            Assert.That(Offered("turn_on"), Is.EqualTo(new[] { nameof(TaskSettings.color) }), "a steady glow's colour is its row's");
         }
 
         [Test]
@@ -150,17 +151,17 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 Assert.That(ButtonsBehavior.Labels("YES / NO then MAYBE", new[] { "/", "then" }), Is.EqualTo(new[] { "YES", "NO", "MAYBE" }),
                             "a project's own marks and words");
                 Assert.That(ButtonsBehavior.Labels("Sand or Soil", new[] { "and" }), Is.EqualTo(new[] { "Sand or Soil" }), "a word only where it stands alone");
-                var row = new SheetPlan.Shape.PlanAction { behavior = "pip", text = "PiP screen shows the bolt." };
-                Assert.That(PipBehavior.Caption(row, new Regex(defaults.captionPattern, RegexOptions.IgnoreCase)), Is.EqualTo("The bolt"));
-                Assert.That(PipBehavior.Caption(new SheetPlan.Shape.PlanAction { text = "Close-up: the lid" }, new Regex(@"close-up:\s*(?<what>.+)", RegexOptions.IgnoreCase)), Is.EqualTo("The lid"),
+                var row = new SheetPlan.Shape.PlanAction { behavior = "display", text = "PiP screen shows the bolt." };
+                Assert.That(DisplayBehavior.Caption(row, new Regex(defaults.captionPattern, RegexOptions.IgnoreCase)), Is.EqualTo("The bolt"));
+                Assert.That(DisplayBehavior.Caption(new SheetPlan.Shape.PlanAction { text = "Close-up: the lid" }, new Regex(@"close-up:\s*(?<what>.+)", RegexOptions.IgnoreCase)), Is.EqualTo("The lid"),
                             "a project's own wording");
-                Assert.That(PipBehavior.Caption(row, null), Is.EqualTo("PiP screen shows the bolt."), "no pattern: the row's own words");
+                Assert.That(DisplayBehavior.Caption(row, null), Is.EqualTo("PiP screen shows the bolt."), "no pattern: the row's own words");
                 // A row written in cells says only its object's name: a real task's pictures were captioned with a node's name ("DOOR_GRP").
-                var cells = new SheetPlan.Shape.PlanAction { behavior = "pip", text = "A picture shows DOOR_GRP, until A02" };
-                Assert.That(PipBehavior.Caption(cells, new Regex(defaults.captionPattern, RegexOptions.IgnoreCase), fromWords: false), Is.EqualTo(""),
+                var cells = new SheetPlan.Shape.PlanAction { behavior = "display", text = "A picture shows DOOR_GRP, until A02" };
+                Assert.That(DisplayBehavior.Caption(cells, new Regex(defaults.captionPattern, RegexOptions.IgnoreCase), fromWords: false), Is.EqualTo(""),
                             "its Label alone: with none, no caption");
                 cells.fields = new System.Collections.Generic.Dictionary<string, object> { ["label"] = "The cabinet door" };
-                Assert.That(PipBehavior.Caption(cells, null, fromWords: false), Is.EqualTo("The cabinet door"));
+                Assert.That(DisplayBehavior.Caption(cells, null, fromWords: false), Is.EqualTo("The cabinet door"));
             }
             finally
             {

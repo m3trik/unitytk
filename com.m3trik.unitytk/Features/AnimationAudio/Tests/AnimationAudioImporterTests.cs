@@ -278,31 +278,5 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That((Round(kept.time), Round(kept.offset), Round(kept.stop)), Is.EqualTo((0f, 0.4f, 0.4f)),
                         "it began 0.3 s before the clip: 0.3 s further into the sound, stopped 0.4 s in");
         }
-
-        /// <summary>A silent mono 16-bit WAV of <paramref name="seconds"/>, as a DCC's sound file.</summary>
-        internal static class Wav
-        {
-            public static void Write(string path, float seconds, int rate = 8000)
-            {
-                int samples = Mathf.RoundToInt(seconds * rate);
-                using (var stream = new FileStream(path, FileMode.Create))
-                using (var w = new BinaryWriter(stream))
-                {
-                    w.Write(Encoding.ASCII.GetBytes("RIFF"));
-                    w.Write(36 + samples * 2);
-                    w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
-                    w.Write(16);
-                    w.Write((short)1);
-                    w.Write((short)1);
-                    w.Write(rate);
-                    w.Write(rate * 2);
-                    w.Write((short)2);
-                    w.Write((short)16);
-                    w.Write(Encoding.ASCII.GetBytes("data"));
-                    w.Write(samples * 2);
-                    w.Write(new byte[samples * 2]);
-                }
-            }
-        }
     }
 }

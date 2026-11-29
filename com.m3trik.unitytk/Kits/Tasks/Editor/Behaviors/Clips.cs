@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             ClipPlayer player = scene.Root.GetComponent<ClipPlayer>();
             StepsActions.SignalOn(scene.Root, player, player == null ? null : player.onFinished, scene.Sequence(), ctx);
             StepsActions.Await(scene.Sequence(), step.id, clip, ctx);
-            Interactions.SetSpeed(scene.Root, clip, own.playSpeed, ctx);
+            Interactions.SetSpeed(scene.Root, clip, own.speed, ctx);
         }
 
         // The take settings of action a person may change on its clip's entry of the delivery's clip player (found by its
@@ -38,7 +38,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             string entry = $"{nameof(ClipPlayer.clips)}.Array.data[{at}].";
             yield return (nameof(TaskSettings.playFrom), player, entry + nameof(ClipPlayer.Entry.from));
             yield return (nameof(TaskSettings.playUntil), player, entry + nameof(ClipPlayer.Entry.until));
-            yield return (nameof(TaskSettings.playSpeed), player, entry + nameof(ClipPlayer.Entry.speed));
+            yield return (nameof(TaskSettings.speed), player, entry + nameof(ClipPlayer.Entry.speed));
         }
 
         // node's trigger for clip (tool: what the selecting hand holds, working where the clip
@@ -49,7 +49,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             bool held = how == UseTrigger.HoldToPlay;
             ClipTrigger trigger = Interactions.AddClipTrigger(node, scene.Root, clip, tool, held,
-                                                              pressSeconds: how == UseTrigger.TimedPress ? own.pressSeconds : 0f,
+                                                              pressSeconds: how == UseTrigger.TimedPress ? own.hold : 0f,
                                                               reverseOnRelease: held && own.releaseRewinds, ctx: ctx);
             if (tool != null) Spots.Work(scene, step, node, clip, tool, trigger, ctx);
             scene.EnableDuring(step.id, node, trigger, ctx);

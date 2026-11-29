@@ -7,17 +7,21 @@ using M3trik.Unitytk.Steps;
 namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
-    /// <c>set_state</c> ("The solenoid LED turns amber"): each target's indicator switches to the row's
+    /// <c>set</c> ("The solenoid LED turns amber"): each target's indicator switches to the row's
     /// <c>state</c> as its step starts, and stays: an <see cref="EmissionStateSwitch"/> on the Emission Track
     /// that shows the target's material (<see cref="RenderEffectsActions.TrackOf"/>), which the step enables. The
     /// states are the delivery's (the authoring tool's Emissive Groups: off, green, blue, amber, red...). A target
     /// the delivery brought no track for, wearing a material someone gave an emission by hand, gets one from the
     /// build (<see cref="RenderEffectsActions.AddEmissionTrack(UnityEngine.GameObject, OpContext)"/>), with the
-    /// states the authoring tool gives by default: the kit switches emissive states with no DCC's record.
+    /// states the authoring tool gives by default: the kit switches emissive states with no DCC's record. It flashes by its
+    /// settings (<see cref="TaskSettings.flash"/>, <see cref="TaskSettings.flashIntensity"/>: the task's, a row's or one
+    /// object's own over them; the sheet's <c>flash</c> sets a row's).
     /// </summary>
-    [TaskBehavior("set_state", Fields = new[] { "state" }, ChipFields = new[] { "{state}" },
-                      About = "The object's indicator light switches to the row's state (off, green, amber...) as its step starts, and stays.")]
-    internal sealed class SetStateBehavior : IManifestBehavior
+    [TaskBehavior("set", Former = new[] { "set_state" }, Fields = new[] { "state" }, ChipFields = new[] { "{state}" },
+                      Settings = new[] { nameof(TaskSettings.flash), nameof(TaskSettings.flashIntensity) },
+                      About = "The object's indicator light switches to the row's state (off, green, red...) as its step starts, and stays: " +
+                              "steady, or flashing by its settings, so many seconds a flash at so bright a flash.")]
+    internal sealed class SetBehavior : IManifestBehavior
     {
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
@@ -56,17 +60,20 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (string path in action.targets)
             {
                 UnityEngine.GameObject node = scene.Node(path).gameObject;
+                TaskSettings own = scene.Settings<TaskSettings>(step.id, path, action);  // the task's flash, a row's or the object's over it
                 // A dry run's: a track the build would make is planned, and what goes on it with it.
                 PlannedObject planned = RenderEffectsActions.PlannedTrack(node);
                 EmissionTrack track = RenderEffectsActions.AddEmissionTrack(node, ctx);
                 if (track == null)
                 {
-                    if (RenderEffectsActions.AddStateSwitch(planned, state, ctx)) scene.EnableDuring<EmissionStateSwitch>(step.id, planned, ctx);
+                    if (RenderEffectsActions.AddStateSwitch(planned, state, ctx, own.flash, own.flashIntensity))
+                        scene.EnableDuring<EmissionStateSwitch>(step.id, planned, ctx);
                     continue;
                 }
                 scene.Hold(track);
                 // Null in a dry run: the step's enabling it is planned by its type.
-                EmissionStateSwitch change = RenderEffectsActions.AddStateSwitch(track, state, ctx: ctx);
+                EmissionStateSwitch change = RenderEffectsActions.AddStateSwitch(track, state, ctx: ctx, flash: own.flash,
+                                                                                 flashIntensity: own.flashIntensity);
                 scene.EnableDuring(step.id, track.gameObject, change, ctx);
             }
         }

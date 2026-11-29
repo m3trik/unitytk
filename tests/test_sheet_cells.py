@@ -29,11 +29,11 @@ HEADER = "Step,Step Name,Voice,Placard,Audio,Action,Target,With,Clip,Members,Lab
 #: The Tasks sample's task, written in cells: each name a node's own, as the delivery spells it.
 TASK = (
     "INTRO",
-    "IN_01,Welcome,Welcome to the cabinet service task.,,,note,,,,,,,,The cabinet stands in front of you.",
+    "IN_01,Welcome,Welcome to the cabinet service task.,,,,,,,,,,,",
     "IN_02,Begin,Select 'Begin' to start.,,,button,,,,,Begin,next,,",
     "SECTION A: Open the cabinet",
     "A01,Unlock the latches,Unlock both latches with the key.,,,highlight,CABINET_LATCHES_GRP,,,,,,,",
-    ",,,,,indicate,KEY_GRP,,,,,,,",
+    ",,,,,arrow,KEY_GRP,,,,,,,",
     ",,,,,teleport,CABINET,,,,,,where=VIEW_FRONT,",
     ",,,,,take,KEY_GRP,,,,,,,",
     ",,,,,use,LATCH_UPPER_GRP,KEY_GRP,A01_1,,,,,",
@@ -43,7 +43,7 @@ TASK = (
     ",,,,,use,DOOR_GRP,,A02,,,,,",
     "SECTION B: Replace the bolt",
     "B01,Remove the bolt,Remove the bolt with the wrench.,,,highlight,BOLT_GRP,,,,,,,",
-    ",,,,,indicate,WRENCH_GRP,,,,,,,",
+    ",,,,,arrow,WRENCH_GRP,,,,,,,",
     ",,,,,teleport,CABINET,,,,,,where=VIEW_BACK,",
     ",,,,,take,WRENCH_GRP,,,,,,,",
     ",,,,,use,BOLT_GRP,WRENCH_GRP,B01_1,,,,,",
@@ -99,7 +99,7 @@ class SampleInCellsTestCase(UnityTkTestCase):
         self.assertEqual([s.id for s in cells.steps], [s.id for s in sentences.steps])
         # A sentence sheet says what a step does anyway (it goes on; its buttons are there); a cell sheet
         # says where a teleport faces, which the sentences left to the viewpoint.
-        unsaid = ("advance", "buttons")
+        unsaid = ("advance", "buttons", "note")  # a sentence sheet's note row is a cell sheet's Notes
         for mine, theirs in zip(cells.steps, sentences.steps):
             self.assertEqual(mine.fields.get("voice"), theirs.fields.get("voice"), mine.id)
             self.assertEqual(mine.fields.get("placard"), theirs.fields.get("placard"), mine.id)
@@ -156,7 +156,7 @@ class ConvertedToCellsTestCase(UnityTkTestCase):
 
         for mine, theirs in zip(cells.steps, sentences.steps):
             self.assertEqual(Counter(_shape(a, ("facing", "faces")) for a in mine.actions),
-                             Counter(held(a) for a in theirs.actions if a.behavior not in ("advance", "buttons")), mine.id)
+                             Counter(held(a) for a in theirs.actions if a.behavior not in ("advance", "buttons", "note")), mine.id)  # a note is Notes
 
     def test_a_hide_row_becomes_its_show_rows_span_and_what_is_undecided_is_left_by_row(self):
         sheet = os.path.join(self.create_temp_dir(), "old.csv")
@@ -170,8 +170,8 @@ class ConvertedToCellsTestCase(UnityTkTestCase):
             )
         result, rows, _ = self._converted(sheet, str(FOLDER / "cabinet.fbx"))
         by_action = {r[5]: r for r in rows[1:] if r[5]}
-        self.assertEqual(by_action["pip"][12], "until=A02", "the picture's own row says until when")
-        self.assertEqual([r[5] for r in rows[1:] if r[5]], ["pip", "highlight"], "the hide row is no row")
+        self.assertEqual(by_action["display"][12], "until=A02", "the picture's own row says until when")
+        self.assertEqual([r[5] for r in rows[1:] if r[5]], ["display", "highlight"], "the hide row is no row")
         # A row no phrase reads keeps its words, with no word of its own, and is left for a person.
         self.assertIn("Wave at the cabinet", [r[13] for r in rows[1:] if not r[5] and not r[0]])
         self.assertEqual([item["step"] for item in result["left"]], ["A01"])
@@ -200,13 +200,13 @@ class WordsTestCase(UnityTkTestCase):
         )
         self.assertEqual([(a.behavior, a.fields, a.settings) for a in actions],
                          [("option", {"label": "Wrench", "value": "correct"}, {}),
-                          ("option", {"label": "Key"}, {"wrongChoiceReply": "Not that one."})])
+                          ("option", {"label": "Key"}, {"reply": "Not that one."})])
 
     def test_an_answer_brings_its_key_pad_once_and_any_other_is_its_own_kind(self):
         actions = self._one(
             "C10,Dial,Enter the number.,,,answer,,,,,11,C11,,",
             ",,,,,answer,,,,,*,C10,,",
-            "C11,Right,Correct.,,,note,,,,,,,,",
+            "C11,Right,Correct.,,,,,,,,,,,",
         )
         self.assertEqual([(a.behavior, a.fields.get("value"), a.to, a.settings) for a in actions],
                          [("number_pad", None, None, {}), ("answer", "11", "C11", {}),
@@ -218,27 +218,27 @@ class WordsTestCase(UnityTkTestCase):
             ",,,,,use,DOOR_GRP,KEY_GRP,A01_1,,,,trigger=near,",
             ",,,,,use,LID_GRP,,A01_2,,,,hold=2,",
             ",,,,,teleport,CABINET,,,,,,where=VIEW_FRONT; ring=step,",
-            ",,,,,pip,BOLT_GRP,,,,,,until=A02,",
+            ",,,,,display,BOLT_GRP,,,,,,until=A02,",
             ",,,,,set,BUTTON_GRP,,,,,,state=amber,",
-            "A02,Next,Go on.,,,note,,,,,,,,",
+            "A02,Next,Go on.,,,,,,,,,,,",
         )
         got = [(a.behavior, a.settings, {k: v.split("|")[-1] for k, v in a.fields.items() if k != "helpers"}) for a in actions]
         # A teleport's ring is up before it and for as long as its `ring` says: here until its step ends.
         self.assertEqual(got[0:2], [("marker", {}, {}), ("teleport", {}, {"faces": "CABINET"})])
         self.assertEqual(got[2], ("use", {"useTrigger": "HoldToPlay"}, {}))
         self.assertEqual(got[3], ("place", {}, {"tool": "KEY_GRP"}))
-        self.assertEqual(got[4], ("use", {"useTrigger": "TimedPress", "pressSeconds": "2"}, {}))
+        self.assertEqual(got[4], ("use", {"useTrigger": "TimedPress", "hold": "2"}, {}))
         # A picture is captioned by its Label alone (a row's words only name its object): with none, no caption.
-        self.assertEqual(got[5:7], [("pip", {"captionFrom": "Label"}, {}), ("set_state", {}, {"state": "amber"})])
+        self.assertEqual(got[5:7], [("display", {"captionFrom": "Label"}, {}), ("set", {}, {"state": "amber"})])
         self.assertEqual(got[7], ("marker", {"markerShow": "Hide"}, {}))
         self.assertEqual([t.split("|")[-1] for t in actions[0].targets], ["VIEW_FRONT"], "the ring is that viewpoint's")
         self.assertEqual(actions[5].fields["helpers"], ["CAM_A01_BOLT_GRP"], "a picture naming no camera: its own, as every tool names it")
         self.assertEqual([i for a in actions for i in a.issues + a.warnings if "has no" in i or "takes no" in i], [])
         later = _plan(
-            "A01,Open,Open it.,,,pip,BOLT_GRP,,,,,,until=A02,",
+            "A01,Open,Open it.,,,display,BOLT_GRP,,,,,,until=A02,",
             "A02,Next,Go on.,,,highlight,DOOR_GRP,,,,,,,",
         ).steps[1].actions
-        self.assertEqual([(a.behavior, a.settings) for a in later], [("pip", {"pipShow": "Hide"}), ("highlight", {})])
+        self.assertEqual([(a.behavior, a.settings) for a in later], [("display", {"pipShow": "Hide"}), ("highlight", {})])
 
     def test_a_checklist_goes_at_the_step_its_span_names(self):
         # A real task's checklist stayed on the placard to the end, over the quiz's buttons: every shown thing has a span.
@@ -285,9 +285,10 @@ class WordsTestCase(UnityTkTestCase):
         placed = [i for a in self._one("A01,Open,Open it.,,,teleport,DOOR_GRP,,,,,,where=VIEW_GONE,") for i in a.issues]
         self.assertTrue(any(i.startswith("row 1 (Settings): the delivery has no VIEW_GONE") for i in placed), placed)
         # A setting its builder takes is handed on under the builder's name for it (a highlight's style, 2026-11-25).
-        self.assertEqual((actions[2].settings, actions[2].warnings), ({"highlightStyle": "steady"}, []))
+        self.assertEqual((actions[2].settings, actions[2].warnings), ({"style": "steady"}, []))
         # A picture's own camera, named as where it is taken from, is handed on as a node (2026-11-26: it was a named gap).
-        (shown,) = self._one("A01,Open,Open it.,,,pip,DOOR_GRP,,,,,,where=VIEW_FRONT,")
+        shown, gone = self._one("A01,Open,Open it.,,,display,DOOR_GRP,,,,,,where=VIEW_FRONT,")
+        self.assertEqual(gone.settings, {"pipShow": "Hide"}, "a display lasts its step by default (revision 4.2)")
         self.assertEqual((str(shown.fields.get("from", "")).split("|")[-1], shown.warnings, shown.issues), ("VIEW_FRONT", [], []))
 
     def test_a_name_two_nodes_share_is_told_apart_by_the_end_of_its_path(self):
@@ -369,10 +370,10 @@ class WordsTestCase(UnityTkTestCase):
             delivery=index,
         ).steps[0].actions
         self.assertEqual([(a.behavior, a.settings, a.warnings) for a in actions], [
-            ("use", {"useTrigger": "TimedPress", "pressSeconds": "2"}, []),
+            ("use", {"useTrigger": "TimedPress", "hold": "2"}, []),
             ("place", {}, ["row 2 (Settings): a use row with trigger=near takes no hold, so it does nothing here: "
                            "remove the setting, or leave it as a note in Notes"]),
-            ("use", {"useTrigger": "TimedPress", "pressSeconds": "2"}, []),  # select written out reads as left out
+            ("use", {"useTrigger": "TimedPress", "hold": "2"}, []),  # select written out reads as left out
             ("exit", {}, ["row 4 (Settings): a button row with To exit takes no when, so it does nothing here: "
                           "remove the setting, or leave it as a note in Notes"]),
             ("goto", {}, []),  # when=end is a button's own default
@@ -384,8 +385,8 @@ class WordsTestCase(UnityTkTestCase):
         from unitytk.sheets import DeliveryIndex
 
         index = DeliveryIndex(["ROOM", "ROOM|A", "ROOM|A|ARROW1", "ROOM|B", "ROOM|B|ARROW1", "ROOM|DOOR_GRP"], [], "d.fbx")
-        shared, told = _plan("A01,Open,Open it.,,,indicate,DOOR_GRP,,,,,,where=ARROW1,",
-                             ",,,,,indicate,DOOR_GRP,,,,,,where=b|arrow1,", delivery=index).steps[0].actions
+        shared, told = _plan("A01,Open,Open it.,,,arrow,DOOR_GRP,,,,,,where=ARROW1,",
+                             ",,,,,arrow,DOOR_GRP,,,,,,where=b|arrow1,", delivery=index).steps[0].actions
         self.assertEqual((shared.issues, shared.fields.get("arrows")), (
             ["row 1 (Settings): ARROW1 names 2 nodes: write the one meant as the end of its path that tells it apart "
              "(A|ARROW1, B|ARROW1)"], None))
@@ -419,14 +420,14 @@ class WordsTestCase(UnityTkTestCase):
         """Their messages ended in what happens, not what to do. Added: 2026-11-26"""
         fd, path = tempfile.mkstemp(suffix=".csv")
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write(HEADER + "\nA01,Open,Open it.,,,,,,,,,,,\n,,,,,note,,,,,,,,Say hello.\n")
+            handle.write(HEADER + "\nA01,Open,Open it.,,,,,,,,,,,\n,,,,,highlight,DOOR_GRP,,,,,,,\n")
         try:
             plan = SheetPlan.from_sheet(path, str(FOLDER / "cabinet.fbx"), mapping="interactive",
-                                        reading={"words": {"note": []}})
+                                        reading={"words": {"highlight": []}})
         finally:
             os.remove(path)
         (action,) = plan.steps[0].actions
-        self.assertEqual(action.warnings, ["row 1 (Action): nothing here builds a 'note' row, so it is left as written: "
+        self.assertEqual(action.warnings, ["row 1 (Action): nothing here builds a 'highlight' row, so it is left as written: "
                                            "remove the row, or build it by hand"])
 
     def test_a_placing_row_that_names_no_helper_takes_its_own_where_the_delivery_has_it(self):
@@ -444,7 +445,7 @@ class WordsTestCase(UnityTkTestCase):
         def own(row):
             return reader._own_helper(row, reader._helpers(row, "A01", [row]))
 
-        row = {"word": "pip", "places": "view", "assets": ["CABINET|DOOR"], "settings": {"until": "A02"}}
+        row = {"word": "display", "places": "view", "assets": ["CABINET|DOOR"], "settings": {"until": "A02"}}
         self.assertEqual(own(row)["settings"], {"until": "A02", "where": "CAM_A01_DOOR"}, "read as if written")
         self.assertNotIn("where", own(dict(row, assets=["CABINET|HINGE"]))["settings"], "none delivered: Unity makes its own")
         self.assertNotIn("where", own(dict(row, assets=["LID"]))["settings"], "two delivered: none is guessed")
@@ -460,8 +461,8 @@ class WordsTestCase(UnityTkTestCase):
 
         index = DeliveryIndex(["ROOT", "ROOT|PANEL", "ROOT|PANEL|LATCH", "ROOT|DOOR", "ROOT|DOOR|LATCH",
                                "ROOT|DOOR|LATCH|CAM_A01_DOOR_LATCH"], [], "d.fbx")
-        panel, door = _plan("A01,Look,Look.,,,pip,PANEL|LATCH,,,,,,,", ",,,,,pip,DOOR|LATCH,,,,,,,",
-                            delivery=index).steps[0].actions
+        panel, door = [a for a in _plan("A01,Look,Look.,,,display,PANEL|LATCH,,,,,,,", ",,,,,display,DOOR|LATCH,,,,,,,",
+                                        delivery=index).steps[0].actions if a.settings.get("pipShow") != "Hide"]
         self.assertEqual((panel.fields["helpers"], panel.fields.get("from")), (["CAM_A01_PANEL_LATCH"], None),
                          "none delivered: Unity makes its own, under the DCC's name")
         self.assertEqual((door.fields["helpers"], door.fields.get("from")),
@@ -515,6 +516,60 @@ class WordsTestCase(UnityTkTestCase):
         committed = SheetPlan.load(FOLDER / "cabinet.plan.json")
         self.assertEqual([[_shape(a) for a in s.actions] for s in again.steps],
                          [[_shape(a) for a in s.actions] for s in committed.steps])
+
+
+class SpansTestCase(UnityTkTestCase):
+    def test_a_display_lasts_its_step_and_a_checklist_until_its_last_check_unless_its_row_says(self):
+        # Revision 4.2 (2026-11-27): a span left empty is its word's default (pythontk's word files).
+        plan = _plan(
+            "A01,List,Do it.,,,checklist,,,,,Open it,,,",
+            ",,,,,display,DOOR_GRP,,,,,,,",
+            "A02,One,Open it.,,,check,,,,,Open it,,,",
+            "A03,Look,Look.,,,display,LID_GRP,,,,,,until=A05,",
+            "A04,More,More.,,,select,BUTTON_GRP,,,,,,,",
+            "A05,End,End.,,,select,BUTTON_GRP,,,,,,,",
+        )
+
+        def said(a):
+            return a.behavior, a.settings.get("pipShow") or a.settings.get("checklistShow") or ""
+
+        by = {s.id: [said(a) for a in s.actions] for s in plan.steps}
+        self.assertEqual(by["A01"], [("checklist", ""), ("display", ""), ("display", "Hide")], "a display goes as its step ends")
+        self.assertEqual(by["A03"], [("checklist", "Hide"), ("display", "")], "a checklist goes as the step after its last check starts")
+        self.assertEqual(by["A05"][0], ("display", "Hide"), "a written until is the row's own")
+        self.assertNotIn(("display", "Hide"), by["A03"] + by["A04"])
+
+
+class DisplayTestCase(UnityTkTestCase):
+    def test_a_display_carries_its_image_or_video_and_needs_no_target_beside_one(self):
+        # Revision 4.2, phase 4 (2026-11-27): a display shows a part close up, an image or a video.
+        for setting in ("image=media/intro.png", "video=media/intro.mp4"):
+            with self.subTest(setting=setting):
+                shown = _plan("A01,Intro,Watch.,,,display,,,,,The intro,,%s," % setting).steps[0].actions[0]
+                name, _, value = setting.partition("=")
+                self.assertEqual((shown.behavior, shown.fields.get(name), shown.targets, shown.issues, shown.warnings),
+                                 ("display", value, [], [], []))
+
+
+class NotesTestCase(UnityTkTestCase):
+    def test_a_rows_notes_ride_on_its_own_action_and_its_steps_line_holds_what_names_no_object(self):
+        plan = _plan(
+            "A01,Open,Open it.,,,,,,,,,,,Film the real latch.",
+            ",,,,,highlight,DOOR_GRP,,,,,,,Glows gold on site.",
+            ",,,,,answer,,,,,11,A01,,Ask the lead for the code.",
+            ",,,,,select,BUTTON_GRP,,,,,,,",
+        )
+        step = plan.steps[0]
+        # The step's line: its own Notes, then those of its rows that name no object (the Shot Manifest's step).
+        self.assertEqual(step.notes, "Film the real latch.; Ask the lead for the code.")
+        # A row's Notes on its own action, never on the pad it brings; a row with none carries none.
+        self.assertEqual(sorted((a.behavior, a.notes) for a in step.actions),
+                         [("answer", "Ask the lead for the code."), ("highlight", "Glows gold on site."),
+                          ("number_pad", ""), ("select", "")])
+        self.assertTrue(SheetPlan.validate(plan.to_dict()).ok)
+        again = SheetPlan.from_dict(plan.to_dict())
+        self.assertEqual([a.notes for a in again.steps[0].actions], [a.notes for a in step.actions])
+        self.assertEqual(again.steps[0].notes, step.notes)
 
 
 if __name__ == "__main__":

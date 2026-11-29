@@ -249,7 +249,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That((debug.Sequence, debug.Autopilot.enabled), Is.EqualTo((_sequence, false)), "skipping in the task's sequence; the autopilot off");
             // Before the front viewpoint, facing the way it does: where the task first brings the user.
             Transform front = Node("VIEW_FRONT");
-            Vector3 start = front.position - front.forward * 2f;
+            Vector3 start = front.position - front.forward * ScriptableObject.CreateInstance<TaskSettings>().startBack;
             Assert.That(new Vector2(camera.transform.position.x, camera.transform.position.z),
                         Is.EqualTo(new Vector2(start.x, start.z)).Using(Vector2EqualityComparer.Instance), "the user starts before the front view");
             Assert.That(Vector3.Dot(Flat(camera.transform.forward), Flat(front.forward)), Is.GreaterThan(0.99f));

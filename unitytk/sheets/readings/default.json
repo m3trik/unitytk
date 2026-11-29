@@ -34,20 +34,23 @@
       {
         "behavior": "highlight",
         "pass": {
-          "highlightStyle": "style",
-          "highlightColor": "color"
+          "style": "style",
+          "mark": "mark",
+          "color": "color",
+          "ringSize": "size",
+          "pulses": "pulses"
         }
       }
     ],
-    "indicate": [
+    "arrow": [
       {
-        "behavior": "indicate",
+        "behavior": "arrow",
         "lists": {
           "arrows": "where"
         },
         "pass": {
-          "arrowSize": "size",
-          "arrowColor": "color"
+          "size": "size",
+          "color": "color"
         }
       }
     ],
@@ -55,7 +58,7 @@
       {
         "behavior": "fade_in",
         "pass": {
-          "fadeSeconds": "fade"
+          "fade": "fade"
         }
       }
     ],
@@ -63,7 +66,22 @@
       {
         "behavior": "fade_out",
         "pass": {
-          "fadeSeconds": "fade"
+          "fade": "fade"
+        }
+      }
+    ],
+    "ghost": [
+      {
+        "behavior": "ghost",
+        "fields": {
+          "until": "{until}"
+        },
+        "pass": {
+          "opacity": "opacity",
+          "fade": "fade",
+          "ghostEdge": "edge",
+          "ghostFalloff": "falloff",
+          "ghostInside": "inside"
         }
       }
     ],
@@ -77,9 +95,12 @@
     ],
     "set": [
       {
-        "behavior": "set_state",
+        "behavior": "set",
         "fields": {
           "state": "{state}"
+        },
+        "pass": {
+          "flash": "flash"
         }
       }
     ],
@@ -118,7 +139,22 @@
           "useTrigger": "TimedPress"
         },
         "pass": {
-          "pressSeconds": "hold"
+          "hold": "hold"
+        }
+      },
+      {
+        "if": {
+          "trigger": "hold",
+          "release": "rewind"
+        },
+        "behavior": "use",
+        "nodes": {
+          "tool": "with"
+        },
+        "clip": true,
+        "settings": {
+          "useTrigger": "HoldToPlay",
+          "releaseRewinds": "true"
         }
       },
       {
@@ -147,7 +183,7 @@
           "useTrigger": "TimedPress"
         },
         "pass": {
-          "pressSeconds": "hold"
+          "hold": "hold"
         }
       },
       {
@@ -164,7 +200,7 @@
         "targets": "none",
         "clip": true,
         "pass": {
-          "playSpeed": "speed"
+          "speed": "speed"
         }
       }
     ],
@@ -178,7 +214,8 @@
           "label": "{label}"
         },
         "pass": {
-          "wrongChoiceReply": "reply"
+          "reply": "reply",
+          "wrong": "wrong"
         }
       },
       {
@@ -280,6 +317,9 @@
         "nodes": {
           "facing": "target"
         },
+        "settings": {
+          "teleportWhen": "End"
+        },
         "order": "end",
         "until": {
           "by": "ring",
@@ -321,6 +361,9 @@
         },
         "behavior": "teleport",
         "targets": "where",
+        "settings": {
+          "teleportWhen": "End"
+        },
         "order": "end",
         "until": {
           "by": "ring",
@@ -357,18 +400,20 @@
         }
       }
     ],
-    "pip": [
+    "display": [
       {
-        "behavior": "pip",
+        "behavior": "display",
         "until": {
-          "behavior": "pip",
+          "behavior": "display",
           "targets": "none",
           "settings": {
             "pipShow": "Hide"
           }
         },
         "fields": {
-          "label": "{label}"
+          "label": "{label}",
+          "image": "{image}",
+          "video": "{video}"
         },
         "settings": {
           "captionFrom": "Label"
@@ -399,11 +444,6 @@
         "fields": {
           "label": "{label}"
         }
-      }
-    ],
-    "note": [
-      {
-        "behavior": "note"
       }
     ]
   }

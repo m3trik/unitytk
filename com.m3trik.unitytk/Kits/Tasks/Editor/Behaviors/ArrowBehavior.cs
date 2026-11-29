@@ -10,13 +10,13 @@ using UnityEngine;
 namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
-    /// <c>indicate</c> ("Arrow points at the key", the key in Asset Names; or a hint's "Bouncing arrow
+    /// <c>arrow</c> ("Arrow points at the key", the key in Asset Names; or a hint's "Bouncing arrow
     /// pointing at the key"): an arrow at each target while its step runs: at the object the row names as
     /// where it is (its <c>where</c>: an arrow an artist modelled shown where it stands, bobbing in place; an
     /// object that draws nothing the kit's arrow, its tip on it and pointing along it,
     /// <see cref="IndicatorsActions.AddIndicatorAt"/>), else one the kit places for the
     /// step (<see cref="IndicatorsActions.AddIndicator(GameObject, string, bool, bool, OpContext)"/>, styled by
-    /// the object's settings: <see cref="IndicatorsActions.SetStyle(Indicator, Color, float, OpContext)"/>):
+    /// the object's settings: <see cref="IndicatorsActions.SetStyle(Indicator, Color, float, bool, OpContext)"/>):
     /// beside the target in free space, pointing at it from where the user then stands and sees it
     /// (over it where that works), riding it as it moves, and kept where a person moved it by
     /// its manifest (<see cref="Manifest.moved"/>). A target that is several things apart
@@ -25,11 +25,11 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="Placer.Cluster"/>); an arrow a build made for the step that it no longer makes goes
     /// (<see cref="IndicatorsActions.RemoveIndicator"/>).
     /// </summary>
-    [TaskBehavior("indicate",
+    [TaskBehavior("arrow", Former = new[] { "indicate" },
                       About = "An arrow points at the object while its step runs; things close together share one. Moved or recoloured in the scene, it keeps it.",
-                      Settings = new[] { nameof(TaskSettings.arrowSize), nameof(TaskSettings.arrowColor), nameof(TaskSettings.arrowMerge),
-                                         nameof(TaskSettings.cueWhen) })]
-    internal sealed class IndicateBehavior : IManifestBehavior, IManifestBound, IPointsOut
+                      Settings = new[] { nameof(TaskSettings.size), nameof(TaskSettings.color), nameof(TaskSettings.arrowOutline),
+                                         nameof(TaskSettings.arrowMerge), nameof(TaskSettings.cueWhen) })]
+    internal sealed class ArrowBehavior : IManifestBehavior, IManifestBound, IPointsOut
     {
         /// <summary>
         /// The name of the arrow the kit makes at a target for <paramref name="step"/>: <c>Indicator &lt;step&gt;</c>,
@@ -78,14 +78,16 @@ namespace M3trik.Unitytk.Kits.Tasks
             Transform own = where == null ? null : where.Find(IndicatorsActions.ChildName);
             if (own != null && own.TryGetComponent(out Indicator placed) && placed.arrow == null)
             {
-                yield return (nameof(TaskSettings.arrowSize), placed, nameof(Indicator.size));
-                yield return (nameof(TaskSettings.arrowColor), placed, nameof(Indicator.color));
+                yield return (nameof(TaskSettings.size), placed, nameof(Indicator.size));
+                yield return (nameof(TaskSettings.color), placed, nameof(Indicator.color));
+                yield return (nameof(TaskSettings.arrowOutline), placed, nameof(Indicator.outline));
             }
             foreach (Transform child in node)
             {
                 if (!IsArrow(child, step.id) || !child.TryGetComponent(out Indicator arrow)) continue;
-                yield return (nameof(TaskSettings.arrowSize), arrow, nameof(Indicator.size));
-                yield return (nameof(TaskSettings.arrowColor), arrow, nameof(Indicator.color));
+                yield return (nameof(TaskSettings.size), arrow, nameof(Indicator.size));
+                yield return (nameof(TaskSettings.color), arrow, nameof(Indicator.color));
+                yield return (nameof(TaskSettings.arrowOutline), arrow, nameof(Indicator.outline));
             }
         }
 
@@ -131,8 +133,8 @@ namespace M3trik.Unitytk.Kits.Tasks
                     Apart(arrow, new PlannedObject(name, node.transform), ctx);
                     // Styled first: its size is the room it is placed with. The object's colour and size: the task's, or
                     // the object's own (set before a build, or kept from a change in the scene).
-                    if (arrow != null) IndicatorsActions.SetStyle(arrow, settings.arrowColor, settings.arrowSize, ctx);
-                    else IndicatorsActions.SetStyle(node, name, settings.arrowColor, settings.arrowSize, ctx);
+                    if (arrow != null) IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
+                    else IndicatorsActions.SetStyle(node, name, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
                     Spots.Point(scene, step, node.transform, nodes, name, arrow, ctx);
                     if (arrow != null) Cues.During(scene, step, arrow.gameObject, arrow, nodes, settings, ctx);
                     else Cues.During<Indicator>(scene, step, new PlannedObject(name, node.transform), nodes, ctx);
@@ -163,12 +165,12 @@ namespace M3trik.Unitytk.Kits.Tasks
             Apart(arrow, planned, ctx);
             if (arrow != null)
             {
-                IndicatorsActions.SetStyle(arrow, settings.arrowColor, settings.arrowSize, ctx);
+                IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
                 Cues.During(scene, step, arrow.gameObject, arrow, aims, settings, ctx);
                 Interaction.Interactions.DisableOnTake(node, arrow, ctx);
                 return;
             }
-            IndicatorsActions.SetStyle(where.gameObject, IndicatorsActions.ChildName, settings.arrowColor, settings.arrowSize, ctx);
+            IndicatorsActions.SetStyle(where.gameObject, IndicatorsActions.ChildName, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
             Cues.During<Indicator>(scene, step, planned, aims, ctx);
             Interaction.Interactions.DisableOnTake(node, planned, ctx);
         }

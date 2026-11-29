@@ -33,10 +33,11 @@ class SampleTaskTestCase(UnityTkTestCase):
     def test_every_row_reads_and_every_take_is_played(self):
         plan = SheetPlan.load(FOLDER / "cabinet.plan.json")
         self.assertEqual(list(plan.actions("unread")), [])
+        self.assertEqual(list(plan.actions("note")), [], "a note is no action (revision 4.2)")
         self.assertEqual(
-            [a.text for a in plan.actions("note")],
+            [a.notes for a in plan.actions() if a.notes],
             ["The cabinet stands in front of you with its tools on the table."],
-            "the intro's prose, a note",
+            "the intro's prose: the Notes of the row beside it",
         )
         self.assertEqual(plan.issues, [])
         self.assertEqual(sum(len(a.issues) for a in plan.actions()), 0)

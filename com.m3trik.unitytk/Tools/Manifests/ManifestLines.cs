@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Manifests;
 using UnityEditor;
 
@@ -55,8 +56,15 @@ namespace M3trik.Unitytk.Tools.Manifests
             /// <summary>What the sheet's row gives it, a <c>Label: value</c> line a field (<see cref="ManifestBehaviorAttribute.FieldLabel"/>); empty for none.</summary>
             public string fields = "";
 
-            /// <summary>Its severity (<see cref="ManifestStatus.Levels"/>): off and added before whatever its row says.</summary>
+            /// <summary>Its severity (<see cref="ManifestStatus.Levels"/>): off before whatever its row says.</summary>
             public string Level => off ? "off" : string.IsNullOrEmpty(status) ? "" : ManifestStatus.Level(status);
+
+            /// <summary>
+            /// Whether it holds an edit: added in this project, values of the object's own, or a part of it changed in the
+            /// scene (<see cref="ManifestStatus.IsEdit"/>). Said beside its state (the edit colour: its chip's edge, its words italic), never as one: an
+            /// edited behavior built as the plan says is valid. One that is off says so instead.
+            /// </summary>
+            public bool Edited => !off && (added || tuned || ManifestStatus.IsEdit(status));
         }
 
         /// <summary>One line of the table: a step, or one object of a step.</summary>
@@ -87,17 +95,42 @@ namespace M3trik.Unitytk.Tools.Manifests
             /// <summary>A step's objects; empty for an object's line.</summary>
             public List<Line> rows = new List<Line>();
 
+            /// <summary>A step's own line: a part the step itself holds (its page, its own object) was changed in the scene.</summary>
+            public bool adjusted;
+
+            /// <summary>
+            /// Its Notes, for people and never built: the sheet's (a step's own and those of its rows that name no object, an
+            /// object's those of the rows that act on it, <c>; </c> joined, as the Shot Manifest shows them), or this project's
+            /// own over them (<see cref="Manifest.notes"/>).
+            /// </summary>
+            public string notes = "";
+
+            /// <summary>The sheet's Notes for it where this project keeps its own (<see cref="NotesEdited"/>); null where it keeps none.</summary>
+            public string sheetNotes;
+
+            /// <summary>Whether this project keeps Notes of its own for it: an edit, as a behavior's is.</summary>
+            public bool NotesEdited => sheetNotes != null;
+
             /// <summary>Whether it is a step's own line.</summary>
             public bool IsStep => row < 0;
 
-            /// <summary>Whether it has nothing to say: no words in its status, no issue, no edit of this project's, nor any of its objects'.</summary>
+            /// <summary>Whether the line itself, its objects aside, holds an edit (<see cref="Token.Edited"/>, <see cref="adjusted"/>, <see cref="NotesEdited"/>): what Rows with Edits selects.</summary>
+            public bool OwnEdited => adjusted || NotesEdited || tokens.Exists(t => t.Edited);
+
+            /// <summary>Whether it, or one of its objects, holds an edit (<see cref="OwnEdited"/>).</summary>
+            public bool Edited => OwnEdited || rows.Exists(r => r.Edited);
+
+            /// <summary>
+            /// Whether nothing of it waits on anything: no words in its status (each issue gives some), nothing of it off, nor of
+            /// any of its objects. An edit is no such thing: a line built as the plan says, with edits, is quiet.
+            /// </summary>
             public bool Quiet
             {
                 get
                 {
-                    if (label.Length > 0 || tooltip.Length > 0) return false;
+                    if (label.Length > 0) return false;
                     foreach (Token token in tokens)
-                        if (token.off || token.added) return false;
+                        if (token.off) return false;
                     foreach (Line each in rows)
                         if (!each.Quiet) return false;
                     return true;
@@ -109,7 +142,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             public bool Matches(string words)
             {
                 if (string.IsNullOrEmpty(words)) return true;
-                var all = new StringBuilder(string.Join(" ", step, label, section, description, behaviors, acts, target));
+                var all = new StringBuilder(string.Join(" ", step, label, section, description, behaviors, acts, target, notes));
                 foreach (Token token in tokens) all.Append(' ').Append(token.text);
                 if (all.ToString().IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0) return true;
                 foreach (Line each in rows)
@@ -128,25 +161,61 @@ namespace M3trik.Unitytk.Tools.Manifests
                 case "warn": return "▲";
                 case "info": return "●";
                 case "locked": return "■";
-                case "edit": return "✎";
                 case "off": return "–";
                 case "valid": return "✓";
                 default: return "";
             }
         }
 
+        /// <summary>A severity's glyph in its colour, as a tooltip's rich text draws it (the table's own marks wear the style sheet's). Empty for none.</summary>
+        /// <param name="level">A severity (<see cref="ManifestStatus.Levels"/>).</param>
+        public static string Mark(string level) => TooltipFormat.Hl(Glyph(level), EditorLook.LevelColor(level));
+
+        // A line led by a severity's coloured glyph, where it has one.
+        static string Marked(string level, string text)
+        {
+            string mark = Mark(level);
+            return mark.Length > 0 ? mark + " " + text : text;
+        }
+
+        /// <summary>An edit's words as a tooltip's rich text draws them: italic, in the edit colour (the Shot Manifest's redline's).</summary>
+        /// <param name="text">What the edit is.</param>
+        public static string EditText(string text)
+            => string.IsNullOrEmpty(text) ? "" : $"<i>{TooltipFormat.Hl(text, EditorLook.LevelColor("edit"))}</i>";
+
         /// <summary>
-        /// A behavior's name as a label: <c>press_hold</c> as <c>Press Hold</c>; one of a family
-        /// (<see cref="ManifestBehaviors.FamilyOf"/>) its family's, then how it sets it: <c>fade_in</c> as
-        /// <c>Fade · in</c>, as the Shot Manifest reads it.
+        /// A behavior's name as a label, kept short: the word, then the sheet's keywords that pick it (<see cref="Named"/>):
+        /// <c>press_hold</c> as <c>Press Hold</c>, <c>fade_in</c> as <c>Fade in</c> (as the Shot Manifest reads it),
+        /// <c>pause</c> as <c>Button → next</c>, <c>place</c> as <c>Use near</c>.
         /// </summary>
         /// <param name="behavior">A behavior's name.</param>
         public static string BehaviorLabel(string behavior)
         {
-            if (string.IsNullOrEmpty(behavior)) return "";
+            var (word, variant) = Named(behavior);
+            return variant.Length > 0 ? word + " " + variant : word;
+        }
+
+        /// <summary>
+        /// A behavior's word and what picks it, apart (a chip puts its row's label and To between them): one of a family
+        /// (<see cref="ManifestBehaviors.FamilyOf"/>) its family's and how it sets it (<c>Fade</c>, <c>in</c>); a kit builder a
+        /// sheet's word folds (<see cref="SheetWords"/>, pythontk's words) that word and its keywords (<c>Button</c>,
+        /// <c>→ next</c>); any other its name in words and nothing.
+        /// </summary>
+        /// <param name="behavior">A behavior's name.</param>
+        public static (string word, string variant) Named(string behavior)
+        {
+            if (string.IsNullOrEmpty(behavior)) return ("", "");
             ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(behavior);
             if (mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant))
-                return BehaviorLabel(mark.Family) + " · " + mark.Variant;
+                return (Named(mark.Family).word, mark.Variant);
+            var word = SheetWords.Of(behavior);
+            if (word != null && word.Value.word.Name != behavior) return (Title(word.Value.word.Name), word.Value.variant);
+            return (Title(behavior), "");
+        }
+
+        // A name in words, each capitalised: press_hold as Press Hold.
+        static string Title(string behavior)
+        {
             var words = behavior.Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < words.Length; i++)
                 words[i] = char.ToUpper(words[i][0], CultureInfo.InvariantCulture) + words[i].Substring(1);
@@ -199,6 +268,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                                 Own(token, manifest.TuneOf(step.id, "", token.behavior, token.source), "Its row's here");
                         }
                 }
+                Notes(head, step, manifest);
                 foreach (Line line in head.rows) Mark(line);
                 Mark(head);
                 head.acts = head.rows.Count == 0 ? "" : head.rows.Count == 1 ? "1 object" : $"{head.rows.Count} objects";
@@ -208,11 +278,48 @@ namespace M3trik.Unitytk.Tools.Manifests
                     var issues = StepIssues(entry);
                     head.status = entry.Status;
                     head.label = ManifestStatus.Label(head.status);
-                    head.tooltip = Text(issues);
+                    head.adjusted = entry.adjusted.Count > 0;
+                    var said = new List<string> { Text(issues) };
+                    foreach (ManifestAdjustment each in entry.adjusted) said.Add(EditText($"Adjusted in the scene: {each.Text()}"));
+                    head.tooltip = string.Join("\n", said.FindAll(t => t.Length > 0));
                 }
                 lines.Add(head);
             }
             return lines;
+        }
+
+        // The Notes of a step's line and its objects': the step's own (and its rows' that name no object), each object's those
+        // of the rows that act on it, in the sheet's order; this project's own over either.
+        static void Notes(Line head, SheetPlan.Shape.PlanStep step, Manifest manifest)
+        {
+            head.notes = step.notes ?? "";
+            for (int i = 0; step.actions != null && i < step.actions.Count; i++)
+            {
+                var action = step.actions[i];
+                if (string.IsNullOrEmpty(action.notes) || action.targets == null) continue;
+                foreach (Line line in head.rows)
+                    if (action.targets.Contains(line.target)) line.notes = line.notes.Length == 0 ? action.notes : line.notes + "; " + action.notes;
+            }
+            if (manifest == null || manifest.notes.Count == 0) return;
+            var lines = new List<Line> { head };
+            lines.AddRange(head.rows);
+            foreach (Line line in lines)
+            {
+                string own = manifest.NotesOf(head.step, line.IsStep ? "" : line.target);
+                if (own == null) continue;
+                line.sheetNotes = line.notes;
+                line.notes = own;
+            }
+        }
+
+        /// <summary>What the Notes of <paramref name="line"/> say on a hover: the Notes, and where this project keeps its own, the sheet's in the edit colour.</summary>
+        /// <param name="line">A line of the table.</param>
+        public static string NotesTooltip(Line line)
+        {
+            if (line == null) return "";
+            if (!line.NotesEdited) return line.notes;
+            string sheet = EditText($"Sheet: {(line.sheetNotes.Length > 0 ? line.sheetNotes : "(empty)")}");
+            return line.notes.Length > 0 ? line.notes + "\n" + sheet : sheet;
         }
 
         // Each behavior of a step with the objects it names: the rows a build builds (the sheet's, then this
@@ -267,7 +374,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                     (token.detail, token.fields) = Fields(step.actions[row.source]);
                     token.variant = Variant(row.behavior, step.actions[row.source].settings, null);
                 }
-                token.tooltip = Tooltip(token, RowIssues(row));
+                token.tooltip = Tooltip(token, RowIssues(row), row.adjusted.ConvertAll(each => $"Adjusted in the scene: {each.Text()}"));
                 yield return (token, row.targets);
                 // The objects the delivery's own build made it on, where it builds the rest: they stand on their lines,
                 // as the delivery's.
@@ -313,28 +420,27 @@ namespace M3trik.Unitytk.Tools.Manifests
             return own;
         }
 
-        // What a behavior says on a hover: its state, its issues, the sheet's words and what it does.
-        static string Tooltip(Token token, List<(string status, string text)> issues)
+        // What a behavior says on a hover (Core.TooltipFormat): its glyph and name, its state in its colour, its issues each
+        // led by its own glyph, what it does; then the sheet's words and the fields its row gives it.
+        static string Tooltip(Token token, List<(string status, string text)> issues, List<string> edits = null)
         {
-            var text = new StringBuilder();
             string level = token.Level;
-            string glyph = Glyph(level);
-            text.Append(glyph.Length > 0 ? glyph + " " : "").Append(token.label);
-            if (token.detail.Length > 0) text.Append(' ').Append(token.detail);
-            if (token.variant.Length > 0) text.Append(" · ").Append(token.variant);
-            if (token.off) text.Append(token.offEverywhere ? "  (off for every row: the window's menu)" : "  (off for this object)");
-            else if (token.added) text.Append("  (added in this project)");
-            else if (token.status.Length > 0 && ManifestStatus.Label(token.status).Length > 0) text.Append("  (").Append(ManifestStatus.Label(token.status)).Append(')');
-            foreach (var (code, said) in issues)
+            string name = token.label + (token.detail.Length > 0 ? " " + token.detail : "") + (token.variant.Length > 0 ? " · " + token.variant : "");
+            string state = token.off ? (token.offEverywhere ? "off for every row: the window's menu" : "off for this object")
+                         : token.added ? "added in this project"
+                         : ManifestStatus.Label(token.status);
+            TooltipFormat tip = TooltipFormat.Of(Marked(level, name))
+                .Says(token.Edited ? EditText(state) : TooltipFormat.Hl(state, EditorLook.LevelColor(level)));
+            foreach (var (code, said) in issues) tip.Says(Marked(ManifestStatus.Level(code), said));
+            foreach (string edit in edits ?? new List<string>()) tip.Says(EditText(edit));
+            tip.Says(ManifestBehaviors.Mark(token.behavior)?.About);
+            if (!token.added) tip.Row("Sheet", token.text);
+            foreach (string field in token.fields.Split('\n'))
             {
-                string mark = Glyph(ManifestStatus.Level(code));
-                text.Append('\n').Append(mark.Length > 0 ? mark + " " : "").Append(said);
+                int colon = field.IndexOf(": ", StringComparison.Ordinal);
+                if (colon > 0) tip.Row(field.Substring(0, colon), field.Substring(colon + 2));
             }
-            if (!string.IsNullOrEmpty(token.text) && !token.added) text.Append("\nSheet: ").Append(token.text);
-            if (token.fields.Length > 0) text.Append('\n').Append(token.fields);
-            string about = ManifestBehaviors.Mark(token.behavior)?.About;
-            if (!string.IsNullOrEmpty(about)) text.Append('\n').Append(about);
-            return text.ToString();
+            return tip;
         }
 
         // How a behavior is set, in words, for its chip: each of its suffix settings (ManifestBehaviorAttribute.Suffix)
@@ -344,13 +450,21 @@ namespace M3trik.Unitytk.Tools.Manifests
             string[] names = ManifestBehaviors.Mark(behavior)?.Suffix;
             if (names == null) return was;
             var said = new List<string>();
-            foreach (string name in names)
+            string Value(string name)
             {
                 string value = tune?.Get(name);
                 if (value == null && row != null && row.TryGetValue(name, out object set)) value = Convert.ToString(set, CultureInfo.InvariantCulture);
-                if (!string.IsNullOrEmpty(value)) said.Add(Words(value));
+                return value;
             }
-            return said.Count > 0 ? string.Join(", ", said) : tune != null ? was : "";
+            foreach (string name in names)
+            {
+                string value = Value(name);
+                if (string.IsNullOrEmpty(value)) continue;
+                // The sheet's own keywords for it (hold, @start, end), a {setting} filled from the row; else its value in words.
+                string keyword = SheetWords.Keyword(behavior, name, value);
+                said.Add(keyword == null ? Words(value) : Regex.Replace(keyword, @"\{(\w+)\}", m => Value(m.Groups[1].Value) ?? ""));
+            }
+            return said.Count > 0 ? string.Join(" ", said) : tune != null ? was : "";
         }
 
         // A token the object (or its row: whose) has values of its own for: so marked, and its tooltip says them.
@@ -365,7 +479,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(token.behavior);
             foreach (Manifest.Value value in tune.fields)
                 if (value != null) said.Add($"{(mark != null ? mark.FieldLabel(value.name) : ManifestBehaviorAttribute.DefaultLabel(value.name)).ToLowerInvariant()} {value.value}");
-            token.tooltip += $"\n{whose}: " + string.Join("; ", said);
+            token.tooltip += "\n" + EditText($"{whose}: " + string.Join("; ", said));
         }
 
         // A setting's name or a choice ("HoldToPlay") in plain lower-case words ("hold to play").
@@ -421,9 +535,9 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 names.Add(token.detail.Length > 0 ? token.label + " " + token.detail : token.label);
                 if (!token.off && token.status.Length > 0) statuses.Add(token.status);
-                bool speaks = token.off || token.added || (token.status.Length > 0 && token.status != ManifestStatus.Valid);
+                bool speaks = token.off || token.Edited || (token.status.Length > 0 && token.status != ManifestStatus.Valid);
                 if (!speaks || token.tooltip.Length == 0) continue;
-                if (said.Length > 0) said.Append('\n');
+                if (said.Length > 0) said.Append("\n\n");  // a behavior's tooltip has parts of its own: a blank line between two
                 said.Append(token.tooltip);
             }
             line.behaviors = string.Join(", ", names);
@@ -441,8 +555,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             foreach (var (code, said) in issues)
             {
                 if (text.Length > 0) text.Append('\n');
-                string glyph = Glyph(ManifestStatus.Level(code));
-                text.Append(glyph.Length > 0 ? glyph + " " : "").Append(said);
+                text.Append(Marked(ManifestStatus.Level(code), said));
             }
             return text.ToString();
         }
@@ -459,7 +572,6 @@ namespace M3trik.Unitytk.Tools.Manifests
             foreach (string problem in row.problems) issues.Add((status, problem));
             foreach (string warning in row.warnings) issues.Add((ManifestStatus.Warned, warning));
             foreach (string note in row.notes) issues.Add((ManifestStatus.Warned, note));
-            foreach (ManifestAdjustment each in row.adjusted) issues.Add((ManifestStatus.Adjusted, $"Adjusted in the scene: {each.Text()}"));
             if (status == ManifestStatus.Missing || status == ManifestStatus.Update || status == ManifestStatus.Locked)
                 issues.Add((status, ManifestStatus.Help(status)));
             return issues;
@@ -472,13 +584,12 @@ namespace M3trik.Unitytk.Tools.Manifests
             var issues = new List<(string, string)>();
             if (step.locked) issues.Add((ManifestStatus.Locked, ManifestStatus.Help(ManifestStatus.Locked)));
             else if (!step.made && step.changes.Count > 0)
-                issues.Add((ManifestStatus.Missing, $"Build makes the step's own parts ({step.changes.Count} change(s))."));
+                issues.Add((ManifestStatus.Missing, $"Build makes the step's own parts ({Counted.Of(step.changes.Count, "change")})."));
             foreach (string note in step.notes) issues.Add((ManifestStatus.Warned, note));
-            foreach (ManifestAdjustment each in step.adjusted) issues.Add((ManifestStatus.Adjusted, $"Adjusted in the scene: {each.Text()}"));
             foreach (ManifestAssessment.Row row in step.rows)
             {
                 string status = row.Status;
-                if (status == ManifestStatus.Valid || status == ManifestStatus.Locked) continue;
+                if (status == ManifestStatus.Valid || status == ManifestStatus.Locked || ManifestStatus.IsEdit(status)) continue;
                 string label = ManifestStatus.Label(status);
                 issues.Add((status, $"{Short(row.text)}: {label}"));
             }
@@ -519,9 +630,31 @@ namespace M3trik.Unitytk.Tools.Manifests
                         text.Append("- **").Append(edit.step).Append("** ").Append(Leaf(edit.target)).Append(": ").Append(BehaviorLabel(edit.behavior))
                             .Append(edit.add ? " added\n" : " left out\n");
             }
+            if (manifest != null && manifest.notes.Count > 0)
+            {
+                text.Append("\n## Notes written here\n\n");
+                foreach (Manifest.Note note in manifest.notes)
+                    if (note != null)
+                        text.Append("- **").Append(note.step).Append("** ").Append(note.target.Length == 0 ? "the step" : Leaf(note.target))
+                            .Append(": \"").Append(note.text).Append("\"\n");
+            }
             if (text.Length == 0) return "";
             string sheet = plan.source != null ? plan.source.sheet : "";
             return $"# Manifest issues{(string.IsNullOrEmpty(sheet) ? "" : $": {sheet}")}\n\n{text}";
+        }
+
+        /// <summary>
+        /// <paramref name="text"/> with each quoted value longer than <paramref name="length"/> characters cut to that many,
+        /// an ellipsis closing it: a chip's label ('The terminal board lights are not blinking') kept to a glance, the whole
+        /// in its tooltip.
+        /// </summary>
+        /// <param name="text">A chip's words.</param>
+        /// <param name="length">The most characters a quoted value keeps; 0 or less: every one.</param>
+        public static string Clip(string text, int length)
+        {
+            if (string.IsNullOrEmpty(text) || length <= 0) return text ?? "";
+            return Regex.Replace(text, "'([^']*)'", m => m.Groups[1].Value.Length <= length ? m.Value
+                                                            : "'" + m.Groups[1].Value.Substring(0, Math.Max(1, length - 1)).TrimEnd() + "…'");
         }
 
         /// <summary>A node's own name: its path's last part.</summary>

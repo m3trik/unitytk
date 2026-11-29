@@ -27,7 +27,8 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// a person moves the spot itself.
     /// </summary>
     [TaskBehavior("teleport", Fields = new[] { "facing", "side", "side_of" }, Places = true, Teleports = true,
-                      About = "The user is brought to a viewpoint: one the row names, else a spot the build places where what they face is seen.")]
+                      About = "The user is brought to a viewpoint: one the row names, else a spot the build places where what they face is seen; as its step starts, or as it ends, by its setting.",
+                      Settings = new[] { nameof(TaskSettings.teleportWhen) })]
     internal sealed class TeleportBehavior : IManifestBehavior
     {
         /// <inheritdoc/>
@@ -77,7 +78,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 place = ViewpointsActions.FacingName(node, facing);
                 at = node.transform.Find(place);
             }
-            bool atEnd = PlanOrder.AfterAdvance(step, action);
+            bool atEnd = PlanOrder.AsStepEnds(scene, step, action);
             if (at == null)  // a dry run's: the place facing the part only planned
             {
                 var planned = new PlannedObject(place, node.transform);
@@ -111,7 +112,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             PlannedObject viewpoint = ViewpointsActions.PlannedViewpoint(holder, view);
             IndicatorsActions.AddMarker(viewpoint, ctx);
             ViewpointsActions.AddTravelTo(viewpoint, ctx);
-            if (PlanOrder.AfterAdvance(step, action)) scene.EnableAtEnd<TravelTo>(step.id, viewpoint, ctx);
+            if (PlanOrder.AsStepEnds(scene, step, action)) scene.EnableAtEnd<TravelTo>(step.id, viewpoint, ctx);
             else scene.EnableDuring<TravelTo>(step.id, viewpoint, ctx);
         }
     }

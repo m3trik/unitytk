@@ -68,6 +68,59 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
+        public void A_neutral_highlight_draws_its_part_neutral_while_it_glows_and_its_own_material_after()
+        {
+            var material = _stage.Lit("Door", new Color(0.8f, 0.1f, 0.1f, 1f));
+            var root = _stage.Node("Door");
+            var highlight = root.AddComponent<Highlight>();
+            highlight.neutral = true;
+            var renderer = _stage.Renderer("Door", root.transform, material);
+            highlight.intensity = 1f;
+            highlight.Apply();
+            Assert.That(renderer.sharedMaterial, Is.Not.SameAs(material), "it glows through its twin");
+            Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), MaterialWriter.NeutralColor, "drawn neutral while it glows");
+            highlight.neutral = false;
+            highlight.Apply();
+            Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), _stage.BaseColor(material), "its own colour, the option off");
+            highlight.neutral = true;
+            highlight.Apply();
+            highlight.intensity = 0f;  // at rest
+            highlight.Apply();
+            Assert.That(renderer.sharedMaterial, Is.SameAs(material), "its own material back as the glow ends");
+        }
+
+        // scripts-a6's frames of the demo (2026-11-29, f00785..f00791): the screwdriver, a neutral highlight easing out, went
+        // blue, grey-blue, light grey, then red in one frame: its base was neutral for the whole ease and its own again only
+        // at the end. A neutral base eases with the highlight (its presence, never its pulse): from the part's own colour
+        // as it comes in, back to it as it goes.
+        [Test]
+        public void A_neutral_highlights_base_eases_with_it_from_and_back_to_the_parts_own_colour()
+        {
+            var material = _stage.Lit("Handle", new Color(0.8f, 0.1f, 0.1f, 1f));
+            var root = _stage.Node("Screwdriver");
+            var highlight = root.AddComponent<Highlight>();
+            highlight.neutral = true;
+            highlight.ease = 0.2f;
+            var renderer = _stage.Renderer("Handle", root.transform, material);
+            System.Func<bool> eases = Contracts.Switching.Eases;
+            Contracts.Switching.Eases = () => true;
+            try
+            {
+                highlight.intensity = 1f;
+                highlight.ComeIn();  // as it is switched on: nothing yet
+                highlight.Apply();
+                Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), _stage.BaseColor(material), "its own colour as it comes in, never grey at once");
+                highlight.ease = 0f;  // whole at once
+                highlight.Apply();
+                Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), MaterialWriter.NeutralColor, "neutral once it is whole");
+            }
+            finally
+            {
+                Contracts.Switching.Eases = eases;
+            }
+        }
+
+        [Test]
         public void A_fade_and_a_highlight_on_one_subtree_share_one_twin_per_material()
         {
             var material = _stage.Lit("Crate", new Color(0.5f, 0.5f, 0.5f, 1f));
@@ -123,6 +176,32 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             // Up over half the swing, down over the other: no hold, and dim again just as the next rise starts.
             Assert.That(highlight.CurrentAt(0.5f), Is.EqualTo(1f).Within(1e-4f));
             Assert.That(highlight.CurrentAt(0.999f), Is.EqualTo(highlight.CurrentAt(0f)).Within(0.01f), "no jump at the wrap");
+        }
+
+        [Test]
+        public void A_counted_pulse_beats_its_count_then_comes_up_once_more_and_holds_lit()
+        {
+            // A highlight's pulse count (the sheet's pulses): pulsed so many times, then lit to its end, as the DCC keys a
+            // counted pulse; -1, the effect recipe's, as long as it is on.
+            var highlight = _stage.Node("Screw").AddComponent<Highlight>();
+            highlight.intensity = 1f;
+            highlight.pulse = true;
+            highlight.pulsePeriod = 1f;
+            highlight.pulseDuty = 0.5f;
+            highlight.pulseRamp = 0.25f;
+            Assert.That(highlight.pulseCount, Is.EqualTo(-1), "the effect recipe's: as long as it is on");
+            Assert.That(highlight.CurrentAt(10.875f), Is.EqualTo(0f).Within(1e-4f), "no limit: still beating");
+            highlight.pulseCount = 2;
+            Assert.That(highlight.CurrentAt(1.875f), Is.EqualTo(0f).Within(1e-4f), "its second beat, dim at its end");
+            Assert.That(highlight.CurrentAt(2.125f), Is.EqualTo(0.5f).Within(1e-4f), "up once more over a ramp, never a jump");
+            Assert.That(highlight.CurrentAt(2.3f), Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(highlight.CurrentAt(30f), Is.EqualTo(1f).Within(1e-4f), "held lit to its end");
+            highlight.pulseFloor = 0.4f;
+            Assert.That(highlight.CurrentAt(2.0f), Is.EqualTo(0.4f).Within(1e-4f), "from its floor");
+            highlight.pulseFloor = 0f;
+            highlight.pulseCount = 0;
+            Assert.That(highlight.CurrentAt(0.125f), Is.EqualTo(0.5f).Within(1e-4f), "none: up, and lit, steady");
+            Assert.That(highlight.CurrentAt(5f), Is.EqualTo(1f).Within(1e-4f));
         }
 
         [Test]
@@ -208,15 +287,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         // The recorded demo: a screw's halo stood at its bounding sphere's middle, in its shank, inside the flange it is
         // screwed into, which hid all of the ring but blotches past the flange's edge; and the sphere, the screw's whole
         // length, made a ring far wider than its head. A mark is a ring around the part's outline across the line of sight,
-        // standing an outline's radius before its front, as wide as one rule by size on screen says: a halo around a small
-        // part, a rim around a large one.
+        // standing an outline's radius before its front.
         [Test]
-        public void A_mark_rings_its_parts_outline_from_before_it_a_halo_when_small_a_rim_when_large()
+        public void A_mark_rings_its_parts_outline_from_before_it()
         {
-            Assert.That(Highlight.RingPixels(4f), Is.EqualTo(6f).Within(1e-5f), "small: a halo half again as wide as the part");
-            Assert.That(Highlight.RingPixels(1f), Is.EqualTo(IndicatorGlow.MinPixels / 2f - 1f).Within(1e-5f), "tiny: at least an indicator's least size across");
-            Assert.That(Highlight.RingPixels(100f), Is.EqualTo(Highlight.RimPixels), "large: a rim, no wider");
-
             var target = _stage.Made(new RenderTexture(200, 200, 16));
             var eye = _stage.Node("Eye").AddComponent<Camera>();
             eye.enabled = false;
@@ -239,9 +313,6 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 screw.transform.localScale = new Vector3(0.4f, 0.4f, 0.1f);  // a large part: a plate 40 cm across
                 Assert.That(card.PlaceRing(eye, shown, out _, out float large, out _), Is.True);
                 Assert.That(large, Is.GreaterThan(inner * 10f), "measured again as it grows");
-                Assert.That(GlowCard.Band(0f), Is.EqualTo(0f), "its inner edge soft, on the part's outline");
-                Assert.That(GlowCard.Band(0.2f), Is.GreaterThan(0.8f), "bright just past it");
-                Assert.That(GlowCard.Band(1f), Is.EqualTo(0f), "gone at its outer edge");
                 Assert.That(GlowCard.Disc(0f), Is.EqualTo(1f), "an indicator's card, lit to its middle");
             }
             finally
@@ -254,6 +325,16 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         // door that fills the view, as it lies past the frame. One rule by the ring's reach on screen: the ring alone while it
         // is at most two fifths of the way from the view's middle to its nearest edge, the outline alone from three fifths,
         // a crossfade between (half way over as the ring is half the view across), so no part flickers between the two.
+        // The course's door-open LED (walked 2026-11-28): a ring hugging a light a few millimetres across sat on it and read
+        // as the light's own glow. A ring stands at least as wide as its least diameter, never inside the part's outline.
+        [Test]
+        public void A_ring_stands_at_least_its_least_diameter_across_and_never_inside_its_parts_outline()
+        {
+            Assert.That(Highlight.RingInner(0.002f, 0f), Is.EqualTo(0.002f), "none set: it hugs the part");
+            Assert.That(Highlight.RingInner(0.002f, 0.05f), Is.EqualTo(0.025f).Within(1e-6f), "a small part: a gap round it");
+            Assert.That(Highlight.RingInner(0.1f, 0.05f), Is.EqualTo(0.1f), "a part wider than it: round the part");
+        }
+
         [Test]
         public void A_mark_gives_way_from_its_ring_to_an_outline_as_its_ring_outgrows_the_view()
         {
@@ -261,7 +342,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(Highlight.OutlineShare(4f, view), Is.EqualTo(0f), "a screw a few pixels across: its halo");
             Assert.That(Highlight.OutlineShare(190f, view), Is.EqualTo(0f), "a solenoid in its rack, as walked: its ring");
             Assert.That(Highlight.OutlineShare(1000f, view), Is.EqualTo(1f), "a door filling the view: its outline");
-            float half = view / 4f - Highlight.RimPixels;  // a ring half the view across
+            float half = view / 4f - Highlight.RingGapPixels - Highlight.RingPixels;  // a ring half the view across
             Assert.That(Highlight.OutlineShare(half, view), Is.EqualTo(0.5f).Within(1e-3f), "half way over as its ring is half the view across");
             float last = 0f;
             for (float radius = 0f; radius <= view; radius += 2f)
@@ -271,9 +352,53 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 last = share;
             }
             Assert.That(Highlight.OutlineShare(view, 0f), Is.EqualTo(0f), "a camera with no pixels: the ring, measured in the world");
-            float carried = 0f;  // a rim's band carries this share of its width in glow
-            for (int i = 0; i < 1000; i++) carried += GlowCard.Band((i + 0.5f) / 1000f) / 1000f;
-            Assert.That(Highlight.OutlinePixels, Is.EqualTo(Highlight.RimPixels * carried).Within(1f), "an outline as heavy as the rim it takes over from");
+        }
+
+        // scripts-a6's frame review (2026-11-28): a step's highlight was there in one frame and gone in the next. With an ease (a
+        // cue's), it fades in as it is switched on and, asked to go, out before it is off: its glow to nothing added (the part's
+        // own look), its mark with it, over the pulse; told to stay, back in from where it was. None by default (a delivery's
+        // own highlight); none where nothing moves it on (outside Play Mode).
+        [Test]
+        public void With_an_ease_it_fades_in_as_it_is_switched_on_and_out_before_it_goes()
+        {
+            var highlight = _stage.Node("Part").AddComponent<Highlight>();
+            highlight.intensity = 1f;
+            Assert.That(highlight.ease, Is.Zero, "none by default: a delivery's own highlight comes and goes as keyed");
+            Assert.That(highlight.PresenceAt(0f), Is.EqualTo(1f));
+            System.Func<bool> eases = Contracts.Switching.Eases;
+            Contracts.Switching.Eases = () => true;  // frames moved on, as Play Mode does
+            try
+            {
+                highlight.ease = 0.2f;
+                highlight.ComeIn();  // what switching it on does
+                float now = Time.realtimeSinceStartup;  // its clock outside Play Mode
+                Assert.That(highlight.PresenceAt(now), Is.LessThan(0.05f), "nothing yet as it comes on");
+                Assert.That(highlight.Glow.maxColorComponent, Is.LessThan(0.05f), "its glow too: nothing added, not its dim colour");
+                Assert.That(highlight.PresenceAt(now + 0.1f), Is.EqualTo(0.5f).Within(0.05f), "half way, eased");
+                Assert.That(highlight.PresenceAt(now + 0.3f), Is.EqualTo(1f), "whole once it has come in");
+
+                highlight.ease = 0f;
+                highlight.ComeIn();  // whole: on long since
+                highlight.ease = 0.2f;
+                Assert.That(highlight.EaseOff(), Is.True, "asked to go: it eases out");
+                now = Time.realtimeSinceStartup;
+                Assert.That(highlight.GoneAt(now + 0.3f), Is.True, "gone by its ease: what switches it off");
+                Assert.That(highlight.GoneAt(now + 0.01f), Is.False);
+                highlight.Stay();
+                Assert.That(highlight.GoneAt(now + 1f), Is.False, "told to stay: never gone");
+
+                highlight.ease = 0f;
+                Assert.That(highlight.EaseOff(), Is.False, "no ease: off at once");
+                highlight.ease = 0.2f;
+                Contracts.Switching.Eases = () => false;
+                Assert.That(highlight.EaseOff(), Is.False, "nothing to move it on (Edit Mode): off at once");
+                highlight.ComeIn();
+                Assert.That(highlight.PresenceAt(Time.realtimeSinceStartup), Is.EqualTo(1f), "and whole as it comes on");
+            }
+            finally
+            {
+                Contracts.Switching.Eases = eases;
+            }
         }
 
         // Walked on a course: a door about 0.6 m from the eyes filled the view, and its ring, round its bounds, lay outside the
@@ -573,18 +698,18 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
-        // Asked for: a dark line along the ring's inner edge, setting it off whatever is behind it as an arrow's dark outline
-        // does, on by default as the arrow's is. On, it lines the ring just inside its inner radius, a constant few pixels
-        // wide, whatever the part's size; off, nothing dark is drawn there.
+        // The user (2026-11-28, relayed by scripts-a6): "the highlight rings now look odd. like we are trying to be too fancy
+        // with them". A ring was a band of glow, bright just past the part and fading out over up to 14 pixels, lined inside
+        // with a dark line: each screw a fuzzy blue doughnut with a dark hole. A ring is plain: one even band of its colour,
+        // RingPixels wide at any size, RingGapPixels off the part's outline, and nothing past it.
         [Test]
-        public void A_rings_dark_edge_is_on_by_default_and_lines_the_ring_just_inside_at_any_size()
+        public void A_ring_is_one_even_band_of_its_colour_a_gap_off_its_part_and_nothing_past_it()
         {
             const int size = 160;
             Camera eye = _stage.Eye(size, size);
-            eye.backgroundColor = new Color(0.8f, 0.8f, 0.8f);  // light, so a dark line shows against it
+            eye.backgroundColor = new Color(0.8f, 0.8f, 0.8f);
             var node = _stage.Node("Part");
             var highlight = node.AddComponent<Highlight>();
-            Assert.That(highlight.ringEdge, Is.True, "on by default, as an arrow's outline is");
             highlight.color = MaterialColor.Encode(new Color(0f, 1f, 0f, 1f));
             highlight.intensity = 1f;
             highlight.halo = true;
@@ -602,8 +727,86 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     part.transform.localScale = Vector3.one * across;
                     Assert.That(card.PlaceRing(eye, shown, out Vector3 position, out float inner, out float perPixel), Is.True);
                     Vector3 centre = eye.WorldToScreenPoint(position);
-                    float innerPixels = inner / perPixel;
-                    Assume.That(Highlight.OutlineShare(innerPixels, size), Is.EqualTo(0f), "premise: a ring, no outline");
+                    float from = inner / perPixel + Highlight.RingGapPixels, to = from + Highlight.RingPixels;
+                    Assume.That(Highlight.OutlineShare(inner / perPixel, size), Is.EqualTo(0f), "premise: a ring, no outline");
+                    Color32[] plain = _stage.Frame(eye);
+                    CameraDrawing.Starting += highlight.DrawFor;  // its OnEnable's, which an Edit Mode test is not sent
+                    Color32[] ringed;
+                    try
+                    {
+                        ringed = _stage.Frame(eye);
+                    }
+                    finally
+                    {
+                        CameraDrawing.Starting -= highlight.DrawFor;
+                    }
+                    int band = 0, even = 0, gap = 0, gapPlain = 0, past = 0, pastPlain = 0;
+                    for (int i = 0; i < plain.Length; i++)
+                    {
+                        float d = Vector2.Distance(new Vector2(i % size + 0.5f, i / size + 0.5f), centre);
+                        Color32 c = ringed[i];
+                        if (d > from + 1f && d < to - 1f)
+                        {
+                            band++;
+                            if (c.g > 230 && c.r < 30 && c.b < 30) even++;
+                        }
+                        else if (d > inner / perPixel + 0.5f && d < from - 1f)
+                        {
+                            gap++;
+                            if (Same(c, plain[i])) gapPlain++;
+                        }
+                        else if (d > to + 1f && d < to + 8f)
+                        {
+                            past++;
+                            if (Same(c, plain[i])) pastPlain++;
+                        }
+                    }
+                    Assert.That(band, Is.GreaterThan(0), name + ": premise, pixels across the band");
+                    Assert.That(even, Is.EqualTo(band), name + ": every pixel across it its colour, as opaque as the ring");
+                    Assert.That(gapPlain, Is.EqualTo(gap), name + ": the gap off the part left as it was");
+                    Assert.That(past, Is.GreaterThan(0), name + ": premise, pixels past it");
+                    Assert.That(pastPlain, Is.EqualTo(past), name + ": no glow past it");
+                }
+            }
+            finally
+            {
+                card.Dispose();
+            }
+        }
+
+        static bool Same(Color32 c, Color32 was) => Mathf.Abs(c.r - was.r) + Mathf.Abs(c.g - was.g) + Mathf.Abs(c.b - was.b) <= 6;
+
+        // Asked for (2026-11-28): a dark line along the ring's inner edge, setting it off whatever is behind it as an arrow's
+        // dark outline does. Off by default since the user found the ring too fancy; on, it lines the ring just inside its
+        // band, a constant few pixels wide, whatever the part's size; off, nothing dark is drawn there.
+        [Test]
+        public void A_rings_dark_edge_is_off_by_default_and_asked_for_lines_the_ring_just_inside_at_any_size()
+        {
+            const int size = 160;
+            Camera eye = _stage.Eye(size, size);
+            eye.backgroundColor = new Color(0.8f, 0.8f, 0.8f);  // light, so a dark line shows against it
+            var node = _stage.Node("Part");
+            var highlight = node.AddComponent<Highlight>();
+            Assert.That(highlight.ringEdge, Is.False, "off by default: a plain ring");
+            highlight.color = MaterialColor.Encode(new Color(0f, 1f, 0f, 1f));
+            highlight.intensity = 1f;
+            highlight.halo = true;
+            var part = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            part.transform.SetParent(node.transform, false);
+            part.GetComponent<Renderer>().sharedMaterial = _stage.Lit("Light", new LitSurface { unlit = true, baseColor = new Color(0.75f, 0.75f, 0.75f, 1f) });
+            var shown = new System.Collections.Generic.List<Renderer> { part.GetComponent<Renderer>() };
+            var card = new GlowCard(ring: true);
+            try
+            {
+                foreach (var (name, at, across) in new[] { ("a small part, 1 m off", new Vector3(0f, 0f, 1f), 0.06f),
+                                                           ("a mid-size part, 1.2 m off", new Vector3(0f, 0f, 1.2f), 0.2f) })
+                {
+                    node.transform.position = at;
+                    part.transform.localScale = Vector3.one * across;
+                    Assert.That(card.PlaceRing(eye, shown, out Vector3 position, out float inner, out float perPixel), Is.True);
+                    Vector3 centre = eye.WorldToScreenPoint(position);
+                    float innerPixels = inner / perPixel + Highlight.RingGapPixels;  // where its band starts
+                    Assume.That(Highlight.OutlineShare(inner / perPixel, size), Is.EqualTo(0f), "premise: a ring, no outline");
                     Color32[] plain = _stage.Frame(eye);
                     CameraDrawing.Starting += highlight.DrawFor;  // its OnEnable's, which an Edit Mode test is not sent
                     Color32[] off, on;
@@ -618,12 +821,12 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     {
                         CameraDrawing.Starting -= highlight.DrawFor;
                     }
-                    // Just inside the ring's inner radius, a pixel and a half wide (its line two).
+                    // Just inside the ring's inner radius, its line's middle (its line two pixels wide, each side smoothed over one).
                     int there = 0, darkOn = 0, darkOff = 0;
                     for (int i = 0; i < plain.Length; i++)
                     {
                         float d = Vector2.Distance(new Vector2(i % size + 0.5f, i / size + 0.5f), centre);
-                        if (d < innerPixels - Highlight.RingEdgePixels + 0.25f || d > innerPixels - 0.25f) continue;
+                        if (d < innerPixels - Highlight.RingEdgePixels + 0.5f || d > innerPixels - 0.5f) continue;
                         there++;
                         if (Dark(on[i], plain[i])) darkOn++;
                         if (Dark(off[i], plain[i])) darkOff++;

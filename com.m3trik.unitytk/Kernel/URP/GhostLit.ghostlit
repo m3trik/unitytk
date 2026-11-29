@@ -1,0 +1,2 @@
+The ghost of URP's Lit: made on import from the project's own URP Lit by the Kernel's URP door
+(Editor/GhostLitImporter.cs), a depth pass before its forward pass and that pass's fragment graded (Ghost.hlsl). This file holds nothing else.

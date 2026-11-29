@@ -10,7 +10,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     /// holds), so an assessment finds it. It builds nothing.
     /// </summary>
     [ManifestBehavior("test_press", Fields = new[] { "clip", "tool" }, NodeFields = new[] { "tool" }, FieldLabels = new[] { "tool=In hand" },
-                      Settings = new[] { nameof(ToolTestSettings.press) }, Suffix = new[] { nameof(ToolTestSettings.press) })]
+                      Settings = new[] { nameof(ToolTestSettings.press), nameof(ToolTestSettings.tint) }, Suffix = new[] { nameof(ToolTestSettings.press) })]
     public sealed class TestPressBehavior : IManifestBehavior
     {
         /// <inheritdoc/>

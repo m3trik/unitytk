@@ -23,10 +23,21 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="TaskScene.TwinsPath"/>), so a player keeps their shader variants and nothing is made as it plays.
     /// A person's adjustments to the spots it places are kept in its manifest (<see cref="Manifest.moved"/>), with its other adjustments.
     /// </summary>
-    public sealed class TaskBuild : IManifestKit
+    public sealed class TaskBuild : IManifestKit, IManifestAdjust
     {
         /// <inheritdoc/>
         public Type Settings => typeof(TaskSettings);
+
+        /// <inheritdoc/>
+        /// <remarks>A row whose take a tool works in: the tool's working spot on the part (one spot for every step that works there).</remarks>
+        public IReadOnlyList<ManifestSpot> Spots(ManifestScene scene, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action)
+            => Adjust.Spots(scene, step, action);
+
+        /// <inheritdoc/>
+        /// <remarks>Every take before the row played (its own step's earlier rows too), the row's under way, its tool drawn at its
+        /// working spot; with its step's first row, the step's page shown at its spot.</remarks>
+        public IManifestPose Pose(ManifestScene scene, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action)
+            => Adjust.Pose(scene, step, action);
 
         /// <inheritdoc/>
         public void Begin(ManifestScene scene, OpContext ctx)
@@ -50,7 +61,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (TaskPage.PlacardNeeded(plan, scene))
             {
                 string placard = TaskKit.PlacardName(scene);
-                Placard made = PanelsActions.MakePlacard(placard, ctx);
+                Placard made = PanelsActions.MakePlacard(placard, ctx, scene.Settings<TaskSettings>().cueEase);
                 scene.Hold(made);
                 if (made != null) StepsActions.ChooseOn(made.gameObject, made, made.onChosen, state.Sequence, ctx);
                 else StepsActions.ChooseOn(new PlannedObject(placard), state.Sequence, ctx);
@@ -105,6 +116,13 @@ namespace M3trik.Unitytk.Kits.Tasks
             SheetPlan.Shape.Payload plan = scene.Plan;
             GoOn(plan, scene, ctx);
             TaskPage.BuildAll(plan, TaskKit.PlacardName(scene), scene, ctx);
+            // Each picture's own place, once the pages it shares the view with have theirs.
+            foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, scene.Assessment))
+            {
+                if (assessed.state != ManifestAssessment.State.Ready || !scene.Builds(step.id)
+                    || !(ManifestBehaviors.Find(action.behavior) is DisplayBehavior)) continue;
+                using (scene.For(step.id)) DisplayBehavior.Place(action, step, scene, ctx);
+            }
             TaskKit.BuildVoices(plan, scene, ctx);
             TaskKit.StartRig(plan, scene, ctx);
             HideCues(scene, ctx);
@@ -212,7 +230,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             var kept = new List<ManifestAdjustment>();
             foreach (PlacedSpot spot in Moved(manifest, scene))
-                kept.Add(ManifestAdjustment.Of(spot, "place", Said(spot.Relative), Said(new Pose(spot.placedPosition, spot.placedRotation))));
+                kept.Add(ManifestAdjustment.Of(spot, "place", Said(spot.Relative), Said(new UnityEngine.Pose(spot.placedPosition, spot.placedRotation))));
             return kept;
         }
 
@@ -237,7 +255,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 foreach (PlacedSpot spot in root.GetComponentsInChildren<PlacedSpot>(true))
                 {
                     // A helper someone made and a row names is no search's: it stays.
-                    if (string.IsNullOrEmpty(spot.key) || spot.key.StartsWith(Spots.GivenKey, StringComparison.Ordinal)) continue;
+                    if (string.IsNullOrEmpty(spot.key) || spot.key.StartsWith(Tasks.Spots.GivenKey, StringComparison.Ordinal)) continue;
                     if (only != null && spot.gameObject != only) continue;
                     if (keys.Contains(spot.key)) continue;
                     keys.Add(spot.key);
@@ -265,7 +283,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         }
 
         // A spot's place in words, relative to the part it is placed by.
-        static string Said(Pose pose)
+        static string Said(UnityEngine.Pose pose)
         {
             Vector3 at = pose.position, turned = pose.rotation.eulerAngles;
             return FormattableString.Invariant($"at {at.x:0.###},{at.y:0.###},{at.z:0.###} turned {turned.x:0.#},{turned.y:0.#},{turned.z:0.#}");

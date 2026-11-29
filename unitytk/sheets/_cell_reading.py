@@ -24,8 +24,10 @@ cell holds, a node: two are an issue), ``lists`` (``{field: cell}``, every node 
 ``brings`` (a behavior its step needs once, before it), ``order`` (``start`` or ``end``:
 where it stands among its step's rows, whose order the sheet gives no meaning) and ``until``
 (``{behavior, settings, targets, by, shows}``: how what it shows goes, as the row's setting ``by``
-says when, ``until`` by default: as its own step ends, ``step``, or as another starts; ``shows``,
-where the row itself is not what shows it, is the clause that does). An ``if`` value of ``?`` asks only
+says when, ``until`` by default: as its own step ends, ``step``, as another starts, or, for a word
+another completes, ``done``: as the step after its last completing row's starts; a row that leaves
+the setting empty takes its word's declared default; ``shows``, where the row itself is not what
+shows it, is the clause that does). An ``if`` value of ``?`` asks only
 that the cell or setting is filled; a setting the row leaves out holds its word's declared default.
 
 A setting is read only where the case its row reads as reads it (:meth:`_CellReading.reads`): one the
@@ -81,14 +83,21 @@ class _CellReading:
         self.first = steps[0].step_id if steps else ""
         self.openings, self.closings = {}, {}
         ids = {step.step_id for step in steps}
-        for step in steps:
-            for row in step.rows:
+        for s, step in enumerate(steps):
+            for r, row in enumerate(step.rows):
                 case = self._case(row, step.rows) if row.get("cells") else None
                 spec = (case or {}).get("until")
-                span = (row.get("settings") or {}).get(spec.get("by", "until"), "") if spec else ""
+                by = spec.get("by", "until") if spec else ""
+                # Left empty, its word's declared default (a display its step, a checklist until done).
+                span = ((row.get("settings") or {}).get(by, "") or self._default(row.get("word", ""), by)) if spec else ""
                 if not span:
                     continue
-                at = step.step_id if span.lower() == "step" else ptk.StrUtils.to_legal_name(span.upper())
+                if span.lower() == ptk.ManifestActions.SPAN_DONE:
+                    at = self._done(steps, s, r)
+                    if not at:
+                        continue  # done with the sheet's last step, or nothing completes it: it stays
+                else:
+                    at = step.step_id if span.lower() == ptk.ManifestActions.SPAN_STEP else ptk.StrUtils.to_legal_name(span.upper())
                 if at not in ids:
                     continue  # said where the row is read (pythontk's check)
                 source = spec.get("targets", "target")
@@ -103,6 +112,22 @@ class _CellReading:
                 clause = Clause(spec["behavior"], text, {"targets": list(targets)}, False, "cells",
                                 dict(spec.get("settings") or {}))
                 self.closings.setdefault(at, []).append((clause, at != step.step_id))
+
+    def _done(self, steps, s: int, r: int) -> str:
+        """The step a ``done`` span of step *s*'s row *r* ends at: the one after the step of the last row of the word
+        that completes it (its ``done_by``), up to the next row of its own word; empty where there is none."""
+        word = steps[s].rows[r].get("word", "")
+        by = (self.actions.get(word) or {}).get("done_by", "")
+        last = -1
+        for i in range(s, len(steps)):
+            for j, row in enumerate(steps[i].rows):
+                if i == s and j <= r:
+                    continue
+                if row.get("word") == word:
+                    return steps[last + 1].step_id if 0 <= last < len(steps) - 1 else ""
+                if by and row.get("word") == by:
+                    last = i
+        return steps[last + 1].step_id if 0 <= last < len(steps) - 1 else ""
 
     def _case(self, row: Mapping, step_rows: Sequence[Mapping]):
         """The case of *row*'s word that holds for it (None: none does, or its word has none)."""
@@ -255,6 +280,7 @@ class _CellReading:
         helpers = self._helpers(row, step_id, step_rows)
         row = self._own_helper(row, helpers)
         text = row.get("says") or row.get("text") or word
+        notes = (row.get("text") or "").strip()  # its Notes cell: for people, carried and never read
         issues: List[Issue] = list(row.get("issues") or ())
         issues += [(head, self.warning + why) for head, why in row.get("warnings") or ()]
         case = self._case(row, step_rows)
@@ -263,7 +289,7 @@ class _CellReading:
                 issues.append((headers.get("action", "Action"),
                                "%snothing here builds a '%s' row, so it is left as written: remove the row, or build "
                                "it by hand" % (self.warning, word)))
-            return [Clause(self.unread, text, template="cells")], issues, "", ""
+            return [Clause(self.unread, text, template="cells", notes=notes)], issues, "", ""
         values = {key: ", ".join(self._cell(row, key)) for key in self.CELLS}
         values.update({k: str(v) for k, v in (row.get("settings") or {}).items()})
         fields: Dict[str, object] = {}
@@ -309,7 +335,7 @@ class _CellReading:
             issues.append((headers.get("settings", "Settings"),
                            "%sa %s row%s takes no %s, so it does nothing here: remove the setting, or leave it as a "
                            "note in Notes" % (self.warning, word, self._said(case.get("if"), headers), name)))
-        clause = Clause(case["behavior"], text, fields, bool(case.get("clip")), "cells", settings, nodes)
+        clause = Clause(case["behavior"], text, fields, bool(case.get("clip")), "cells", settings, nodes, notes)
         out = [clause]
         if case.get("brings"):
             out.insert(0, Clause(case["brings"], text, {"targets": []}, False, "cells"))

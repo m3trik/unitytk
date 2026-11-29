@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
 
@@ -11,6 +12,9 @@ namespace M3trik.Unitytk.Indicators
     /// its own axis to face the eyes, or a solid one: <see cref="flat"/>); an authored
     /// arrow with <see cref="follow"/> off stays where it was placed (riding what it sits under), bobbing
     /// along its own axis: one a build placed beside the target, pointing at it from where the user sees it.
+    /// It never pops: its arrow grows in from its tip as it shows and, asked to go by a step (<see cref="IEasedSwitch"/>),
+    /// shrinks back to it before it hides, over <see cref="ease"/>. It is no part of the part it hangs under
+    /// (<see cref="IOverlay"/>): the arrow it makes there never moves the part's middle.
     /// </summary>
     /// <remarks>
     /// Prior art: XR Interaction Toolkit's affordance visuals tint what is hovered, not what a
@@ -20,7 +24,7 @@ namespace M3trik.Unitytk.Indicators
     /// </remarks>
     [AddComponentMenu("unitytk/Indicators/Indicator")]
     [DisallowMultipleComponent]
-    public sealed class Indicator : MonoBehaviour
+    public sealed class Indicator : MonoBehaviour, IEasedSwitch, IOverlay
     {
         [Tooltip("What it points at (its object's parent when empty).")]
         public Transform target;
@@ -37,21 +41,32 @@ namespace M3trik.Unitytk.Indicators
         [Tooltip("Bobs a second.")]
         public float rate = 1.5f;
 
-        /// <summary>The <see cref="color"/> of an indicator just added: a clear blue that reads against most scenes.</summary>
-        public static Color DefaultColor => new Color(0.1f, 0.45f, 1f);
+        /// <summary>
+        /// The <see cref="color"/> of an indicator just added, the cue blue (#4DA6FF): every cue's alike, a marker's ring and the
+        /// Tasks kit's highlight marks too. Lighter than the production blue a part's own keyed glow takes (pythontk's
+        /// EffectRecipe.pulse_bright, #0054DD), which, drawn as a line or an arrow, read too dark.
+        /// </summary>
+        public static Color DefaultColor => new Color(0.3f, 0.65f, 1f);
 
         [Tooltip("The colour of the arrow it makes (an authored arrow keeps its own).")]
         public Color color = DefaultColor;
 
-        [Tooltip("How brightly the arrow it makes glows: its colour's emission, times this (over 1 stays bright under a filmic tone map).")]
-        [Min(0f)]
-        public float glow = 2f;
 
         /// <summary>The <see cref="outlineColor"/> of an indicator just added: a near black that sets the arrow off against a bright scene.</summary>
         public static Color DefaultOutlineColor => new Color(0.02f, 0.03f, 0.05f);
 
+        [Tooltip("Draw a thin outline in its outline colour just behind the flat arrow it makes, setting it off a bright or " +
+                 "busy scene (its off-view cue alike). Off: the arrow alone.")]
+        public bool outline = true;
+
         [Tooltip("The colour of the thin outline just behind the flat arrow it makes.")]
         public Color outlineColor = DefaultOutlineColor;
+
+        /// <summary>
+        /// How far the dark <see cref="outline"/> reaches past the flat arrow's edge, in metres at its own size (13 cm long): a thin
+        /// border that sets the arrow off a bright or busy scene without weighing it down.
+        /// </summary>
+        public const float OutlineRim = 0.0045f;
 
         [Tooltip("Moves the arrow over the target's top; off, the arrow stays where it was placed (riding what it sits under), bobbing along its own axis.")]
         public bool follow = true;
@@ -72,12 +87,59 @@ namespace M3trik.Unitytk.Indicators
         [Tooltip("Bob in real time, unaffected by the time scale (a paused or slowed scene).")]
         public bool unscaledTime;
 
+        /// <summary>The <see cref="ease"/> of an indicator just added, in seconds: long enough to read as a move, short enough never to wait on.</summary>
+        public const float DefaultEase = 0.2f;
+
+        [Tooltip("How long its arrow takes to come and go, in seconds: it grows in from its tip as it shows and shrinks back " +
+                 "to it as a step lets it go (0: at once).")]
+        [Min(0f)]
+        public float ease = DefaultEase;
+
+        [Tooltip("While the arrow lies well out of the eyes' view (a tool on a table behind the user) and no arrow is in " +
+                 "their view, a small arrow near the view's edge points the way to it, until an arrow comes into view.")]
+        public bool cueOffView = true;
+
         readonly List<Renderer> _renderers = new List<Renderer>();
         readonly List<Object> _owned = new List<Object>();  // the meshes and materials of the arrow it made, destroyed with it
         bool _made;          // the arrow is its own (a made one turns to face the eyes; an authored one keeps its turn)
         Quaternion _turn = Quaternion.identity;  // how an arrow that does not follow was authored (in its parent)
         float _clock;
         Vector3 _authored;  // where an arrow that does not follow was authored (in its parent), while it shows
+        Transform _cue;      // the small arrow at the view's edge pointing the way to it, while it is out of view
+        bool _cued;
+        float _presence = 1f;  // how far the arrow has come in, 0 (gone) to 1 (whole), not yet eased
+        bool _leaving;         // easing out, to hide once gone (EaseOff)
+        Vector3 _fullScale = Vector3.one;  // the arrow's own scale, whole
+
+        // The cue: this far before the eyes, this share of the view's half angle out from its middle (near its edge, where it
+        // reads as the way to turn rather than as an arrow at what stands there), this share of the arrow's size.
+        const float CueDistance = 0.35f, CueOut = 0.9f, CueSize = 0.5f;
+
+        /// <summary>
+        /// How far past the view's edge the arrow lies before its cue first shows, as a share of the view's width or height
+        /// (a quarter: some ten degrees past a desktop view's side): at the edge itself a glance finds it, and a hint there
+        /// was one arrow too many; well out, nothing in the view says where it is.
+        /// </summary>
+        public const float CueMargin = 0.25f;
+
+        /// <summary>For eyes that are no camera: how far off the way they face, in degrees, the arrow lies before its cue first shows.</summary>
+        public const float CueFrom = 45f;
+
+        /// <summary>
+        /// The queue an arrow is drawn in: after a highlight's ring (the Transparent queue), so an arrow always shows over a
+        /// ring, still hidden by what stands before it.
+        /// </summary>
+        public const int Queue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 10;
+
+        // The arrows showing now (Show to Hide): one cue at a time, and none while any of them is in view.
+        static readonly List<Indicator> _showing = new List<Indicator>();
+
+        // Unity's: with domain reload off as play mode starts, a static outlives edit mode.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ForgetShowing() => _showing.Clear();
+
+        // How far above the eye line, in degrees, a cue asking a turn of the head stands.
+        const float CueLift = 8f;
 
         /// <summary>What it points at.</summary>
         public Transform Target => target != null ? target : transform.parent;
@@ -100,17 +162,46 @@ namespace M3trik.Unitytk.Indicators
             }
             _authored = arrow.localPosition;
             _turn = arrow.localRotation;
+            _fullScale = arrow.localScale;
             arrow.gameObject.SetActive(true);
+            if (!_showing.Contains(this)) _showing.Add(this);
             _clock = 0f;
+            _presence = ease > 0f && Switching.Eases() ? 0f : 1f;
+            _leaving = false;
             Place(0f);
+            Shape();
         }
 
         /// <summary>Hide the arrow (what disabling it does).</summary>
         public void Hide()
         {
+            _showing.Remove(this);
+            ShowCue(false);
+            _leaving = false;
             if (arrow == null) return;
             if (!follow) arrow.SetLocalPositionAndRotation(_authored, _turn);
+            arrow.localScale = _fullScale;  // its own size again, an authored arrow's never left shrunk
             arrow.gameObject.SetActive(false);
+        }
+
+        /// <summary>How far its arrow has come in, 0 (gone) to 1 (whole), eased in and out.</summary>
+        public float Presence => Mathf.SmoothStep(0f, 1f, _presence);
+
+        /// <inheritdoc/>
+        public bool EaseOff()
+        {
+            if (ease <= 0f || !Switching.Eases() || arrow == null || !arrow.gameObject.activeSelf) return false;
+            _leaving = true;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public void Stay() => _leaving = false;
+
+        // The arrow at its size as far as it has come in, scaled about its tip (its origin).
+        void Shape()
+        {
+            if (arrow != null) arrow.localScale = _fullScale * Presence;
         }
 
         /// <summary>Where the tip sits at <paramref name="clock"/> seconds: over the target's top, bobbing.</summary>
@@ -168,10 +259,121 @@ namespace M3trik.Unitytk.Indicators
 
         void OnDisable() => Hide();
 
-        void LateUpdate()
+        void LateUpdate() => Tick(unscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
+
+        /// <summary>
+        /// Move <paramref name="seconds"/> on, as a player does each frame: bob, come in or go out by <see cref="ease"/>,
+        /// cue, and, eased out (<see cref="EaseOff"/>), switch itself off.
+        /// </summary>
+        /// <param name="seconds">How far to move (not below 0).</param>
+        internal void Tick(float seconds)
         {
-            _clock += unscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            seconds = Mathf.Max(0f, seconds);
+            _clock += seconds;
+            float step = ease > 0f ? seconds / ease : 1f;
+            _presence = Mathf.Clamp01(_presence + (_leaving ? -step : step));
             Place(_clock);
+            Shape();
+            Cue(_clock);
+            if (_leaving && _presence <= 0f) enabled = false;  // gone, as the step asked
+        }
+
+        /// <summary>
+        /// Show the cue at the edge of the eyes' view (<see cref="cueOffView"/>), as a player does each frame: one arrow at a
+        /// time, so never while an arrow is in the eyes' view, this one or another showing (<see cref="InView"/>), and of
+        /// several arrows out of view only the one lying nearest the way the eyes face cues; first shown once it lies well
+        /// out of the view (<see cref="WellOut"/>), it then stays until an arrow comes into view. A small arrow of its
+        /// own colour a short way before the eyes, out from the view's middle the way the arrow lies, its tip that way, its
+        /// face to the eyes, bobbing as the arrow does.
+        /// </summary>
+        /// <param name="clock">Seconds since it showed.</param>
+        /// <returns>Whether the cue shows.</returns>
+        internal bool Cue(float clock)
+        {
+            Transform view = Eyes;
+            if (!cueOffView || view == null || arrow == null || !arrow.gameObject.activeInHierarchy)
+                return ShowCue(false);
+            Vector3 to = arrow.position - view.position;
+            float half = ViewHalf(view), angle = Vector3.Angle(view.forward, to);
+            if (InView(view, arrow.position)) return ShowCue(false);
+            foreach (Indicator other in _showing)
+            {
+                if (other == null || other == this || other.arrow == null || !other.arrow.gameObject.activeInHierarchy
+                    || other.Eyes != view) continue;
+                if (InView(view, other.arrow.position)) return ShowCue(false);  // an arrow is seen: no second one
+                // Of the arrows out of view, the one nearest the way the eyes face cues (the earlier shown wins a tie).
+                float its = Vector3.Angle(view.forward, other.arrow.position - view.position);
+                if (other.cueOffView && (its < angle || its == angle && _showing.IndexOf(other) < _showing.IndexOf(this)))
+                    return ShowCue(false);
+            }
+            if (!_cued && !WellOut(view, arrow.position)) return ShowCue(false);
+            _cued = true;
+            var way = new Vector2(Vector3.Dot(to, view.right), Vector3.Dot(to, view.up));
+            if (way.sqrMagnitude < 1e-8f) way = Vector2.right;  // straight behind: round to the right
+            // Lying more aside than above or below, it asks a turn of the head: the cue points level, and stands just above
+            // the eye line, clear of the pages that come up below it.
+            bool turn = Mathf.Abs(way.x) >= Mathf.Abs(way.y);
+            if (turn) way = new Vector2(Mathf.Sign(way.x), 0f);
+            way.Normalize();
+            Vector3 outward = view.right * way.x + view.up * way.y;
+            float reach = CueDistance * Mathf.Tan(half * CueOut * Mathf.Deg2Rad) + Bob(clock) * CueSize;
+            Vector3 lift = turn ? view.up * (CueDistance * Mathf.Tan(CueLift * Mathf.Deg2Rad)) : Vector3.zero;
+            if (_cue == null)
+            {
+                _cue = MakeFlatArrow();
+                _cue.name = "Cue";
+            }
+            Vector3 parent = transform.lossyScale;
+            float s = size / DefaultSize * CueSize * Presence;
+            _cue.localScale = new Vector3(s / Safe(parent.x), s / Safe(parent.y), s / Safe(parent.z));
+            _cue.SetPositionAndRotation(view.position + view.forward * CueDistance + outward * reach + lift,
+                                        Quaternion.LookRotation(-view.forward, -outward));
+            return ShowCue(true);
+        }
+
+        // Show or hide the cue; what it now does.
+        bool ShowCue(bool shown)
+        {
+            if (!shown) _cued = false;
+            if (_cue != null && _cue.gameObject.activeSelf != shown) _cue.gameObject.SetActive(shown);
+            return shown && _cue != null;
+        }
+
+        /// <summary>
+        /// Whether the eyes <paramref name="view"/> see <paramref name="point"/>: inside their camera's frame, before it;
+        /// eyes that are no camera, within 30 degrees of the way they face.
+        /// </summary>
+        /// <param name="view">The eyes.</param>
+        /// <param name="point">A point in the world.</param>
+        internal static bool InView(Transform view, Vector3 point)
+        {
+            if (!view.TryGetComponent(out Camera camera)) return Vector3.Angle(view.forward, point - view.position) <= 30f;
+            Vector3 at = camera.WorldToViewportPoint(point);
+            return at.z > 0f && at.x >= 0f && at.x <= 1f && at.y >= 0f && at.y <= 1f;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="point"/> lies well out of the eyes <paramref name="view"/>'s view: behind their camera,
+        /// or past its frame by <see cref="CueMargin"/> of its width or height; eyes that are no camera, more than
+        /// <see cref="CueFrom"/> degrees off the way they face.
+        /// </summary>
+        /// <param name="view">The eyes.</param>
+        /// <param name="point">A point in the world.</param>
+        internal static bool WellOut(Transform view, Vector3 point)
+        {
+            if (!view.TryGetComponent(out Camera camera)) return Vector3.Angle(view.forward, point - view.position) > CueFrom;
+            Vector3 at = camera.WorldToViewportPoint(point);
+            return at.z <= 0f || at.x < -CueMargin || at.x > 1f + CueMargin || at.y < -CueMargin || at.y > 1f + CueMargin;
+        }
+
+        // Half the eyes' view, in degrees: the narrower of its camera's two (a headset's eye, a desktop's window), held
+        // between 20 and 50; 30 where the eyes are no camera.
+        static float ViewHalf(Transform view)
+        {
+            if (!view.TryGetComponent(out Camera camera)) return 30f;
+            float vertical = camera.fieldOfView * 0.5f;
+            float horizontal = Mathf.Atan(Mathf.Tan(vertical * Mathf.Deg2Rad) * Mathf.Max(0.01f, camera.aspect)) * Mathf.Rad2Deg;
+            return Mathf.Clamp(Mathf.Min(vertical, horizontal), 20f, 50f);
         }
 
         static float Safe(float scale) => Mathf.Abs(scale) > 1e-6f ? scale : 1f;
@@ -207,11 +409,12 @@ namespace M3trik.Unitytk.Indicators
         // and its face toward +Z, glowing in its colour, a thin outline in its outline colour just behind it.
         Transform MakeFlatArrow()
         {
-            const float head = 0.035f, headLength = 0.05f, shaft = 0.012f, length = 0.13f, rim = 0.006f;
+            const float head = 0.035f, headLength = 0.05f, shaft = 0.012f, length = 0.13f, rim = OutlineRim;
             var made = new GameObject("Arrow");
             made.transform.SetParent(transform, false);
             Shown(made, Flat("Indicator Flat Arrow", 0f, head, headLength, shaft, length, 0f),
-                  PlainMaterial.Of("Indicator Arrow", color, glow));
+                  PlainMaterial.Of("Indicator Arrow", color, glows: true));
+            if (!outline) return made.transform;  // the arrow alone
             var edge = new GameObject("Outline");
             edge.transform.SetParent(made.transform, false);
             Shown(edge, Flat("Indicator Flat Arrow Outline", rim * 1.6f, head + rim * 1.4f, headLength + rim * 0.4f,
@@ -242,19 +445,21 @@ namespace M3trik.Unitytk.Indicators
             return mesh;
         }
 
-        // What shows mesh in material, casting no shadow; both its own, destroyed with it.
+        // What shows mesh in material, casting no shadow, drawn over a highlight's ring (Queue); both its own, destroyed
+        // with it.
         void Shown(GameObject what, Mesh mesh, Material material)
         {
             _owned.Add(mesh);
             _owned.Add(material);
+            if (material != null) material.renderQueue = Queue;
             what.AddComponent<MeshFilter>().sharedMesh = mesh;
             var shown = what.AddComponent<MeshRenderer>();
             shown.sharedMaterial = material;
             shown.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        // An arrow 13 cm long (a head and a shaft), its tip at its origin pointing down, glowing in its
-        // colour (a plain material on the pipeline's Lit, its emission on), casting no shadow.
+        // An arrow 13 cm long (a head and a shaft), its tip at its origin pointing down, glowing its colour
+        // as it is (a plain material on the pipeline's Lit, its emission on), casting no shadow.
         Transform MakeArrow()
         {
             const int sides = 16;
@@ -299,7 +504,7 @@ namespace M3trik.Unitytk.Indicators
             mesh.RecalculateBounds();
             var made = new GameObject("Arrow");
             made.transform.SetParent(transform, false);
-            Shown(made, mesh, PlainMaterial.Of("Indicator Arrow", color, glow));
+            Shown(made, mesh, PlainMaterial.Of("Indicator Arrow", color, glows: true));
             return made.transform;
         }
 

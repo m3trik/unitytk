@@ -8,11 +8,11 @@ using UnityEngine;
 namespace M3trik.Unitytk.Kits.Tasks.Tests
 {
     /// <summary>
-    /// <see cref="SetStateBehavior"/> (the user, 2026-11-24: "use the manifest behavior for emissive state
+    /// <see cref="SetBehavior"/> (the user, 2026-11-24: "use the manifest behavior for emissive state
     /// changes"): a row "The solenoid LED turns amber" puts a switch to amber on the Emission Track that shows the
     /// LED's material, which its step enables; a state the track lacks, or a target no track shows, is said.
     /// </summary>
-    public class SetStateBehaviorTests
+    public class SetBehaviorTests
     {
         GameObject _root;
         Material _material;
@@ -22,15 +22,23 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             if (_root != null) Object.DestroyImmediate(_root);
             if (_material != null) Object.DestroyImmediate(_material);
-            var made = GameObject.Find("Task");
-            if (made != null) Object.DestroyImmediate(made);
+            foreach (string name in new[] { "Task", "Debug", M3trik.Unitytk.Panels.PanelsActions.InputName, M3trik.Unitytk.Viewpoints.ViewpointsActions.EyesName })
+            {
+                var made = GameObject.Find(name);
+                if (made != null) Object.DestroyImmediate(made);
+            }
         }
 
-        static SheetPlan.Shape.Payload Plan(string state, string target = "SOLENOID_LED")
+        // A row setting state, flashing where flash is given (the row's own settings over the task's).
+        static SheetPlan.Shape.Payload Plan(string state, string target = "SOLENOID_LED", string flash = null, string intensity = null)
         {
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
-                                      $"{{\"behavior\": \"set_state\", \"text\": \"The solenoid LED turns {state}\", \"targets\": [\"{target}\"], " +
-                                      $"\"fields\": {{\"state\": \"{state}\"}}}}]}}]}}", "test plan", out string refusal);
+            var own = new System.Collections.Generic.List<string>();
+            if (flash != null) own.Add($"\"flash\": \"{flash}\"");
+            if (intensity != null) own.Add($"\"flashIntensity\": \"{intensity}\"");
+            string settings = own.Count == 0 ? "" : ", \"settings\": {" + string.Join(", ", own) + "}";
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                                      $"{{\"behavior\": \"set\", \"text\": \"The solenoid LED turns {state}\", \"targets\": [\"{target}\"], " +
+                                      $"\"fields\": {{\"state\": \"{state}\"}}{settings}}}]}}]}}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             return plan;
         }
@@ -79,11 +87,67 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(track.tint, Is.EqualTo(new Color(1f, 0.5f, 0f)));
         }
 
+        // User 2026-11-27: "led indicator lights that flash ... and change color to indicate status"; 2026-11-28: "The behavior
+        // needs to expose a emissive flashing option through the settings with a flash intensity setting with a typical default."
+        [Test]
+        public void A_row_that_flashes_switches_its_LED_to_its_state_flashing_at_the_flash_intensity_its_settings_give()
+        {
+            EmissionTrack track = Board();
+            SheetPlan.Shape.Payload plan = Plan("amber", flash: "0.8");
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, new ManifestScene(_root), dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, new ManifestScene(_root), live);
+            Assert.That(live.Issues, Is.Empty);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))), "the plan is the run");
+            var change = track.GetComponents<EmissionStateSwitch>().Single();
+            Assert.That((change.state, change.flash, change.flashIntensity), Is.EqualTo(("amber", 0.8f, EmissionStateSwitch.DefaultFlashIntensity)),
+                        "the task's typical flash intensity where the row gives none");
+            Assert.That(change.Switch(), Is.True);
+            Assert.That((track.weight, track.flash, track.flashIntensity), Is.EqualTo((1f, 0.8f, EmissionStateSwitch.DefaultFlashIntensity)));
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, new ManifestScene(_root), again);
+            Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
+
+            ManifestsActions.Build(Plan("amber", flash: "0.8", intensity: "2"), new ManifestScene(_root), new OpContext());
+            var step = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>().Find("A01");
+            Assert.That(step.activates.OfType<EmissionStateSwitch>().Select(s => (s.flash, s.flashIntensity)), Is.EqualTo(new[] { (0.8f, 2f) }),
+                        "the row's own intensity over the task's");
+
+            ManifestsActions.Build(Plan("amber"), new ManifestScene(_root), new OpContext());
+            Assert.That(step.activates.OfType<EmissionStateSwitch>().Select(s => s.flash), Is.EqualTo(new[] { 0f }), "no flash asked: steady");
+
+            var bad = new OpContext();
+            ManifestsActions.Build(Plan("amber", flash: "fast"), new ManifestScene(_root), bad);
+            Assert.That(bad.Issues.Select(i => i.message), Has.Some.Contains("flash"), "a flash that is no number of seconds is said");
+        }
+
+        // One switch per light a step, a row's earlier value let go as it changes (2026-11-27: a build run in Play Mode left the
+        // course's earlier delivery beside the new, its steps enabling both deliveries' switches; a build now refuses Play Mode).
+        [Test]
+        public void A_row_asking_another_state_has_its_step_switch_to_that_alone()
+        {
+            EmissionTrack track = Board();
+            ManifestsActions.Build(Plan("amber"), new ManifestScene(_root), new OpContext());
+            SheetPlan.Shape.Payload flashing = Plan("amber", flash: "1");
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(flashing, new ManifestScene(_root), dry);
+            var live = new OpContext();
+            ManifestsActions.Build(flashing, new ManifestScene(_root), live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))), "the plan is the run");
+            var step = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>().Find("A01");
+            var enabled = step.activates.OfType<EmissionStateSwitch>().ToList();
+            Assert.That(enabled.Select(s => (s.state, s.flash)), Is.EqualTo(new[] { ("amber", 1f) }), "the row's switch alone");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(flashing, new ManifestScene(_root), again);
+            Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
+        }
+
         [Test]
         public void A_state_the_LED_lacks_or_a_part_that_emits_nothing_is_said()
         {
             Board();
-            var behavior = new SetStateBehavior();
+            var behavior = new SetBehavior();
             SheetPlan.Shape.PlanAction purple = Plan("purple").steps[0].actions[0];
             Assert.That(behavior.Check(purple, new ManifestScene(_root)), Has.Some.Contains("no state 'purple'").And.Some.Contains("off, amber"));
             SheetPlan.Shape.PlanAction panel = Plan("amber", "PANEL").steps[0].actions[0];
@@ -101,7 +165,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(RenderEffectsActions.TrackOf(led), Is.Null);
             Assert.That(RenderEffectsActions.Emitting(led), Is.SameAs(_material), "it emits: a track can be made for it");
             Assert.That(RenderEffectsActions.Emitting(_root.transform.Find("PANEL").gameObject), Is.Null);
-            var behavior = new SetStateBehavior();
+            var behavior = new SetBehavior();
             Assert.That(behavior.Check(Plan("amber").steps[0].actions[0], new ManifestScene(_root)), Is.Empty, "one of the default states");
             Assert.That(behavior.Check(Plan("purple").steps[0].actions[0], new ManifestScene(_root)),
                         Has.Some.Contains("no state 'purple'").And.Some.Contains("off, green, blue, amber, red"));

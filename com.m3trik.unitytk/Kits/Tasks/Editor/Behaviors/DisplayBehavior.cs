@@ -9,10 +9,10 @@ using UnityEngine;
 namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
-    /// <c>pip</c> ("PiP screen shows the bolt"): the task's picture-in-picture
+    /// <c>display</c> ("PiP screen shows the bolt"): the task's picture-in-picture
     /// (<see cref="TaskKit.PipName(ManifestScene)"/>, coming up as the task's <see cref="TaskSettings.pipStyle"/> says) shows
     /// the row's part close up from its step on, captioned with what the row says it shows (<see cref="TaskSettings.captionPattern"/>),
-    /// until a hiding <c>pip</c> row's step (<see cref="TaskSettings.pipShow"/>) or the next showing one's, whose picture replaces
+    /// until a hiding <c>display</c> row's step (<see cref="TaskSettings.pipShow"/>) or the next showing one's, whose picture replaces
     /// it. The picture is taken from the object the row names as where it is (its <c>where</c>: a camera an artist set up, used
     /// exactly as it stands, <see cref="Panels.PanelsActions.SetShotFrom(PipShot, Transform, OpContext)"/>), else from a spot the
     /// kit places for the step under the part, riding it (<see cref="Panels.PanelsActions.AddShotFrom(PipShot, OpContext)"/>):
@@ -20,12 +20,12 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// does, kept where a person moved it by its manifest (<see cref="Manifest.moved"/>). Where the picture comes up is the
     /// task's (<see cref="TaskSettings.pipStyle"/>, <see cref="TaskSettings.pipAnchorPattern"/>: its one screen), never a row's.
     /// </summary>
-    [TaskBehavior("pip",
+    [TaskBehavior("display", Former = new[] { "pip" },
                       About = "The picture-in-picture shows the object close up from its step on, or (by its setting) the picture an earlier row put up goes.",
                       Settings = new[] { nameof(TaskSettings.pipShow), nameof(TaskSettings.captionPattern), nameof(TaskSettings.captionFrom),
                                          nameof(TaskSettings.pipFieldOfView) },
-                      Suffix = new[] { nameof(TaskSettings.pipShow) }, Fields = new[] { TaskKit.Fields.From })]
-    internal sealed class PipBehavior : IManifestBehavior, IManifestBound
+                      Suffix = new[] { nameof(TaskSettings.pipShow) }, Fields = new[] { TaskKit.Fields.From, TaskKit.Fields.Image, TaskKit.Fields.Video })]
+    internal sealed class DisplayBehavior : IManifestBehavior, IManifestBound
     {
         /// <inheritdoc/>
         public IEnumerable<(string setting, UnityEngine.Object part, string property)> Bound(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step,
@@ -54,7 +54,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         }
 
         /// <summary>
-        /// What a <c>pip</c> row says its picture shows (<paramref name="pattern"/>'s <c>what</c> group: "PiP screen shows
+        /// What a <c>display</c> row says its picture shows (<paramref name="pattern"/>'s <c>what</c> group: "PiP screen shows
         /// the bolt", "The bolt"); its text where the pattern does not match it, or names no such group.
         /// </summary>
         /// <param name="action">The plan's action.</param>
@@ -96,7 +96,12 @@ namespace M3trik.Unitytk.Kits.Tasks
                 if (Shown(action, scene).step == null) yield return "no row before it shows a picture-in-picture";
                 yield break;
             }
-            if (action.targets == null || action.targets.Count == 0)
+            string image = action.Field(TaskKit.Fields.Image), video = action.Field(TaskKit.Fields.Video);
+            if (!string.IsNullOrEmpty(image) && scene.Asset<Texture2D>(image) == null)
+                yield return $"there is no image '{image}' under the manifest's asset folder: put the file there, or correct its image";
+            if (!string.IsNullOrEmpty(video) && scene.Asset<UnityEngine.Video.VideoClip>(video) == null)
+                yield return $"there is no video '{video}' under the manifest's asset folder: put the file there, or correct its video";
+            if ((action.targets == null || action.targets.Count == 0) && string.IsNullOrEmpty(image) && string.IsNullOrEmpty(video))
                 yield return "it names nothing to show: list the part in Asset Names";
             string from = action.Field(TaskKit.Fields.From);
             if (!string.IsNullOrEmpty(from) && scene.Node(from) == null)
@@ -113,6 +118,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 return;
             }
             string pip = TaskKit.PipName(scene);
+            if (ApplyMedia(action, step, scene, pip, ctx)) return;
             TaskSettings own = scene.Settings<TaskSettings>(step.id, action.targets[0], action);
             PipStyle style = scene.Settings<TaskSettings>().pipStyle;
             Transform anchor = style == PipStyle.Anchored ? TaskKit.PipAnchor(scene, ctx) : null;
@@ -135,6 +141,41 @@ namespace M3trik.Unitytk.Kits.Tasks
             else scene.EnableFrom<PipShot>(step.id, PanelsActions.PlannedShot(pip, step.id), ctx);
             var (before, _) = Shown(action, scene);
             if (before != null && before.id != step.id) Hide(pip, before.id, step.id, scene, ctx);
+        }
+
+        /// <summary>
+        /// Place the card of the picture <paramref name="action"/> (a display row of <paramref name="step"/>) shows, where it
+        /// comes up (<see cref="Spots.Picture"/>): asked once every page has its own spot, which a picture keeps clear of. A
+        /// row that takes the picture away, or shows a file, has none of its own.
+        /// </summary>
+        internal static void Place(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
+        {
+            if (action.targets == null || action.targets.Count == 0 || Hides(action, step, scene)) return;
+            if (scene.Asset<Texture2D>(action.Field(TaskKit.Fields.Image)) != null
+                || scene.Asset<UnityEngine.Video.VideoClip>(action.Field(TaskKit.Fields.Video)) != null) return;
+            Spots.Picture(scene, step, action, TaskKit.PipName(scene), TaskKit.PlacardName(scene), TaskPage.Shown(step, scene), ctx);
+        }
+
+        // A row showing an image or a video (its image, its video: files under the manifest's asset folder): the shot shows
+        // the file, no camera and no spot made for it; the picture an earlier step put up goes. False: it shows a part.
+        static bool ApplyMedia(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, string pip, OpContext ctx)
+        {
+            Texture2D image = scene.Asset<Texture2D>(action.Field(TaskKit.Fields.Image));
+            var video = scene.Asset<UnityEngine.Video.VideoClip>(action.Field(TaskKit.Fields.Video));
+            if (image == null && video == null) return false;
+            string target = action.targets != null && action.targets.Count > 0 ? action.targets[0] : "";
+            TaskSettings own = scene.Settings<TaskSettings>(step.id, target, action);
+            PipStyle style = scene.Settings<TaskSettings>().pipStyle;
+            Transform anchor = style == PipStyle.Anchored ? TaskKit.PipAnchor(scene, ctx) : null;
+            PanelsActions.MakePip(pip, style, anchor, ctx);
+            string caption = Caption(action, TaskKit.Pattern(scene, nameof(own.captionPattern), own.captionPattern, ctx, RegexOptions.IgnoreCase),
+                                     own.captionFrom == CaptionFrom.Words);
+            PipShot shot = PanelsActions.AddShot(pip, step.id, null, caption, ctx: ctx, image: image, video: image == null ? video : null);
+            if (shot != null) scene.EnableFrom(step.id, shot.gameObject, shot, ctx);
+            else scene.EnableFrom<PipShot>(step.id, PanelsActions.PlannedShot(pip, step.id), ctx);
+            var (before, _) = Shown(action, scene);
+            if (before != null && before.id != step.id) Hide(pip, before.id, step.id, scene, ctx);
+            return true;
         }
 
         /// <summary>The narrowest and widest field of view a camera takes, in degrees (as Unity clamps a camera's).</summary>

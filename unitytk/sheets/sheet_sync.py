@@ -173,7 +173,7 @@ class SheetSync:
             named = ", ".join(silent[:5]) + (f" and {len(silent) - 5} more" if len(silent) > 5 else "")
             ctx.issue(
                 cls.SILENT_CODE,
-                f"{len(silent)} voiced step(s) have no sound yet ({named}): the task is silent there. "
+                f"{ptk.StrUtils.counted(len(silent), 'voiced step')} {'has' if len(silent) == 1 else 'have'} no sound yet ({named}): the task is silent there. "
                 "Render their narration (or add their recordings), then stage again",
                 "warning",
                 location=str(loaded.path),

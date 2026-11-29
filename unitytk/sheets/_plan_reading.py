@@ -151,10 +151,20 @@ class _ReadingPass:
 
         clauses, row_of, takes, clip_of = self._items(step)
         context = self._context(clauses, row_of)
-        actions = [
-            self._action(clause, clauses, row_of, takes, clip_of, context, step)
-            for clause in clauses
-        ]
+        actions, said = [], []  # said: a note row's words, each by the action it follows (None: none yet)
+        for clause in clauses:
+            if "notes" in self.book.roles(clause.behavior, clause.settings):
+                said.append((len(actions) - 1, (clause.fields.get("phrase") or clause.text or "").strip()))
+                continue
+            actions.append(self._action(clause, clauses, row_of, takes, clip_of, context, step))
+        notes = getattr(step, "notes", "") or ""
+        # A row for people is no action: its words join the Notes of the row above it, else the next, else its step's.
+        for at, words in said:
+            owner = actions[at] if at >= 0 else actions[0] if actions else None
+            if owner is None:
+                notes = "; ".join(filter(None, [notes, words]))
+            else:
+                owner.notes = "; ".join(filter(None, [owner.notes, words]))
         columns = step.pass_through
         return PlanStep(
             id=step.step_id,
@@ -163,6 +173,7 @@ class _ReadingPass:
             section_title=step.section_title,
             fields=self._step_fields(step),
             actions=actions,
+            notes=notes,
         )
 
     def _step_fields(self, step) -> Dict[str, str]:
@@ -190,6 +201,7 @@ class _ReadingPass:
             behavior=clause.behavior,
             text=clause.text,
             settings=dict(clause.settings or {}),
+            notes=clause.notes,
         )
         roles = self.book.roles(clause.behavior, clause.settings)
         row_no, row, pre = row_of.get(id(clause), (None, None, []))

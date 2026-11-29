@@ -7,11 +7,11 @@ using UnityEngine;
 namespace M3trik.Unitytk.Kits.Tasks.Tests
 {
     /// <summary>
-    /// <see cref="IndicateBehavior"/>: its arrows are named one way (the step's, and a thing's of several), things of
+    /// <see cref="ArrowBehavior"/>: its arrows are named one way (the step's, and a thing's of several), things of
     /// one target closer together than the object's merge distance share one arrow (two latches side by side), those
     /// further apart keep one each, and a build that merges them no longer takes the arrows it made before away.
     /// </summary>
-    public class IndicateBehaviorTests
+    public class ArrowBehaviorTests
     {
         GameObject _root;
 
@@ -19,7 +19,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void TearDown()
         {
             if (_root != null) Object.DestroyImmediate(_root);
-            foreach (string made in new[] { "Task", Viewpoints.ViewpointsActions.EyesName })
+            foreach (string made in new[] { "Task", "Debug", Panels.PanelsActions.InputName, Viewpoints.ViewpointsActions.EyesName })
             {
                 var node = GameObject.Find(made);
                 if (node != null) Object.DestroyImmediate(node);
@@ -29,8 +29,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void An_arrow_the_kit_made_is_known_by_its_key_whatever_its_name_and_by_the_names_builds_gave_before()
         {
-            Assert.That(IndicateBehavior.ArrowName("A01"), Is.EqualTo("Indicator A01"));
-            Assert.That(IndicateBehavior.ArrowName("A01", "LATCH_UPPER_GRP"), Is.EqualTo("Indicator A01 LATCH_UPPER_GRP"));
+            Assert.That(ArrowBehavior.ArrowName("A01"), Is.EqualTo("Indicator A01"));
+            Assert.That(ArrowBehavior.ArrowName("A01", "LATCH_UPPER_GRP"), Is.EqualTo("Indicator A01 LATCH_UPPER_GRP"));
             _root = new GameObject("arrows");
             Transform Child(string name, string key = null)
             {
@@ -39,14 +39,14 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 if (key != null) made.AddComponent<Placement.PlacedSpot>().key = key;
                 return made.transform;
             }
-            Assert.That(IndicateBehavior.IsArrow(Child("Indicator A01"), "A01") && IndicateBehavior.IsArrow(Child("Indicator A01 LATCH_UPPER_GRP"), "A01"),
+            Assert.That(ArrowBehavior.IsArrow(Child("Indicator A01"), "A01") && ArrowBehavior.IsArrow(Child("Indicator A01 LATCH_UPPER_GRP"), "A01"),
                         "named as a build named them before");
-            Assert.That(IndicateBehavior.IsArrow(Child("ARROW_A01_LATCH", "indicate/A01/CABINET|LATCH"), "A01"),
+            Assert.That(ArrowBehavior.IsArrow(Child("ARROW_A01_LATCH", "indicate/A01/CABINET|LATCH"), "A01"),
                         "named as every tool names a row's own helper: known by the key it was placed under");
-            Assert.That(IndicateBehavior.IsArrow(Child("Indicator A015"), "A01") || IndicateBehavior.IsArrow(Child("Indicator A02"), "A01")
-                        || IndicateBehavior.IsArrow(Child("ARROW_A02_LATCH", "indicate/A02/CABINET|LATCH"), "A01"), Is.False,
+            Assert.That(ArrowBehavior.IsArrow(Child("Indicator A015"), "A01") || ArrowBehavior.IsArrow(Child("Indicator A02"), "A01")
+                        || ArrowBehavior.IsArrow(Child("ARROW_A02_LATCH", "indicate/A02/CABINET|LATCH"), "A01"), Is.False,
                         "another step's arrow is not this step's");
-            Assert.That(IndicateBehavior.IsArrow(Child("ARROW_A01_LATCH", "where/CABINET|ARROW_A01_LATCH"), "A01"), Is.False,
+            Assert.That(ArrowBehavior.IsArrow(Child("ARROW_A01_LATCH", "where/CABINET|ARROW_A01_LATCH"), "A01"), Is.False,
                         "a helper the delivery brought is none of the kit's");
         }
 
@@ -70,9 +70,9 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var place = new GameObject("ARROW_NUT").transform;
             place.SetParent(_root.transform);
             place.SetPositionAndRotation(new Vector3(0, 1.6f, -0.2f), Quaternion.LookRotation(Vector3.down));
-            string Plan(string fields) => "{\"version\": 2, \"steps\": [{\"id\": \"B11\", \"actions\": [{\"behavior\": \"indicate\", " +
+            string Plan(string fields) => "{\"version\": 3, \"steps\": [{\"id\": \"B11\", \"actions\": [{\"behavior\": \"arrow\", " +
                                           "\"text\": \"Arrow points at the nut\", \"targets\": [\"NUT\"]" + fields + "}]}, " +
-                                          "{\"id\": \"C02\", \"actions\": [{\"behavior\": \"indicate\", \"text\": \"Arrow points at the nut\", " +
+                                          "{\"id\": \"C02\", \"actions\": [{\"behavior\": \"arrow\", \"text\": \"Arrow points at the nut\", " +
                                           "\"targets\": [\"NUT\"]" + fields + "}]}]}";
             var searched = SheetPlan.Read(Plan(""), "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -104,6 +104,45 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
         }
 
+        // User 2026-11-28: "Making the black outline optional in the arrow is probably worth it": the task's setting (a row's or one
+        // arrow's own over it) leaves its arrows' dark outline out.
+        [Test]
+        public void The_tasks_arrow_outline_setting_leaves_its_arrows_dark_outline_out()
+        {
+            _root = new GameObject("cabinet_2026");
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "FLOOR";
+            floor.transform.SetParent(_root.transform);
+            floor.transform.SetPositionAndRotation(new Vector3(0, -0.05f, 0), Quaternion.identity);
+            floor.transform.localScale = new Vector3(20, 0.1f, 20);
+            var latch = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            latch.name = "LATCH";
+            latch.transform.SetParent(_root.transform);
+            latch.transform.SetPositionAndRotation(new Vector3(0, 1f, 0), Quaternion.identity);
+            latch.transform.localScale = Vector3.one * 0.05f;
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                                      "{\"behavior\": \"arrow\", \"text\": \"Arrow points at the latch\", \"targets\": [\"LATCH\"]}]}]}",
+                                      "test plan", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var bare = ScriptableObject.CreateInstance<TaskSettings>();
+            bare.arrowOutline = false;
+            try
+            {
+                ManifestsActions.Build(plan, new ManifestScene(_root), new OpContext());
+                Assert.That(latch.GetComponentInChildren<Indicators.Indicator>().outline, "with its dark outline by default");
+                var dry = new OpContext(dryRun: true);
+                ManifestsActions.Build(plan, new ManifestScene(_root).Use(bare), dry);
+                var live = new OpContext();
+                ManifestsActions.Build(plan, new ManifestScene(_root).Use(bare), live);
+                Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+                Assert.That(latch.GetComponentInChildren<Indicators.Indicator>().outline, Is.False, "the task's setting: the arrow alone");
+            }
+            finally
+            {
+                Object.DestroyImmediate(bare);
+            }
+        }
+
         [Test]
         public void Things_close_together_share_an_arrow_and_an_arrow_no_longer_made_goes()
         {
@@ -124,8 +163,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 latch.transform.SetPositionAndRotation(new Vector3(0, y, 0), Quaternion.identity);
                 latch.transform.localScale = Vector3.one * 0.05f;
             }
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
-                                      "{\"behavior\": \"indicate\", \"text\": \"Arrows point at both latches\", \"targets\": [\"LATCHES_GRP\"]}]}]}",
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                                      "{\"behavior\": \"arrow\", \"text\": \"Arrows point at both latches\", \"targets\": [\"LATCHES_GRP\"]}]}]}",
                                       "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
 

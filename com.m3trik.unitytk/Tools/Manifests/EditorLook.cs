@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEditor;
 using UnityEngine.UIElements;
@@ -27,6 +28,27 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>The look's style sheet; null where the package is not installed by its name.</summary>
         internal static StyleSheet Sheet => AssetDatabase.LoadAssetAtPath<StyleSheet>(StylePath);
+
+        /// <summary>
+        /// Each status level's colour as the sheet declares it (<c>--unitytk-error</c> and the rest; locked and off are its
+        /// quiet grey): what a tooltip's rich text colours a glyph or a state with, where no style sheet reaches. A test holds
+        /// it to the sheet.
+        /// </summary>
+        internal static readonly IReadOnlyDictionary<string, string> LevelColors = new Dictionary<string, string>
+        {
+            ["error"] = "#D4908F",
+            ["warn"] = "#D4B878",
+            ["info"] = "#88B8D0",
+            ["valid"] = "#9CC69B",
+            ["edit"] = "#B0A0D4",  // an edit's, beside a status (pythontk's StepStatus.EDIT_COLOR): no level of its own
+            ["upstream"] = "#7EC4B6",
+            ["locked"] = "#888888",
+            ["off"] = "#888888",
+        };
+
+        /// <summary>A status level's colour (<see cref="LevelColors"/>); empty for none.</summary>
+        /// <param name="level">A level (<see cref="M3trik.Unitytk.Manifests.ManifestStatus.Levels"/>, or <c>upstream</c>).</param>
+        internal static string LevelColor(string level) => level != null && LevelColors.TryGetValue(level, out string color) ? color : "";
 
         /// <summary>Have <paramref name="root"/> (a window's root) wear the look, once.</summary>
         /// <param name="root">The window's root element.</param>

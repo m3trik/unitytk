@@ -17,6 +17,8 @@ namespace M3trik.Unitytk.RenderEffects
         public const float PulseDuty = 0.59f;
         /// <summary>EffectRecipe.pulse_ramp's default.</summary>
         public const float PulseRamp = 0.25f;
+        /// <summary>EffectRecipe.pulse_count's default.</summary>
+        public const int PulseCount = -1;
         /// <summary>EffectRecipe.pulse_bright's default.</summary>
         public static readonly Color PulseBright = new Color(0.0f, 0.088656f, 0.723055f, 1f);
         /// <summary>EffectRecipe.pulse_dim's default.</summary>

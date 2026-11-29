@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.Events;
@@ -75,8 +76,9 @@ namespace M3trik.Unitytk.Interaction
         /// <summary>The name of the hand <see cref="EquipUser(Camera, Vector3, OpContext)"/> makes under the user's eyes.</summary>
         public const string HandName = "HAND";
 
-        /// <summary>Where <see cref="EquipUser(Camera, Vector3, OpContext)"/> puts a hand it makes, from the eyes: low and to the right of the view, at arm's length.</summary>
-        public static readonly Vector3 HandInView = new Vector3(0.2f, -0.18f, 0.45f);
+        /// <summary>Where <see cref="EquipUser(Camera, Vector3, OpContext)"/> puts a hand it makes, from the eyes: low and to the right of the view, a bent
+        /// arm's reach away (a tool held by its middle there reads as in hand; at 45 cm it read as set down ahead).</summary>
+        public static readonly Vector3 HandInView = new Vector3(0.15f, -0.125f, 0.32f);
 
         /// <summary>How near eyes equipped to hold things see, in metres (<see cref="EquipUser(Camera, Vector3, float, OpContext)"/>): a tool held in the hand shows whole.</summary>
         public const float HeldNearClip = 0.05f;
@@ -87,7 +89,8 @@ namespace M3trik.Unitytk.Interaction
         /// <paramref name="handAt"/>) where the scene has none, and each input the project has
         /// set up for them (an input door's: a pointer's clicks into the scene and its look).
         /// What is there already gets nothing, so a rig that brings its own hands and
-        /// interactors keeps them.
+        /// interactors keeps them; but the hand an earlier run made there (<see cref="HandName"/>, a child of the eyes)
+        /// is brought to <paramref name="handAt"/> where it stands elsewhere: its place is the caller's to say, each run.
         /// </summary>
         /// <param name="eyes">The camera the user sees through, in a scene.</param>
         /// <param name="handAt">Where a hand it makes sits, from the eyes (<see cref="HandInView"/>).</param>
@@ -122,6 +125,12 @@ namespace M3trik.Unitytk.Interaction
                 ctx.Created(node);
                 hand = ctx.AddComponent<Hand>(node);
             }
+            else if (hand != null && hand.name == HandName && hand.transform.parent == eyes.transform && hand.transform.localPosition != handAt
+                     && (ctx == null || ctx.ShouldChange(hand.transform, HandPlaceAction)))
+            {
+                hand.transform.localPosition = handAt;  // the hand an earlier run made here, where it is asked for now
+                ctx.Edited(hand.transform);
+            }
             foreach (ITargetInput input in _inputs) input.Equip(eyes, ctx);
             if (nearClip > 0f && eyes.nearClipPlane > nearClip && (ctx == null || ctx.ShouldChange(eyes, NearClipAction)))
             {
@@ -155,6 +164,7 @@ namespace M3trik.Unitytk.Interaction
         internal const float NewCameraNearClip = 0.3f;
 
         const string HandAction = "give the user a hand in view, to hold what they take";
+        const string HandPlaceAction = "bring the hand in view where it is asked for";
         const string NearClipAction = "see what the hand holds: its near clip plane brought in";
 
         // The first hand in scene, inactive ones too; null where it has none.
@@ -409,6 +419,7 @@ namespace M3trik.Unitytk.Interaction
             }
             List<Holdable> lends = ClipMotion.Lends(root, clip);
             List<Holdable> rests = ClipMotion.Rests(root, clip, lends);
+            var (moves, holds) = ClipMotion.Parts(clip);
             Vector2 found = Window(clip, ClipMotion.Paths(root, lends), rules);
             ClipPlayer.Entry entry = player == null ? null : player.Find(clip.name);
             // Given, the window is the caller's (each part below 0: found); else a stretch set by hand (Auto off) stays.
@@ -418,13 +429,16 @@ namespace M3trik.Unitytk.Interaction
             bool timed = entry != null && (window == null
                 ? !entry.auto || Mathf.Approximately(entry.from, want.x) && Mathf.Approximately(entry.until, want.y)
                 : entry.auto == auto && Mathf.Approximately(entry.from, want.x) && Mathf.Approximately(entry.until, want.y));
-            if (entry != null && Same(entry.lends, lends) && Same(entry.rests, rests) && timed) return player;
-            string what = entry == null ? Adds(clip.name) : $"bring '{clip.name}' up to date: the holdables it moves, the stretch it plays";
+            bool parts = entry != null && entry.moves.SequenceEqual(moves) && entry.holds.SequenceEqual(holds);
+            if (entry != null && Same(entry.lends, lends) && Same(entry.rests, rests) && timed && parts) return player;
+            string what = entry == null ? Adds(clip.name) : $"bring '{clip.name}' up to date: the holdables it moves, the parts it plays, the stretch it plays";
             if (player == null && ctx.Planned("change", root, what)) return player;
             if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return player;
             if (entry == null) player.clips.Add(entry = new ClipPlayer.Entry { clip = clip });
             entry.lends = lends;
             entry.rests = rests;
+            entry.moves = moves;
+            entry.holds = holds;
             entry.auto = auto;
             if (window != null || entry.auto)
             {
@@ -531,6 +545,38 @@ namespace M3trik.Unitytk.Interaction
             if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return true;
             if (left) entry.leaves.Remove(held);
             else entry.leaves.Add(held);
+            ctx.Edited(player);
+            return true;
+        }
+
+        /// <summary>
+        /// Say whether <paramref name="tool"/>, a holdable <paramref name="clip"/> moves or works with, goes back where it
+        /// rests as the clip ends (<see cref="ClipPlayer.Entry.returns"/>: the clip is its last use in a step that returns
+        /// it), from the clip's last pose, or back to the hand as any tool does. The clip must be the player's (or planned
+        /// to be). One that is so already gets nothing.
+        /// </summary>
+        /// <param name="root">The delivery's instance (its <see cref="ClipPlayer"/>).</param>
+        /// <param name="clip">The clip.</param>
+        /// <param name="tool">The holdable (or one planned to be) the clip moves or works with.</param>
+        /// <param name="returns">Whether the clip sends it home as it ends.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetReturns(GameObject root, AnimationClip clip, GameObject tool, bool returns = true, OpContext ctx = null)
+        {
+            InScene(root);
+            InScene(tool);
+            if (clip == null) throw new ArgumentNullException(nameof(clip), "name one of the delivery's takes");
+            if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, clip.name, ctx)) return false;
+            if (!Part(tool, ctx, out Holdable held)) return false;
+            ClipPlayer.Entry entry = player == null ? null : player.Find(clip.name);
+            bool home = entry != null && held != null && entry.returns.Contains(held);
+            if (home == returns) return false;
+            string what = home ? $"bring '{tool.name}' back to the hand as '{clip.name}' ends"
+                               : $"send '{tool.name}' back where it rests as '{clip.name}' ends";
+            if (ctx.Planned("change", root, what)) return false;  // a dry run asked once: its live run changes it once
+            if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return true;
+            if (home) entry.returns.Remove(held);
+            else entry.returns.Add(held);
             ctx.Edited(player);
             return true;
         }
@@ -773,6 +819,31 @@ namespace M3trik.Unitytk.Interaction
             holdable.tipPosition = tip;
             holdable.tipRotation = turn;
             if (!keeps) holdable.travelSeconds = seconds;
+            ctx.Edited(holdable);
+            return true;
+        }
+
+        /// <summary>
+        /// Hold <paramref name="node"/>'s holdable in a hand at <paramref name="position"/>, turned by <paramref name="turn"/>
+        /// (<see cref="Holdable.heldPosition"/>, <see cref="Holdable.heldRotation"/>: from where it is held by its middle, its
+        /// tip away, in the hand's axes). One held so already gets nothing, a holdable only planned held so by default too.
+        /// </summary>
+        /// <param name="node">A holdable, or one to be (a dry run may only have planned it).</param>
+        /// <param name="position">Where it is held, from the hand, in metres along the hand's axes.</param>
+        /// <param name="turn">How it is turned in the hand, in degrees about the hand's axes.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetHeldPose(GameObject node, Vector3 position, Vector3 turn, OpContext ctx = null)
+        {
+            InScene(node);
+            if (!Part(node, ctx, out Holdable holdable)) return false;
+            if (holdable != null ? holdable.heldPosition == position && holdable.heldRotation == turn
+                                 : position == Vector3.zero && turn == Vector3.zero) return false;
+            string what = $"hold it {position} from the hand, turned {turn}";
+            if (holdable == null && ctx.Planned("change", node, what)) return false;
+            if (ctx != null && !ctx.ShouldChange(Asked(holdable, node), what)) return true;
+            holdable.heldPosition = position;
+            holdable.heldRotation = turn;
             ctx.Edited(holdable);
             return true;
         }
@@ -1152,6 +1223,23 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentNullException"><paramref name="root"/> is null.</exception>
         public static IDisposable PosedAfter(GameObject root, IEnumerable<AnimationClip> clips, WindowRules rules = null)
             => ClipMotion.PosedAfter(root, clips, rules);
+
+        /// <summary>
+        /// <see cref="PosedAfter"/>, then <paramref name="take"/> <paramref name="seconds"/> into where its motion runs
+        /// (<see cref="Window"/>: 0 its start, clamped to its end), the same way: what it moves takes that pose, a holdable
+        /// it lends left out. What a person adjusting a row sees: the scene as the row's step finds it, its take under way.
+        /// Disposing puts every part back.
+        /// </summary>
+        /// <param name="root">The delivery's root, its clips' animator root.</param>
+        /// <param name="clips">The clips played before, in order (nulls skipped), each to its end.</param>
+        /// <param name="take">The clip under way; null: none.</param>
+        /// <param name="seconds">How far into its motion, in seconds.</param>
+        /// <param name="rules">As <see cref="PosedAfter"/>.</param>
+        /// <returns>What puts the parts back.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="root"/> is null.</exception>
+        public static IDisposable PosedAt(GameObject root, IEnumerable<AnimationClip> clips, AnimationClip take, float seconds,
+                                          WindowRules rules = null)
+            => ClipMotion.PosedAt(root, clips, take, seconds, rules);
 
         /// <summary>
         /// The parts under <paramref name="root"/> that <paramref name="clip"/> moves (a curve on it

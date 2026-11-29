@@ -173,5 +173,18 @@ namespace M3trik.Unitytk.Lightmaps.URP.Tests
                 foreach (Object o in made) Object.DestroyImmediate(o);
             }
         }
+
+        // Added 2026-11-28: the course's parts wear Baked Lit, so a shaped ghost of one must have Baked Lit's ghost.
+        [Test]
+        public void Its_ghost_is_made_beside_it_of_it_and_compiles()
+        {
+            Shader ghost = Shader.Find(MaterialWriter.GhostOf(BakedLitImporter.ShaderName));
+            Assert.That(ghost, Is.Not.Null, "found by its name, as a shaped twin finds it");
+            Assert.That(AssetDatabase.GetAssetPath(ghost), Is.EqualTo(BakedLitImporter.Stub), "made by Baked Lit's own import");
+            Assert.That(ShaderUtil.ShaderHasError(ghost), Is.False, string.Join("; ", ShaderUtil.GetShaderMessages(ghost).Select(m => m.message)));
+            Assert.That(Passes(ghost).Select(p => p.Name), Is.EqualTo(new[] { "GhostDepth" }.Concat(Passes(Baked).Select(p => p.Name))),
+                        "its depth pass, then every pass of Baked Lit's");
+            Assert.That(Properties(Baked).Except(Properties(ghost)), Is.Empty, "every property of Baked Lit's");
+        }
     }
 }

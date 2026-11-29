@@ -208,19 +208,21 @@ namespace M3trik.Unitytk.Indicators.Tests
             const string name = "Indicator S1";
             var dry = new OpContext(dryRun: true);
             IndicatorsActions.AddIndicator(_key, name, ctx: dry);
-            Assert.That(IndicatorsActions.SetStyle(_key, name, Color.red, 0.2f, dry), Is.True, "a new one would change: planned");
-            Assert.That(IndicatorsActions.SetStyle(_key, name, Color.red, 0.2f, dry), Is.False, "once");
+            Assert.That(IndicatorsActions.SetStyle(_key, name, Color.red, 0.2f, ctx: dry), Is.True, "a new one would change: planned");
+            Assert.That(IndicatorsActions.SetStyle(_key, name, Color.red, 0.2f, ctx: dry), Is.False, "once");
             var live = new OpContext();
             Indicator made = IndicatorsActions.AddIndicator(_key, name, ctx: live);
-            IndicatorsActions.SetStyle(_key, name, Color.red, 0.2f, live);
+            IndicatorsActions.SetStyle(_key, name, Color.red, 0.2f, ctx: live);
             Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
             Assert.That((made.color, made.size), Is.EqualTo((Color.red, 0.2f)));
-            Assert.That(IndicatorsActions.SetStyle(made, Color.red, 0.2f, new OpContext(dryRun: true)), Is.False, "so already");
+            Assert.That(IndicatorsActions.SetStyle(made, Color.red, 0.2f, ctx: new OpContext(dryRun: true)), Is.False, "so already");
             var fresh = new OpContext(dryRun: true);
             IndicatorsActions.AddIndicator(_key, "Indicator S2", ctx: fresh);
-            Assert.That(IndicatorsActions.SetStyle(_key, "Indicator S2", Indicator.DefaultColor, Indicator.DefaultSize, fresh), Is.False,
+            Assert.That(IndicatorsActions.SetStyle(_key, "Indicator S2", Indicator.DefaultColor, Indicator.DefaultSize, ctx: fresh), Is.False,
                         "a new one's own look: nothing to change");
-            Assert.That(IndicatorsActions.SetStyle(_key, "Nothing", Color.red, 0.2f, new OpContext()), Is.False, "none there: nothing");
+            Assert.That(IndicatorsActions.SetStyle(_key, "Nothing", Color.red, 0.2f, ctx: new OpContext()), Is.False, "none there: nothing");
+            Assert.That(IndicatorsActions.SetStyle(made, Color.red, 0.2f, outline: false, ctx: new OpContext()), Is.True, "its dark outline left out");
+            Assert.That(made.outline, Is.False, "its look: its colour, its size and its dark outline");
         }
 
         [Test]
@@ -237,13 +239,13 @@ namespace M3trik.Unitytk.Indicators.Tests
                 foreach (GameObject target in targets)
                 {
                     IndicatorsActions.AddIndicator(target, name, ctx: dry);
-                    Assert.That(IndicatorsActions.SetStyle(target, name, Color.red, 0.2f, dry), Is.True, "each its own, only planned");
+                    Assert.That(IndicatorsActions.SetStyle(target, name, Color.red, 0.2f, ctx: dry), Is.True, "each its own, only planned");
                 }
                 var live = new OpContext();
                 foreach (GameObject target in targets)
                 {
                     IndicatorsActions.AddIndicator(target, name, ctx: live);
-                    IndicatorsActions.SetStyle(target, name, Color.red, 0.2f, live);
+                    IndicatorsActions.SetStyle(target, name, Color.red, 0.2f, ctx: live);
                 }
                 Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
 

@@ -7,8 +7,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     /// Test-only behaviors, <c>test_swing_open</c> and <c>test_swing_shut</c>: one family, <c>test_swing</c>, read
     /// two ways (<see cref="ManifestBehaviorAttribute.Family"/>), as the Tasks kit's fades are. They build nothing.
     /// </summary>
-    [ManifestBehavior("test_swing_open", Family = "test_swing", Variant = "open")]
-    [ManifestBehavior("test_swing_shut", Family = "test_swing", Variant = "shut")]
+    [ManifestBehavior("test_swing_open", Family = "test_swing", Variant = "open", Settings = new[] { nameof(ToolTestSettings.tint) })]
+    [ManifestBehavior("test_swing_shut", Family = "test_swing", Variant = "shut", Settings = new[] { nameof(ToolTestSettings.tint) })]
     public sealed class TestSwingBehavior : IManifestBehavior
     {
         /// <inheritdoc/>

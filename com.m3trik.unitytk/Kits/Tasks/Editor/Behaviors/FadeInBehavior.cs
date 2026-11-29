@@ -12,9 +12,9 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// then, fades in as its step starts and stays.
     /// </summary>
     [TaskBehavior("fade_in", About = "The object, hidden until then, fades in as its step starts.", Family = "fade", Variant = "in",
-                  Settings = new[] { nameof(TaskSettings.fadeSeconds) })]
+                  Settings = new[] { nameof(TaskSettings.fade) })]
     [TaskBehavior("show", About = "The object, hidden until then, appears as its step starts and stays.",
-                  Settings = new[] { nameof(TaskSettings.fadeSeconds) })]
+                  Settings = new[] { nameof(TaskSettings.fade) })]
     internal sealed class FadeInBehavior : IManifestBehavior
     {
         /// <inheritdoc/>
@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (string path in action.targets)
             {
                 var node = scene.Node(path).gameObject;
-                float seconds = scene.Settings<TaskSettings>(step.id, path, action).fadeSeconds;
+                float seconds = scene.Settings<TaskSettings>(step.id, path, action).fade;
                 FadeTo fade = RenderEffectsActions.AddFadeTo(node, 1f, seconds, ctx: ctx);
                 RenderEffectsActions.SetSeconds(fade, seconds, ctx);
                 scene.EnableDuring(step.id, node, fade, ctx);

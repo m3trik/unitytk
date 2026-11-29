@@ -70,7 +70,7 @@ namespace M3trik.Unitytk.Tools.Lightmaps
                 GameObject[] roots = InScene();
                 int count = 0;
                 foreach (GameObject root in roots) count += LightmapsActions.Capture(root, ctx);
-                ctx.Log($"Capture Scene Lightmaps: {count} renderer(s) captured under the {roots.Length} selected object(s).");
+                ctx.Log($"Capture Scene Lightmaps: {Core.Counted.Of(count, "renderer")} captured under the {Core.Counted.Of(roots.Length, "selected object")}.");
             });
 
         [MenuItem(CapturePath, true)]

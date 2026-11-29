@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using M3trik.Unitytk.Interaction;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Manifests;
+using M3trik.Unitytk.Steps;
+using UnityEngine;
 
 namespace M3trik.Unitytk.Kits.Tasks
 {
@@ -15,30 +19,33 @@ namespace M3trik.Unitytk.Kits.Tasks
             yield return $"it names nothing to {verb ?? (action.behavior ?? "").Replace('_', ' ')}";
         }
 
-        // Said where step's row asks something else of one of its targets than the scene's target will: a target asks for
-        // one thing in hand in every step it is acted on (the last a row names), so a row that names another, or none,
-        // is done only with that one in hand. Nothing where every row acting on it agrees.
+        // A target the plan's rows act on asking different things in hand (one a tool, another another, or none) asks for each
+        // step's own as that step starts (Target.Require, a call on the step's start): one object acted on otherwise in
+        // different steps, as a part selected bare to take it out and later reached with its replacement. Called once the
+        // row's targets are made; nothing where every row acting on a target agrees, which then asks one thing throughout.
         internal static void OneTool(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
         {
             if (action.targets == null) return;
             string own = action.Field(TaskKit.Fields.Tool) ?? "";
             foreach (string path in action.targets)
             {
-                string asked = "", by = "";
-                foreach (var (other, row) in PlanOrder.All(scene.Plan))
+                var asked = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (_, row) in PlanOrder.All(scene.Plan))
+                    if (row.targets != null && row.targets.Contains(path) && TaskBehaviors.Traits(row.behavior).ActsOn)
+                        asked.Add(row.Field(TaskKit.Fields.Tool) ?? "");
+                if (asked.Count < 2) continue;
+                Transform node = scene.Node(path);
+                Target target = node != null ? node.GetComponent<Target>() : null;
+                if (target == null) continue;  // a dry run only planned it: the live run wires it
+                Holdable tool = null;
+                if (own.Length > 0)
                 {
-                    string theirs = row.Field(TaskKit.Fields.Tool) ?? "";
-                    if (theirs.Length == 0 || row.targets == null || !row.targets.Contains(path) || !TaskBehaviors.Traits(row.behavior).ActsOn) continue;
-                    asked = theirs;
-                    by = other.id;
+                    Transform held = scene.Node(own);
+                    tool = held != null ? held.GetComponent<Holdable>() : null;
+                    if (tool == null) continue;  // planned in a dry run: wired by the live one
                 }
-                if (asked.Length == 0 || asked == own) continue;
-                ctx.Raise(TaskKit.OneToolCode, $"{step.id}: '{Leaf(path)}' asks for '{Leaf(asked)}' in hand in this step too, where its row names " +
-                                                   $"{(own.Length == 0 ? "nothing" : $"'{Leaf(own)}'")}: {by} acts on it with that in hand, and a target asks for " +
-                                                   "one thing in every step. Name another object in one of the two rows (a part of it, or a helper placed there)");
+                StepsActions.CallOnEnter(scene.Sequence(), step.id, target, nameof(Target.Require), tool, typeof(Holdable), ctx);
             }
         }
-
-        static string Leaf(string path) => path.Substring(path.LastIndexOf('|') + 1);
     }
 }
