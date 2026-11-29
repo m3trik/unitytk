@@ -25,7 +25,6 @@ What a row's cells hold, in its clause (:class:`~unitytk.sheets.clause_book.Clau
 
 from __future__ import annotations
 
-import re
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import pythontk as ptk
