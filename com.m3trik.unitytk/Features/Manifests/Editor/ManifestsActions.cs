@@ -1585,6 +1585,41 @@ namespace M3trik.Unitytk.Manifests
             => Expand(Edited(plan, manifest, origins), origins);
 
         // An added row's Settings, as written (Manifest.Edit.settings); an empty list for none.
+        /// <summary>
+        /// The row <paramref name="edit"/> adds (<see cref="Manifest.Edit.add"/>), as it builds: its settings, the object's own
+        /// fields and, for a block's row, the chip a sheet's row of it carries (the child its settings make, its Label and To:
+        /// <see cref="SheetWords.Chip"/>).
+        /// </summary>
+        /// <param name="manifest">The manifest that holds <paramref name="edit"/>.</param>
+        /// <param name="edit">An edit that adds a row.</param>
+        public static SheetPlan.Shape.PlanAction Added(Manifest manifest, Manifest.Edit edit)
+        {
+            bool own = string.IsNullOrEmpty(edit.target);
+            string leaf = own ? edit.step : edit.target.Substring(edit.target.LastIndexOf('|') + 1);
+            var added = Tuned(new SheetPlan.Shape.PlanAction
+            {
+                behavior = edit.behavior,
+                part = edit.part ?? "",
+                settings = Written(edit.settings),
+                targets = own ? new List<string>() : new List<string> { edit.target },
+                text = $"{edit.behavior} {leaf} (added in this project)",
+            }, manifest?.TuneOf(edit.step, edit.target ?? "", edit.behavior));
+            if (string.IsNullOrEmpty(edit.part)) added.chip = SheetWords.Chip(edit.behavior, added.settings, Cells(added));
+            return added;
+        }
+
+        // The cells of a row its chip reads (SheetWords.Chip): its label, where it goes and each cell a child of its block fills.
+        static IDictionary<string, object> Cells(SheetPlan.Shape.PlanAction row)
+        {
+            var cells = new Dictionary<string, object>(StringComparer.Ordinal);
+            var names = new List<string> { "label", "to" };
+            foreach (SheetChild child in SheetWords.Of(row.behavior ?? "")?.Children ?? Array.Empty<SheetChild>())
+                foreach (var (cell, _) in child.Cells) names.Add(cell);
+            foreach (string name in names)
+                if (row.Field(name) is string value) cells[name] = value;
+            return cells;
+        }
+
         static IDictionary<string, object> Written(List<Manifest.Value> values)
         {
             var settings = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -1743,16 +1778,7 @@ namespace M3trik.Unitytk.Manifests
                         bool own = string.IsNullOrEmpty(edit.target);
                         if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.Keyed) && (own ? a.targets == null || a.targets.Count == 0
                                                                                       : a.targets != null && a.targets.Contains(edit.target)))) continue;
-                        string leaf = own ? step.id : edit.target.Substring(edit.target.LastIndexOf('|') + 1);
-                        made.actions.Add(Tuned(new SheetPlan.Shape.PlanAction
-                        {
-                            behavior = edit.behavior,
-                            part = edit.part ?? "",
-                            chip = string.IsNullOrEmpty(edit.part) ? edit.behavior : "",
-                            settings = Written(edit.settings),
-                            targets = own ? new List<string>() : new List<string> { edit.target },
-                            text = $"{edit.behavior} {leaf} (added in this project)",
-                        }, manifest.TuneOf(step.id, edit.target ?? "", edit.behavior)));
+                        made.actions.Add(Added(manifest, edit));
                         origin.rows.Add((-1, true, new List<string>(), false));
                     }
                 built.steps.Add(made);

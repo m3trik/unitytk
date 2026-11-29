@@ -330,6 +330,44 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         [Test]
+        public void A_row_added_here_says_the_children_it_is_as_pythontks_chip_says_a_sheets_row()
+        {
+            // Fixed: 2026-11-29 -- a child added with + said its block alone ("Ghost") where the Shot Manifest named the child.
+            // The maintainer (2026-11-29): a row that is several children names each, between commas. SheetWords.Chip says a row
+            // added here as pythontk's ManifestActions.chip says a sheet's: held to what pythontk says of each child of every
+            // word, each two and every child that can stand together (the contract's cases).
+            System.Collections.Generic.Dictionary<string, object> Of((string, string)[] pairs) => pairs.ToDictionary(p => p.Item1, p => (object)p.Item2);
+            Assert.That(SheetWords.ChipCases.Select(c => c.chip), Does.Contain("Ghost opacity, framed, shell, lasting").And.Contain("Travel after next, ring"));
+            foreach (var (word, settings, cells, chip) in SheetWords.ChipCases)
+                Assert.That(SheetWords.Chip(word, Of(settings), Of(cells)), Is.EqualTo(chip), $"{word} {string.Join("; ", settings)}");
+
+            // A ghost's shell, as + adds it (a ready-made child: its block with the child's settings).
+            var plan = SheetPlan.Read("{\"version\": 4, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"actions\": []}]}", "test", out _);
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                var ghost = new Manifest.Edit
+                {
+                    step = "S01", target = "BOX|LID", behavior = "ghost", add = true,
+                    settings = { new Manifest.Value { name = "inside", value = "off" } },
+                };
+                manifest.edits.Add(ghost);
+                SheetPlan.Shape.PlanAction added = ManifestsActions.Added(manifest, ghost);
+                Assert.That(added.chip, Is.EqualTo("Ghost shell"));
+                Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single().rows.Single()).Select(c => c.label),
+                            Is.EqualTo(new[] { "Ghost shell" }), "before an assessment");
+                ManifestAssessment.Row row = Row("ghost", added.text, -1, "BOX|LID");
+                (row.added, row.action) = (true, added);
+                Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, Assessed(plan, row)).Single().rows.Single()).Select(c => c.label),
+                            Is.EqualTo(new[] { "Ghost shell" }), "and after one");
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
         public void A_kit_builder_is_shown_as_the_sheets_word_it_folds_in_its_group()
         {
             // Revision 5 (2026-11-29): one vocabulary in both manifests. A block is its word; a part of one (a row of an old

@@ -350,6 +350,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                     {
                         behavior = edit.behavior, label = BehaviorLabel(edit.behavior), added = true, off = off, offEverywhere = off,
                     };
+                    Say(added, ManifestsActions.Added(manifest, edit));  // as a sheet's row of it says itself: the child it is
                     added.tooltip = Tooltip(added, new List<(string, string)>());
                     yield return (added, string.IsNullOrEmpty(edit.target) ? new List<string>() : new List<string> { edit.target });
                 }
@@ -373,6 +374,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 bool sheets = row.source >= 0 && !row.derived && step.actions != null && row.source < step.actions.Count;
                 if (sheets && (string.IsNullOrEmpty(row.part) || !string.IsNullOrEmpty(row.action?.chip)))
                     Say(token, step.actions[row.source]);
+                else if (row.added && !string.IsNullOrEmpty(row.action?.chip))
+                    Say(token, row.action);  // a block's row added here says itself as a sheet's row of it does (ManifestsActions.Added)
                 else if (!string.IsNullOrEmpty(row.part) && row.part != row.behavior)
                 {
                     string set = Variant(row.part, row.action?.settings, null);

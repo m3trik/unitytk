@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace M3trik.Unitytk.Manifests
+{
+    // What a row of a word is, by its settings and cells, as pythontk's ManifestActions says it: the children it is
+    // (children_of) and its chip (chip). A sheet's rows carry pythontk's chip in the plan; a row added here has none, so
+    // the window says it by this, held to pythontk's own by the cases the contract writes (SheetWords.ChipCases).
+    public static partial class SheetWords
+    {
+        /// <summary>
+        /// The children of <paramref name="word"/> a row is (pythontk's <c>ManifestActions.children_of</c>): each child all of
+        /// whose values the row has (a value the child leaves empty: any value there), less one another child that matches
+        /// says more of, in the block's order. Empty for a row of the block as declared, or for a word that is none.
+        /// </summary>
+        /// <param name="word">The row's block.</param>
+        /// <param name="settings">The row's settings, by the sheet's names.</param>
+        /// <param name="cells">The row's cells (<c>label</c>, <c>to</c> ...).</param>
+        public static List<SheetChild> ChildrenOf(string word, IDictionary<string, object> settings, IDictionary<string, object> cells)
+        {
+            var hits = new List<SheetChild>();
+            SheetWord declared = Of(word ?? "");
+            if (declared == null) return hits;
+            Dictionary<string, string> given = Texts(settings), filled = Texts(cells);
+            foreach (SheetChild child in declared.Children)
+                if ((child.Settings.Count > 0 || child.Cells.Count > 0) && Has(given, child.Settings) && Has(filled, child.Cells))
+                    hits.Add(child);
+            return hits.FindAll(child => !hits.Exists(other => Keys(child).IsProperSubsetOf(Keys(other))));
+        }
+
+        /// <summary>
+        /// A row as a chip says it (pythontk's <c>ManifestActions.chip</c>): its block, then each child its settings make, in
+        /// the block's order and between commas, then its label and where it goes (<c>Use hold</c>, <c>Ghost opacity, framed</c>,
+        /// <c>Button 'YES' → B05</c>).
+        /// </summary>
+        /// <param name="word">The row's block.</param>
+        /// <param name="settings">The row's settings, by the sheet's names.</param>
+        /// <param name="cells">The row's cells (<c>label</c>, <c>to</c> ...).</param>
+        public static string Chip(string word, IDictionary<string, object> settings, IDictionary<string, object> cells)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrEmpty(word)) parts.Add(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(word.Replace('_', ' ')));
+            var named = ChildrenOf(word, settings, cells).FindAll(c => c.Settings.Count > 0 && !string.IsNullOrEmpty(c.Name)).ConvertAll(c => c.Name);
+            if (named.Count > 0) parts.Add(string.Join(", ", named));
+            Dictionary<string, string> filled = Texts(cells);
+            if (filled.TryGetValue("label", out string label) && label.Length > 0) parts.Add($"'{label}'");
+            if (filled.TryGetValue("to", out string to) && to.Length > 0) parts.Add("→ " + to);
+            return string.Join(" ", parts);
+        }
+
+        // Each value as text, trimmed; a null left out.
+        static Dictionary<string, string> Texts(IDictionary<string, object> values)
+        {
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (values != null)
+                foreach (var pair in values)
+                    if (pair.Value != null) texts[pair.Key] = Convert.ToString(pair.Value, CultureInfo.InvariantCulture).Trim();
+            return texts;
+        }
+
+        // Whether the row gives every value wanted: any where it is empty, else the same (a number as the sheet writes it: 0, 0.0).
+        static bool Has(Dictionary<string, string> given, IReadOnlyList<(string, string)> wanted)
+        {
+            foreach (var (key, value) in wanted)
+            {
+                if (!given.TryGetValue(key, out string own) || own.Length == 0) return false;
+                if (!string.IsNullOrEmpty(value) && !Same(own, value)) return false;
+            }
+            return true;
+        }
+
+        static bool Same(string own, string value)
+        {
+            const NumberStyles number = NumberStyles.Float;
+            if (double.TryParse(own, number, CultureInfo.InvariantCulture, out double a)
+                && double.TryParse(value, number, CultureInfo.InvariantCulture, out double b)) return a == b;
+            return string.Equals(own, value, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // What a child sets: its settings and (apart) its cells.
+        static HashSet<string> Keys(SheetChild child)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (key, _) in child.Settings) keys.Add(key);
+            foreach (var (key, _) in child.Cells) keys.Add("cell:" + key);
+            return keys;
+        }
+    }
+}
