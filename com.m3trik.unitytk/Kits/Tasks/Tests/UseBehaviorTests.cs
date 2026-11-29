@@ -48,7 +48,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             if (_instance.TryGetComponent(out ClipPlayer player)) player.Clear();
             Object.DestroyImmediate(_instance);
-            foreach (string made in new[] { "Task", "Placard", M3trik.Unitytk.Panels.PanelsActions.InputName, M3trik.Unitytk.Viewpoints.ViewpointsActions.EyesName })
+            foreach (string made in new[] { "Task", "Placard", "Debug", M3trik.Unitytk.Panels.PanelsActions.InputName, M3trik.Unitytk.Viewpoints.ViewpointsActions.EyesName })
             {
                 var node = GameObject.Find(made);
                 if (node != null) Object.DestroyImmediate(node);
@@ -57,7 +57,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
         static SheetPlan.Shape.Payload Plan(string actions)
         {
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" + actions + "]}]}",
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" + actions + "]}]}",
                                          "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             return plan;
@@ -87,24 +87,41 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
-        public void A_row_that_asks_less_of_a_target_than_another_step_does_is_said()
+        public void A_target_acted_on_otherwise_in_two_steps_asks_each_steps_own_as_it_starts()
         {
-            // One step selects the box with nothing in hand, a later one with the wrench: the box asks for one thing in
-            // every step, so the first would ask for the wrench too (it could never be done).
+            // One step selects the box with nothing in hand, a later one with the wrench. A target asked for one thing in
+            // every step, so the first asked for the wrench too, and was said (a sheet workaround: name another object).
+            // Fixed 2026-11-27 (the course's B12, the solenoid taken out bare and the new one brought to it in C01): each
+            // step sets what it asks for as it starts.
             const string selectBox = "{\"behavior\": \"use\", \"text\": \"Selecting the box triggers Box Intro animation\", " +
                                      "\"targets\": [\"Box\"], \"clip\": \"Intro\"}";
             const string wrenchBox = "{\"behavior\": \"use\", \"text\": \"Selecting the box with wrench in hand triggers Box Outro animation\", " +
                                      "\"targets\": [\"Box\"], \"clip\": \"Outro\", \"fields\": {\"tool\": \"WRENCH_GRP\"}}";
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" + selectBox + "]}, " +
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" + selectBox + "]}, " +
                                       "{\"id\": \"A02\", \"actions\": [" + TakeWrench + "," + wrenchBox + "]}]}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             var ctx = new OpContext();
             ManifestsActions.Build(plan, new ManifestScene(_instance), ctx);
-            string said = ctx.Issues.Single(i => i.code == TaskKit.OneToolCode).message;
-            Assert.That(said, Does.StartWith("A01: 'Box' asks for 'WRENCH_GRP' in hand in this step too, where its row names nothing: A02 acts on it"),
-                        "at the row that asks less than the target will");
-            Assert.That(said, Does.Contain("Name another object"), "with its fix");
-            Assert.That(_instance.transform.Find("Box").GetComponent<Target>().requires, Is.SameAs(_wrench.GetComponent<Holdable>()), "what it warns of");
+            Assert.That(ctx.Issues.Where(i => i.severity != "info"), Is.Empty, "nothing to say: each step asks its own");
+            Target box = _instance.transform.Find("Box").GetComponent<Target>();
+            Holdable wrench = _wrench.GetComponent<Holdable>();
+            Object Asks(string id)
+            {
+                var step = Object.FindObjectsByType<M3trik.Unitytk.Steps.Step>(FindObjectsSortMode.None).Single(s => s.id == id);
+                var calls = PersistentCalls.Of(step, step.onEnter).Where(c => c.Calls(box, nameof(Target.Require))).ToList();
+                Assert.That(calls.Count, Is.EqualTo(1), $"{id} sets it once as it starts");
+                return calls[0].Mode == UnityEngine.Events.PersistentListenerMode.Void ? null : calls[0].Argument as Object;
+            }
+            Assert.That(Asks("A01"), Is.Null, "A01: nothing in hand");
+            Assert.That(Asks("A02"), Is.SameAs(wrench), "A02: the wrench");
+            box.Require();
+            Assert.That(box.Accepts(null), Is.True);
+            box.Require(wrench);
+            Assert.That(box.Accepts(null), Is.False);
+
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, new ManifestScene(_instance), again);
+            Assert.That(again.Changes.Where(c => (c.action ?? "").Contains(nameof(Target.Require))), Is.Empty, "built again: wired once");
         }
 
         [Test]
@@ -179,7 +196,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_task_extension_the_kit_does_not_read_is_said_once_to_the_run_however_many_rows_use_the_tool()
         {
             var plan = SheetPlan.Read(
-                "{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" + TakeWrench + "," + UseBox + "," + UseBox + "]}], " +
+                "{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" + TakeWrench + "," + UseBox + "," + UseBox + "]}], " +
                 "\"extensions\": {\"task\": {\"tools\": {\"WRENCH_GRP\": {\"tip\": [0, 0, 0.1]}}}}}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             var ctx = new OpContext();
@@ -203,14 +220,56 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
-        public void A_next_after_a_take_waits_for_it_and_a_part_only_pointed_out_glows_steady()
+        public void A_tools_working_spot_is_adjusted_with_the_scene_standing_as_its_step_finds_it()
+        {
+            // User 2026-11-27: "a way to manually adjust this position ... against the actual state of the scene and position
+            // of the screwdriver at this particular point", rather than only typed values. The kit lists the spot the row
+            // placed (one for every step that works there) and poses the scene for it: the take under way, the tool drawn
+            // at the spot; a person's move of the spot is kept, and everything posed is put back.
+            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" + TakeWrench + "," + UseBox + "]}, " +
+                                      "{\"id\": \"A02\", \"actions\": [" + UseBox + "]}]}", "test plan", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var scene = new ManifestScene(_instance);
+            ManifestsActions.Build(plan, scene, new OpContext());
+            var kit = new TaskBuild();
+            SheetPlan.Shape.PlanStep first = plan.steps[0];
+            Transform box = _instance.transform.Find("Box");
+            Transform spot = box.Find(Interactions.WorkSpotName("WRENCH_GRP"));
+            ManifestSpot listed = kit.Spots(scene, first, first.actions[1]).Single();
+            Assert.That((listed.Part, string.Join(",", listed.Steps)), Is.EqualTo((spot, "A01,A02")), "one spot, the steps that work there");
+            Assert.That(kit.Spots(scene, first, first.actions[0]), Is.Empty, "taking the wrench places nothing to move");
+
+            var wrench = _wrench.GetComponent<Holdable>();
+            Vector3 boxRest = box.localPosition, wrenchRest = _wrench.transform.position;
+            using (IManifestPose pose = kit.Pose(scene, first, first.actions[1]))
+            {
+                Assert.That(pose, Is.Not.Null);
+                Assert.That(pose.Length, Is.GreaterThan(0f), "the row's take, to scrub");
+                pose.At(pose.Length);
+                Assert.That(box.localPosition, Is.Not.EqualTo(boxRest), "the box stands where its take leaves it");
+                wrench.WorkPose(spot, out Vector3 works, out _);
+                Assert.That(Vector3.Distance(_wrench.transform.position, works), Is.LessThan(1e-4f), "the wrench drawn at its spot");
+
+                spot.localPosition = new Vector3(0f, 0.2f, 0f);  // a person's move
+                pose.Follow();
+                wrench.WorkPose(spot, out works, out _);
+                Assert.That(Vector3.Distance(_wrench.transform.position, works), Is.LessThan(1e-4f), "and it follows the spot");
+            }
+            Assert.That(box.localPosition, Is.EqualTo(boxRest), "the posed box put back");
+            Assert.That(Vector3.Distance(_wrench.transform.position, wrenchRest), Is.LessThan(1e-5f), "the wrench put back");
+            Assert.That(spot.localPosition, Is.EqualTo(new Vector3(0f, 0.2f, 0f)), "the person's move kept");
+        }
+
+        [Test]
+        public void A_next_after_a_take_waits_for_it_and_an_auto_highlight_glows_steady_on_a_part_only_pointed_out()
         {
             const string Next = "{\"behavior\": \"pause\", \"text\": \"Selecting 'Next' triggers step advancement\", \"fields\": {\"label\": \"Next\"}}";
-            const string ShowBox = "{\"behavior\": \"highlight\", \"text\": \"Highlight the box\", \"targets\": [\"Box\"]}";
-            const string ShowSign = "{\"behavior\": \"highlight\", \"text\": \"Highlight the sign\", \"targets\": [\"SIGN\"]}";
+            // Every highlight pulses by default; a row whose style is auto pulses only on what the task has the user act on.
+            const string ShowBox = "{\"behavior\": \"highlight\", \"text\": \"Highlight the box\", \"targets\": [\"Box\"], \"settings\": {\"style\": \"auto\"}}";
+            const string ShowSign = "{\"behavior\": \"highlight\", \"text\": \"Highlight the sign\", \"targets\": [\"SIGN\"], \"settings\": {\"style\": \"auto\"}}";
             new GameObject("SIGN").transform.SetParent(_instance.transform);  // a part the task only points out
             var plan = SheetPlan.Read(
-                "{\"version\": 2, \"steps\": [" +
+                "{\"version\": 3, \"steps\": [" +
                 "{\"id\": \"A01\", \"actions\": [" + ShowSign + "," + ShowBox + "," + Next + "]}," +
                 "{\"id\": \"A02\", \"actions\": [" + TakeWrench + "," + Next + "]}," +
                 "{\"id\": \"A03\", \"actions\": [" + ShowBox + "," + UseBox + "]}]}",
@@ -225,7 +284,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
             Transform box = _instance.transform.Find("Box");
             Assert.That(_instance.transform.Find("SIGN").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>().pulse, Is.False,
-                        "the task only points the sign out: a steady glow, never the pulse that means act on it");
+                        "auto: the task only points the sign out, a steady glow");
             Assert.That(box.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>().pulse, Is.True, "A03 has the user act on the box: it pulses");
             var sequence = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>();
             var page = GameObject.Find("Placard").transform.Find("A02").GetComponent<M3trik.Unitytk.Panels.PlacardPage>();
@@ -253,7 +312,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_built_task_runs_step_by_step_as_its_sheet_says()
         {
             var plan = SheetPlan.Read(
-                "{\"version\": 2, \"steps\": [" +
+                "{\"version\": 3, \"steps\": [" +
                 "{\"id\": \"A01\", \"name\": \"Wrench the box\", \"actions\": [" + TakeWrench + "," + UseBox + "," + HoldWrench + "," +
                 "{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}," +
                 "{\"id\": \"A02\", \"name\": \"Send it back\", \"actions\": [" +

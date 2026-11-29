@@ -4,6 +4,7 @@
     "references": [
         "M3trik.Unitytk.Kernel.Runtime",
         "M3trik.Unitytk.Kernel.URP",
+        "M3trik.Unitytk.Kernel.URP.Editor",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "UnityEngine.TestRunner",

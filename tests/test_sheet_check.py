@@ -360,6 +360,21 @@ class CellSheetDeliveryCheckTestCase(UnityTkTestCase):
     STEP = ("B01,Remove the bolt,Remove the bolt.,,,,,,,,,,,", ",,,,,teleport,CABINET,,,,,,where=VIEW_BACK,",
             ",,,,,highlight,BOLT_GRP,,,,,,,", ",,,,,take,WRENCH_GRP,,,,,,,")
 
+    def test_a_name_of_an_objects_group_says_to_name_the_object_inside_it(self):
+        """A converted sheet named every object by its group (SCREWDRIVER_GRP), where the takes move and a hand
+        holds the object inside it (SCREWDRIVER). Added: 2026-11-27"""
+        sheet = os.path.join(self.create_temp_dir(), "cells.csv")
+        with open(sheet, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join((self.HEADER,) + self.STEP + (",,,,,use,BOLT_GRP,WRENCH_GRP,B01_1,,,,,",)) + "\n")
+        nodes = list(self.NODES) + ["TABLE|WRENCH_GRP|WRENCH", "TABLE|WRENCH_GRP|WRENCH|WRENCH_GEO"]
+        worn = {"TABLE|WRENCH_GRP|WRENCH|WRENCH_GEO": ["m"], "CABINET|BOLT_GRP|BOLT_GEO": ["m"]}
+        index = DeliveryIndex(nodes, ["B01_1"], "cabinet.fbx", moved={"B01_1": ("CABINET|BOLT_GRP",)}, worn=worn)
+        check = SheetCheck.run(sheet, index, mapping="interactive")
+        self.assertEqual([(i.row, i.column, i.severity, i.reason, i.fix) for i in check.items if "group of" in i.reason], [
+            (3, "Target", "warning", "WRENCH_GRP is the group of WRENCH, which is the object", "write WRENCH"),
+            (4, "With", "warning", "WRENCH_GRP is the group of WRENCH, which is the object", "write WRENCH"),
+        ], "BOLT_GRP has no node named BOLT inside: the group is the object")
+
     def test_a_take_that_moves_its_rows_target_is_its_rows_whatever_else_the_step_names(self):
         """The row's Target counted for nothing where another row named it too (its highlight), so the take
         was judged by its tool alone, and a teleport's CABINET, above the bolt, read as what it moved:

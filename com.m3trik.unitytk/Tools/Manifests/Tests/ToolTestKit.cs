@@ -11,10 +11,67 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     /// around their rows it makes one top-level object named by its own data in the plan (its extension,
     /// <c>tool_test</c>: <c>holder</c>), which no other kit reads.
     /// </summary>
-    public sealed class ToolTestKit : IManifestKit
+    public sealed class ToolTestKit : IManifestKit, IManifestAdjust
     {
         /// <summary>Its name in a plan's extensions.</summary>
         public const string Extension = "tool_test";
+
+        /// <summary>The child of a row's target a person may move (<see cref="Spots"/>).</summary>
+        public const string SpotName = "Spot";
+
+        /// <inheritdoc/>
+        /// <remarks>A row's target's child named <see cref="SpotName"/>, where it has one.</remarks>
+        public IReadOnlyList<ManifestSpot> Spots(ManifestScene scene, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action)
+        {
+            Transform target = action.targets != null && action.targets.Count > 0 ? scene.Node(action.targets[0]) : null;
+            Transform spot = target == null ? null : target.Find(SpotName);
+            return spot == null ? new ManifestSpot[0] : new[] { new ManifestSpot(spot, $"{target.name}'s spot", new[] { step.id }) };
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>Its target raised by the seconds into a two-second take (<see cref="TestPose"/>), where it has a spot.</remarks>
+        public IManifestPose Pose(ManifestScene scene, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action)
+            => Spots(scene, step, action).Count == 0 ? null : new TestPose(scene.Node(action.targets[0]));
+
+        /// <summary>A pose a test reads: its part raised by the seconds into a two-second take, put back as it ends.</summary>
+        public sealed class TestPose : IManifestPose
+        {
+            /// <summary>How many are held now.</summary>
+            public static int Held;
+
+            readonly Transform _part;
+            readonly Vector3 _rest;
+            bool _held = true;
+
+            /// <summary>A pose of <paramref name="part"/>.</summary>
+            /// <param name="part">What it raises.</param>
+            public TestPose(Transform part)
+            {
+                _part = part;
+                _rest = part.localPosition;
+                Held++;
+            }
+
+            /// <inheritdoc/>
+            public float Length => 2f;
+
+            /// <inheritdoc/>
+            public void At(float seconds) => _part.localPosition = _rest + Vector3.up * seconds;
+
+            /// <inheritdoc/>
+            public void Follow()
+            {
+            }
+
+            /// <inheritdoc/>
+            public void Dispose()
+            {
+                if (!_held) return;
+                _held = false;
+                _part.localPosition = _rest;
+                Held--;
+            }
+        }
 
         /// <summary>The holder's name where its extension names none.</summary>
         public const string Holder = "Tool Test Holder";

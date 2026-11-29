@@ -129,6 +129,29 @@ namespace M3trik.Unitytk.Placement.Tests
         }
 
         [Test]
+        public void An_adjusted_spot_the_sheet_now_places_by_other_words_keeps_the_adjustment_and_says_so()
+        {
+            // 2026-11-27: an adjustment is routine, said as an edit, never an issue, save where it overrides something new
+            // without a word: the search that placed the spot was asked otherwise since. The adjustment still wins, said.
+            GameObject node = Node("VIEW");
+            PlacedSpot spot = Placements.Place(node, "teleport/A01", Part, Spot, null, new OpContext(), "LID: front");
+            node.transform.position += Vector3.right * 0.5f;
+            var kept = new Placements.Tuning();
+            Placements.Capture(kept, null);
+            Vector3 adjusted = node.transform.position;
+
+            var same = new OpContext();
+            Placements.Place(node, "teleport/A01", Part, Spot, kept, same, "LID: front");
+            Assert.That(same.Issues, Is.Empty, "asked alike: kept without a word");
+
+            var asked = new OpContext();
+            Placements.Place(node, "teleport/A01", Part, new Pose(Spot.position + Vector3.up, Spot.rotation), kept, asked, "LID: back");
+            Assert.That(asked.Issues.Single(i => i.code == Placements.SearchChangedCode).message, Does.Contain("still wins"));
+            Assert.That(Vector3.Distance(node.transform.position, adjusted), Is.LessThan(1e-4f), "the adjustment stands");
+            Assert.That(spot.basis, Is.EqualTo("LID: back"), "Revert takes the new placement");
+        }
+
+        [Test]
         public void A_spot_is_placed_planned_first_once_and_keeps_its_adjustment()
         {
             GameObject node = Node("VIEW");

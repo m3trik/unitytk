@@ -16,7 +16,8 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// makes it shown while the step runs. Hidden ("Destination circle fades away"): every ring an earlier row showed goes as
     /// its step starts.
     /// </summary>
-    [TaskBehavior("marker", Places = true, Settings = new[] { nameof(TaskSettings.markerShow) }, Suffix = new[] { nameof(TaskSettings.markerShow) },
+    [TaskBehavior("marker", Places = true, Settings = new[] { nameof(TaskSettings.markerShow), nameof(TaskSettings.color) },
+                      Suffix = new[] { nameof(TaskSettings.markerShow) },
                       About = "A ring on the floor where the user is to go: put up from its step on, or taken away (by its setting).")]
     internal sealed class MarkerBehavior : IManifestBehavior
     {
@@ -113,6 +114,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             }
             Transform spot = Spot(action, scene, ctx);
             bool during = HiddenLaterInStep(step, action, scene);
+            // Its ring glows every cue's colour, as the task's arrows and highlights do (a row's or the object's own over it).
+            Color color = scene.Settings<TaskSettings>(step.id, action.targets != null && action.targets.Count > 0 ? action.targets[0] : "", action).color;
             if (spot == null)
             {
                 var (at, teleport) = Teleport(action, scene);
@@ -127,12 +130,14 @@ namespace M3trik.Unitytk.Kits.Tasks
                 PlannedObject view = Viewpoints.ViewpointsActions.PlannedViewpoint(TaskKit.ViewpointsName(scene),
                                                                                    TaskKit.ViewpointName(at, teleport, scene.Settings<TaskSettings>()));
                 IndicatorsActions.AddMarker(view, ctx);
+                IndicatorsActions.SetColor(view, color, ctx);
                 if (during) scene.EnableDuring<Marker>(step.id, view, ctx);
                 else scene.EnableFrom<Marker>(step.id, view, ctx);
                 return;
             }
             GameObject node = spot.gameObject;
             Marker marker = IndicatorsActions.AddMarker(node, ownMesh: true, ctx: ctx);
+            IndicatorsActions.SetColor(node, color, ctx);
             if (during) scene.EnableDuring(step.id, node, marker, ctx);
             else scene.EnableFrom(step.id, node, marker, ctx);
         }

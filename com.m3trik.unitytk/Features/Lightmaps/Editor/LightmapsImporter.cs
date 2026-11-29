@@ -381,15 +381,15 @@ namespace M3trik.Unitytk.Lightmaps
                 : null;
 
             if (!asked && noUv2.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: {noUv2.Count} object(s) have no second UV set (uv2), which a " +
+                ImportLog.Warning(assetPath, $"lightmaps: {Counted.Of(noUv2.Count, "object")} {(noUv2.Count == 1 ? "has" : "have")} no second UV set (uv2), which a " +
                                              $"lightmap is read through, and are left unbound: {string.Join(", ", noUv2)}. " +
                                              "Export with the lightmap UVs as the second set.");
             if (!asked && missing.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: {missing.Count} map(s) the record names are not in the model's " +
+                ImportLog.Warning(assetPath, $"lightmaps: {Counted.Of(missing.Count, "map")} the record names {(missing.Count == 1 ? "is" : "are")} not in the model's " +
                                              $"media: {string.Join(", ", missing)}; their objects are left unbound. Re-export " +
                                              "the file with its maps embedded.");
             if (!asked && unencoded.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: {unencoded.Count} map(s) are not imported as lightmaps, so Unity " +
+                ImportLog.Warning(assetPath, $"lightmaps: {Counted.Of(unencoded.Count, "map")} {(unencoded.Count == 1 ? "is" : "are")} not imported as lightmaps, so Unity " +
                                              $"does not encode them for the project's lightmap encoding: {string.Join(", ", unencoded)}. " +
                                              "Set each one's Texture Type to Lightmap in its import settings.");
             if (!asked && space != ColorSpace.Linear)
@@ -400,7 +400,7 @@ namespace M3trik.Unitytk.Lightmaps
                                           "follows binds them.");
             else
                 ImportLog.Info(assetPath, $"lightmaps: a Lightmap Set on '{root.name}' binds {set.receivers.Count} of " +
-                                          $"{record.objects.Count} object(s) to {set.maps.Count} map(s)" +
+                                          $"{Counted.Of(record.objects.Count, "object")} to {Counted.Of(set.maps.Count, "map")}" +
                                           (absent > 0 ? $" ({absent} not in this file)" : "") +
                                           (set.probe != null ? $", with the reflection probe '{record.probe.map}'." : "."));
             return set;

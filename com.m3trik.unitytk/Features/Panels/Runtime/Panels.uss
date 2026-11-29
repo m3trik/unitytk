@@ -145,6 +145,31 @@
     background-color: var(--panel-accent-active);
 }
 
+/* A choice that was wrong: dimmed, and not to be chosen again. */
+.placard-choice--wrong,
+.placard-choice--wrong:hover,
+.placard-choice--wrong:disabled {
+    background-color: rgba(120, 128, 136, 0.35);
+    color: var(--panel-muted);
+    opacity: 1;
+}
+
+/* The right choice, marked once a wrong one asks for it. */
+.placard-choice--right,
+.placard-choice--right:hover {
+    background-color: var(--panel-ticked);
+}
+
+/* What the placard says back (a wrong answer's reply, a part selected without its tool), under the text. */
+.placard-feedback {
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: var(--panel-heading);
+    white-space: normal;
+    margin: 8px 0 0 0;
+    padding: 0;
+}
+
 .placard-entry {
     font-size: 32px;
     min-height: 48px;
@@ -189,8 +214,12 @@
     background-color: var(--panel-accent-hover);
 }
 
+/* A list sits under the heading, in one place whatever the page under it says, a line parting it from the page. */
 .placard-list {
-    margin: 16px 0 0 0;
+    margin: 0 0 10px 0;
+    padding: 0 0 10px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--panel-border);
 }
 
 .placard-item {
@@ -250,10 +279,17 @@
     white-space: normal;
 }
 
+#commands {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
 .debug-command {
     font-size: 15px;
     height: 34px;
-    margin: 2px 0;
+    width: 47%;
+    flex-grow: 1;
+    margin: 2px 1%;
     color: var(--debug-text);
     background-color: var(--debug-button);
     border-width: 1px;

@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="TaskKit.FadeReturnedCode"/>).
     /// </summary>
     [TaskBehavior("fade_out", About = "The object fades away as its step ends (one its step returns goes back shown, by its settings).",
-                      Settings = new[] { nameof(TaskSettings.fadeSeconds), nameof(TaskSettings.fadeReturned) }, Family = "fade", Variant = "out")]
+                      Settings = new[] { nameof(TaskSettings.fade), nameof(TaskSettings.fadeReturned) }, Family = "fade", Variant = "out")]
     internal sealed class FadeOutBehavior : IManifestBehavior
     {
         /// <inheritdoc/>
@@ -33,7 +33,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                                         "(Fade Returned, in Fade Out's settings, fades it as the sheet says, and it then rests hidden)");
                     continue;
                 }
-                float seconds = scene.Settings<TaskSettings>(step.id, path, action).fadeSeconds;
+                float seconds = scene.Settings<TaskSettings>(step.id, path, action).fade;
                 FadeTo fade = RenderEffectsActions.AddFadeTo(node, 0f, seconds, ctx: ctx);
                 RenderEffectsActions.SetSeconds(fade, seconds, ctx);
                 scene.EnableAtEnd(step.id, node, fade, ctx);

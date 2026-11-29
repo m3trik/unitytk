@@ -48,6 +48,7 @@ ROLES = {
     "questions": "a choice going to the questions: a later step must ask one",
     "lists": "a list on the page, its items its `label`, comma separated",
     "ticks": "an item of a list before it is ticked",
+    "notes": "a row for people: its words are the Notes of the row above it (else the next, else its step), never built",
 }
 
 

@@ -19,5 +19,11 @@ namespace M3trik.Unitytk.Kernel
         Glowing = 2,
         /// <summary>An animated emission: emission on, its map kept.</summary>
         Emitting = 4,
+        /// <summary>
+        /// A shaped see-through (blended too): its shader's ghost (<see cref="MaterialWriter.GhostOf"/>), its opacity
+        /// graded from its part's middle to its rim and, where asked, its nearest surface alone
+        /// (<see cref="MaterialWriter.SetShape"/>).
+        /// </summary>
+        Shaped = 8,
     }
 }

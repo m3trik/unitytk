@@ -2,10 +2,11 @@
     <Style src="Panels.uss" />
     <ui:VisualElement name="placard" class="placard">
         <ui:Label name="heading" class="placard-heading" />
+        <ui:VisualElement name="list" class="placard-list" />
         <ui:Label name="text" class="placard-text" />
+        <ui:Label name="feedback" class="placard-feedback" />
         <ui:VisualElement name="choices" class="placard-choices" />
         <ui:Label name="entry" class="placard-entry" />
         <ui:VisualElement name="keys" class="placard-keys" />
-        <ui:VisualElement name="list" class="placard-list" />
     </ui:VisualElement>
 </ui:UXML>

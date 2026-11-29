@@ -42,6 +42,16 @@ namespace M3trik.Unitytk.Interaction
         /// <summary>Whether a press it took is held.</summary>
         public bool IsPressed { get; private set; }
 
+        /// <summary>
+        /// Ask for <paramref name="holdable"/> in hand from now on (null: nothing): what a step that acts on it otherwise than
+        /// another sets as it starts (a part selected bare in one step and reached with its replacement in a later one).
+        /// </summary>
+        /// <param name="holdable">What the selecting hand must hold; null: anything or nothing.</param>
+        public void Require(Holdable holdable) => requires = holdable;
+
+        /// <summary>Ask for nothing in hand from now on: <see cref="Require(Holdable)"/> with none (a persistent call passes no null object).</summary>
+        public void Require() => requires = null;
+
         /// <summary>Whether <paramref name="by"/> may select it.</summary>
         /// <param name="by">The selecting hand (null: no hand).</param>
         public bool Accepts(Hand by) => requires == null || (by != null && by.Holds(requires));
@@ -123,6 +133,8 @@ namespace M3trik.Unitytk.Interaction
         void OnEnable()
         {
             if (!_enabled.Contains(this)) _enabled.Add(this);
+            // A step switches it on: what it takes into the hand, put in place before, may be taken again.
+            if (TryGetComponent(out Holdable own)) own.Offer();
             SwitchColliders(true);
         }
 

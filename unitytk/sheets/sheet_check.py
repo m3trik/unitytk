@@ -410,6 +410,35 @@ class _SheetCheckInternal:
                             )
         return out
 
+    #: A row's fields that list objects, and the header each is written under where the sheet's own is unknown.
+    OBJECT_FIELDS = (("assets", "Target"), ("with", "With"), ("members", "Members"))
+
+    @classmethod
+    def _groups(cls, index: DeliveryIndex, steps) -> List[CheckItem]:
+        """Each name a row lists (its Target, With and Members) that names an object's group where the object is
+        inside it, holding all its meshes (:meth:`DeliveryIndex.own_node`: ``SCREWDRIVER`` in ``SCREWDRIVER_GRP``):
+        what a rig's takes move and a hand holds is the object, so the row names it."""
+        out = []
+        for step in steps:
+            for n, row in enumerate(step.rows, 1):
+                for field, header in cls.OBJECT_FIELDS:
+                    for name in row.get(field) or ():
+                        found = index.named(name)
+                        if len(found) != 1 or index.own_node(found[0]) == found[0]:
+                            continue
+                        own = index.shortest(index.own_node(found[0]))
+                        out.append(
+                            CheckItem(
+                                step.step_id,
+                                n,
+                                (row.get("headers") or {}).get(field) or header,
+                                "warning",
+                                "%s is the group of %s, which is the object" % (name, own),
+                                "write %s" % own,
+                            )
+                        )
+        return out
+
     @staticmethod
     def _empty_take_cells(
         steps, takes: List[Dict[str, Any]], clip: str
@@ -759,6 +788,7 @@ class SheetCheck(_SheetCheckInternal):
         found += cls._empty_take_cells(steps, takes, columns["clip"])
         if delivery is not None:
             found += cls._states(index, steps, (template.get("columns") or {}).get("actions"))
+            found += cls._groups(index, steps)
         # A step row's own cells (its ID, its To, its Settings): the step's, before its rows'.
         found += [cls._said(i, "error") for i in plan.issues if SheetPlan.parse_issue(i)["step"]]
         for step in plan.steps:

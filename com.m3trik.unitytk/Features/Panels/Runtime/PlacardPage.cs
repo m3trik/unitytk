@@ -56,6 +56,12 @@ namespace M3trik.Unitytk.Panels
         [Tooltip("What to say once a label is chosen or keyed in that leaves the page shown (a wrong answer's \"Try again\").")]
         public List<PlacardReply> replies = new List<PlacardReply>();
 
+        [Tooltip("Of the choices, the right ones (a question's answer).")]
+        public List<string> right = new List<string>();
+
+        [Tooltip("Mark the right choices once a wrong one is chosen (the answer shown); off: the user tries again unaided.")]
+        public bool reveal;
+
         [Tooltip("What the page asks the user to act on, which the placard keeps from covering.")]
         public List<Transform> keepClear = new List<Transform>();
 
@@ -64,6 +70,10 @@ namespace M3trik.Unitytk.Panels
 
         [Tooltip("Where the placard comes up for this page, from the eyes, in metres: right, up and ahead, turned with their heading.")]
         public Vector3 spot = new Vector3(-0.4f, -0.2f, 0.8f);
+
+        [Tooltip("A spot of its own in the scene to come up at, facing as it faces (placed for its step: moved in the scene " +
+                 "with Edit in Scene); empty: in front of the eyes (Own Spot, else the placard's offset).")]
+        public Transform at;
 
         /// <summary>The placard it shows on: the one named, else the scene's switched-on one; null when there is none.</summary>
         public Placard Placard => placard != null ? placard : Placard.InScene();
@@ -81,7 +91,7 @@ namespace M3trik.Unitytk.Panels
             var said = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
             foreach (PlacardReply reply in replies)
                 if (reply != null && !string.IsNullOrEmpty(reply.choice)) said[reply.choice] = reply.text;
-            on.Show(heading, text, Offered, this, keys, said, keepClear, ownSpot ? spot : (Vector3?)null);
+            on.Show(heading, text, Offered, this, keys, said, keepClear, ownSpot ? spot : (Vector3?)null, at, right, reveal);
             return true;
         }
 

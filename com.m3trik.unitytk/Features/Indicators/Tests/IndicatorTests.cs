@@ -1,5 +1,7 @@
+using M3trik.Unitytk.Kernel;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools.Utils;
 
 namespace M3trik.Unitytk.Indicators.Tests
 {
@@ -58,6 +60,93 @@ namespace M3trik.Unitytk.Indicators.Tests
             Assert.That(first.TipAt(0f).y, Is.EqualTo(top).Within(1e-4f), "over the target's top, not the second's arrow");
             Assert.That(second.TipAt(0f).y, Is.EqualTo(top).Within(1e-4f));
             Assert.That(marker.Spot().y, Is.EqualTo(-0.5f).Within(1e-4f), "the ring at the target's foot, not under the arrows");
+        }
+
+        // A tool on the table behind the user had its arrow out of sight (2026-11-27: the course's B11, C01, C02, C03 and C08
+        // fetch one from behind the work): a small arrow at the edge of the view points the way to it, until it is in view.
+        [Test]
+        public void An_arrow_out_of_the_eyes_view_is_cued_at_the_views_edge_pointing_its_way()
+        {
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _target.transform.position = new Vector3(2f, 1f, -1f);  // behind, to the right
+            var eyes = new GameObject("eyes").transform;
+            eyes.SetParent(_target.transform, false);
+            eyes.SetPositionAndRotation(new Vector3(0f, 1.6f, 0f), Quaternion.identity);  // looking down +Z
+            var indicator = new GameObject("Indicator").AddComponent<Indicator>();
+            indicator.transform.SetParent(_target.transform, false);
+            indicator.eyes = eyes;
+            indicator.Show();
+            Assert.That(indicator.Cue(0f), Is.True, "out of view: cued");
+            Transform cue = indicator.transform.Find("Cue");
+            Assert.That(cue.gameObject.activeSelf, Is.True);
+            Vector3 local = eyes.InverseTransformPoint(cue.position);
+            Assert.That(local.z, Is.GreaterThan(0.2f), "in front of the eyes");
+            Assert.That(Vector3.Angle(Vector3.forward, local), Is.LessThan(30f), "inside the view");
+            Assert.That(Vector3.Dot(-cue.up, eyes.right), Is.GreaterThan(0.99f), "its tip level, toward the right, where the tool lies: a turn of the head");
+            // The course's B01 cue stood on the page's title (2026-11-28): pages come up below the eye line, so a cue for a
+            // turn stands just above it.
+            Assert.That(local.y, Is.GreaterThan(0.02f), "just above the eye line, clear of the page below it");
+            Assert.That(Vector3.Dot(cue.forward, -eyes.forward), Is.GreaterThan(0.99f), "its face to the eyes");
+
+            eyes.rotation = Quaternion.LookRotation(indicator.arrow.position - eyes.position);  // the user turns to it
+            Assert.That(indicator.Cue(0f), Is.False, "in view: none");
+            Assert.That(cue.gameObject.activeSelf, Is.False);
+            eyes.rotation = Quaternion.identity;
+            indicator.cueOffView = false;
+            Assert.That(indicator.Cue(0f), Is.False, "switched off: never");
+            Assert.That(cue.gameObject.activeSelf, Is.False);
+            indicator.Hide();
+        }
+
+        // The user (2026-11-28): "only show one arrow at a time and only use the hints while the user is looking in
+        // completely the wrong direction": the cue showed for an arrow just past the view's narrower half angle, which a
+        // wide view still showed, and beside another arrow in view.
+        [Test]
+        public void A_cue_shows_only_for_an_arrow_well_out_of_view_and_never_beside_an_arrow_in_view()
+        {
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _target.transform.position = new Vector3(1.4f, 1.6f, 2f);  // ahead and to the right: about 35 degrees off, just out of view
+            var eyes = new GameObject("eyes").transform;
+            eyes.SetParent(_target.transform, false);
+            eyes.SetPositionAndRotation(new Vector3(0f, 1.6f, 0f), Quaternion.identity);
+            var indicator = new GameObject("Indicator").AddComponent<Indicator>();
+            indicator.transform.SetParent(_target.transform, false);
+            indicator.eyes = eyes;
+            indicator.Show();
+            Assert.That(indicator.Cue(0f), Is.False, "at the view's edge: a glance finds it, no hint");
+            eyes.rotation = Quaternion.Euler(0f, -90f, 0f);  // the user looks right away from it
+            Assert.That(indicator.Cue(0f), Is.True, "well out of view: cued");
+            eyes.rotation = Quaternion.identity;
+            Assert.That(indicator.Cue(0f), Is.True, "turning back, the hint stays until an arrow is in view");
+
+            // Another arrow, in view: one arrow at a time.
+            var near = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            near.transform.SetParent(_target.transform, true);
+            near.transform.position = new Vector3(0f, 1.2f, 2f);  // straight ahead
+            var second = new GameObject("Indicator 2").AddComponent<Indicator>();
+            second.transform.SetParent(near.transform, false);
+            second.eyes = eyes;
+            second.Show();
+            Assert.That(indicator.Cue(0f), Is.False, "an arrow is seen: no hint beside it");
+            second.Hide();
+            eyes.rotation = Quaternion.Euler(0f, -90f, 0f);
+            Assert.That(indicator.Cue(0f), Is.True, "that arrow gone, and the eyes away: cued again");
+            indicator.Hide();
+        }
+
+        // The user (2026-11-28): "can we always render arrows on top of rings?"
+        [Test]
+        public void An_arrow_is_drawn_after_a_highlights_ring()
+        {
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var indicator = new GameObject("Indicator").AddComponent<Indicator>();
+            indicator.transform.SetParent(_target.transform, false);
+            indicator.Show();
+            foreach (Renderer part in indicator.arrow.GetComponentsInChildren<Renderer>(true))
+                if (part.sharedMaterial != null)
+                    Assert.That(part.sharedMaterial.renderQueue, Is.GreaterThan((int)UnityEngine.Rendering.RenderQueue.Transparent),
+                                part.name + ": after the Transparent queue a ring is drawn in");
+            indicator.Hide();
         }
 
         [Test]
@@ -136,6 +225,60 @@ namespace M3trik.Unitytk.Indicators.Tests
             Assert.That(indicator.arrow.lossyScale.y, Is.EqualTo(0.26f / Indicator.DefaultSize).Within(1e-4f));
         }
 
+        // scripts-a6's frame review (2026-11-28): taking the key, its arrow was there in one frame and gone in the next, as
+        // the key eased to the hand. An arrow grows in from its tip as it shows and, asked to go (a step's switch), shrinks
+        // back to it before it switches itself off, its own size given back; with no ease, or where nothing moves it on
+        // (outside Play Mode), it comes and goes at once.
+        [Test]
+        public void Its_arrow_grows_in_from_its_tip_and_shrinks_back_before_it_goes()
+        {
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var indicator = new GameObject("Indicator").AddComponent<Indicator>();
+            indicator.transform.SetParent(_target.transform, false);
+            System.Func<bool> eases = Contracts.Switching.Eases;
+            Contracts.Switching.Eases = () => true;  // frames moved on here, as Play Mode does
+            try
+            {
+                Assert.That(indicator.ease, Is.EqualTo(Indicator.DefaultEase), "it eases by default: a cue");
+                indicator.Show();
+                Vector3 whole = Vector3.one;  // its size at a target of one metre
+                Assert.That(indicator.arrow.localScale, Is.EqualTo(Vector3.zero), "nothing yet as it shows");
+                Vector3 tip = indicator.arrow.position;
+                indicator.Tick(indicator.ease / 2f);
+                Assert.That(indicator.arrow.localScale.x, Is.EqualTo(0.5f).Within(1e-4f), "half way, eased");
+                indicator.Tick(indicator.ease);
+                Assert.That(indicator.arrow.localScale, Is.EqualTo(whole), "whole once it has come in");
+                Assert.That(Vector3.Distance(indicator.arrow.position, tip), Is.LessThan(indicator.bob + 1e-4f), "grown from its tip, where it points");
+
+                Assert.That(indicator.EaseOff(), Is.True, "asked to go: it eases out");
+                indicator.Tick(indicator.ease / 2f);
+                Assert.That(indicator.enabled, Is.True, "half gone, still on");
+                Assert.That(indicator.arrow.localScale.x, Is.EqualTo(0.5f).Within(1e-4f));
+                indicator.Stay();
+                indicator.Tick(indicator.ease / 2f);
+                Assert.That(indicator.arrow.localScale, Is.EqualTo(whole), "told to stay: back in from where it was");
+                indicator.EaseOff();
+                indicator.Tick(indicator.ease);
+                Assert.That(indicator.enabled, Is.False, "gone: it switched itself off");
+                indicator.Hide();  // what Unity sends as it is switched off (Edit Mode sends none of it)
+                Assert.That(indicator.arrow.gameObject.activeSelf, Is.False);
+                Assert.That(indicator.arrow.localScale, Is.EqualTo(whole), "its own size given back");
+
+                indicator.ease = 0f;
+                indicator.enabled = true;
+                indicator.Show();
+                Assert.That(indicator.arrow.localScale, Is.EqualTo(whole), "no ease: whole at once");
+                Assert.That(indicator.EaseOff(), Is.False, "and gone at once");
+                indicator.ease = Indicator.DefaultEase;
+                Contracts.Switching.Eases = () => false;
+                Assert.That(indicator.EaseOff(), Is.False, "nothing to move it on (Edit Mode): at once");
+            }
+            finally
+            {
+                Contracts.Switching.Eases = eases;
+            }
+        }
+
         [Test]
         public void The_arrow_hovers_over_the_targets_top_and_bobs()
         {
@@ -207,7 +350,9 @@ namespace M3trik.Unitytk.Indicators.Tests
             marker.lift = 0.02f;
             marker.sides = 12;
             marker.Show();
-            Assert.That(marker.ring.GetComponent<MeshRenderer>().sharedMaterial.color, Is.EqualTo(Color.green));
+            IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
+            Assert.That(marker.ring.GetComponent<MeshRenderer>().sharedMaterial.GetColor(host.Lit.EmissionColor),
+                        Is.EqualTo(MaterialColor.Decode(Color.green)).Using(ColorEqualityComparer.Instance), "glowing the colour asked");
             Assert.That(marker.ring.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.EqualTo(24), "its sides, an outer and an inner point each");
             Assert.That(marker.ring.position.y, Is.EqualTo(-0.5f + 0.02f).Within(1e-4f), "lifted off the floor as asked");
 
@@ -216,6 +361,67 @@ namespace M3trik.Unitytk.Indicators.Tests
             indicator.outlineColor = Color.red;
             indicator.Show();
             Assert.That(indicator.arrow.Find("Outline").GetComponent<MeshRenderer>().sharedMaterial.color, Is.EqualTo(Color.red));
+        }
+
+        // User 2026-11-28: "Let's take the black border on the arrows and make it slightly less thick": 4.5 mm on the 13 cm arrow,
+        // down from 6 mm, one constant.
+        [Test]
+        public void An_arrows_dark_outline_reaches_just_its_rim_past_the_arrows_edge()
+        {
+            Assert.That(Indicator.OutlineRim, Is.EqualTo(0.0045f), "a thin border, a quarter thinner than the first");
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var indicator = new GameObject("Indicator").AddComponent<Indicator>();
+            indicator.transform.SetParent(_target.transform, false);
+            indicator.Show();
+            Bounds arrow = indicator.arrow.GetComponent<MeshFilter>().sharedMesh.bounds;
+            Bounds rim = indicator.arrow.Find("Outline").GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.That(rim.max.y - arrow.max.y, Is.EqualTo(Indicator.OutlineRim).Within(1e-5f), "past its tail by the rim");
+            Assert.That(rim.size.x - arrow.size.x, Is.EqualTo(2f * Indicator.OutlineRim * 1.4f).Within(1e-5f), "past its head's corners by the rim's mitre");
+        }
+
+        // User 2026-11-28: "Making the black outline optional in the arrow is probably worth it".
+        [Test]
+        public void An_arrows_dark_outline_is_its_own_to_leave_out()
+        {
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var with = new GameObject("With").AddComponent<Indicator>();
+            with.transform.SetParent(_target.transform, false);
+            Assert.That(with.outline, "on by default");
+            with.Show();
+            Assert.That(with.arrow.Find("Outline"), Is.Not.Null, "the dark outline just behind it");
+            var without = new GameObject("Without").AddComponent<Indicator>();
+            without.transform.SetParent(_target.transform, false);
+            without.outline = false;
+            without.Show();
+            Assert.That(without.arrow.Find("Outline"), Is.Null, "the arrow alone");
+        }
+
+        // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color". The arrow's own blue,
+        // the ring's white and the highlight's recipe blue were three; and lit and glowing twice, the arrow showed a pale cyan.
+        // Then: "The default blue is too dark": the production blue (#0054DD), a part's own keyed glow, drawn as a line read dark.
+        [Test]
+        public void A_new_arrow_and_a_new_ring_glow_the_cue_blue_as_it_is()
+        {
+            // The candidates rendered in the course side by side (#0054DD, #4DA6FF, #66B8FF), the user took #4DA6FF: a clear blue on
+            // the beige walls, the dark cabinet and the red door alike, where #66B8FF read washed out.
+            Color highlight = new Color(0.3f, 0.65f, 1f);
+            Assert.That(Indicator.DefaultColor, Is.EqualTo(highlight), "the cue blue, #4DA6FF: every cue's, lighter than a part's keyed glow");
+            IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var indicator = new GameObject("Indicator").AddComponent<Indicator>();
+            indicator.transform.SetParent(_target.transform, false);
+            indicator.Show();
+            Material arrow = indicator.arrow.GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.That(arrow.GetColor(host.Lit.EmissionColor), Is.EqualTo(MaterialColor.Decode(highlight)).Using(ColorEqualityComparer.Instance),
+                        "the arrow glows it as it is, in linear light, as the highlight does");
+            Assert.That(arrow.GetColor(host.Lit.BaseColor), Is.EqualTo(Color.black).Using(ColorEqualityComparer.Instance), "nothing lit over it");
+
+            var marker = new GameObject("Marker").AddComponent<Marker>();
+            marker.transform.SetParent(_target.transform, false);
+            Assert.That(marker.color, Is.EqualTo(highlight), "the ring's the same");
+            marker.Show();
+            Assert.That(marker.ring.GetComponent<MeshRenderer>().sharedMaterial.GetColor(host.Lit.EmissionColor),
+                        Is.EqualTo(MaterialColor.Decode(highlight)).Using(ColorEqualityComparer.Instance), "and glows it as the arrow does");
         }
     }
 }

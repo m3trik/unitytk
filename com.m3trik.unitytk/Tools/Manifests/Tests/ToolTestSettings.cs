@@ -30,5 +30,14 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 
         /// <summary>A press's way (<c>test_press</c>'s own setting, said on its chip).</summary>
         public Press press = Press.Click;
+
+        /// <summary>A colour two behaviors list as their own (<c>test_press</c>, <c>test_swing</c>): one value for both, the task's.</summary>
+        [Tooltip("The colour both show.")]
+        public Color tint = Color.cyan;
+
+        /// <summary>The task's own, every behavior alike: no behavior lists it as its own.</summary>
+        [Tooltip("How fast the task goes.")]
+        [Min(0f)]
+        public float pace = 1f;
     }
 }

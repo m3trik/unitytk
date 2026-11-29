@@ -118,6 +118,16 @@ namespace M3trik.Unitytk.Interaction.Tests
                     var again = new OpContext(dryRun: true);
                     Assert.That(Interactions.EquipUser(camera, Interactions.HandInView, again), Is.SameAs(hand), "the scene's hand is the user's");
                     Assert.That(again.Changes, Is.Empty, "a second run changes nothing");
+                    // Walked 2026-11-28: the hand's place set anew in a task's settings never reached the hand a build
+                    // had made, so what the user held stayed where the first build put it.
+                    var nearer = new Vector3(0.1f, -0.1f, 0.3f);
+                    var planned = new OpContext(dryRun: true);
+                    Interactions.EquipUser(camera, nearer, planned);
+                    Assert.That(planned.Changes.Select(c => c.kind), Is.EqualTo(new[] { "change" }), "its place asked for elsewhere: planned");
+                    Assert.That(hand.transform.localPosition, Is.EqualTo(Interactions.HandInView), "a dry run moves nothing");
+                    Interactions.EquipUser(camera, nearer);
+                    Assert.That(hand.transform.localPosition, Is.EqualTo(nearer), "the hand it made, brought where it is asked for now");
+                    Interactions.EquipUser(camera, Interactions.HandInView);
                     Undo.PerformUndo();
                     Assert.That(eyes.transform.childCount, Is.EqualTo(0), "one Ctrl+Z took the hand away");
                 }
@@ -501,6 +511,47 @@ namespace M3trik.Unitytk.Interaction.Tests
             }
         }
 
+        [Test]
+        public void A_pose_preview_holds_the_scene_as_a_step_finds_it_puts_it_back_and_refuses_a_second()
+        {
+            // Adjust in Scene (2026-11-27) poses the open scene and holds it with Unity's animation preview, so nothing posed
+            // is ever saved: the clips before the step at their ends, its take under way, and each part put back as it ends.
+            var take = new AnimationClip { name = "Take" };
+            take.SetCurve("LOCK", typeof(Transform), "localPosition.y", Sampled((0, 0f), (15, 0f), (45, 2f), (60, 2f)));
+            Vector3 rest = _lock.transform.localPosition;
+            using (PosePreview preview = PosePreview.Start(_root, new[] { take }, null))
+            {
+                Assert.That(preview.Holding, Is.True);
+                Assert.That(_lock.transform.localPosition.y, Is.EqualTo(2f).Within(1e-3f), "the clip before the step at its end (it rests at 1)");
+                Assert.Throws<System.InvalidOperationException>(() => PosePreview.Start(_root, null, null), "one preview at a time");
+            }
+            Assert.That(_lock.transform.localPosition, Is.EqualTo(rest), "put back");
+            using (PosePreview preview = PosePreview.Start(_root, null, take, 0f))
+            {
+                Assert.That(_lock.transform.localPosition.y, Is.EqualTo(0f).Within(1e-3f), "the step's take as it starts");
+                preview.At(preview.Length);
+                Assert.That(_lock.transform.localPosition.y, Is.EqualTo(2f).Within(1e-3f), "scrubbed to its end");
+            }
+            Assert.That(_lock.transform.localPosition, Is.EqualTo(rest));
+        }
+
+        // Posing samples a clip, which writes every value it keys, a component's as well as a transform's (a fade's
+        // opacity): a part a later take fades out was left hidden from the task's start (the demo's old filter and its
+        // screws, under the intro's see-through door).
+        [Test]
+        public void A_pose_gives_back_the_component_values_its_clips_key_as_it_gives_back_the_parts()
+        {
+            var lamp = Child("LAMP", Vector3.zero).AddComponent<Light>();
+            lamp.intensity = 1f;
+            var take = new AnimationClip { name = "Take" };
+            take.SetCurve("LAMP", typeof(Light), "m_Intensity", AnimationCurve.Linear(0, 1, 1, 0));
+
+            using (Interactions.PosedAfter(_root, new[] { take }))
+                Assert.That(lamp.intensity, Is.EqualTo(0f).Within(1e-4f), "posed as the take leaves it");
+
+            Assert.That(lamp.intensity, Is.EqualTo(1f).Within(1e-4f), "and given back after");
+        }
+
         // The window a caller gives (a sheet's) had no test of its own: one side given keeps what is found for the other,
         // both found is the entry's Auto, and a second run plans nothing.
         [Test]
@@ -644,6 +695,25 @@ namespace M3trik.Unitytk.Interaction.Tests
             // A tool the clip moves is lent to it: no spot, nothing at work.
             Assert.That(Interactions.MovesIt(_root, _unlock, _key) && !Interactions.MovesIt(_root, turn, _key));
             Assert.That(Interactions.AddWorkSpot(_lock, _root, _unlock, _key, new OpContext(dryRun: true)), Is.Null);
+        }
+
+        [Test]
+        public void A_tool_its_clip_returns_is_marked_once_and_a_dry_run_plans_it()
+        {
+            var turn = new AnimationClip { name = "Turn" };
+            turn.SetCurve("LOCK", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 2));
+            var ctx = new OpContext();
+            Interactions.MakeHoldable(_key, ctx);
+            Interactions.AddClip(_root, turn, ctx);
+            Holdable key = _key.GetComponent<Holdable>();
+            ClipPlayer.Entry entry = _root.GetComponent<ClipPlayer>().Find("Turn");
+            Assert.That(Interactions.SetReturns(_root, turn, _key, true, new OpContext(dryRun: true)), Is.True, "planned");
+            Assert.That(entry.returns, Is.Empty, "a dry run changes nothing");
+            Assert.That(Interactions.SetReturns(_root, turn, _key, true, ctx), Is.True);
+            Assert.That(entry.returns, Is.EqualTo(new[] { key }));
+            Assert.That(Interactions.SetReturns(_root, turn, _key, true, new OpContext(dryRun: true)), Is.False, "once");
+            Assert.That(Interactions.SetReturns(_root, turn, _key, false, ctx), Is.True, "and taken back");
+            Assert.That(entry.returns, Is.Empty);
         }
 
         [Test]
@@ -920,6 +990,31 @@ namespace M3trik.Unitytk.Interaction.Tests
             Assert.That(near.Check(), Is.True, "a player's frame");
             Assert.That(selectedBy, Is.SameAs(holding), "the hand holding it brought it near");
             Assert.That(empty.Held, Is.Null);
+        }
+
+        [Test]
+        public void A_slot_never_selects_itself_for_a_part_a_clip_carries_near_it()
+        {
+            // A click selected the slot; its clip, lent the part in hand, seats it: the part comes near the slot by the
+            // clip, not by the hand, and a second selection would play the clip again from its start.
+            var ctx = new OpContext();
+            Interactions.MakeHoldable(_key, ctx);
+            Target slot = Interactions.MakeTarget(_lock, _key, ctx);
+            SelectNear near = Interactions.AddSelectNear(_lock, ctx: ctx);
+            near.enabled = true;
+            var hand = Interactions.AddHand(Child("HAND", new Vector3(0, 2, 0)), ctx);
+            var part = _key.GetComponent<Holdable>();
+            hand.Take(part);
+            int selected = 0;
+            slot.onSelected.AddListener(_ => selected++);
+            part.Lend();
+            _key.transform.position = _lock.transform.position;
+            Assert.That(near.InReach(hand), Is.False, "a clip has it");
+            Assert.That(near.Check(), Is.False);
+            Assert.That(selected, Is.Zero);
+            part.Reclaim();
+            _key.transform.position = _lock.transform.position;
+            Assert.That(near.Check(), Is.True, "back in the hand, brought near: the slot's own selection");
         }
 
         [Test]

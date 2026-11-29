@@ -4,7 +4,8 @@
     "references": [
         "M3trik.Unitytk.Kernel",
         "M3trik.Unitytk.Manifests.Editor",
-        "M3trik.Unitytk.Core"
+        "M3trik.Unitytk.Core",
+        "M3trik.Unitytk.Placement"
     ],
     "includePlatforms": [
         "Editor"

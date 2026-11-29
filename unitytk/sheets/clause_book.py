@@ -38,6 +38,8 @@ class Clause:
         template: The template that read it (empty: none did; ``action``: the Action cell).
         settings: The settings it gives its behavior.
         nodes: The groups of :attr:`fields`, ``targets`` aside, whose text names a node.
+        notes: The row's Notes (a sheet in cells): for people, never read. On the row's own
+            clause, never on one it brings or shows.
     """
 
     behavior: str
@@ -47,6 +49,7 @@ class Clause:
     template: str = ""
     settings: Dict[str, str] = field(default_factory=dict)
     nodes: List[str] = field(default_factory=list)
+    notes: str = ""
 
 
 class _ClauseBookInternal:

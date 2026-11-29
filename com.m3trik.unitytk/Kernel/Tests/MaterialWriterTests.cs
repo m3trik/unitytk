@@ -434,6 +434,82 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(original.GetColor("_Color").a, Is.EqualTo(stored.a), "the original untouched");
         }
 
+        // A full highlight's glow added to a red door read pink (walked 2026-11-28): drawn neutral, the glow reads as its own colour.
+        [Test]
+        public void A_neutral_twin_shows_a_neutral_base_and_its_originals_again_when_not()
+        {
+            var host = RenderPipelineHosts.BuiltIn;
+            Texture2D paint = Map("Paint");
+            var original = Written(new LitSurface { baseColor = new Color(0.8f, 0.1f, 0.1f, 0.9f), baseMap = paint, alpha = LitAlpha.Blend }, host);
+            var twin = Made(MaterialWriter.Twin(original, TwinState.Glowing, host));
+            Color stored = original.GetColor("_Color");
+            MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f), neutral: true);
+            Color neutral = twin.GetColor("_Color");
+            Assert.That((neutral.r, neutral.g, neutral.b), Is.EqualTo((MaterialWriter.NeutralColor.r, MaterialWriter.NeutralColor.g, MaterialWriter.NeutralColor.b)),
+                        "a neutral base");
+            Assert.That(neutral.a, Is.EqualTo(stored.a).Within(1e-5f), "its own opacity kept");
+            Assert.That(twin.GetTexture("_MainTex"), Is.Null, "its map set aside");
+            MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f));
+            Assert.That(twin.GetColor("_Color"), Is.EqualTo(stored).Using(new UnityEngine.TestTools.Utils.ColorEqualityComparer(1e-4f)), "its own colour again");
+            Assert.That(twin.GetTexture("_MainTex"), Is.SameAs(paint), "and its own map");
+            Assert.That(original.GetTexture("_MainTex"), Is.SameAs(paint), "the original untouched");
+        }
+
+        // scripts-a6's frames (2026-11-29): a neutral highlight easing out went grey, then its own colour in one frame. A
+        // neutral base is a share: its colour that far from the original's to the neutral grey, its map kept until it is
+        // wholly neutral (a twin cannot weigh a map: it goes once the colour has).
+        [Test]
+        public void A_twin_part_way_neutral_shows_its_colour_part_way_to_grey_and_keeps_its_map_until_wholly_neutral()
+        {
+            var host = RenderPipelineHosts.BuiltIn;
+            Texture2D paint = Map("Paint");
+            var original = Written(new LitSurface { baseColor = new Color(0.8f, 0.1f, 0.1f, 0.9f), baseMap = paint, alpha = LitAlpha.Blend }, host);
+            var twin = Made(MaterialWriter.Twin(original, TwinState.Glowing, host));
+            Color stored = original.GetColor("_Color");
+            MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f), 0.5f);
+            Color half = twin.GetColor("_Color");
+            Assert.That(half.r, Is.EqualTo((stored.r + MaterialWriter.NeutralColor.r) / 2f).Within(1e-4f), "half way to grey");
+            Assert.That(half.g, Is.EqualTo((stored.g + MaterialWriter.NeutralColor.g) / 2f).Within(1e-4f));
+            Assert.That(half.a, Is.EqualTo(stored.a).Within(1e-5f), "its own opacity kept");
+            Assert.That(twin.GetTexture("_MainTex"), Is.SameAs(paint), "its map kept part way");
+            MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f), 1f);
+            Assert.That(twin.GetTexture("_MainTex"), Is.Null, "wholly neutral: its map set aside");
+            MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f), 0f);
+            Assert.That(twin.GetColor("_Color"), Is.EqualTo(stored).Using(new UnityEngine.TestTools.Utils.ColorEqualityComparer(1e-4f)), "none: its own");
+            Assert.That(twin.GetTexture("_MainTex"), Is.SameAs(paint));
+        }
+
+        // The user, 2026-11-28: a ghost "from the center ... the edges of the door remain somewhat opaque", its inner
+        // geometry optionally hidden. Its twin is the pipeline's Lit wrapped, every value kept; another shader is not wrapped.
+        [Test]
+        public void A_shaped_twin_wears_its_shaders_ghost_every_value_kept_and_a_shader_with_none_fades_evenly()
+        {
+            var host = RenderPipelineHosts.BuiltIn;
+            var original = Written(new LitSurface { baseColor = new Color(0.8f, 0.1f, 0.1f, 1f), baseMap = Map("Paint") }, host);
+            Assert.That(MaterialWriter.Normalized(TwinState.Shaped), Is.EqualTo(TwinState.Shaped | TwinState.Blended),
+                        "a shaped see-through is a blended one");
+            var losses = new List<string>();
+            var shaped = Made(MaterialWriter.Twin(original, TwinState.Shaped, host, losses));
+            Assert.That(shaped.shader.name, Is.EqualTo(MaterialWriter.GhostOf("Standard")), "Standard's ghost");
+            Assert.That(shaped.name, Is.EqualTo("Written (Shaped)"));
+            Assert.That(losses, Is.Empty, string.Join("; ", losses));
+            Assert.That(shaped.GetTexture("_MainTex"), Is.SameAs(original.GetTexture("_MainTex")), "every value its original's");
+            Assert.That(shaped.GetColor("_Color"), Is.EqualTo(original.GetColor("_Color")));
+            Assert.That(shaped.renderQueue, Is.EqualTo((int)RenderQueue.Transparent), "blended by the pipeline's own switch");
+            Assert.That(shaped.GetFloat("_Mode"), Is.EqualTo(2f), "the Standard inspector's Fade");
+            var box = Matrix4x4.Scale(new Vector3(2f, 3f, 4f));
+            MaterialWriter.SetShape(shaped, box, 1.7f, 0.4f, nearest: true);
+            Assert.That((shaped.GetFloat("_GhostRim"), shaped.GetFloat("_GhostFalloff"), shaped.GetFloat("_GhostDepth")),
+                        Is.EqualTo((1.7f, 0.4f, 1f)), "its rim over its middle, its grade's reach, its nearest surface alone");
+            Assert.That(shaped.GetMatrix("_GhostSpace"), Is.EqualTo(box), "its box");
+            Assert.That(original.shader.name, Is.EqualTo("Standard"), "the original untouched");
+
+            var sign = Made(new Material(Shader.Find("Unlit/Color")) { name = "Sign" });
+            var evenly = Made(MaterialWriter.Twin(sign, TwinState.Shaped, host, losses));
+            Assert.That(evenly.shader, Is.SameAs(sign.shader), "a shader it does not wrap is kept");
+            Assert.That(losses, Has.Some.Contains("has no ghost"), "and said");
+        }
+
         [Test]
         public void A_twin_is_one_whether_the_editor_validated_its_original_or_not_and_its_validation_keeps_it()
         {

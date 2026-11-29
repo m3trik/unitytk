@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Manifests;
 using UnityEditor;
@@ -36,6 +39,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         [SerializeField] int _row = -1;
         [SerializeField] bool _wholeRow;  // the row's own values as a whole (a take's), opened from one of its objects
         ScriptableObject _own;  // the object's settings as a working copy, made again from the manifest after a reload (FillForObject)
+        ScriptableObject _family;  // every row's: the family's own values of the shared settings it is unlinked from, a working copy
+        IVisualElementScheduledItem _saveFamily;  // the family's own values kept once a person pauses
         IVisualElementScheduledItem _save;  // the object's settings kept once a person pauses: one edit per pause, not one per keystroke
 
         // How long a pause in changing the object's settings is, in milliseconds, before they are kept (an assessment each time).
@@ -88,6 +93,37 @@ namespace M3trik.Unitytk.Tools.Manifests
                 Keep();  // what was changed just before it closed
             }
             if (_own != null) DestroyImmediate(_own);
+            if (_saveFamily != null)
+            {
+                _saveFamily.Pause();
+                KeepFamily();
+            }
+            if (_family != null) DestroyImmediate(_family);
+        }
+
+        // Keep the family's own values of the shared settings it is unlinked from, as the working copy holds them.
+        void KeepFamily()
+        {
+            _saveFamily = null;
+            Manifest manifest = _owner != null ? _owner.Manifest : null;
+            if (manifest == null || _family == null) return;
+            foreach (string field in _fields)
+                if (!ManifestsActions.IsLinked(manifest, _behavior, field)) _owner.SetShared(_behavior, field, _family);
+        }
+
+        // Link field to the group's value, or unlink it: its own then starts as the group's, so nothing changes until it is edited.
+        void Link(string field, bool link)
+        {
+            if (_owner == null) return;
+            if (_saveFamily != null)
+            {
+                _saveFamily.Pause();
+                KeepFamily();
+            }
+            _owner.SetShared(_behavior, field, link ? null : _settings);
+            if (_family != null) DestroyImmediate(_family);
+            _family = null;
+            Fill();
         }
 
         // Keep the object's settings as the working copy holds them (an edit of the manifest, then an assessment).
@@ -118,8 +154,11 @@ namespace M3trik.Unitytk.Tools.Manifests
                 {
                     string field = _rowFields[i], sheet = i < _rowValues.Length ? _rowValues[i] ?? "" : "";
                     string mine = tune == null ? null : tune.Field(field);
-                    var text = new TextField(ManifestBehaviors.Mark(_behavior)?.FieldLabel(field) ?? ManifestBehaviorAttribute.DefaultLabel(field)) { value = mine ?? sheet, isDelayed = true,
-                        tooltip = sheet.Length > 0 ? $"The sheet: {sheet}" : "The sheet gives none: a row added here needs it." };
+                    string label = ManifestBehaviors.Mark(_behavior)?.FieldLabel(field) ?? ManifestBehaviorAttribute.DefaultLabel(field);
+                    var text = new TextField(label) { value = mine ?? sheet, isDelayed = true,
+                        tooltip = TooltipFormat.Of(label).Says("Its row's own value, over the sheet's.")
+                                               .Row("Sheet", sheet.Length > 0 ? sheet : "none: a row added here needs one")
+                                               .Row("Now", mine != null ? $"{mine} (set here)" : "") };
                     text.RegisterValueChangedCallback(e => _owner.SetRowField(_step, _target, _behavior, field, e.newValue == sheet ? null : e.newValue, _row));
                     root.Add(text);
                 }
@@ -128,10 +167,15 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 root.Add(new Label("Its settings") { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 6 } });
                 var serialized = new SerializedObject(_own);
+                string[] suffix = ManifestBehaviors.Mark(_behavior)?.Suffix ?? new string[0];
                 foreach (string field in _fields)
                 {
                     SerializedProperty property = serialized.FindProperty(field);
-                    if (property != null) root.Add(new PropertyField(property));
+                    if (property == null) continue;
+                    var element = new PropertyField(property);
+                    SettingTips.Put(element, SettingTips.For(type, field, ManifestsActions.SettingOf(manifest, type, field, _step, _target, _row, _behavior),
+                                                             Array.IndexOf(suffix, field) >= 0 ? "Its row's words set it; a value here is this one's alone." : null));
+                    root.Add(element);
                 }
                 root.Bind(serialized);
                 // Kept once a person pauses (a drag or typing changes it at every step), and as the window closes.
@@ -172,6 +216,15 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         void CreateGUI() => Fill();
 
+        // What a shared setting's link says: linked, the group's one value and who else builds by it; unlinked, this one's own.
+        string LinkNote(Manifest manifest, string field, IReadOnlyList<string> by, bool linked)
+        {
+            string me = ManifestLines.BehaviorLabel(ManifestBehaviors.FamilyOf(_behavior));
+            return linked
+                ? $"Linked: the group's value. {ManifestWindow.SharedNote(manifest, field, by)} Click the link to give {me} its own."
+                : $"{me}'s own; the others keep theirs or the group's. Click the link to take the group's value again.";
+        }
+
         // The window's content, in an element of its own under the root: filled again, the old one goes whole, and with it
         // what tracked its settings (a tracker on the root itself outlived a Clear, and two kept every change).
         void Fill()
@@ -205,12 +258,48 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
 
             var serialized = new SerializedObject(_settings);
+            Type kit = _settings.GetType();
+            Manifest manifest = _owner != null ? _owner.Manifest : null;
+            IReadOnlyDictionary<string, IReadOnlyList<string>> shared = ManifestBehaviors.SharedSettings(kit);
+            SerializedObject family = null;  // the family's own values, where it is unlinked from the group's
             foreach (string field in _fields)
             {
-                SerializedProperty property = serialized.FindProperty(field);
-                if (property != null) root.Add(new PropertyField(property));
+                bool isShared = shared.TryGetValue(field, out IReadOnlyList<string> by);
+                bool linked = !isShared || manifest == null || ManifestsActions.IsLinked(manifest, _behavior, field);
+                if (!linked && family == null)
+                {
+                    if (_family == null) _family = ManifestsActions.FamilySettings(manifest, kit, _behavior);
+                    family = new SerializedObject(_family);
+                }
+                SerializedProperty property = (linked ? serialized : family).FindProperty(field);
+                if (property == null) continue;
+                var element = new PropertyField(property);
+                element.BindProperty(property);
+                string note = isShared ? LinkNote(manifest, field, by, linked) : null;
+                SettingTips.Put(element, SettingTips.For(kit, field, ManifestsActions.SettingOf(manifest, kit, field, behavior: _behavior), note));
+                if (!isShared)
+                {
+                    root.Add(element);
+                    continue;
+                }
+                // A shared setting: its link first, a toggle (linked: the group's one value, edited here for every linked behavior).
+                var line = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+                var link = new Button(() => Link(field, !linked)) { tooltip = note, name = "link-" + field };
+                link.style.width = 22;
+                link.style.height = 18;
+                link.style.paddingLeft = link.style.paddingRight = link.style.paddingTop = link.style.paddingBottom = 0;
+                link.Add(new Image { image = EditorGUIUtility.IconContent(linked ? "Linked" : "Unlinked").image, scaleMode = ScaleMode.ScaleToFit });
+                line.Add(link);
+                element.style.flexGrow = 1;
+                line.Add(element);
+                root.Add(line);
             }
-            root.Bind(serialized);
+            if (family != null)
+                root.TrackSerializedObjectValue(family, _ =>
+                {
+                    if (_saveFamily == null) _saveFamily = root.schedule.Execute(KeepFamily);
+                    _saveFamily.ExecuteLater(SaveDelay);
+                });
             root.Add(new Label("Kept in the manifest: every row of this behavior is built by them at the next Build.")
             {
                 style = { whiteSpace = WhiteSpace.Normal, opacity = 0.6f, marginTop = 6 },

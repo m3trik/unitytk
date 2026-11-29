@@ -10,8 +10,10 @@ level down) and clips by their take's name. This holds both, read from the FBX
 
 The objects a sheet's words can name are grouped by their **object name**: a node
 name with its rig and layout suffixes taken off (``DOOR_GRP``, ``DOOR_LOC`` and
-``DOOR_GEO`` are all the object ``DOOR``), each object standing for the top-most
-node of its chain, whose subtree is the object (its geometry, its pivot). Two
+``DOOR_GEO`` are all the object ``DOOR``), each object standing for its **own node**:
+the node of its chain named the object itself (``DOOR`` under its offset group
+``DOOR_GRP``: the node a rig's takes move), where that holds every mesh of the chain,
+else the top-most node of the chain, whose subtree is the object. Two
 separate chains of one object name are two objects, which a phrase alone cannot
 tell apart. That is the tolerant reading's (:meth:`DeliveryIndex.find`); a sheet in
 cells names a node exactly (:meth:`DeliveryIndex.named`): its own name, the end of its
@@ -60,6 +62,34 @@ class _DeliveryIndexInternal:
         import pythontk as ptk
 
         return ptk.SceneStoreBase.is_carrier(path)
+
+    def own_node(self, path: str) -> str:
+        """The node that is the object of the chain *path* tops: the shallowest node at or under *path* named the
+        object itself, ignoring case (``SCREWDRIVER`` in ``SCREWDRIVER_GRP``: the node a rig's takes move and a hand
+        holds), where it holds every node under *path* that wears a material (none known: every one) and no take
+        moves a node above it in the chain (``LCKR_DOOR_LOC``, the door's pivot, over ``LCKR_DOOR``: what moves is
+        named, never a node under it); else *path*.
+
+        Parameters:
+            path: A node's path in this delivery: a chain's top (a group), or any node.
+        """
+        top = path
+        obj = self.name_of(self._leaf(path))
+        if not obj:
+            return top
+        wanted = obj.casefold()
+        named = sorted(
+            (p for p in self.paths if (p == top or p.startswith(top + "|")) and self._leaf(p).casefold() == wanted),
+            key=lambda p: p.count("|"),
+        )
+        if not named:
+            return top
+        own = named[0]
+        meshes = [m for m in self.worn if m == top or m.startswith(top + "|")]
+        if not all(m == own or m.startswith(own + "|") for m in meshes):
+            return top
+        above = [p for p in self._moving if (p == top or p.startswith(top + "|")) and own.startswith(p + "|")]
+        return top if above else own
 
     @classmethod
     def _top_most(cls, paths: List[str]) -> List[str]:
@@ -211,11 +241,14 @@ class DeliveryIndex(_DeliveryIndexInternal):
             tuple(suffixes) if suffixes is not None else SUFFIXES
         )
         self._suffix_rx = self._suffix_pattern(self.suffixes)
+        self._moving = frozenset(p for nodes in self.moved.values() for p in nodes)  # what any take moves
         chains: Dict[str, List[str]] = {}
         for path in self.paths:
             chains.setdefault(self.name_of(path), []).append(path)
         self.objects: Dict[str, Tuple[str, ...]] = {
-            obj: tuple(self._top_most(found)) for obj, found in chains.items() if obj
+            obj: tuple(self.own_node(top) for top in self._top_most(found))
+            for obj, found in chains.items()
+            if obj
         }
         # Built once, so a name is looked up among the nodes that share its last name, never every path.
         self._known = frozenset(self.paths)
@@ -489,7 +522,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         return self._top_most(same or candidates)
 
     def _object(self, node: str) -> List[str]:
-        """The tops of the chains whose object name *node* is (ignoring case; one spelled as written wins)."""
+        """The own nodes of the chains whose object name *node* is (ignoring case; one spelled as written wins)."""
         if node in self.objects:
             return list(self.objects[node])
         return list(self._by_object.get(node.casefold(), []))
@@ -545,7 +578,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         self, path: str, pattern: Optional[str] = None, step: str = ""
     ) -> List[str]:
         """The authored arrows pointing at the node *path*: each object whose name *pattern* matches, its
-        ``part`` group naming *path*'s object (renamed nodes read), by its chain's top; where the pattern
+        ``part`` group naming *path*'s object (renamed nodes read), by its own node; where the pattern
         has a ``step`` group, those for *step* first.
 
         Parameters:

@@ -169,7 +169,7 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
         public void A_cue_added_to_a_models_clip_lands_in_its_events_tab_and_plays_after_the_reimport()
         {
             AssetDatabase.CreateFolder("Assets", "UnitytkAnimationAudioActionsTests");
-            AnimationAudioImporterTests.Wav.Write(Folder + "/door.wav", 1f);
+            Wav.Write(Folder + "/door.wav", 1f);
             AssetDatabase.ImportAsset(Folder + "/door.wav", ImportAssetOptions.ForceSynchronousImport);
             File.WriteAllText(Model, TwoTakeFbx.Write("audio", "{\"version\": 3, \"cues\": []}"),
                               new UTF8Encoding(false));
@@ -194,6 +194,40 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             var again = new OpContext(dryRun: true);
             Assert.That(AnimationAudioActions.AddCue(Outro(), door, 1f, 1.5f, ctx: again), Is.False);
             Assert.That(again.Changes, Is.Empty);
+        }
+
+        // -- Leave ------------------------------------------------------------------------
+
+        [Test]
+        public void A_sound_played_elsewhere_is_left_out_under_any_name_its_delivery_gives_its_bytes()
+        {
+            // User 2026-11-27: the narration echoed. A delivery copies a step's line into its media under the name its take
+            // gives it (a01_grabthekeys.wav) while the task plays the staged file (grab_the_keys_<hash>.wav): left out by
+            // name alone, the copy played over the step's own line.
+            AssetDatabase.CreateFolder("Assets", "UnitytkAnimationAudioActionsTests");
+            Wav.Write(Folder + "/grab_the_keys_0a1b.wav", 1f);
+            File.Copy(Folder + "/grab_the_keys_0a1b.wav", Folder + "/a01_grabthekeys.wav");
+            Wav.Write(Folder + "/door.wav", 0.5f);
+            foreach (string name in new[] { "grab_the_keys_0a1b", "a01_grabthekeys", "door" })
+                AssetDatabase.ImportAsset($"{Folder}/{name}.wav", ImportAssetOptions.ForceSynchronousImport);
+            AudioClip Sound(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>($"{Folder}/{name}.wav");
+            AnimationUtility.SetAnimationEvents(_clip, new[]
+            {
+                new AnimationEvent { time = 0f, functionName = PersistedStrings.PlayAudioFunction, objectReferenceParameter = Sound("a01_grabthekeys") },
+                new AnimationEvent { time = 0.5f, functionName = PersistedStrings.PlayAudioFunction, objectReferenceParameter = Sound("door") },
+            });
+            var delivery = new GameObject("Delivery");
+            AnimationAudioActions.AddPlayer(delivery);
+            var player = delivery.GetComponent<AnimationAudioPlayer>();
+            AudioClip[] line = { Sound("grab_the_keys_0a1b") };
+
+            var dry = new OpContext(dryRun: true);
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, dry), Is.True);
+            Assert.That(player.leave, Is.Empty, "a dry run changes nothing");
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, new OpContext()), Is.True);
+            Assert.That(player.leave, Is.EqualTo(new[] { "a01_grabthekeys", "grab_the_keys_0a1b" }),
+                        "the delivery's copy by its bytes, the line by its name; the door's own sound still plays");
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, new OpContext(dryRun: true)), Is.False, "a second run plans nothing");
         }
 
         // -- AddPlayer --------------------------------------------------------------------

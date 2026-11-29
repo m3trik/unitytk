@@ -173,19 +173,34 @@ namespace M3trik.Unitytk.RenderEffects
         static bool Near(float a, float b) => a == b || Mathf.Approximately(a, b);
 
         /// <summary>
-        /// Put a <see cref="Highlight"/> on <paramref name="node"/> at full intensity (pulsing
-        /// where <paramref name="pulse"/>), switched off unless <paramref name="startEnabled"/>: it
-        /// glows while something enables it (a sequence's step, as it runs). One that has a
+        /// Put a <see cref="Highlight"/> on <paramref name="node"/> (pulsing where <paramref name="pulse"/>),
+        /// switched off unless <paramref name="startEnabled"/>: it glows while something enables it (a
+        /// sequence's step, as it runs). It is made with its mark as given, so a new one needs no
+        /// <see cref="SetMark"/> after it, and a dry run plans what the live run does. One that has a
         /// Highlight gets nothing.
         /// </summary>
         /// <param name="node">The subtree root to light: every renderer under it, a scene object.</param>
         /// <param name="pulse">Swing the glow on its own; off: a steady glow (a light turned on).</param>
         /// <param name="startEnabled">Make it glowing from the start; false: off until something enables it.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="halo">Mark each part with a glow around it (<see cref="Highlight.halo"/>).</param>
+        /// <param name="floor">The least its pulse glows, a share of its peak (<see cref="Highlight.pulseFloor"/>, 0 to 1).</param>
+        /// <param name="intensity">How strongly it lights the parts themselves (<see cref="Highlight.intensity"/>, 0 to 1).</param>
+        /// <param name="color">Its colour, and the dim it pulses down to (<see cref="Highlight.color"/>, <see cref="Highlight.DimOf"/>):
+        /// made so, as its mark is, so a dry run plans no recolouring its live run makes; null: <see cref="Highlight.DefaultColor"/>.</param>
+        /// <param name="ringEdge">Line its ring's inner edge with a thin dark line (<see cref="Highlight.ringEdge"/>; off by default: a plain ring).</param>
+        /// <param name="shape">Its mark's shape where it marks (<see cref="Highlight.shape"/>): by size, a ring or an outline.</param>
+        /// <param name="ringSize">Its ring's least diameter, in metres (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>
+        /// <param name="neutral">Draw the part neutral while it glows on it (<see cref="Highlight.neutral"/>).</param>
+        /// <param name="pulseCount">How many times it pulses, then holds lit (<see cref="Highlight.pulseCount"/>; -1: as long as it is on).</param>
+        /// <param name="ease">How long it takes to fade in and out as it is switched, in seconds (<see cref="Highlight.ease"/>; 0: at once).</param>
         /// <returns>The Highlight; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
-        public static Highlight AddHighlight(GameObject node, bool pulse = true, bool startEnabled = false, OpContext ctx = null)
+        public static Highlight AddHighlight(GameObject node, bool pulse = true, bool startEnabled = false, OpContext ctx = null,
+                                             bool halo = false, float floor = 0f, float intensity = 1f, Color? color = null, bool ringEdge = false,
+                                             MarkShape shape = MarkShape.Auto, float ringSize = 0f, bool neutral = false,
+                                             int pulseCount = EffectRecipeDefaults.PulseCount, float ease = 0f)
         {
             InScene(node);
             Highlight existing = node.GetComponent<Highlight>();
@@ -194,26 +209,116 @@ namespace M3trik.Unitytk.RenderEffects
             if (ctx != null && !ctx.ShouldCreate(key, pulse ? "add a pulsing highlight" : "add a steady glow"))
                 return null;
             Highlight highlight = ctx.AddComponent<Highlight>(node);
-            highlight.intensity = 1f;
+            highlight.intensity = Mathf.Clamp01(intensity);
+            highlight.halo = halo;
+            highlight.shape = shape;
+            if (halo) highlight.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+            highlight.pulseFloor = Mathf.Clamp01(floor);
+            highlight.ringEdge = ringEdge;
+            highlight.ringSize = Mathf.Max(0f, ringSize);
+            highlight.neutral = neutral;
             highlight.pulse = pulse;
+            highlight.pulseCount = Mathf.Max(-1, pulseCount);
+            highlight.ease = Mathf.Max(0f, ease);
+            if (color.HasValue)
+            {
+                highlight.color = color.Value;
+                highlight.colorDim = Highlight.DimOf(color.Value);
+            }
             highlight.enabled = startEnabled;
             ctx.Edited(highlight);
             return highlight;
         }
 
         /// <summary>
-        /// Have <paramref name="glow"/> pulse as long as it is on (<paramref name="loop"/>), or swing once and hold
-        /// steady (<see cref="Highlight.loop"/>). One so already gets nothing.
+        /// Have <paramref name="glow"/> pulse <paramref name="count"/> times, then come up once more and hold lit
+        /// (<see cref="Highlight.pulseCount"/>; -1: as long as it is on). One so already gets nothing.
         /// </summary>
         /// <param name="glow">The highlight (null: planned, nothing to set).</param>
-        /// <param name="loop">Pulse as long as it is on.</param>
+        /// <param name="count">How many times it pulses; below -1 is -1.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
-        public static bool SetLoop(Highlight glow, bool loop, OpContext ctx = null)
+        public static bool SetPulses(Highlight glow, int count, OpContext ctx = null)
         {
-            if (glow == null || glow.loop == loop) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, loop ? "pulse as long as it is on" : "pulse once, then glow steady")) return true;
-            glow.loop = loop;
+            count = Mathf.Max(-1, count);
+            if (glow == null || glow.pulseCount == count) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, PulsesSaid(count))) return true;
+            glow.pulseCount = count;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        // How a pulse count reads in a plan.
+        static string PulsesSaid(int count)
+            => count < 0 ? "pulse as long as it is on" : count == 0 ? "glow lit, steady"
+             : (count == 1 ? "pulse once" : $"pulse {count} times") + ", then stay lit";
+
+        /// <summary>
+        /// Have <paramref name="glow"/> draw its part neutral while it glows on it (<see cref="Highlight.neutral"/>), or over
+        /// the part's own colours. One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
+        /// <param name="neutral">Draw the part neutral while it glows.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetNeutral(Highlight glow, bool neutral, OpContext ctx = null)
+        {
+            if (glow == null || glow.neutral == neutral) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, neutral ? "draw its part neutral while it glows" : "glow over its part's own colours")) return true;
+            glow.neutral = neutral;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        /// <summary>
+        /// Have <paramref name="glow"/>'s ring stand at least <paramref name="size"/> metres across
+        /// (<see cref="Highlight.ringSize"/>; 0: hugging its part). One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
+        /// <param name="size">The ring's least diameter, in metres; below 0 is 0.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetRingSize(Highlight glow, float size, OpContext ctx = null)
+        {
+            size = Mathf.Max(0f, size);
+            if (glow == null || Mathf.Approximately(glow.ringSize, size)) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, size > 0f ? $"its ring at least {size:0.###} m across" : "its ring hugging its part")) return true;
+            glow.ringSize = size;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        /// <summary>
+        /// Have <paramref name="glow"/>'s ring lined inside with a thin dark edge (<paramref name="edge"/>), or not
+        /// (<see cref="Highlight.ringEdge"/>). One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
+        /// <param name="edge">Line the ring's inner edge.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetRingEdge(Highlight glow, bool edge, OpContext ctx = null)
+        {
+            if (glow == null || glow.ringEdge == edge) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, edge ? "line its ring with a dark edge" : "its ring without a dark edge")) return true;
+            glow.ringEdge = edge;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        /// <summary>
+        /// Have <paramref name="glow"/> fade in and out over <paramref name="seconds"/> as it is switched (<see cref="Highlight.ease"/>;
+        /// 0: at once). One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">A highlight (null: nothing).</param>
+        /// <param name="seconds">How long it takes to come and go.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetEase(Highlight glow, float seconds, OpContext ctx = null)
+        {
+            seconds = Mathf.Max(0f, seconds);
+            if (glow == null || Mathf.Approximately(glow.ease, seconds)) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, $"fade in and out over {seconds:0.##} s")) return true;
+            glow.ease = seconds;
             ctx.Edited(glow);
             return true;
         }
@@ -233,6 +338,86 @@ namespace M3trik.Unitytk.RenderEffects
             glow.pulse = pulse;
             ctx.Edited(glow);
             return true;
+        }
+
+        /// <summary>
+        /// Have <paramref name="glow"/> mark its parts with a glow around them (<see cref="Highlight.halo"/>) in
+        /// <paramref name="shape"/> (<see cref="Highlight.shape"/>), keep its pulse's low point at <paramref name="floor"/> of its
+        /// peak (<see cref="Highlight.pulseFloor"/>, 0 to 1), and light the parts themselves at <paramref name="intensity"/>
+        /// (<see cref="Highlight.intensity"/>, 0 to 1). A mark holds its outline's shader (<see cref="Highlight.outlineShader"/>),
+        /// so a player build keeps it. One so already gets nothing.
+        /// </summary>
+        /// <param name="glow">The highlight (null: planned, nothing to set).</param>
+        /// <param name="halo">Mark each part with a glow around it, so a small one reads from afar.</param>
+        /// <param name="floor">The least its pulse glows, a share of its peak; 0 dims to nothing.</param>
+        /// <param name="intensity">How strongly it lights the parts themselves.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="shape">Its mark's shape where it marks: by size, a ring or an outline.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetMark(Highlight glow, bool halo, float floor, float intensity, OpContext ctx = null, MarkShape shape = MarkShape.Auto)
+        {
+            floor = Mathf.Clamp01(floor);
+            intensity = Mathf.Clamp01(intensity);
+            if (glow == null || (glow.halo == halo && glow.shape == shape && Mathf.Approximately(glow.pulseFloor, floor)
+                                 && Mathf.Approximately(glow.intensity, intensity) && (!halo || glow.outlineShader != null))) return false;
+            if (ctx != null && !ctx.ShouldChange(glow, "mark its parts as its settings say")) return true;
+            glow.halo = halo;
+            glow.shape = shape;
+            if (halo && glow.outlineShader == null) glow.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+            glow.pulseFloor = floor;
+            glow.intensity = intensity;
+            ctx.Edited(glow);
+            return true;
+        }
+
+        /// <summary>
+        /// Give <paramref name="node"/>'s Highlight a look it takes each time the look is enabled (<see cref="HighlightLook"/>:
+        /// how it marks, <paramref name="halo"/> and <paramref name="shape"/>, and its <paramref name="color"/>), made
+        /// switched off unless <paramref name="startEnabled"/>: what a step enables as it starts, where the steps that
+        /// highlight one part mark it differently. Once per look: one there already is returned. A look that marks holds the
+        /// outline's shader on the Highlight, so a player build keeps it.
+        /// </summary>
+        /// <param name="node">The object holding the Highlight, made or planned by this run (<see cref="AddHighlight"/>).</param>
+        /// <param name="halo">Mark the part instead of glowing on it.</param>
+        /// <param name="shape">The mark's shape where it marks.</param>
+        /// <param name="color">Its colour, the dim one with it.</param>
+        /// <param name="ringSize">Its ring's least diameter, in metres (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>
+        /// <param name="neutral">Draw the part neutral while it glows on it (<see cref="Highlight.neutral"/>).</param>
+        /// <param name="startEnabled">Make it switched on; false: off, for something to enable.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="pulseCount">How many times it pulses from when it is enabled, then holds lit (<see cref="Highlight.pulseCount"/>; -1: as long as it is on).</param>
+        /// <returns>The look; null in a dry run that would make one.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene, or has no Highlight, made or planned.</exception>
+        public static HighlightLook AddLook(GameObject node, bool halo, MarkShape shape, Color color, float ringSize = 0f, bool neutral = false,
+                                            bool startEnabled = false, OpContext ctx = null, int pulseCount = EffectRecipeDefaults.PulseCount)
+        {
+            InScene(node);
+            Highlight glow = node.GetComponent<Highlight>();
+            if (glow == null && !ctx.Planned("create", OpContextEdits.Key(node, typeof(Highlight))))
+                throw new ArgumentException($"'{node.name}' has no Highlight to give a look: add it first (AddHighlight)", nameof(node));
+            pulseCount = Mathf.Max(-1, pulseCount);
+            foreach (HighlightLook existing in node.GetComponents<HighlightLook>())
+                if (existing.halo == halo && existing.shape == shape && existing.color == color && Mathf.Approximately(existing.ringSize, ringSize)
+                    && existing.neutral == neutral && existing.pulseCount == pulseCount) return existing;
+            ringSize = Mathf.Max(0f, ringSize);
+            string said = (halo ? shape == MarkShape.Auto ? "marked around" : shape == MarkShape.Ring ? "ringed" : "outlined" : "glowing itself")
+                          + " #" + ColorUtility.ToHtmlStringRGB(color) + (ringSize > 0f ? $" at least {ringSize:0.###} m across" : "")
+                          + (neutral ? " over a neutral base" : "") + (pulseCount >= 0 ? ", " + PulsesSaid(pulseCount) : "");
+            string key = $"{OpContextEdits.Key(node, typeof(HighlightLook))} {said}";
+            if (ctx.Planned("create", key)) return null;
+            if (ctx != null && !ctx.ShouldCreate(key, $"look {said} when enabled")) return null;
+            HighlightLook added = ctx.AddComponent<HighlightLook>(node);
+            added.halo = halo;
+            added.shape = shape;
+            added.color = color;
+            added.ringSize = ringSize;
+            added.neutral = neutral;
+            added.pulseCount = pulseCount;
+            added.enabled = startEnabled;
+            if (halo && glow != null && glow.outlineShader == null) glow.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+            ctx.Edited(added);
+            return added;
         }
 
         /// <summary>
@@ -273,26 +458,38 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>
         /// Put a <see cref="FadeTo"/> on <paramref name="node"/>, switched off unless
         /// <paramref name="startEnabled"/>, that fades its <see cref="Fade"/> (added where it has
-        /// none, starting at the other end: hidden for a fade in) to <paramref name="alpha"/> each
-        /// time something enables it (a sequence's step, as it starts or ends). One fading to
-        /// <paramref name="alpha"/> already gets nothing.
+        /// none, hidden for a fade in and shown for any other: a fade out, a ghost's see-through) to <paramref name="alpha"/> each
+        /// time something enables it (a sequence's step, as it starts or ends), its see-through shaped as
+        /// <paramref name="rim"/>, <paramref name="falloff"/> and <paramref name="inside"/> say (<see cref="FadeTo.Shaped"/>;
+        /// the defaults: even). One fading to <paramref name="alpha"/> with that shape already gets nothing.
         /// </summary>
         /// <param name="node">The subtree root to fade, a scene object.</param>
         /// <param name="alpha">The opacity it fades to: 0 a fade out, 1 a fade in.</param>
         /// <param name="seconds">How long it takes (default: the effect recipe's fade, <see cref="FadeTo.DefaultSeconds"/>).</param>
         /// <param name="startEnabled">Make it fading as the scene starts; false: off until something enables it.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <param name="rim">The share of the fade its rim takes (<see cref="FadeTo.rim"/>): 1 even; below 1 the rim keeps
+        /// more of its opacity than the middle (<see cref="Fade.RimFor"/> gives it from the rim's opacity).</param>
+        /// <param name="falloff">How far in from the rim the grade reaches, a share of the way to the middle.</param>
+        /// <param name="inside">Show the surfaces behind its nearest while see-through; false: its nearest alone.</param>
         /// <returns>The FadeTo; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static FadeTo AddFadeTo(GameObject node, float alpha, float seconds = FadeTo.DefaultSeconds, bool startEnabled = false,
-                                       OpContext ctx = null)
+                                       OpContext ctx = null, float rim = 1f, float falloff = Fade.DefaultFalloff, bool inside = true)
         {
             InScene(node);
             alpha = Mathf.Clamp01(alpha);
-            string key = $"{OpContextEdits.Key(node, typeof(FadeTo))} {alpha.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+            rim = Mathf.Max(0f, rim);
+            falloff = Mathf.Clamp01(falloff);
+            bool shaped = Fade.IsShaped(rim, inside);
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            string key = $"{OpContextEdits.Key(node, typeof(FadeTo))} {alpha.ToString(invariant)}";
+            if (shaped) key += $" rim {rim.ToString("0.###", invariant)} falloff {falloff.ToString("0.###", invariant)}{(inside ? "" : " nearest")}";
             foreach (FadeTo fading in node.GetComponents<FadeTo>())
-                if (Mathf.Approximately(fading.alpha, alpha)) return fading;
+                if (Mathf.Approximately(fading.alpha, alpha) && fading.Shaped == shaped
+                    && (!shaped || (Mathf.Approximately(fading.rim, rim) && Mathf.Approximately(fading.falloff, falloff) && fading.inside == inside)))
+                    return fading;
             if (ctx.Planned("create", key)) return null;
             string fadeKey = OpContextEdits.Key(node, typeof(Fade));
             if (node.GetComponent<Fade>() == null && !ctx.Planned("create", fadeKey))
@@ -300,18 +497,25 @@ namespace M3trik.Unitytk.RenderEffects
                 if (ctx == null || ctx.ShouldCreate(fadeKey, "add a Fade"))
                 {
                     Fade fade = ctx.AddComponent<Fade>(node);
-                    fade.alpha = 1f - alpha;
+                    fade.alpha = alpha >= 1f ? 0f : 1f;  // hidden before a fade in; shown before a fade out or a ghost
                     ctx.Edited(fade);
                 }
             }
-            if (ctx != null && !ctx.ShouldCreate(key, alpha > 0f ? "fade it in when enabled" : "fade it out when enabled")) return null;
+            string action = (alpha > 0f ? "fade it in when enabled" : "fade it out when enabled") + (shaped ? ShapedFade : "");
+            if (ctx != null && !ctx.ShouldCreate(key, action)) return null;
             FadeTo added = ctx.AddComponent<FadeTo>(node);
             added.alpha = alpha;
             added.seconds = Mathf.Max(0f, seconds);
+            added.rim = rim;
+            added.falloff = falloff;
+            added.inside = inside;
             added.enabled = startEnabled;
             ctx.Edited(added);
             return added;
         }
+
+        // What a FadeTo that shapes its see-through adds to its plan's line: the twins it asks for (PlannedShaped).
+        const string ShapedFade = ", its see-through shaped";
 
         const string ExemptAction = "leave it out of the effects above it";
 
@@ -359,12 +563,19 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="state">One of the track's state names.</param>
         /// <param name="startEnabled">Switch as the scene starts; false: off until something enables it.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="flash">Seconds per flash of the state (<see cref="EmissionStateSwitch.flash"/>); 0: steady. A
+        /// switch per state and flash.</param>
+        /// <param name="flashIntensity">How bright a flash is while lit, a multiple of the state's light
+        /// (<see cref="EmissionStateSwitch.flashIntensity"/>); only a flash has one.</param>
         /// <returns>The switch; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="track"/> is null.</exception>
         /// <exception cref="ArgumentException">Its object is not in a scene, or the track has no state <paramref name="state"/> (its states named).</exception>
         public static EmissionStateSwitch AddStateSwitch(EmissionTrack track, string state, bool startEnabled = false,
-                                                         OpContext ctx = null)
+                                                         OpContext ctx = null, float flash = 0f,
+                                                         float flashIntensity = EmissionStateSwitch.DefaultFlashIntensity)
         {
+            flash = Mathf.Max(0f, flash);
+            flashIntensity = flash > 0f ? Mathf.Max(0f, flashIntensity) : EmissionStateSwitch.DefaultFlashIntensity;  // steady: none
             if (track == null) throw new ArgumentNullException(nameof(track), "name an Emission Track");
             InScene(track.gameObject);
             if (!track.states.Exists(s => string.Equals(s.name, state, StringComparison.Ordinal)))
@@ -372,12 +583,15 @@ namespace M3trik.Unitytk.RenderEffects
                                             (track.states.Count > 0 ? string.Join(", ", track.states.ConvertAll(s => s.name)) : "none"),
                                             nameof(state));
             foreach (EmissionStateSwitch existing in track.GetComponents<EmissionStateSwitch>())
-                if (string.Equals(existing.state, state, StringComparison.Ordinal)) return existing;
-            string key = $"{OpContextEdits.Key(track.gameObject, typeof(EmissionStateSwitch))} {state}";
+                if (string.Equals(existing.state, state, StringComparison.Ordinal) && Mathf.Approximately(existing.flash, flash)
+                    && (flash <= 0f || Mathf.Approximately(existing.flashIntensity, flashIntensity))) return existing;
+            string key = $"{OpContextEdits.Key(track.gameObject, typeof(EmissionStateSwitch))} {StateKey(state, flash, flashIntensity)}";
             if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, $"switch it to '{state}' when enabled")) return null;
+            if (ctx != null && !ctx.ShouldCreate(key, $"switch it to {Said(state, flash, flashIntensity)} when enabled")) return null;
             EmissionStateSwitch added = ctx.AddComponent<EmissionStateSwitch>(track.gameObject);
             added.state = state;
+            added.flash = flash;
+            added.flashIntensity = flashIntensity;
             added.enabled = startEnabled;
             ctx.Edited(added);
             return added;
@@ -498,11 +712,26 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it planned the switch now.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="track"/> is null.</exception>
-        public static bool AddStateSwitch(PlannedObject track, string state, OpContext ctx = null)
+        /// <param name="flash">Seconds per flash of the state; 0: steady.</param>
+        /// <param name="flashIntensity">How bright a flash is while lit, a multiple of the state's light.</param>
+        public static bool AddStateSwitch(PlannedObject track, string state, OpContext ctx = null, float flash = 0f,
+                                          float flashIntensity = EmissionStateSwitch.DefaultFlashIntensity)
         {
             if (track == null) throw new ArgumentNullException(nameof(track), "name the planned track");
-            return ctx.PlanCreate($"{track.Path}/{nameof(EmissionStateSwitch)} {state}", $"switch it to '{state}' when enabled");  // the key its live run asks by
+            flash = Mathf.Max(0f, flash);
+            flashIntensity = flash > 0f ? Mathf.Max(0f, flashIntensity) : EmissionStateSwitch.DefaultFlashIntensity;
+            return ctx.PlanCreate($"{track.Path}/{nameof(EmissionStateSwitch)} {StateKey(state, flash, flashIntensity)}",
+                                  $"switch it to {Said(state, flash, flashIntensity)} when enabled");  // the key its live run asks by
         }
+
+        // A switch's key beside its object's: its state, and its flash and the flash's intensity where it flashes.
+        static string StateKey(string state, float flash, float intensity)
+            => flash > 0f ? $"{state} flash {Number(flash)} x{Number(intensity)}" : state;
+
+        static string Number(float value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        static string Said(string state, float flash, float intensity)
+            => flash > 0f ? $"'{state}', flashing every {Number(flash)} s at {Number(intensity)}x its light" : $"'{state}'";
 
         const string TrackAction = "an emission track for the material it emits with, with the default states";
 
@@ -675,9 +904,21 @@ namespace M3trik.Unitytk.RenderEffects
                     states |= TwinState.Blended;
                 if (node.GetComponent<Highlight>() == null && ctx.Planned("create", OpContextEdits.Key(node.gameObject, typeof(Highlight))))
                     states |= TwinState.Glowing;
+                if (PlannedShaped(node, ctx)) states |= TwinState.Shaped;
                 if (states != 0) unmade[node] = states;
             }
             return unmade;
+        }
+
+        // Whether the dry run planned node a FadeTo that shapes its see-through (AddFadeTo's line, its shape said).
+        static bool PlannedShaped(Transform node, OpContext ctx)
+        {
+            string fadeTo = OpContextEdits.Key(node.gameObject, typeof(FadeTo)) + " ";
+            foreach (Core.Change change in ctx.Changes)
+                if (change.kind == "create" && change.action != null && change.action.EndsWith(ShapedFade, StringComparison.Ordinal)
+                    && change.target != null && change.target.StartsWith(fadeTo, StringComparison.Ordinal))
+                    return true;
+            return false;
         }
 
         // A table or twin a person's action may write: the project's own, not a model's import.

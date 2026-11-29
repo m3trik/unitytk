@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using M3trik.Unitytk.Core;
 using NUnit.Framework;
@@ -226,6 +227,20 @@ namespace M3trik.Unitytk.Kernel.Tests
             none.Raise("unity.test.found", "Found one.", location: "Assets/a.fbx");
             LogAssert.Expect(LogType.Log, "unitytk: Noted.");
             none.Raise("unity.test.noted", "Noted.", "info");
+        }
+
+        // A Manifest window notice that names its fix offers it (2026-11-28): the button runs the call an agent would make.
+        [Test]
+        public void An_issues_fix_is_the_operation_it_names_run_with_its_arguments()
+        {
+            var fix = new OpCall { op = "unity.csharp.exec", args = new Dictionary<string, object> { ["code"] = "return 2 + 3;" } };
+            var none = new OpCall { op = "unity.nothing.here", args = new Dictionary<string, object>() };
+            Assert.That(OpContextEdits.CanFix(fix), Is.True, "an operation this editor has");
+            Assert.That(OpContextEdits.CanFix(none), Is.False, "one it has not: no Fix offered");
+            Assert.That(OpContextEdits.CanFix(null), Is.False);
+            var ran = (IDictionary<string, object>)new OpContext().Fix(fix);
+            Assert.That(ran["value"], Is.EqualTo(5), "run with its arguments");
+            Assert.Throws<System.ArgumentException>(() => new OpContext().Fix(none));
         }
     }
 }

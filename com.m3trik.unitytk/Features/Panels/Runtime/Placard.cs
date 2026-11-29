@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
 using UnityEngine.Events;
@@ -22,7 +23,7 @@ namespace M3trik.Unitytk.Panels
     /// the windows' shared frame) it swings around the eyes as the pointer moves sideways and rises or
     /// lowers as it moves up or down (<see cref="Drag"/>), and later content keeps that spot, turned with
     /// the eyes; a bare arrow in its corner (<see cref="collapsible"/>) folds it to its heading
-    /// (<see cref="Collapse"/>). It is
+    /// (<see cref="Collapse"/>). A new page fades in over <see cref="fade"/>, its content there at once. It is
     /// pressed as any world-space panel is: a pointer through the camera, a headset's
     /// controller through the XR Interaction Toolkit's UI Toolkit support.
     /// </summary>
@@ -56,6 +57,10 @@ namespace M3trik.Unitytk.Panels
         public const string CollapsedClass = "placard--collapsed";
         /// <summary>The class the key pad's Enter button carries besides <see cref="KeyClass"/>.</summary>
         public const string EnterClass = "placard-key--enter";
+        /// <summary>The class a choice that was wrong carries besides <see cref="ChoiceClass"/> (it is not chosen again).</summary>
+        public const string WrongClass = "placard-choice--wrong";
+        /// <summary>The class a right choice carries once a wrong one asked for it to be marked (<see cref="Revealed"/>).</summary>
+        public const string RightClass = "placard-choice--right";
         /// <summary>The <see cref="pixelsPerMetre"/> of a window just made: the package's world panel settings' (a pixel is a millimetre).</summary>
         public const float DefaultPixelsPerMetre = 1000f;
 
@@ -92,6 +97,13 @@ namespace M3trik.Unitytk.Panels
         [Tooltip("What its fold arrow shows and says.")]
         public WindowFold fold = new WindowFold("Fold to its heading");
 
+        /// <summary>The <see cref="fade"/> of a placard just made, in seconds: a page change read as one, never waited on.</summary>
+        public const float DefaultFade = 0.2f;
+
+        [Tooltip("How long a new page takes to fade in, in seconds, its content there at once (0: at once).")]
+        [Min(0f)]
+        public float fade = DefaultFade;
+
         [Tooltip("The key pad's button that sends what was keyed in.")]
         public string enterLabel = "Enter";
 
@@ -106,8 +118,16 @@ namespace M3trik.Unitytk.Panels
         readonly List<string> _items = new List<string>();
         readonly HashSet<string> _ticked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly List<Transform> _keepClear = new List<Transform>();
+        readonly HashSet<string> _wrong = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // the choices replied to
+        readonly HashSet<string> _right = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // the content's right choices
+        bool _reveal;  // a wrong choice marks the right ones
+        float _hung = -1f;  // how far its top stood over its transform as it was last placed: placed again as its content grows or shrinks
         Vector3? _spot;  // the shown content's own spot (its page's), in place of offset
+        Transform _at;  // the shown content's own place in the scene (its page's), in place of either
+        Vector3 _ownScale;  // its size as made; at a spot of its own nearer than its offset, smaller by as much
+        bool _ownScaleKnown;
         bool _stale = true;
+        float _fadeSince = -1f;  // when the page shown now began to fade in (unscaled seconds); below 0: shown whole
 
         /// <summary>What the content shown asks the user to act on, which the placard keeps from covering.</summary>
         public IReadOnlyList<Transform> KeepClear => _keepClear;
@@ -158,6 +178,19 @@ namespace M3trik.Unitytk.Panels
         /// <summary>The text shown.</summary>
         public string Text { get; private set; } = "";
 
+        /// <summary>
+        /// What it says back, under the text, while the content stays: a wrong answer's reply ("Try again"), a part selected
+        /// without its tool (<see cref="Tell"/>). The text stays, so the question asked is still read.
+        /// </summary>
+        public string Feedback { get; private set; } = "";
+
+        /// <summary>Whether the right choices are marked: a wrong one was chosen, and the content asks for it.</summary>
+        public bool Revealed { get; private set; }
+
+        /// <summary>Whether <paramref name="choice"/> was chosen and replied to (a wrong answer): it is marked, and not chosen again.</summary>
+        /// <param name="choice">A choice's label (ignoring case).</param>
+        public bool IsWrong(string choice) => choice != null && _wrong.Contains(choice);
+
         /// <summary>The choices offered, in order.</summary>
         public IReadOnlyList<string> Choices => _choices;
 
@@ -200,15 +233,30 @@ namespace M3trik.Unitytk.Panels
         /// <param name="keepClear">What the user is to act on, which the placard keeps from covering; null: nothing.</param>
         /// <param name="spot">Where it comes up for this content, as <see cref="offset"/> is (a page placed clear
         /// of the scene from where its step stands the user); null: <see cref="offset"/>, mirrored where that covers less.</param>
+        /// <param name="at">Its place in the scene for this content, facing as it faces (a page's spot placed for its step),
+        /// over <paramref name="spot"/>; it comes up there even where <see cref="follow"/> is off. Null: none.</param>
+        /// <param name="right">Of the choices, the right ones (a question's answer); null: none named.</param>
+        /// <param name="reveal">Mark the right choices once a wrong one is chosen (the answer shown); false: the user tries again unaided.</param>
         public void Show(string heading, string text, IReadOnlyList<string> choices, UnityEngine.Object by = null,
                          string keys = null, IReadOnlyDictionary<string, string> replies = null,
-                         IReadOnlyList<Transform> keepClear = null, Vector3? spot = null)
+                         IReadOnlyList<Transform> keepClear = null, Vector3? spot = null, Transform at = null,
+                         IEnumerable<string> right = null, bool reveal = false)
         {
+            Feedback = "";
+            Revealed = false;
+            _wrong.Clear();
+            _right.Clear();
+            if (right != null)
+                foreach (string each in right)
+                    if (!string.IsNullOrEmpty(each)) _right.Add(each);
+            _reveal = reveal;
             _spot = spot;
+            _at = at;
             _keepClear.Clear();
             if (keepClear != null)
                 foreach (Transform each in keepClear)
                     if (each != null) _keepClear.Add(each);
+            bool fresh = by == null || by != ShownBy;  // a new page fades in; the same one shown again (its choices revealed) does not
             Heading = heading ?? "";
             Text = text ?? "";
             _choices.Clear();
@@ -223,7 +271,25 @@ namespace M3trik.Unitytk.Panels
                     if (!string.IsNullOrEmpty(reply.Key)) _replies[reply.Key] = reply.Value ?? "";
             ShownBy = by;
             Refresh();
-            if (follow) Place();
+            if (follow || _at != null) Place();
+            if (fresh && fade > 0f && Switching.Eases())
+            {
+                _fadeSince = Time.unscaledTime;
+                Opacity(0f);
+            }
+        }
+
+        /// <summary>Whether the page shown now is still fading in.</summary>
+        public bool Fading => _fadeSince >= 0f;
+
+        /// <summary>How opaque a page is <paramref name="seconds"/> after it began to fade in over <paramref name="fade"/>: 0 to 1, eased.</summary>
+        public static float FadeAt(float seconds, float fade) => fade > 0f ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(seconds / fade)) : 1f;
+
+        // The document's opacity.
+        void Opacity(float opacity)
+        {
+            VisualElement root = GetComponent<UIDocument>().rootVisualElement;
+            if (root != null) root.style.opacity = opacity;
         }
 
         /// <summary>Show nothing, unless <paramref name="by"/> names something other than what put the content there.</summary>
@@ -231,10 +297,17 @@ namespace M3trik.Unitytk.Panels
         public void Clear(UnityEngine.Object by = null)
         {
             if (by != null && by != ShownBy) return;
-            Heading = Text = Keys = Entry = "";
+            Heading = Text = Keys = Entry = Feedback = "";
+            Revealed = false;
+            _wrong.Clear();
+            _right.Clear();
             _choices.Clear();
             _replies.Clear();
             ShownBy = null;
+            _at = null;
+            if (_fadeSince >= 0f) Opacity(1f);
+            _fadeSince = -1f;
+            if (_ownScaleKnown) transform.localScale = _ownScale;  // made smaller at a near spot: its own size again (never saved so)
             Refresh();
         }
 
@@ -313,6 +386,7 @@ namespace M3trik.Unitytk.Panels
             foreach (string choice in _choices)
             {
                 if (!string.Equals(choice, label, StringComparison.OrdinalIgnoreCase)) continue;
+                if (_wrong.Contains(choice)) return false;  // answered wrong already: not offered again
                 UnityEngine.Object by = ShownBy;
                 onChosen.Invoke(choice);
                 Reply(choice, by);
@@ -322,32 +396,71 @@ namespace M3trik.Unitytk.Panels
         }
 
         /// <summary>
-        /// Say <paramref name="text"/> in place of the text while what it shows stays, until the content
-        /// changes: a reply to something the user did (a part selected without the tool it needs).
+        /// Say <paramref name="text"/> under the text (<see cref="Feedback"/>) while what it shows stays, until the content
+        /// changes: a reply to something the user did (a part selected without the tool it needs). The text stays, so
+        /// what the step asks is still read.
         /// </summary>
         /// <param name="text">What to say; empty says nothing.</param>
         public void Tell(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
-            Text = text;
+            Feedback = text;
             Refresh();
         }
 
-        // A reply to label, shown in place of the text while the content that offered it stays.
+        // A reply to label, said under the text while the content that offered it stays: the choice is marked wrong and not
+        // offered again, and the right ones are marked where the content asks for it.
         void Reply(string label, UnityEngine.Object by)
         {
             if (ShownBy != by || !_replies.TryGetValue(label, out string reply)) return;
-            Text = reply;
+            Feedback = reply;
+            _wrong.Add(label);
+            if (_reveal && _right.Count > 0) Revealed = true;
             Refresh();
         }
 
+        // At a spot of its own nearer the eyes than its offset (a page placed in close by the scene: a user standing at the
+        // cabinet), smaller by as much, the same angle in the view as at its offset; else its own size.
+        void Sized(Transform from)
+        {
+            if (!_ownScaleKnown)
+            {
+                _ownScale = transform.localScale;
+                _ownScaleKnown = true;
+            }
+            float far = offset.magnitude;  // its own offset: where a page stands full size (a page's own spot is often the near one)
+            float share = _at == null || from == null || far < 1e-4f ? 1f
+                        : Mathf.Clamp(Vector3.Distance(from.position, transform.position) / far, 0.3f, 1f);
+            transform.localScale = _ownScale * share;
+        }
+
         /// <summary>
-        /// Bring the placard up at <see cref="offset"/> from the eyes, turned with their heading, facing
-        /// them; mirrored left to right where that covers fewer of what it keeps clear of.
+        /// Bring the placard up at the shown content's place in the scene, facing as it faces (its page's
+        /// <see cref="PlacardPage.at"/>: a spot placed for its step); else at <see cref="offset"/> from the eyes,
+        /// turned with their heading, facing them, mirrored left to right where that covers fewer of what it keeps
+        /// clear of. A spot the user dragged it to holds, around the eyes, either way.
         /// </summary>
         public void Place()
         {
             Transform from = Eyes;
+            if (_at != null && from != null && (Swing != 0f || Lift != 0f))
+            {
+                Pose dragged = _frame.Beside(from.position, _at.position, _at.rotation);
+                transform.SetPositionAndRotation(dragged.position, dragged.rotation);
+                Sized(from);
+                Hang();
+                Physics.SyncTransforms();
+                return;
+            }
+            if (_at != null)
+            {
+                transform.SetPositionAndRotation(_at.position, _at.rotation);
+                Sized(from);
+                Hang();
+                Physics.SyncTransforms();  // its collider where it now is, for a click this very frame
+                return;
+            }
+            Sized(null);  // before the eyes: its own size
             if (from == null) return;
             Quaternion turn = WindowFrame.Heading(from);
             Vector3 side = _spot ?? offset;
@@ -358,8 +471,26 @@ namespace M3trik.Unitytk.Panels
                 side = mirrored;
             Pose pose = _frame.Beside(from.position, from.position + turn * side, turn);
             transform.SetPositionAndRotation(pose.position, pose.rotation);
+            Hang();
             Physics.SyncTransforms();  // its collider where it now is, for a click this very frame
         }
+
+        // Hang it from its top edge: the spot it was just put at is the middle of a typical placard (DefaultHalfExtents, the
+        // box a page's spot is cleared for), and its top stays at that box's top whatever its content's height, so a heading
+        // and a list under it keep their place as the page below them changes (centred on the spot, each page's height moved
+        // them). A page no taller than the box stays inside it.
+        void Hang()
+        {
+            float share = _ownScaleKnown && _ownScale.y != 0f ? transform.localScale.y / _ownScale.y : 1f;
+            float top = DefaultHalfExtents.y * share;  // a typical placard's top over the spot, at the size it has here
+            _hung = Top(top);
+            transform.position += transform.up * (top - _hung);
+        }
+
+        // How far its top edge stands over its transform, in metres: its collider's (the document's rect, as it is laid
+        // out); none laid out yet: typical, the top it hangs from, so it stands as placed.
+        float Top(float typical)
+            => TryGetComponent(out BoxCollider box) && box.size.y > 0f ? (box.center.y + box.size.y * 0.5f) * transform.lossyScale.y : typical;
 
         // How many of what it keeps clear of the placard would hide from the eyes, standing at at.
         int Covered(Vector3 eyes, Vector3 at)
@@ -396,10 +527,18 @@ namespace M3trik.Unitytk.Panels
             WindowFrame.PutOnLayer(gameObject, windowLayer);
         }
 
-        /// <summary>Unity's: the content put on a tree that was not there yet.</summary>
+        /// <summary>Unity's: the content put on a tree that was not there yet; and, its height changed since it was placed (a
+        /// page laid out, a reply said), placed again so its top stays where it was (<see cref="Place"/>).</summary>
         protected virtual void LateUpdate()
         {
             if (_stale) Refresh();
+            if (_fadeSince >= 0f)
+            {
+                float since = Time.unscaledTime - _fadeSince;
+                Opacity(FadeAt(since, fade));
+                if (since >= fade) _fadeSince = -1f;
+            }
+            if (_hung >= 0f && (follow || _at != null) && Mathf.Abs(Top(_hung) - _hung) > 1e-4f) Place();
         }
 
         // Put the content on the document's tree; stale until Render finds its elements there.
@@ -427,6 +566,11 @@ namespace M3trik.Unitytk.Panels
             heading.text = Heading;
             text.text = Text;
             text.style.display = Text.Length > 0 && !Collapsed ? DisplayStyle.Flex : DisplayStyle.None;
+            if (root.Q<Label>("feedback") is Label feedback)  // a layout of a subclass's own may leave it out
+            {
+                feedback.text = Feedback;
+                feedback.style.display = Feedback.Length > 0 && !Collapsed ? DisplayStyle.Flex : DisplayStyle.None;
+            }
             _frame.Bind(root.Q("placard") ?? root, movable, collapsible, Drag, Collapse, fold);
             choices.Clear();
             for (int i = 0; i < _choices.Count; i++)
@@ -435,16 +579,22 @@ namespace M3trik.Unitytk.Panels
                 // Named by its place, not its label: a label is any text (spaces, a second choice of the same words).
                 var button = new Button(() => Choose(label)) { text = label, name = $"choice-{i}" };
                 button.AddToClassList(ChoiceClass);
+                if (_wrong.Contains(label))
+                {
+                    button.AddToClassList(WrongClass);
+                    button.SetEnabled(false);  // answered wrong: not to be chosen again
+                }
+                else if (Revealed && _right.Contains(label)) button.AddToClassList(RightClass);
                 choices.Add(button);
             }
             RenderKeys(root);
             RenderList(root);
             choices.style.display = Collapsed ? DisplayStyle.None : DisplayStyle.Flex;
             if (Collapsed)
-                foreach (string part in new[] { "entry", "keys", "list" })
+                foreach (string part in new[] { "entry", "keys", "list", "feedback" })
                     if (root.Q(part) is VisualElement folded) folded.style.display = DisplayStyle.None;
             root.EnableInClassList(CollapsedClass, Collapsed);
-            root.EnableInClassList(EmptyClass, Heading.Length == 0 && Text.Length == 0 && _choices.Count == 0
+            root.EnableInClassList(EmptyClass, Heading.Length == 0 && Text.Length == 0 && Feedback.Length == 0 && _choices.Count == 0
                                                && Keys.Length == 0 && _items.Count == 0);
             return true;
         }

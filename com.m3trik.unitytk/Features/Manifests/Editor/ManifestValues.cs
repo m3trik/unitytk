@@ -156,9 +156,16 @@ namespace M3trik.Unitytk.Manifests
         // tunes, which it cannot write). Behavior's own alone (null: every behavior's): a row of the step's own and a Use row's
         // take, both kept under an empty target, are two rows, and one's speed is never the other's.
         internal static List<Manifest.Value> Over(Manifest manifest, string step, string target, int place, IDictionary<string, object> rowSettings,
-                                                  IEnumerable<Manifest.Tune> planned = null, string behavior = null)
+                                                  IEnumerable<Manifest.Tune> planned = null, string behavior = null, bool family = true)
         {
             var values = new List<Manifest.Value>();
+            // Its family's own values of the settings it shares with other behaviors, unlinked from the kit's (SetShared): every row
+            // of the family builds by them, a row's words and one object's own over them.
+            if (family && manifest != null && !string.IsNullOrEmpty(behavior))
+            {
+                Manifest.Tune own = manifest.TuneOf("", "", ManifestBehaviors.FamilyOf(behavior));
+                if (own != null) values.AddRange(own.values);
+            }
             if (rowSettings != null)
                 foreach (var pair in rowSettings)
                     values.Add(new Manifest.Value { name = pair.Key, value = System.Convert.ToString(pair.Value, Invariant) });

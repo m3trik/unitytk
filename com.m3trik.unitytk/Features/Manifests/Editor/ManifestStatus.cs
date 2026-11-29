@@ -44,8 +44,11 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>Built by the delivery's own build (keyed into its takes where it was made): left to it, never built here.</summary>
         public const string Upstream = "upstream";
 
-        /// <summary>The severities, mildest first: a row's icon is its worst status's.</summary>
-        public static readonly IReadOnlyList<string> Levels = new[] { "valid", "off", "locked", "edit", "info", "warn", "error" };
+        /// <summary>
+        /// The severities, mildest first: a row's icon is its worst status's. An edit is none of them (<see cref="IsEdit"/>):
+        /// whose a value is says nothing of whether anything is wrong.
+        /// </summary>
+        public static readonly IReadOnlyList<string> Levels = new[] { "valid", "off", "locked", "info", "warn", "error" };
 
         static readonly Dictionary<string, (string level, string label, string help)> _table =
             new Dictionary<string, (string, string, string)>
@@ -62,8 +65,8 @@ namespace M3trik.Unitytk.Manifests
                 [UnknownBehavior] = ("warn", "unknown behavior", "No builder has this behavior's name: add one, or correct the sheet."),
                 [Warned] = ("warn", "warning", "Built; something about it may be wrong."),
                 [Off] = ("off", "off", "Turned off in this project: Build leaves it out."),
-                [Added] = ("edit", "added here", "Added in this project: the sheet does not give the object this behavior."),
-                [Adjusted] = ("edit", "adjusted here", "Built, and a part it holds was changed in the scene: every build keeps the change; Revert on the part gives it what the build gave it."),
+                [Added] = ("valid", "added here", "Added in this project: the sheet does not give the object this behavior."),
+                [Adjusted] = ("valid", "adjusted here", "Built, and a part it holds was changed in the scene: every build keeps the change; Revert on the part gives it what the build gave it."),
                 [Upstream] = ("valid", "in the delivery", "The delivery's own build made it (keyed into the step's takes where the delivery was made): left to it, so it is built once."),
             };
 
@@ -93,6 +96,14 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="status">A status.</param>
         public static string Help(string status)
             => status != null && _table.TryGetValue(status, out var row) ? row.help : "";
+
+        /// <summary>
+        /// Whether <paramref name="status"/> says whose a value is rather than how it stands: added in this project, or
+        /// changed in the scene and kept. Built and as the plan says (<c>valid</c>), so shown as an edit (in the edit
+        /// colour the Shot Manifest's redlines wear), never as an issue: nothing waits on it.
+        /// </summary>
+        /// <param name="status">A status.</param>
+        public static bool IsEdit(string status) => status == Added || status == Adjusted;
 
         /// <summary>Whether <paramref name="status"/> waits on a person: no build resolves it.</summary>
         /// <param name="status">A status.</param>

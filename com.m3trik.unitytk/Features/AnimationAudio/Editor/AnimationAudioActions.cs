@@ -125,7 +125,9 @@ namespace M3trik.Unitytk.AnimationAudio
         /// Leave the cues of <paramref name="sounds"/> (by name) out of what the player on <paramref name="target"/>
         /// plays (<see cref="AnimationAudioPlayer.leave"/>): something else plays them (a task's voice line, as its
         /// step starts), so a delivered cue of the same sound never plays twice. The list becomes exactly these, sorted;
-        /// an object with no player cues no sound, and is left alone.
+        /// an object with no player cues no sound, and is left alone. Where a delivery copies a sound under a name of its
+        /// own, name the sounds and the takes instead
+        /// (<see cref="Leave(GameObject, IEnumerable{AudioClip}, IEnumerable{AnimationClip}, OpContext)"/>).
         /// </summary>
         /// <param name="target">The object a delivery's player sits on (its model's root).</param>
         /// <param name="sounds">The sounds played elsewhere, by name.</param>
@@ -144,6 +146,45 @@ namespace M3trik.Unitytk.AnimationAudio
             player.leave = wanted;
             ctx.Edited(player);
             return true;
+        }
+
+        /// <summary>
+        /// Leave out of what the player on <paramref name="target"/> plays every sound <paramref name="clips"/> cue that
+        /// is one of <paramref name="sounds"/>: the same clip, one of the same name, or a file of the same bytes (a
+        /// delivery copies a sound into its media under a name of its own: a Shot Manifest names a take's narration by its
+        /// step, while the task plays the staged line). So a line something else plays (a task's voice line, as its step
+        /// starts) never plays twice, whatever the copy is called; another sound the clips cue plays as delivered. The list
+        /// becomes exactly those names, sorted (<see cref="Leave(GameObject, IEnumerable{string}, OpContext)"/>).
+        /// </summary>
+        /// <param name="target">The object a delivery's player sits on (its model's root).</param>
+        /// <param name="sounds">The sounds played elsewhere.</param>
+        /// <param name="clips">The takes the target plays, whose <c>PlayAudio</c> cues are read; null: none (names alone).</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed the list (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="sounds"/> is null.</exception>
+        public static bool Leave(GameObject target, IEnumerable<AudioClip> sounds, IEnumerable<AnimationClip> clips, OpContext ctx = null)
+        {
+            if (sounds == null) throw new ArgumentNullException(nameof(sounds));
+            List<AudioClip> played = sounds.Where(s => s != null).ToList();
+            var names = new List<string>(played.Select(s => s.name));
+            var bytes = new HashSet<string>(played.Select(FileDigest).Where(d => d != null));
+            foreach (AnimationClip clip in clips ?? Enumerable.Empty<AnimationClip>())
+            {
+                if (clip == null) continue;
+                foreach (AnimationEvent e in AnimationUtility.GetAnimationEvents(clip))
+                    if (e.functionName == PersistedStrings.PlayAudioFunction && e.objectReferenceParameter is AudioClip cued
+                        && !names.Contains(cued.name) && (played.Contains(cued) || bytes.Contains(FileDigest(cued) ?? "")))
+                        names.Add(cued.name);
+            }
+            return Leave(target, names, ctx);
+        }
+
+        // A sound asset's file digest (its bytes' SHA-256, as a delivery's record states its media); null for one with no
+        // file (made in memory).
+        static string FileDigest(AudioClip sound)
+        {
+            string path = sound == null ? "" : AssetDatabase.GetAssetPath(sound);
+            return string.IsNullOrEmpty(path) ? null : AnimationAudioImporter.Digest(path);
         }
 
         /// <summary>

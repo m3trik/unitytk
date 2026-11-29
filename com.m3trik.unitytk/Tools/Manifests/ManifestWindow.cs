@@ -49,6 +49,14 @@ namespace M3trik.Unitytk.Tools.Manifests
         const string AutoKey = "unitytk.Manifest.autoAssess";
         const string FollowKey = "unitytk.Manifest.followSelection";
         const string LongNamesKey = "unitytk.Manifest.longNames";
+        const string ChipLabelKey = "unitytk.Manifest.chipLabel";
+
+        /// <summary>The lengths Options > Chip Labels offers a chip's quoted label (0: the whole), the default first among them.</summary>
+        public static readonly (string name, int length)[] ChipLabelLengths = { ("Short", 10), ("Medium", 14), ("Long", 24), ("Full", 0) };
+
+        /// <summary>How many characters a chip's quoted label shows by default (<see cref="ChipLabelLength"/>).</summary>
+        public const int DefaultChipLabel = 14;
+        const string WhenChangedKey = "unitytk.Manifest.whenSheetChanged";
         const string StylePath = "Packages/com.m3trik.unitytk/Tools/Manifests/ManifestWindow.uss";
 
         /// <summary>
@@ -80,6 +88,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         double _assessSeconds, _touchedAt, _quietUntil;
 
         ObjectField _pick;
+        ToolbarButton _reread;
         Label _source, _summary;
         VisualElement _notices, _setup, _body, _empty;
         HelpBox _help;
@@ -151,6 +160,17 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>Whether an object's row shows its whole path, read by its end: its parents faded (cut from the start where the
         /// column is narrow), its own name bold. Off: its own name alone, plain.</summary>
+        /// <summary>The most characters a chip's quoted label shows (<see cref="ManifestLines.Clip"/>; 0: the whole), the rest in its tooltip: Options > Chip Labels.</summary>
+        public int ChipLabelLength
+        {
+            get => EditorPrefs.GetInt(ChipLabelKey, DefaultChipLabel);
+            set
+            {
+                EditorPrefs.SetInt(ChipLabelKey, Math.Max(0, value));
+                _tree?.RefreshItems();
+            }
+        }
+
         public bool LongNames
         {
             get => EditorPrefs.GetBool(LongNamesKey, false);
@@ -159,6 +179,27 @@ namespace M3trik.Unitytk.Tools.Manifests
                 EditorPrefs.SetBool(LongNamesKey, value);
                 _tree?.RefreshItems();
             }
+        }
+
+        /// <summary>What Build does where the sheet, its settings or its delivery changed since the plan was read (<see cref="ManifestsActions.Stale"/>).</summary>
+        public enum SheetChanged
+        {
+            /// <summary>Ask which to build.</summary>
+            Ask,
+            /// <summary>Read the sheet again (<see cref="ManifestsActions.ReadAgain"/>), then build what it says now.</summary>
+            BuildUpdated,
+            /// <summary>Build the plan as it was read.</summary>
+            BuildLoaded,
+        }
+
+        /// <summary>
+        /// What Build does where the sheet changed since its plan was read: kept per person on this machine, set by the question's
+        /// "Don't ask again" and set back in the window's menu (When the Sheet Changed).
+        /// </summary>
+        public SheetChanged WhenSheetChanged
+        {
+            get => (SheetChanged)EditorPrefs.GetInt(WhenChangedKey, (int)SheetChanged.Ask);
+            set => EditorPrefs.SetInt(WhenChangedKey, (int)value);
         }
 
         // -- the window's own life ------------------------------------------------------------
@@ -226,7 +267,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         // Something the assessment reads changed (the scene, the plan's file, the manifest): it is stale from now.
         void Touched()
         {
-            if (_busy || _manifest == null || EditorApplication.timeSinceStartup < _quietUntil) return;
+            // A part adjusted in the scene: what moves there is the pose and the person's move, assessed as the session ends.
+            if (_busy || _manifest == null || AdjustSession.Current != null || EditorApplication.timeSinceStartup < _quietUntil) return;
             _stale = true;
             _touchedAt = EditorApplication.timeSinceStartup;
         }
@@ -247,6 +289,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         /// <summary>Check every row against the open scene (<see cref="ManifestsActions.Assess(Manifest, OpContext)"/>).</summary>
         public void Assess()
         {
+            AdjustSession.Current?.Done();  // never assess a posed scene: the session keeps the move and puts the scene back first
             Restore();
             if (_manifest == null) return;
             var watch = Stopwatch.StartNew();
@@ -266,12 +309,21 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// Build the manifest in the open scene (<see cref="ManifestsActions.Build(Manifest, OpContext, IEnumerable{string})"/>),
-        /// keeping what a person adjusted, as one undo step; then assess again.
+        /// keeping what a person adjusted, as one undo step; then assess again. Where the sheet changed since its plan was read,
+        /// it first reads it again or not, as <see cref="WhenSheetChanged"/> says or the person answers; a read that fails
+        /// builds nothing, and its notices say why.
         /// </summary>
         /// <param name="only">The steps to build, by ID; null: every step.</param>
         public void Build(IEnumerable<string> only = null)
         {
-            if (_manifest == null) return;
+            if (_manifest == null || !UpdatedAsChosen()) return;
+            // A first build makes the manifest's scene and builds there, which replaces the open one: its changes saved first, as
+            // the person says (built in the open scene, another's, it was never saved as the manifest's).
+            if (ManifestsActions.MakesItsScene(_manifest))
+            {
+                if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) Reset(discard: false);
+                return;
+            }
             List<string> steps = only == null ? null : only.ToList();
             _busy = true;
             try
@@ -283,6 +335,65 @@ namespace M3trik.Unitytk.Tools.Manifests
                 Done();
             }
             Assess();
+        }
+
+        // Where the sheet changed since its plan was read (and it can be read again from here), read it again or not, as
+        // WhenSheetChanged says or the person answers. False: cancelled, or the read failed.
+        bool UpdatedAsChosen()
+        {
+            Read();
+            if (!MayReadFirst()) return true;
+            SheetChanged choice = WhenSheetChanged;
+            if (choice == SheetChanged.Ask)
+            {
+                (SheetChanged answer, bool keep)? asked = AskWhenChanged(_changed);
+                if (asked == null) return false;
+                choice = asked.Value.answer;
+                if (asked.Value.keep) WhenSheetChanged = choice;
+            }
+            if (choice != SheetChanged.BuildUpdated) return true;
+            bool read;
+            _busy = true;
+            try
+            {
+                read = Run("Read the Sheet Again", run => ReadSheet(_manifest, run));
+            }
+            finally
+            {
+                Done();
+            }
+            if (!read) Assess();  // nothing built: the notices say why
+            return read;
+        }
+
+        // Whether a build may read the sheet again first: it changed since its plan was read, it can be read from here, and the
+        // person did not choose to build it as it was read.
+        bool MayReadFirst() => _manifest != null && _changed.Length > 0 && WhenSheetChanged != SheetChanged.BuildLoaded
+                               && ManifestsActions.SyncCommand(_manifest).Length > 0;
+
+        // What Build does with a changed sheet, in words: the notice and the Build button's tooltip say it.
+        string WhatBuildDoes() => !MayReadFirst() ? "read it again, then Build"
+            : WhenSheetChanged == SheetChanged.Ask ? "Build asks whether to read it again first"
+            : "Build reads it again first";
+
+        /// <summary>
+        /// The question a build asks where the sheet changed (what changed, in a sentence): the answer, and whether to keep it;
+        /// null: cancelled. Tests stand in for the person; with nobody to ask (batch mode) the plan builds as it was read.
+        /// </summary>
+        internal static Func<string, (SheetChanged answer, bool keep)?> AskWhenChanged = AskPerson;
+
+        /// <summary>How a build reads the sheet again: the feature's action. Tests stand in for the reader.</summary>
+        internal static Func<Manifest, OpContext, bool> ReadSheet = (manifest, ctx) => ManifestsActions.ReadAgain(manifest, ctx);
+
+        static (SheetChanged answer, bool keep)? AskPerson(string why)
+        {
+            if (Application.isBatchMode) return (SheetChanged.BuildLoaded, false);
+            int answer = ChoiceDialog.Ask("The Sheet Changed",
+                $"{char.ToUpper(why[0])}{why.Substring(1)}.\nThe updated sheet is read again before it builds.",
+                new[] { "Build the Updated Sheet", "Build the Loaded Sheet" }, "Don't ask again",
+                "Kept on this machine; the window's menu sets it back (When the Sheet Changed).", out bool keep);
+            if (answer < 0) return null;
+            return (answer == 0 ? SheetChanged.BuildUpdated : SheetChanged.BuildLoaded, keep);
         }
 
         /// <summary>
@@ -427,6 +538,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // and whatever the run's assessment says on a row, a step or what the steps share: a kit's note on a spot or a fade).
         T Run<T>(string title, Func<OpContext, T> action)
         {
+            AdjustSession.Current?.Done();  // never build or change a posed scene: the session keeps the move and puts the scene back first
             OpContext used = null;
             T result = OpContext.RunMenu(title, ctx =>
             {
@@ -456,19 +568,67 @@ namespace M3trik.Unitytk.Tools.Manifests
         public IReadOnlyList<Issue> Reported => _said;
 
         /// <summary>
-        /// Open <paramref name="behavior"/>'s own settings: the fields of its kit's settings it says are its
-        /// own, kept in the manifest (made its own there first, where it built by the kit's defaults).
+        /// Open <paramref name="behavior"/>'s own settings for every row of it: the fields of its kit's settings it says
+        /// are its own but those its rows' words read several ways (<see cref="ManifestBehaviorAttribute.KitSettings"/>),
+        /// kept in the manifest (made its own there first, where it built by the kit's defaults).
         /// </summary>
         /// <param name="behavior">A behavior's name.</param>
         public void OpenBehaviorSettings(string behavior)
         {
             Type type = ManifestBehaviors.SettingsOf(behavior);
-            if (_manifest == null || type == null) return;
+            if (_manifest == null || type == null || !HasKitSettings(behavior)) return;
             ScriptableObject own = _manifest.Settings(type);
             if (own == null)
                 own = Run($"Keep {ObjectNames.NicifyVariableName(type.Name)}", run => ManifestsActions.AddSettings(_manifest, type, run));
-            if (own != null) BehaviorSettingsWindow.Open(this, behavior, own, ManifestBehaviors.Mark(behavior).Settings);
+            if (own != null) BehaviorSettingsWindow.Open(this, behavior, own, ManifestBehaviors.Mark(behavior).KitSettings());
         }
+
+        /// <summary>
+        /// Stand the scene as a step that uses <paramref name="part"/> finds it, for its Edit in Scene (<see cref="PlacedSpotTool"/>):
+        /// where a row of an open manifest placed it (<see cref="ManifestsActions.Placing"/>), at the step the window's
+        /// selection is in where that is one of them, else the plan's first; assessed again as it ends, the move shown as an
+        /// adjustment. Nothing where none did: the spot moves in the scene as it stands. A refusal shows in the Scene view.
+        /// </summary>
+        /// <param name="part">The spot.</param>
+        /// <returns>The session; null where none began.</returns>
+        internal static AdjustSession StageFor(Transform part)
+        {
+            if (part == null) return null;
+            foreach (ManifestWindow window in Resources.FindObjectsOfTypeAll<ManifestWindow>())
+            {
+                if (window._manifest == null) continue;
+                var picks = ManifestsActions.Placing(window._manifest, part);
+                if (picks.Count == 0) continue;
+                string at = window._tree == null ? null : window.Chosen().Select(l => l.step).FirstOrDefault();
+                int chosen = Math.Max(0, picks.ToList().FindIndex(p => p.step == at));
+                AdjustSession session = AdjustSession.Begin(window._manifest, picks, chosen, _ => { if (window != null) window.Assess(); }, out string refusal);
+                if (session == null && SceneView.lastActiveSceneView != null)
+                    SceneView.lastActiveSceneView.ShowNotification(new GUIContent($"Edit in Scene: {refusal}"));
+                return session;
+            }
+            return null;
+        }
+
+        // What a part's Edit opens: its inspector, and what of it a person changed in the scene (kept by every build).
+        string EditTip(Object part)
+        {
+            List<ManifestAdjustment> own = _assessed == null || !(part is Component) ? null : _assessed.adjusted.FindAll(each => each.part == part);
+            return TooltipFormat.Of(PartName(part)).Says("Opens its inspector. Your changes to it survive every build.")
+                .Note(own != null && own.Count > 0 ? "Changed in the scene: " + string.Join("; ", own.ConvertAll(each => each.Text())) : "");
+        }
+
+        // What a behavior's every-row Settings holds: each of its kit settings, its value and level.
+        string EveryRowTip(string behavior)
+        {
+            Type settings = ManifestBehaviors.SettingsOf(behavior);
+            return SettingTips.Summary($"{ManifestLines.BehaviorLabel(behavior)}: every row", "The kit's settings for every row, kept in this manifest.",
+                                       settings, ManifestBehaviors.Mark(behavior)?.KitSettings(), n => ManifestsActions.SettingOf(_manifest, settings, n, behavior: behavior),
+                                       "Click: set them.");
+        }
+
+        // Whether behavior has settings for every row of it (its kit's, its suffix settings aside; a shared one with its link).
+        static bool HasKitSettings(string behavior)
+            => ManifestBehaviors.SettingsOf(behavior) != null && ManifestBehaviors.Mark(behavior)?.KitSettings().Length > 0;
 
         // What a line's behaviors offer in menu: each one ticked while the object has it, and what else it can be
         // given, as a checkbox list that stays open (what was ticked is one edit as it closes, as the producer's manifest's
@@ -493,7 +653,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                     else menu.Toggle($"Behaviors/{token.label}", had, on => Want(behavior, had, on), token.tooltip,
                                      token.added ? "added here" : token.off ? "taken away here" : ManifestStatus.Label(token.status));
                 }
-                AddEntries(menu, line, seen, behavior => Want(behavior, false, true), behavior => Want(behavior, false, false));
+                AddEntries(menu, line, seen, behavior => Want(behavior, false, true), behavior => Want(behavior, false, false), "Add · ");
                 menu.Closed += () =>
                 {
                     if (wanted.Count > 0) Assign(line, wanted);
@@ -502,8 +662,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             int own = ManifestsActions.Revert(_manifest, line.step, line.IsStep ? null : line.target, new OpContext(dryRun: true));  // what Revert drops
             if (own > 0)
                 menu.Item($"Revert '{(line.IsStep ? line.step : line.description)}'", () => RevertEdits(line.step, line.IsStep ? null : line.target),
-                          tooltip: line.IsStep ? "Drop this step's edits: its rows as the sheet writes them, no object's own values."
-                                               : "Drop this object's edits in its step: its behaviors as the sheet gives them, no values of its own.",
+                          tooltip: line.IsStep ? "Drop this step's edits: its rows as the sheet writes them, no object's own values, the sheet's Notes."
+                                               : "Drop this object's edits in its step: its behaviors as the sheet gives them, no values of its own, the sheet's Notes.",
                           hint: $"{own} edit{(own == 1 ? "" : "s")}");
             if (!line.IsStep)
             {
@@ -526,9 +686,9 @@ namespace M3trik.Unitytk.Tools.Manifests
                     menu.Item($"Edit/{token.label}", () => EditorUtility.OpenPropertyEditor(each),
                               tooltip: "Its own editor, in a window of its own.", hint: PartName(each));
                 }
-                if (ManifestBehaviors.SettingsOf(token.behavior) == null) continue;
+                if (!HasKitSettings(token.behavior)) continue;
                 string behavior = token.behavior;
-                menu.Item($"Settings/{token.label}…", () => OpenBehaviorSettings(behavior), tooltip: "How every row of it is built: kept in the manifest.");
+                menu.Item($"Settings/{token.label}…", () => OpenBehaviorSettings(behavior), tooltip: EveryRowTip(behavior));
             }
         }
 
@@ -712,6 +872,12 @@ namespace M3trik.Unitytk.Tools.Manifests
             // The window's tab says what it is: its first row is the manifest, its actions, help and the menu.
             var source = new Toolbar();
             source.AddToClassList("manifest__bar");
+            // Read Again, left of the field it brings up to date: shown only while the sheet changed since it was read, or
+            // its plan will not load and reading it again may mend it (ShowSource).
+            _reread = new ToolbarButton(ReadAgain) { name = "reread", text = "↻ Read Again" };
+            _reread.AddToClassList("manifest__reread");
+            _reread.style.display = DisplayStyle.None;
+            source.Add(_reread);
             _pick = new ObjectField { objectType = typeof(Manifest), allowSceneObjects = false, tooltip = "The manifest: its plan (the sheet as read), its delivery, its scene and settings." };
             _pick.style.flexGrow = 1;
             _pick.RegisterValueChangedCallback(e => Manifest = e.newValue as Manifest);
@@ -741,7 +907,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             _help.style.display = DisplayStyle.None;
             root.Add(_help);
 
-            _source = new Label();
+            _source = new Label { enableRichText = true };
             _source.AddToClassList("manifest__source");
             root.Add(_source);
             _notices = new VisualElement();
@@ -761,6 +927,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             var view = new Toolbar();
             view.Add(ViewMenu("Select", "Select rows in the table, or the rows' objects in the scene.",
                 ("Rows with Issues", () => SelectLines(l => l.label.Length > 0 || !l.Quiet)),
+                ("Rows with Edits", () => SelectLines(l => l.OwnEdited)),
                 ("Rows to Build", () => SelectLines(l => l.status == ManifestStatus.Missing || l.status == ManifestStatus.Update)),
                 ("All", () => SelectLines(_ => true)),
                 ("None", () => _tree.ClearSelection()),
@@ -769,6 +936,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             view.Add(ViewMenu("Expand", "Expand every step, the steps with issues, or the selected ones.",
                 ("All", () => _tree.ExpandAll()),
                 ("Steps with Issues", () => Expand(l => !l.Quiet, true)),
+                ("Steps with Edits", () => Expand(l => l.Edited, true)),
                 ("Selected", () => ExpandChosen(true))));
             view.Add(ViewMenu("Collapse", "Collapse every step, the steps without issues, or the selected ones.",
                 ("All", () => _tree.CollapseAll()),
@@ -778,7 +946,6 @@ namespace M3trik.Unitytk.Tools.Manifests
                 ("Steps With Nothing to Do", () => IssuesOnly = true)));
             view.Add(ViewMenu("Show", "Show every step again.",
                 ("Every Step", () => IssuesOnly = false)));
-            view.Add(new VisualElement { style = { flexGrow = 1 } });
             _search = new ToolbarSearchField { tooltip = "Show the steps and rows whose words match." };
             _search.RegisterValueChangedCallback(_ => Refresh());
             view.Add(_search);
@@ -800,6 +967,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             DescriptionColumn();
             BehaviorsColumn();
             Column("Objects", 80, l => l.acts, quiet: true);
+            NotesColumn();
             _tree.selectionChanged += _ => ShowDetail();
             _tree.itemsChosen += _ => SelectInScene(Chosen(), frame: true);
             _tree.RegisterCallback<PointerUpEvent>(e =>
@@ -877,14 +1045,40 @@ namespace M3trik.Unitytk.Tools.Manifests
             menu.Toggle("Options/Follow Scene Selection", FollowSelection, on => FollowSelection = on);
             menu.Toggle("Options/Long Names", LongNames, on => LongNames = on,
                         "Show each object's whole path: its parents faded, its own name bold.");
+            foreach (var (name, length) in ChipLabelLengths)
+            {
+                int chosen = length;
+                menu.Item($"Chip Labels/{name}", () => ChipLabelLength = chosen, on: ChipLabelLength == chosen,
+                          tooltip: length > 0 ? $"A chip's label shows its first {length} characters; the whole is in its tooltip." : "A chip's label shows whole.",
+                          hint: length > 0 ? $"{length}" : "");
+            }
+            foreach (var (label, value, tip) in new[]
+            {
+                ("Ask", SheetChanged.Ask, "Build asks whether to read the sheet again first."),
+                ("Build the Updated Sheet", SheetChanged.BuildUpdated, "Build reads the sheet again first, then builds what it says now."),
+                ("Build the Loaded Sheet", SheetChanged.BuildLoaded, "Build builds the plan as it was read; Read the Sheet Again updates it."),
+            })
+            {
+                SheetChanged choice = value;
+                menu.Item($"When the Sheet Changed/{label}", () => WhenSheetChanged = choice, on: WhenSheetChanged == choice, tooltip: tip);
+            }
             return menu;
         }
 
         // A toolbar button opening a menu of entries (a null label: a separator).
+        // Each shares the row up to the search field, as the Shot Manifest's view combo boxes do: its name at the left, its
+        // arrow at the right.
         ToolbarButton ViewMenu(string text, string tooltip, params (string label, Action run)[] entries)
         {
-            var button = new ToolbarButton { text = text + " ▾", tooltip = tooltip };
+            var button = new ToolbarButton { tooltip = tooltip };
             button.AddToClassList("unitytk-menu-button");
+            button.AddToClassList("manifest__view-menu");
+            var name = new Label(text);
+            name.AddToClassList("manifest__view-menu-text");
+            button.Add(name);
+            var arrow = new Label("▾");
+            arrow.AddToClassList("manifest__view-menu-arrow");
+            button.Add(arrow);
             button.clicked += () =>
             {
                 var menu = new WindowMenu();
@@ -981,6 +1175,23 @@ namespace M3trik.Unitytk.Tools.Manifests
             _tree.columns.Add(column);
         }
 
+        // The Notes column: the sheet's Notes, for people and never built; hidden until shown (the header's menu), as the Shot
+        // Manifest's is. Notes this project keeps over the sheet's are an edit: in the edit colour, the sheet's on a hover.
+        void NotesColumn()
+        {
+            var column = new Column { name = "notes", title = "Notes", width = 220, stretchable = true, visible = false };
+            column.makeCell = () => Cell();
+            column.bindCell = (element, index) =>
+            {
+                ManifestLines.Line line = _tree.GetItemDataForIndex<ManifestLines.Line>(index);
+                var label = (Label)element;
+                label.text = line.notes.Replace('\n', ' ');
+                label.tooltip = ManifestLines.NotesTooltip(line);
+                label.EnableInClassList("manifest-cell--edited", line.NotesEdited);
+            };
+            _tree.columns.Add(column);
+        }
+
         // The Status column: the line's state in a few words, in its severity's colour.
         void StatusColumn()
         {
@@ -1053,33 +1264,41 @@ namespace M3trik.Unitytk.Tools.Manifests
             _tree.columns.Add(column);
         }
 
-        /// <summary>The chips of the Behaviors cell <paramref name="line"/> shows: a behavior each, then + (what a test reads).</summary>
+        /// <summary>
+        /// The chips of the Behaviors cell <paramref name="line"/> shows: a behavior each, then + (what a test reads). Each in
+        /// its state's colour; one that holds an edit (<see cref="ManifestLines.Token.Edited"/>) with the edit colour's edge.
+        /// </summary>
         /// <param name="line">A line of the table.</param>
-        public static IReadOnlyList<(string label, string level, string tooltip)> Chips(ManifestLines.Line line)
-            => line.tokens.Select(t => (ChipText(t), ChipLevel(t), ChipTooltip(t))).ToList();
+        /// <param name="labelLength">The most characters a quoted label shows (<see cref="ManifestLines.Clip"/>); 0: the whole.</param>
+        public static IReadOnlyList<(string label, string level, bool edited, string tooltip)> Chips(ManifestLines.Line line, int labelLength = 0)
+            => line.tokens.Select(t => (ChipText(t, labelLength), ChipLevel(t), t.Edited, ChipTooltip(t))).ToList();
 
-        // A chip's words: its behavior, and what tells its row from the behavior's others ('Yes' → B03_5).
-        static string ChipText(ManifestLines.Token token)
-            => (token.detail.Length > 0 ? token.label + " " + token.detail : token.label) + (token.variant.Length > 0 ? " · " + token.variant : "");
+        // A chip's words, kept short: its word, what tells its row from the word's others ('Yes' → B03_5), its label cut to
+        // labelLength, then the sheet's keywords for how it is set (→ next, near, hold=2, end): "Button 'Go' → next", "Use near".
+        static string ChipText(ManifestLines.Token token, int labelLength = 0)
+        {
+            var (word, picked) = ManifestLines.Named(token.behavior);
+            return ManifestLines.Clip(string.Join(" ", new[] { word, token.detail, picked, token.variant }.Where(part => part.Length > 0)), labelLength);
+        }
 
-        // A chip's colour: this project's addition amber, the delivery's teal, else its state's.
+        // A chip's colour: the delivery's teal, else its state's (an edit is said beside it, never instead of it).
         static string ChipLevel(ManifestLines.Token token)
-            => (token.added || token.tuned) && !token.off && !IsProblem(token) ? "edit"
-             : token.status == ManifestStatus.Upstream ? "upstream" : token.Level;
-
-        // Whether a token's state is a warning or an error: shown so before an edit's amber.
-        static bool IsProblem(ManifestLines.Token token) => token.Level == "warn" || token.Level == "error";
+            => token.status == ManifestStatus.Upstream ? "upstream" : token.Level;
 
         static string ChipTooltip(ManifestLines.Token token)
-            => (token.tooltip.Length > 0 ? token.tooltip : token.label) + "\n\nClick: turn it off or on here, edit what it built, its settings.";
+        {
+            const string click = "Click: turn it off or on here, edit what it built, its settings.";
+            return token.tooltip.Length > 0 ? token.tooltip + "\n\n" + TooltipFormat.Hl(click, TooltipFormat.Muted) : TooltipFormat.Of(token.label).Hint(click);
+        }
 
         Label Chip(ManifestLines.Line line, ManifestLines.Token token)
         {
-            string text = ChipText(token);
+            string text = ChipText(token, ChipLabelLength);
             var chip = new Label { enableRichText = true, text = token.off ? $"<s>{text}</s>" : text, tooltip = ChipTooltip(token) };
             chip.AddToClassList("manifest-chip");
             string level = ChipLevel(token);
             if (level.Length > 0) chip.AddToClassList("manifest-chip--" + level);
+            chip.EnableInClassList("manifest-chip--edited", token.Edited);
             chip.RegisterCallback<PointerDownEvent>(e =>
             {
                 if (e.button != 0) return;
@@ -1093,7 +1312,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             var plus = new Label("+")
             {
-                tooltip = line.IsStep ? $"Give step {line.step} a behavior the sheet does not (one that names no object: going on, a note)."
+                tooltip = line.IsStep ? $"Give step {line.step} a behavior the sheet does not (one that names no object: going on, a choice)."
                                       : $"Give '{line.description}' a behavior the sheet does not.",
             };
             plus.AddToClassList("manifest-chip");
@@ -1131,39 +1350,49 @@ namespace M3trik.Unitytk.Tools.Manifests
             foreach (Object part in Parts(line, token).Take(6))
             {
                 Object each = part;
-                menu.Item($"Edit/{label}", () => EditorUtility.OpenPropertyEditor(each), hint: PartName(each), tooltip: "Its own editor, in a window of its own.");
+                menu.Item($"Edit/{label}", () => EditorUtility.OpenPropertyEditor(each), hint: PartName(each), tooltip: EditTip(each));
             }
             ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(behavior);
-            bool kit = ManifestBehaviors.SettingsOf(behavior) != null;
+            Type settings = ManifestBehaviors.SettingsOf(behavior);
+            bool kit = settings != null;
             int row = token.added ? -1 : token.source;
+            string target = line.IsStep ? "" : line.target;
             bool settable = (mark?.Fields?.Length ?? 0) > 0 || (kit && Offered(line, token).Length > 0);
             if (settable && token.status != ManifestStatus.Upstream)
                 menu.Item($"Settings/For '{where}'…", () => OpenFor(line, token),
                           hint: _manifest != null && _manifest.TuneOf(line.step, line.IsStep ? "" : line.target, behavior, row) != null ? "its own" : "",
-                          tooltip: "This object's own values for it: its row's fields over the sheet's, its settings over its kit's (kept as an edit).");
+                          tooltip: SettingTips.Summary($"{label}: '{where}'", "Its own values, over its row's and the kit's. Kept as an edit.", settings,
+                                                       kit ? Offered(line, token) : null,
+                                                       n => ManifestsActions.SettingOf(_manifest, settings, n, line.step, target, row, behavior), "Click: set them."));
             if (kit && Offered(line, token, wholeRow: true).Length > 0 && token.status != ManifestStatus.Upstream)
                 menu.Item("Settings/For Its Row…", () => OpenFor(line, token, wholeRow: true),
                           hint: _manifest != null && _manifest.TuneOf(line.step, "", behavior, row) != null ? "its own" : "",
-                          tooltip: "Its row's own values, which every object of the row builds by (its take's window and speed): over its kit's, kept as an edit.");
-            if (kit)
-                menu.Item($"Settings/For Every Row…", () => OpenBehaviorSettings(behavior), tooltip: "How every row of it is built: its kit's settings, kept in the manifest.");
+                          tooltip: SettingTips.Summary($"{label}: its row", "Values every object of the row builds by (a take's window and speed). Kept as an edit.",
+                                                       settings, Offered(line, token, wholeRow: true),
+                                                       n => ManifestsActions.SettingOf(_manifest, settings, n, line.step, "", row, behavior), "Click: set them."));
+            if (HasKitSettings(behavior))
+                menu.Item($"Settings/For Every Row…", () => OpenBehaviorSettings(behavior), tooltip: EveryRowTip(behavior));
             // What the sheet's row gives it, a field a line: read here, changed in the sheet.
             foreach (string field in token.fields.Split('\n'))
             {
                 int colon = field.IndexOf(": ", StringComparison.Ordinal);
                 if (colon > 0) menu.Item($"From the Sheet/{field.Substring(0, colon)}", null, hint: field.Substring(colon + 2),
-                                         tooltip: "The sheet's row gives it this: change it in the sheet.");
+                                         tooltip: TooltipFormat.Of(field.Substring(0, colon)).Says("From the sheet's row; change it there.")
+                                                               .Row("Sheet", field.Substring(colon + 2)));
             }
             return menu;
         }
 
-        // What a line can be given: an object, what its node alone can build; a step, the behaviors that name no object.
-        WindowMenu AddMenu(ManifestLines.Line line)
+        // What a line can be given: an object, what its node alone can build; a step, the behaviors that name no object. Titled
+        // as the Shot Manifest's is, each group a heading, and searched by name and what each does.
+        internal WindowMenu AddMenu(ManifestLines.Line line)
         {
             var menu = new WindowMenu();
+            menu.Title($"Add to '{(line.IsStep ? line.step : line.description)}'");
+            menu.Search();
             var wanted = new Dictionary<string, bool>();
             AddEntries(menu, line, new HashSet<string>(line.tokens.Select(t => t.behavior)), behavior => wanted[behavior] = true,
-                       behavior => wanted.Remove(behavior));
+                       behavior => wanted.Remove(behavior), "");
             if (menu.Empty) menu.Item("Add/Nothing more to give", null);
             menu.Closed += () =>
             {
@@ -1172,10 +1401,10 @@ namespace M3trik.Unitytk.Tools.Manifests
             return menu;
         }
 
-        // The Add section of a line's menu: a box each behavior it can be given beyond have (an object: what its node alone can
-        // build; a step: the behaviors that name no object), each tick saying so to add or drop; "Build first" where the
-        // delivery is not placed yet.
-        void AddEntries(WindowMenu menu, ManifestLines.Line line, HashSet<string> have, Action<string> add, Action<string> drop)
+        // The Add sections of a line's menu: a box each behavior it can be given beyond have (an object: what its node alone can
+        // build; a step: the behaviors that name no object), each tick saying so to add or drop, under its group's heading
+        // (lead: what heads each group's, before its name); "Build first" where the delivery is not placed yet.
+        void AddEntries(WindowMenu menu, ManifestLines.Line line, HashSet<string> have, Action<string> add, Action<string> drop, string lead)
         {
             IEnumerable<string> offer;
             if (line.IsStep) offer = ManifestBehaviors.Names().Where(n => ManifestBehaviors.Mark(n)?.NamesObjects == false);
@@ -1189,10 +1418,16 @@ namespace M3trik.Unitytk.Tools.Manifests
                 }
                 offer = ManifestsActions.Assignable(scene, line.target);
             }
-            foreach (string name in offer.Where(n => !have.Contains(n) && !IsOff(n)).ToList())
+            // Each by the group its word falls in (SheetWords: Placard, Interact, Hints, Scene), a submenu each, in their
+            // order; a builder no word folds (an old sheet's) is never offered.
+            string GroupOf(string behavior) => SheetWords.Of(behavior)?.word.Group ?? "";
+            int Order(string group) => group.Length == 0 ? int.MaxValue : Math.Max(0, SheetWords.Groups.ToList().IndexOf(group));
+            foreach (string name in offer.Where(n => !have.Contains(n) && !IsOff(n) && !SheetWords.NoWord.Contains(n))
+                                         .OrderBy(n => Order(GroupOf(n))).ToList())
             {
-                string behavior = name;
-                menu.Toggle($"Add/{ManifestLines.BehaviorLabel(behavior)}", false, on =>
+                string behavior = name, group = GroupOf(name);
+                string section = group.Length > 0 ? lead + group : lead.Length > 0 ? lead.TrimEnd(' ', '·') : "Other";
+                menu.Toggle($"{section}/{ManifestLines.BehaviorLabel(behavior).Replace('/', '∕')}", false, on =>
                 {
                     if (on) add(behavior);
                     else drop(behavior);
@@ -1233,7 +1468,6 @@ namespace M3trik.Unitytk.Tools.Manifests
                 case "warn": return "warning";
                 case "info": return "info";
                 case "locked": return "lock";
-                case "edit": return "edit";
                 case "valid": return "check";
                 case "off": return "remove";
                 default: return null;
@@ -1302,18 +1536,113 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
         }
 
+        // The source row: the field red where what the plan is read from is gone or the plan will not load, sand where the
+        // sheet changed since it was read; Read Again beside it while reading helps; and under it the plan's state in brief.
         void ShowSource()
         {
-            if (_plan == null || _plan.source == null)
+            SourceState state = Source();
+            if (_pick != null)
             {
-                _source.text = "";
-                return;
+                _pick.EnableInClassList("manifest__pick--broken", state.level == "error");
+                _pick.EnableInClassList("manifest__pick--stale", state.level == "warn");
+                _pick.tooltip = state.why.Length > 0 ? $"{state.why}\n\n{PickTip}" : PickTip;
             }
+            if (_reread != null)
+            {
+                _reread.style.display = state.reread ? DisplayStyle.Flex : DisplayStyle.None;
+                _reread.tooltip = "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its command does " +
+                                  $"in a terminal. Then Build.\n\n{state.why}";
+            }
+            if (_source != null)
+            {
+                _source.text = state.line;
+                _source.tooltip = state.tip;
+            }
+        }
+
+        const string PickTip = "The manifest: its plan (the sheet as read), its delivery, its scene and settings.";
+
+        /// <summary>Where the manifest's plan stands against what it was read from, as the source row shows it.</summary>
+        public readonly struct SourceState
+        {
+            /// <summary>The field's state: <c>error</c> (what the plan is read from is gone, or the plan will not load), <c>warn</c> (the sheet changed since it was read) or empty.</summary>
+            public readonly string level;
+            /// <summary>Why, in a sentence; empty where all is current.</summary>
+            public readonly string why;
+            /// <summary>Whether Read Again shows: the sheet changed, or the plan will not load, and the manifest can be read again.</summary>
+            public readonly bool reread;
+            /// <summary>The line under the field (rich text): the sheet and its state, when it was read, its size, the delivery and the scene.</summary>
+            public readonly string line;
+            /// <summary>The line's tooltip: each file's whole path.</summary>
+            public readonly string tip;
+
+            internal SourceState(string level, string why, bool reread, string line, string tip)
+            {
+                this.level = level;
+                this.why = why;
+                this.reread = reread;
+                this.line = line;
+                this.tip = tip;
+            }
+        }
+
+        /// <summary>Where the manifest's plan stands against what it was read from (<see cref="SourceState"/>): what the source row shows.</summary>
+        public SourceState Source()
+        {
+            if (_manifest == null) return new SourceState("", "", false, "", "");
+            bool readable = ManifestsActions.SyncCommand(_manifest).Length > 0;
+            string file = ManifestsActions.SheetFile(_manifest);
+            bool gone = file.Length > 0 && !File.Exists(file);
+            string Cap(string text) => text.Length == 0 ? text : char.ToUpper(text[0]) + text.Substring(1);
+            string level = "", why = "", state;
+            if (gone)
+            {
+                level = "error";
+                why = $"What its plan is read from is not found: {file}. Point Setup's Sheet at where it is now.";
+                state = "not found";
+            }
+            else if (_plan == null)
+            {
+                level = "error";
+                why = _refusal ?? "Its plan does not load.";
+                state = "plan does not load";
+            }
+            else if (_changed.Length > 0)
+            {
+                level = "warn";
+                why = $"{Cap(_changed)}: Read Again stages it anew, then Build.";
+                state = "changed since read";
+            }
+            else state = _unchecked.Length > 0 ? "unchecked" : file.Length > 0 ? "current" : "";
             var parts = new List<string>();
-            if (!string.IsNullOrEmpty(_plan.source.sheet)) parts.Add($"Sheet {_plan.source.sheet}");
-            if (!string.IsNullOrEmpty(_plan.source.delivery)) parts.Add($"delivery {_plan.source.delivery}");
-            if (!string.IsNullOrEmpty(_manifest.scene)) parts.Add($"scene {_manifest.scene}");
-            _source.text = string.Join("  •  ", parts);
+            string sheet = _plan?.source != null && !string.IsNullOrEmpty(_plan.source.sheet) ? _plan.source.sheet : Path.GetFileName(file);
+            if (sheet.Length > 0)
+            {
+                string color = EditorLook.LevelColor(level.Length > 0 ? level : state == "current" ? "valid" : "off");
+                parts.Add($"<b>{sheet}</b>" + (state.Length > 0 ? " " + TooltipFormat.Hl(state, color) : ""));
+            }
+            string planPath = _manifest.plan != null ? AssetDatabase.GetAssetPath(_manifest.plan) : "";
+            if (planPath.Length > 0 && File.Exists(planPath)) parts.Add("read " + Ago(DateTime.Now - File.GetLastWriteTime(planPath)));
+            if (_plan != null)
+            {
+                int rows = _plan.steps.Sum(s => s.actions?.Count ?? 0);
+                parts.Add($"{_plan.steps.Count} steps, {rows} rows");
+            }
+            if (_plan?.source != null && !string.IsNullOrEmpty(_plan.source.delivery)) parts.Add(Path.GetFileName(_plan.source.delivery));
+            string scene = string.IsNullOrEmpty(_manifest.scene) ? "" : Path.GetFileNameWithoutExtension(_manifest.scene);
+            if (scene.Length > 0) parts.Add(scene + (SceneManager.GetActiveScene().path == _manifest.scene ? "" : " " + TooltipFormat.Hl("not open", TooltipFormat.Muted)));
+            string tip = string.Join("\n", new[] { file, planPath, _plan?.source?.delivery ?? "", _manifest.scene ?? "" }.Where(p => !string.IsNullOrEmpty(p)));
+            return new SourceState(level, why, readable && !gone && (level == "warn" || _plan == null), string.Join("  ·  ", parts), tip);
+        }
+
+        // A time since, in the largest whole unit that says it: "just now", "5 min ago", "3 h ago", "2 days ago".
+        static string Ago(TimeSpan since)
+        {
+            if (since.TotalMinutes < 1) return "just now";
+            if (since.TotalHours < 1) return $"{(int)since.TotalMinutes} min ago";
+            if (since.TotalDays < 1) return $"{(int)since.TotalHours} h ago";
+            int days = (int)since.TotalDays;
+            return days == 1 ? "a day ago" : $"{days} days ago";
         }
 
         void ShowNotices()
@@ -1323,7 +1652,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (_plan == null)
             {
                 // The refusal names what to do; the toolbar's Setup sets the Plan. A notice offers only what the toolbar has not.
-                Notice("error", _refusal, ManifestsActions.SyncCommand(_manifest).Length > 0 ? "Read the Sheet Again" : null, ReadAgain);
+                Notice("error", _refusal, null, null);  // Read Again: left of the field
                 return;
             }
             if (_manifest.delivery == null)
@@ -1332,25 +1661,48 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 if (SceneAsset() != null && SceneManager.GetActiveScene().path != _manifest.scene)
                     Notice("info", $"Its scene is {_manifest.scene}; the open scene holds none of it.", "Open Its Scene", OpenScene);
+                else if (ManifestsActions.MakesItsScene(_manifest))
+                    Notice("info", $"It has no scene yet: Build makes {_manifest.scene} and builds every row there.", null, null);
                 else
                     Notice("info", "Nothing of it is in the open scene yet: Build places its delivery here and builds every row.", null, null);
             }
             if (_changed.Length > 0)
-            {
-                Notice("warn", $"{char.ToUpper(_changed[0])}{_changed.Substring(1)}: read it again, then Build.",
-                       ManifestsActions.SyncCommand(_manifest).Length > 0 ? "Read the Sheet Again" : null, ReadAgain);
-            }
+                Notice("warn", $"{char.ToUpper(_changed[0])}{_changed.Substring(1)}: {WhatBuildDoes()}.", null, null);  // Read Again: left of the field
             else if (_unchecked.Length > 0)
                 Notice("info", $"{char.ToUpper(_unchecked[0])}{_unchecked.Substring(1)}.", null, null);
             if (_assessed != null && _assessed.planIssues.Count > 0)
-                Notice("warn", $"{_assessed.planIssues.Count} issue(s) of the sheet as a whole: {_assessed.planIssues[0]}", "Copy",
+                Notice("warn", $"{Counted.Of(_assessed.planIssues.Count, "issue")} of the sheet as a whole: {_assessed.planIssues[0]}", "Copy",
                        () => EditorGUIUtility.systemCopyBuffer = string.Join("\n", _assessed.planIssues));
             foreach (Issue said in _said)
-                Notice(ManifestStatus.Level(said), said.message, "Dismiss", () =>
+            {
+                Issue each = said;
+                // One that names its fix (an operation this editor has) offers it; any other is dismissed.
+                bool fixable = OpContextEdits.CanFix(each.fix);
+                Notice(ManifestStatus.Level(each), each.message, fixable ? "Fix" : "Dismiss", () =>
                 {
-                    _said.Remove(said);
+                    if (fixable && !RunFix(each)) return;
+                    _said.Remove(each);
                     ShowNotices();
                 });
+            }
+        }
+
+        /// <summary>Run <paramref name="issue"/>'s fix (the operation it names, with its arguments), as its notice's Fix does.</summary>
+        /// <param name="issue">An issue that names a fix.</param>
+        /// <returns>Whether it ran (a failure is in the Console).</returns>
+        internal static bool RunFix(Issue issue)
+        {
+            if (issue == null || !OpContextEdits.CanFix(issue.fix)) return false;
+            try
+            {
+                new OpContext().Fix(issue.fix);
+                return true;
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogException(e);
+                return false;
+            }
         }
 
         void Notice(string level, string text, string action, Action run)
@@ -1401,8 +1753,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                     { text = $"Customize {name}", tooltip = $"Give this manifest its own {name} (it builds by the defaults until then)." });
                     continue;
                 }
-                var fold = new Foldout { text = name, value = true };
-                fold.Add(new InspectorElement(own));
+                var fold = new Foldout { text = name, value = true, tooltip = "What the task builds by, every behavior alike. A behavior's own settings are its Settings... below." };
+                AddTaskWide(fold, own, _manifest);
                 _setup.Add(fold);
             }
             // Each behavior the plan uses: on or off for the whole manifest, what it does, and its own settings.
@@ -1421,12 +1773,66 @@ namespace M3trik.Unitytk.Tools.Manifests
                 about.style.flexShrink = 1;
                 line.Add(about);
                 // A family's settings are its member's that has them (Fade · out's, Fade · in having none).
-                string settled = ManifestBehaviors.Family(behavior).FirstOrDefault(b => ManifestBehaviors.SettingsOf(b) != null);
+                string settled = ManifestBehaviors.Family(behavior).FirstOrDefault(HasKitSettings);
                 if (settled != null)
-                    line.Add(new Button(() => OpenBehaviorSettings(settled)) { text = "Settings...", tooltip = "How every row of it is built: its own settings, kept in the manifest." });
+                    line.Add(new Button(() => OpenBehaviorSettings(settled)) { text = "Settings...", tooltip = EveryRowTip(settled) });
                 behaviors.Add(line);
             }
             if (behaviors.childCount > 0) _setup.Add(behaviors);
+        }
+
+        // A kit's settings that no behavior says are its own alone (ManifestBehaviorAttribute.Settings): the task's, every
+        // behavior alike (its pace, its rig, its names), and the group's value of those several behaviors share (a cue's colour,
+        // a take's speed: ManifestBehaviors.SharedSettings), each saying which behaviors build by it and which keep their own
+        // (each Settings window links or unlinks its own). A behavior's own alone are edited in its Settings window, each at its
+        // level; their groups are the settings type's own (its [Header]s).
+        internal static void AddTaskWide(VisualElement into, ScriptableObject settings, Manifest manifest = null)
+        {
+            IReadOnlyDictionary<string, IReadOnlyList<string>> shared = ManifestBehaviors.SharedSettings(settings.GetType());
+            var claimed = new HashSet<string>(ManifestBehaviors.Names()
+                .Where(n => ManifestBehaviors.SettingsOf(n) == settings.GetType())
+                .SelectMany(n => ManifestBehaviors.Mark(n)?.Settings ?? Array.Empty<string>())
+                .Where(s => !shared.ContainsKey(s)));
+            var serialized = new SerializedObject(settings);
+            SerializedProperty property = serialized.GetIterator();
+            for (bool enter = true; property.NextVisible(enter); enter = false)
+            {
+                if (property.name == "m_Script" || claimed.Contains(property.name)) continue;
+                var field = new PropertyField(property.Copy());
+                field.Bind(serialized);
+                SettingTips.Put(field, SettingTips.For(settings.GetType(), property.name, ManifestsActions.SettingOf(manifest, settings.GetType(), property.name),
+                                                       shared.TryGetValue(property.name, out IReadOnlyList<string> by) ? SharedNote(manifest, property.name, by) : null));
+                into.Add(field);
+            }
+        }
+
+        // What a shared setting's tooltip adds: the behaviors linked to the group's value, which changing it changes, and those
+        // with their own (each Settings window's link).
+        internal static string SharedNote(Manifest manifest, string setting, IReadOnlyList<string> families)
+        {
+            List<string> linked = families.Where(f => ManifestsActions.IsLinked(manifest, f, setting)).Select(ManifestLines.BehaviorLabel).ToList();
+            List<string> own = families.Where(f => !ManifestsActions.IsLinked(manifest, f, setting)).Select(ManifestLines.BehaviorLabel).ToList();
+            string said = linked.Count == 0 ? "No behavior builds by it now" : $"The group's value: {Listed(linked)} build by it, one value";
+            if (own.Count > 0) said += $"; {Listed(own)} {(own.Count == 1 ? "has its" : "have their")} own";
+            return said + ". Each behavior's Settings links or unlinks it.";
+        }
+
+        static string Listed(List<string> names)
+            => names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
+
+        /// <summary>
+        /// Link <paramref name="behavior"/>'s family to the group's value of <paramref name="setting"/>, or give it its own from
+        /// <paramref name="own"/> (<see cref="ManifestsActions.SetShared"/>), as one undo; then assess.
+        /// </summary>
+        /// <param name="behavior">A behavior's name.</param>
+        /// <param name="setting">The shared setting.</param>
+        /// <param name="own">Settings holding the family's own value; null: linked again.</param>
+        public void SetShared(string behavior, string setting, ScriptableObject own)
+        {
+            if (_manifest == null) return;
+            Run(own == null ? $"Link {ObjectNames.NicifyVariableName(setting)}" : $"Set {ObjectNames.NicifyVariableName(setting)}",
+                run => ManifestsActions.SetShared(_manifest, behavior, setting, own, run));
+            Assess();
         }
 
         void ShowFooter(int hidden)
@@ -1442,16 +1848,21 @@ namespace M3trik.Unitytk.Tools.Manifests
             _assess.SetEnabled(true);
             if (_assessed == null)
             {
-                _summary.text = $"{_plan.steps.Count} steps: not assessed yet.";
+                _summary.text = $"{Counted.Of(_plan.steps.Count, "step")}: not assessed yet.";
                 _build.text = "Build";
                 _build.SetEnabled(false);
                 return;
             }
             ManifestAssessment.BuildPlan plan = _assessed.Plan();
-            _summary.text = _assessed.Summary() + (hidden > 0 ? $"  •  {hidden} step(s) with nothing to do hidden" : "");
+            int edited = _lines.Sum(l => (l.OwnEdited ? 1 : 0) + l.rows.Count(r => r.OwnEdited));
+            _summary.text = _assessed.Summary() + (edited > 0 ? $"  •  {Counted.Of(edited, "row")} with edits" : "")
+                          + (hidden > 0 ? $"  •  {Counted.Of(hidden, "step")} with nothing to do hidden" : "");
             _build.text = plan.Any ? $"Build ({plan.Count})" : "Build";
-            _build.SetEnabled(plan.Any && _manifest.delivery != null);
+            // A changed sheet may have more to build than the plan as read: Build stays on while it would read it again.
+            bool reads = MayReadFirst();
+            _build.SetEnabled((plan.Any || reads) && _manifest.delivery != null);
             var why = new StringBuilder(plan.Text());
+            if (reads) why.Insert(0, TooltipFormat.Hl($"The sheet changed since it was read: {WhatBuildDoes()}.", EditorLook.LevelColor("warn")) + "\n");
             if (!_assessed.shared.made)
                 foreach (Change change in _assessed.shared.changes.Take(6))
                     why.Append('\n').Append("• ").Append(change.kind).Append(' ').Append(change.target)
@@ -1571,6 +1982,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                     foreach (var (status, text) in ManifestLines.StepIssues(step)) Issue(line, null, status, text);
             }
             else Said(null, line.target.Replace("|", " > "));
+            NotesField(line);
 
             // Each behavior of the line: what the sheet says, where it stands, what it built, and its switches.
             foreach (ManifestLines.Token token in line.tokens) BehaviorCard(line, token, step);
@@ -1596,8 +2008,9 @@ namespace M3trik.Unitytk.Tools.Manifests
 
             var top = Row();
             if (level.Length > 0) top.Add(Mark(level));
-            var name = new Label(token.label + (token.off ? "   <i>off</i>" : token.added ? "   <i>added here</i>"
-                                    : ManifestStatus.Label(token.status).Length > 0 ? $"   <i>{ManifestStatus.Label(token.status)}</i>" : ""))
+            string state = token.off ? "off" : token.added ? "added here" : ManifestStatus.Label(token.status);
+            if (state.Length == 0 && token.tuned) state = "its own values here";
+            var name = new Label(token.label + (state.Length == 0 ? "" : "   " + (token.Edited ? ManifestLines.EditText(state) : $"<i>{state}</i>")))
             { enableRichText = true };
             name.AddToClassList("manifest-behavior__name");
             top.Add(name);
@@ -1612,8 +2025,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 });
             if (token.offEverywhere)
                 top.Add(new Button(() => SetOff(behavior, false)) { text = "Turn On", tooltip = "Its behavior is off for the whole manifest: turn every row of it on again." });
-            if (ManifestBehaviors.SettingsOf(behavior) != null)
-                top.Add(new Button(() => OpenBehaviorSettings(behavior)) { text = "Settings...", tooltip = "How every row of it is built: its own settings, kept in the manifest." });
+            if (HasKitSettings(behavior))
+                top.Add(new Button(() => OpenBehaviorSettings(behavior)) { text = "Settings...", tooltip = EveryRowTip(behavior) });
             card.Add(top);
 
             if (!string.IsNullOrWhiteSpace(token.text) && !token.added)
@@ -1634,6 +2047,50 @@ namespace M3trik.Unitytk.Tools.Manifests
             foreach (Object part in Parts(line, token)) PartRow(card, part);
             if (row != null && row.changes.Count > 0 && !row.made && row.state == ManifestAssessment.State.Ready) Would(card, row.changes);
             _detail.Add(card);
+        }
+
+        // The line's Notes, for people and never built: a field kept as an edit (in the edit colour, the sheet's on a hover,
+        // Sheet's to go back to them), or the sheet's words where no manifest is open.
+        void NotesField(ManifestLines.Line line)
+        {
+            if (_manifest == null)
+            {
+                Said("Notes", line.notes);
+                return;
+            }
+            var row = Row();
+            row.style.marginTop = 2;
+            var field = new TextField("Notes")
+            {
+                multiline = true, isDelayed = true, value = line.notes,
+                tooltip = line.NotesEdited ? ManifestLines.NotesTooltip(line)
+                                           : "For people, never built. A change is kept here as an edit; the sheet is not changed.",
+            };
+            field.style.flexGrow = 1;
+            field.style.flexShrink = 1;
+            field.AddToClassList("manifest-detail__notes");
+            field.EnableInClassList("manifest-detail__notes--edited", line.NotesEdited);
+            field.RegisterValueChangedCallback(e => SetNotes(line, e.newValue));
+            row.Add(field);
+            if (line.NotesEdited)
+                row.Add(new Button(() => SetNotes(line, null)) { text = "Sheet's", tooltip = "Show the sheet's Notes again: drop this edit." });
+            _detail.Add(row);
+        }
+
+        /// <summary>
+        /// Keep <paramref name="text"/> as the Notes of <paramref name="line"/> over the sheet's, as one edit
+        /// (<see cref="ManifestsActions.SetNotes"/>); the sheet's own words, or null, drop the edit.
+        /// </summary>
+        /// <param name="line">A line of the table.</param>
+        /// <param name="text">Its Notes; null: the sheet's again.</param>
+        public void SetNotes(ManifestLines.Line line, string text)
+        {
+            if (_manifest == null || line == null) return;
+            if (text == (line.NotesEdited ? line.sheetNotes : line.notes)) text = null;
+            if (text == null && !line.NotesEdited) return;  // the sheet's already
+            Run($"Edit the Notes of {(line.IsStep ? line.step : line.description)}",
+                run => ManifestsActions.SetNotes(_manifest, line.step, line.IsStep ? "" : line.target, text, run));
+            Refresh();
         }
 
         // One issue: its severity's icon, what it says, and Copy where its fix is another's.
@@ -1703,7 +2160,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             row.Add(new Image { image = AssetPreview.GetMiniThumbnail(part), style = { width = 16, height = 16, marginRight = 4, flexShrink = 0 } });
             row.Add(new Label(PartName(part)) { style = { flexGrow = 1, flexShrink = 1, overflow = Overflow.Hidden } });
             row.Add(new Button(() => SelectObjects(new[] { part }, frame: true)) { text = "Select", tooltip = "Select it in the scene and frame it." });
-            row.Add(new Button(() => EditorUtility.OpenPropertyEditor(part)) { text = "Edit", tooltip = "Open its own editor in a window of its own." });
+            row.Add(new Button(() => EditorUtility.OpenPropertyEditor(part)) { text = "Edit", tooltip = EditTip(part) });
             // What a person adjusted on it in the scene: each field with what the build gave it, and Revert, which puts those back.
             List<ManifestAdjustment> own = _assessed == null || !(part is Component) ? null : _assessed.adjusted.FindAll(each => each.part == part);
             if (own != null && own.Count > 0)
@@ -1718,6 +2175,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 var said = new Label($"Adjusted in the scene: {each.Text()}") { selection = { isSelectable = true } };
                 said.AddToClassList("manifest-detail__text");
+                said.AddToClassList("manifest-detail__edit");
                 into.Add(said);
             }
         }
@@ -1880,15 +2338,17 @@ namespace M3trik.Unitytk.Tools.Manifests
             menu.Show(rootVisualElement, new Vector2(under.worldBound.xMin, under.worldBound.yMin - 48f));
         }
 
-        /// <summary>The table as shown, tab separated: a line a step and a line each of its objects, with its status and behaviors.</summary>
+        /// <summary>The table as shown, tab separated: a line a step and a line each of its objects, with its status and behaviors (and its Notes, where that column is shown).</summary>
         public string Table()
         {
-            var text = new StringBuilder("Step\tStatus\tSection\tDescription\tBehaviors\tObjects\n");
+            bool notes = _tree != null && _tree.columns["notes"] is Column column && column.visible;
+            string Notes(ManifestLines.Line line) => notes ? "\t" + line.notes.Replace('\n', ' ').Replace('\t', ' ') : "";
+            var text = new StringBuilder("Step\tStatus\tSection\tDescription\tBehaviors\tObjects" + (notes ? "\tNotes" : "") + "\n");
             foreach (ManifestLines.Line step in _shown)
             {
-                text.Append(string.Join("\t", step.step, step.label, step.section, step.description, step.behaviors, step.acts)).Append('\n');
+                text.Append(string.Join("\t", step.step, step.label, step.section, step.description, step.behaviors, step.acts)).Append(Notes(step)).Append('\n');
                 foreach (ManifestLines.Line row in step.rows)
-                    text.Append(string.Join("\t", "", row.label, "", row.description, row.behaviors, "")).Append('\n');
+                    text.Append(string.Join("\t", "", row.label, "", row.description, row.behaviors, "")).Append(Notes(row)).Append('\n');
             }
             return text.ToString();
         }

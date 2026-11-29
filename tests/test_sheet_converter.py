@@ -219,6 +219,42 @@ class SheetConverterTestCase(UnityTkTestCase):
         self.assertEqual([c.kind for c in ctx.changes], ["write"])
 
 
+class ConvertedSpansTestCase(UnityTkTestCase):
+    def test_an_old_sheets_span_is_written_where_it_differs_from_the_words_default_and_a_note_is_notes(self):
+        """Revision 4.2 (2026-11-27): a display lasts its step and a checklist until its last check, by default. An old
+        sheet's picture stayed until the next replaced it (or to the end); its checklist until a row took it away. The
+        converter writes ``until`` where the old sheet's differs, leaves what it cannot say for a person, and writes a
+        note row's words in the Notes of the row above it."""
+        folder = self.create_temp_dir()
+        sheet = os.path.join(folder, "task.csv")
+        with open(sheet, "w", encoding="utf-8", newline="") as fh:
+            fh.write("Step,Step Contents,Asset Names\n"
+                     "A01,PiP screen shows the door,DOOR\n"
+                     ",Note: film the real door,\n"
+                     ",Checklist appears on placard: Open it,\n"
+                     "A02,PiP screen shows the lid,LID\n"
+                     ",Checklist item 'Open it' gets a check mark,\n"
+                     "A03,The checklist goes away,\n"
+                     ",PiP screen fades away,\n"
+                     "A04,PiP screen shows the door,DOOR\n"
+                     "A05,Highlight the door,DOOR\n")
+        fbx = write_delivery(os.path.join(folder, "task.fbx"))
+        out = os.path.join(folder, "cells.csv")
+        result = SheetConverter.convert(sheet, fbx, out)
+        with open(out, encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        head = rows[0]
+        made = [dict(zip(head, r)) for r in rows[1:] if r[head.index("Action")]]
+        shown = [(r["Action"], r["Settings"]) for r in made if r["Action"] in ("display", "checklist")]
+        self.assertEqual(shown, [("display", "until=A02"), ("checklist", "until=A03"), ("display", "until=A03"), ("display", "")],
+                         "replaced as the next shows, taken away by a row: said; to the end: left")
+        self.assertEqual(made[0]["Notes"], "PiP screen shows the door; film the real door", "a note row's words: Notes")
+        self.assertNotIn("note", [r["Action"] for r in made])
+        self.assertIn(("A04", "it stayed on show to the task's end, and a display now goes as its step ends: say until when "
+                              "(Settings until=<a step's ID>), or leave it so"),
+                      [(i["step"], i["why"]) for i in result["left"]])
+
+
 class CellColumnsTestCase(UnityTkTestCase):
     def test_the_cells_are_written_under_the_starters_header(self):
         """A reading's ``cell_columns`` restate its template's header, which nothing held them to. Added: 2026-11-26"""

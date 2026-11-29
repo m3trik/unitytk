@@ -2,7 +2,8 @@
     "name": "M3trik.Unitytk.RenderEffects",
     "rootNamespace": "",
     "references": [
-        "M3trik.Unitytk.Kernel.Runtime"
+        "M3trik.Unitytk.Kernel.Runtime",
+        "M3trik.Unitytk.Contracts"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -18,9 +18,9 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// </summary>
     [TaskBehavior("place", ActsOn = true,
                       About = "Bringing the held thing to the object, or selecting it, plays the row's take, which leaves it in place there.",
-                      Settings = new[] { nameof(TaskSettings.refusedReply), nameof(TaskSettings.placedStays), nameof(TaskSettings.playSpeed),
+                      Settings = new[] { nameof(TaskSettings.refusedReply), nameof(TaskSettings.placedStays), nameof(TaskSettings.speed),
                                          nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
-                      RowSettings = new[] { nameof(TaskSettings.playSpeed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
+                      RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                       Fields = new[] { "clip", "tool" })]
     internal sealed class PlaceBehavior : IManifestBehavior, IManifestBound, ITaskPageContent
     {
@@ -53,7 +53,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             GameObject held = scene.Node(action.Field(TaskKit.Fields.Tool)).gameObject;
             scene.MakeHoldable(held, ctx);
-            Rows.OneTool(action, step, scene, ctx);
             Clips.Play(action, step, scene, ctx);
             foreach (string path in action.targets)
             {
@@ -68,6 +67,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 scene.EnableDuring(step.id, node, node.GetComponent<Target>(), ctx);
                 scene.EnableDuring(step.id, node, Interactions.AddSelectNear(node, ctx: ctx), ctx);
             }
+            Rows.OneTool(action, step, scene, ctx);
         }
 
         /// <inheritdoc/>

@@ -17,7 +17,9 @@ namespace M3trik.Unitytk.Lightmaps.URP
     /// <c>LitForwardPass.hlsl</c>. Every other line is Lit's as installed, so every property, keyword, pass and its
     /// inspector are Lit's, a material keeps its values moving onto it, and the SRP Batcher draws it as it draws Lit
     /// (the reroute adds no material property). It is made again whenever Lit or the reroute changes; a Lit laid
-    /// out otherwise (no anchor it inserts at) fails the import, naming the file and URP's version.
+    /// out otherwise (no anchor it inserts at) fails the import, naming the file and URP's version. Its import makes its
+    /// ghost beside it (<see cref="Kernel.MaterialWriter.GhostOf"/>, <see cref="Kernel.URP.GhostLitImporter.Derive"/>), so a
+    /// lightmapped part's shaped see-through keeps the reroute too.
     /// </summary>
     /// <remarks>
     /// Prior art: Shader Graph's importer, a <c>ScriptedImporter</c> that writes a shader's source and makes it with
@@ -30,7 +32,7 @@ namespace M3trik.Unitytk.Lightmaps.URP
     internal sealed class BakedLitImporter : ScriptedImporter
     {
         /// <summary>Bump when what the import makes of Lit changes.</summary>
-        const int Version = 2;
+        const int Version = 3;
 
         /// <summary>
         /// Where its import stands in the queue: ahead of the models whose import puts their materials on it, which a
@@ -72,6 +74,11 @@ namespace M3trik.Unitytk.Lightmaps.URP
             Shader shader = ShaderUtil.CreateShaderAsset(ctx, made, false);
             ctx.AddObjectToAsset("shader", shader);
             ctx.SetMainObject(shader);
+            string ghost = Kernel.URP.GhostLitImporter.Derive(made, out string unghosted);
+            if (ghost == null)
+                ctx.LogImportWarning($"Baked Lit has no ghost: {unghosted} is not in it, so a lightmapped part's shaped see-through fades evenly.");
+            else
+                ctx.AddObjectToAsset("ghost", ShaderUtil.CreateShaderAsset(ctx, ghost, false));
         }
 
         /// <summary>

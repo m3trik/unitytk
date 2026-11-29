@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
 using NUnit.Framework;
 using UnityEngine;
@@ -129,6 +130,50 @@ namespace M3trik.Unitytk.Panels.Tests
             }
         }
 
+        // scripts-a6's frame review (2026-11-28): a page swapped its text in one frame. A new page fades in, its content there at
+        // once (what the user reads and presses is the page's from the first frame); the same page shown again (its waiting
+        // choices revealed) does not fade; with no fade, or where nothing moves it on (outside Play Mode), it is whole at once.
+        [Test]
+        public void A_new_page_fades_in_its_content_there_at_once_and_the_same_page_shown_again_does_not()
+        {
+            Assert.That(_placard.fade, Is.EqualTo(Placard.DefaultFade), "made with its fade");
+            Assert.That(Placard.FadeAt(0f, 0.2f), Is.EqualTo(0f));
+            Assert.That(Placard.FadeAt(0.1f, 0.2f), Is.EqualTo(0.5f).Within(1e-5f), "half way, eased");
+            Assert.That(Placard.FadeAt(0.3f, 0.2f), Is.EqualTo(1f));
+            Assert.That(Placard.FadeAt(0f, 0f), Is.EqualTo(1f), "no fade: whole");
+            var first = new GameObject("PAGE A01");
+            var second = new GameObject("PAGE A02");
+            System.Func<bool> eases = Switching.Eases;
+            Switching.Eases = () => true;
+            try
+            {
+                _placard.Show("A01", "Take the keys", new[] { "Next" }, first);
+                Assert.That(_placard.Fading, Is.True, "a new page fades in");
+                Assert.That((_placard.Heading, _placard.Text), Is.EqualTo(("A01", "Take the keys")), "its content there at once");
+                _placard.Clear(first);
+                Assert.That(_placard.Fading, Is.False, "cleared: nothing fades");
+                _placard.Show("A02", "Open the door", null, second);
+                Assert.That(_placard.Fading, Is.True);
+                _placard.Clear(second);
+                _placard.fade = 0f;
+                _placard.Show("A02", "Open the door", null, second);
+                Assert.That(_placard.Fading, Is.False, "no fade: whole at once");
+                _placard.fade = Placard.DefaultFade;
+                _placard.Show("A02", "Open the door", new[] { "Next" }, second);
+                Assert.That(_placard.Fading, Is.False, "the same page shown again: no fade");
+                _placard.Clear(second);
+                Switching.Eases = () => false;
+                _placard.Show("A01", "Take the keys", null, first);
+                Assert.That(_placard.Fading, Is.False, "nothing to move it on: whole at once");
+            }
+            finally
+            {
+                Switching.Eases = eases;
+                Object.DestroyImmediate(first);
+                Object.DestroyImmediate(second);
+            }
+        }
+
         [Test]
         public void It_comes_up_on_the_side_that_keeps_clear_of_what_the_user_acts_on()
         {
@@ -148,6 +193,40 @@ namespace M3trik.Unitytk.Panels.Tests
             finally
             {
                 Object.DestroyImmediate(keys);
+            }
+        }
+
+        // A long page brought near (2026-11-27: the course's B01, its user 0.54 m from the cabinet) came up at full size and
+        // filled half the view: at a spot nearer than its offset it is made smaller by as much, the same angle in the view.
+        [Test]
+        public void At_a_spot_nearer_than_its_offset_it_is_smaller_by_as_much_and_before_the_eyes_its_own()
+        {
+            var spot = new GameObject("PLACARD_A01").transform;
+            try
+            {
+                float far = _placard.offset.magnitude;
+                spot.SetPositionAndRotation(_eyes.transform.position + Vector3.forward * (far * 0.5f), Quaternion.identity);
+                Vector3 own = _placard.transform.localScale;
+                // Its page's own spot is the near one its build found (B01's, 2026-11-28: shown full size there, as the size
+                // was measured against it): the size is the placard's offset's share.
+                _placard.Show("A01", "Look at the door", null, spot: Vector3.forward * (far * 0.5f), at: spot);
+                Assert.That(_placard.transform.localScale.x / own.x, Is.EqualTo(0.5f).Within(1e-3f), "half as far: half the size, the same angle");
+                spot.position = _eyes.transform.position + Vector3.forward * (far * 1.5f);
+                _placard.Show("A01", "Look at the door", null, at: spot);
+                Assert.That(_placard.transform.localScale, Is.EqualTo(own), "no nearer than its offset: its own");
+                _placard.Show("A02", "Look at the latch", null);
+                Assert.That(_placard.transform.localScale, Is.EqualTo(own), "before the eyes: its own");
+                // A page shown at a near spot and cleared (Edit in Scene's preview) left the placard small, and the scene was
+                // saved so (2026-11-28: every page of the course came up at half its size): cleared, it is its own size again.
+                spot.position = _eyes.transform.position + Vector3.forward * (far * 0.5f);
+                _placard.Show("A01", "Look at the door", null, at: spot);
+                Assert.That(_placard.transform.localScale.x / own.x, Is.EqualTo(0.5f).Within(1e-3f), "premise: shown small");
+                _placard.Clear();
+                Assert.That(_placard.transform.localScale, Is.EqualTo(own), "cleared: its own size");
+            }
+            finally
+            {
+                Object.DestroyImmediate(spot.gameObject);
             }
         }
 
@@ -270,12 +349,40 @@ namespace M3trik.Unitytk.Panels.Tests
             _placard.Choose("Wrench");
             Assert.That(_placard.Text, Is.EqualTo("Which tool loosens the nut?"), "no reply to the right one");
             _placard.Choose("Hammer");
-            Assert.That(Root.Q<Label>("text").text, Is.EqualTo("Try again."));
+            // The user (2026-11-28): "lets polish the ux so the placards look better and functionally operate better": the
+            // reply took the question's place, so what was asked could no longer be read.
+            Assert.That(Root.Q<Label>("text").text, Is.EqualTo("Which tool loosens the nut?"), "the question stays");
+            Assert.That(Root.Q<Label>("feedback").text, Is.EqualTo("Try again."), "the reply under it");
+            Assert.That(_placard.IsWrong("hammer"), "the choice marked wrong");
+            Assert.That(Root.Q<Button>("choice-1").ClassListContains(Placard.WrongClass) && !Root.Q<Button>("choice-1").enabledSelf, "shown so, and not to be pressed");
+            Assert.That(_placard.Choose("Hammer"), Is.False, "nor chosen again");
+            Assert.That(_placard.Revealed, Is.False, "the right one left for the user to find");
             PlacardPage next = PanelsActions.AddPage(_placard.name, "Q02", "Q02", "Next question.", new[] { "Hammer" });
             _placard.onChosen.AddListener(_ => next.Show());  // a choice that moves on: no reply over the next page
             page.Show();
             _placard.Choose("Hammer");
             Assert.That(_placard.Text, Is.EqualTo("Next question."));
+            Assert.That((_placard.Feedback, _placard.IsWrong("Hammer")), Is.EqualTo(("", false)), "a new page starts clean");
+        }
+
+        // The user (2026-11-28): "Test options should include showing the correct answer(s) after a wrong question, and/or
+        // allowing the user to try again."
+        [Test]
+        public void A_wrong_choice_marks_the_right_one_where_the_page_asks_for_it()
+        {
+            PlacardPage page = PanelsActions.AddPage(_placard.name, "Q01", "Q01", "Which tool loosens the nut?", new[] { "Wrench", "Hammer", "Pliers" });
+            page.replies.Add(new PlacardReply { choice = "Hammer", text = "Not that one." });
+            Assert.That(PanelsActions.SetRight(_placard.name, "Q01", new[] { "Wrench" }, true), Is.True);
+            Assert.That((page.right.Single(), page.reveal), Is.EqualTo(("Wrench", true)));
+            Assert.That(PanelsActions.SetRight(_placard.name, "Q01", new[] { "Wrench" }, true), Is.False, "so already: nothing");
+            page.Show();
+            Assert.That(Root.Q<Button>("choice-0").ClassListContains(Placard.RightClass), Is.False, "not marked before a wrong choice");
+            _placard.Choose("Hammer");
+            Assert.That(_placard.Revealed, "a wrong choice: the answer shown");
+            Assert.That(Root.Q<Button>("choice-0").ClassListContains(Placard.RightClass), "the right one marked");
+            Assert.That(Root.Q<Button>("choice-2").ClassListContains(Placard.RightClass) || Root.Q<Button>("choice-2").ClassListContains(Placard.WrongClass),
+                        Is.False, "one neither right nor chosen is left as it was");
+            Assert.That(_placard.Choose("Wrench"), Is.True, "and still to be selected, to go on");
         }
 
         [Test]

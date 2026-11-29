@@ -47,10 +47,10 @@ namespace M3trik.Unitytk.Steps.Tests
         public void Skip_and_back_move_through_the_steps_and_the_status_says_where()
         {
             _sequence.Begin();
-            Assert.That(_commands.Status(), Is.EqualTo("Step A01"));
+            Assert.That(_commands.Status(), Is.EqualTo("Step A01 (1 of 3)"), "its ID and its place among the steps");
             _commands.SkipStep();
             Assert.That(_sequence.Current.id, Is.EqualTo("A02"));
-            Assert.That(_commands.Status(), Is.EqualTo("Step A02   Open the door"), "its title beside its ID");
+            Assert.That(_commands.Status(), Is.EqualTo("Step A02 (2 of 3)   Open the door"), "its title beside them");
             _commands.SkipStep();
             _commands.StepBack();
             Assert.That(_sequence.Current.id, Is.EqualTo("A02"), "back to the step before");

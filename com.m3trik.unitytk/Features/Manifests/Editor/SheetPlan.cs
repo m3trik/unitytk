@@ -17,7 +17,9 @@ namespace M3trik.Unitytk.Manifests
         // string field but the row's behavior and words.
         static readonly Dictionary<string, FieldInfo> _declared = typeof(Shape.PlanAction)
             .GetFields(BindingFlags.Public | BindingFlags.Instance)
-            .Where(f => f.FieldType == typeof(string) && f.Name != nameof(Shape.PlanAction.behavior) && f.Name != nameof(Shape.PlanAction.text))
+            // The row's words and its Notes are the sheet's, for people: a line's Notes are kept apart (ManifestsActions.SetNotes).
+            .Where(f => f.FieldType == typeof(string) && f.Name != nameof(Shape.PlanAction.behavior) && f.Name != nameof(Shape.PlanAction.text)
+                        && f.Name != nameof(Shape.PlanAction.notes))
             .ToDictionary(f => f.Name, StringComparer.Ordinal);
 
         /// <summary>

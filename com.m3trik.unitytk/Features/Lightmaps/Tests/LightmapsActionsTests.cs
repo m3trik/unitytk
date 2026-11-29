@@ -328,7 +328,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             foreach (string action in named)
                 Assert.That(action, Does.Match("(a lightmap|a lightmap's directions|a shadow mask|a baked reflection probe|a texture)$"));
             Assert.That(plan.Changes.Where(c => c.target == "light probes").Select(c => c.action),
-                        Is.EqualTo(new[] { $"clear the bake's {LightmapSettings.lightProbes.count} light probe(s)" }));
+                        Is.EqualTo(new[] { $"clear the bake's {M3trik.Unitytk.Core.Counted.Of(LightmapSettings.lightProbes.count, "light probe")}" }));
             Assert.That(LightmapOwner.Baked(SceneManager.GetActiveScene()), Is.True, "a dry run clears nothing");
             Assert.That(textures.All(File.Exists), Is.True);
         }

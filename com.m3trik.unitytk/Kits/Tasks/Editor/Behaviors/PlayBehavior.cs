@@ -10,8 +10,8 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// of the row before it in its step ends; the step awaits it too.
     /// </summary>
     [TaskBehavior("play", Fields = new[] { "clip" }, NamesObjects = false, About = "The row's take plays when the take before it in its step ends, at its speed.",
-                  Settings = new[] { nameof(TaskSettings.playSpeed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
-                  RowSettings = new[] { nameof(TaskSettings.playSpeed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) })]
+                  Settings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
+                  RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) })]
     internal sealed class PlayBehavior : IManifestBehavior, IManifestBound
     {
         /// <inheritdoc/>

@@ -22,7 +22,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <inheritdoc/>
         public void Apply(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
         {
-            Rows.OneTool(action, step, scene, ctx);
             foreach (string path in action.targets)
             {
                 var node = scene.Node(path).gameObject;
@@ -31,6 +30,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 StepsActions.SignalOn(node, target, target == null ? null : target.onSelected, scene.Sequence(), TaskKit.SelectedSignal(scene, node), ctx);
                 StepsActions.Await(scene.Sequence(), step.id, TaskKit.SelectedSignal(scene, node), ctx);
             }
+            Rows.OneTool(action, step, scene, ctx);
         }
     }
 }

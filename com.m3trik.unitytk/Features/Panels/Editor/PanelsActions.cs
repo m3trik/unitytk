@@ -49,14 +49,23 @@ namespace M3trik.Unitytk.Panels
         /// </summary>
         /// <param name="name">The placard's object's name.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="fade">How long a new page takes to fade in, in seconds (<see cref="Placard.fade"/>; 0: at once): made
+        /// so, so a dry run plans no change its live run makes; one reused gets it set.</param>
         /// <returns>The placard; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentException"><paramref name="name"/> is empty.</exception>
         /// <exception cref="InvalidOperationException">The package's panel assets are missing.</exception>
-        public static Placard MakePlacard(string name, OpContext ctx = null)
+        public static Placard MakePlacard(string name, OpContext ctx = null, float fade = Placard.DefaultFade)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("name the placard", nameof(name));
-            return MakeWindow<Placard>(name, "make a placard: a panel in the world telling the user what to do",
-                                       Load<VisualTreeAsset>(PlacardLayoutPath), ctx, out _);
+            Placard placard = MakeWindow<Placard>(name, "make a placard: a panel in the world telling the user what to do",
+                                                  Load<VisualTreeAsset>(PlacardLayoutPath), ctx, out bool made);
+            if (placard == null) return null;
+            fade = Mathf.Max(0f, fade);
+            if (Mathf.Approximately(placard.fade, fade)) return placard;
+            if (!made && ctx != null && !ctx.ShouldChange(placard, $"fade its pages in over {fade:0.##} s")) return placard;
+            placard.fade = fade;
+            ctx.Edited(placard);
+            return placard;
         }
 
         /// <summary>
@@ -135,10 +144,12 @@ namespace M3trik.Unitytk.Panels
         /// <param name="startEnabled">Make it switched on (it shows from the scene's start); false: off, for something to enable.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>The shot; null when the view is missing (raised) or a dry run would make it.</returns>
-        public static PipShot AddShot(string pip, string shot, Transform target, string caption, bool startEnabled = false, OpContext ctx = null)
+        public static PipShot AddShot(string pip, string shot, Transform target, string caption, bool startEnabled = false, OpContext ctx = null,
+                                      Texture2D image = null, UnityEngine.Video.VideoClip video = null)
         {
             if (string.IsNullOrEmpty(shot)) throw new ArgumentException("name the shot", nameof(shot));
-            if (target == null) throw new ArgumentNullException(nameof(target), "name the part it shows");
+            if (target == null && image == null && video == null) throw new ArgumentNullException(nameof(target), "name the part it shows, or an image or a video");
+            string what = target != null ? target.name : image != null ? image.name : video.name;
             GameObject owner = SceneRoots.Find(pip);
             if ((owner == null || !owner.TryGetComponent(out PipView _)) && !ctx.Planned("create", WindowKey(pip, typeof(PipView))))
             {
@@ -151,20 +162,108 @@ namespace M3trik.Unitytk.Panels
             {
                 string key = OpContextEdits.Key(Under(pip, shot), typeof(PipShot));
                 if (ctx.Planned("create", key)) return null;
-                if (ctx != null && !ctx.ShouldCreate(key, $"show '{target.name}' close up")) return null;
+                if (ctx != null && !ctx.ShouldCreate(key, $"show '{what}'")) return null;
                 found = ctx.AddComponent<PipShot>(Child(owner, child, shot, ctx));
                 found.enabled = startEnabled;
                 found.target = target;
+                found.image = image;
+                found.video = video;
                 found.caption = caption ?? "";
                 ctx.Edited(found);
                 return found;
             }
-            if (found.target == target && found.caption == (caption ?? "")) return found;
-            if (ctx != null && !ctx.ShouldChange(found, $"show '{target.name}' close up")) return found;
+            if (found.target == target && found.image == image && found.video == video && found.caption == (caption ?? "")) return found;
+            if (ctx != null && !ctx.ShouldChange(found, $"show '{what}'")) return found;
             found.target = target;
+            found.image = image;
+            found.video = video;
             found.caption = caption ?? "";
             ctx.Edited(found);
             return found;
+        }
+
+        /// <summary>
+        /// Give the shot <paramref name="shot"/> of the view <paramref name="pip"/> a place of its own in the scene: an object
+        /// named <paramref name="name"/> under <paramref name="under"/> (made where it is missing), which the card stands at,
+        /// facing as it faces, while the shot shows (<see cref="PipShot.at"/>). A person moves it in the scene.
+        /// </summary>
+        /// <param name="pip">The view's object's name.</param>
+        /// <param name="shot">The shot's name, which a dry run may only have planned.</param>
+        /// <param name="under">What the spot stands under (where its step stands the user).</param>
+        /// <param name="name">The spot's name.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>The spot's object; null in a dry run that would make it.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="under"/> is null.</exception>
+        public static GameObject AddShotSpot(string pip, string shot, Transform under, string name, OpContext ctx = null)
+        {
+            if (under == null) throw new ArgumentNullException(nameof(under), "name what the picture's spot stands under");
+            Transform found = under.Find(name);
+            if (found == null)
+            {
+                string key = new PlannedObject(name, under).Path;
+                if (ctx.Planned("create", key)) return null;
+                if (ctx != null && !ctx.ShouldCreate(key, $"place picture '{shot}' here"))
+                {
+                    // A dry run plans the shot's change as well, as its live run makes it (SetShotAt's words for it).
+                    EditShot(pip, shot, ctx, s => false, s => { }, $"come up at '{name}'");
+                    return null;
+                }
+                found = Child(under.gameObject, null, name, ctx).transform;
+            }
+            SetShotAt(pip, shot, found, ctx);
+            return found.gameObject;
+        }
+
+        /// <summary>
+        /// <see cref="AddShotSpot(string, string, Transform, string, OpContext)"/> under <paramref name="under"/>, an object a
+        /// dry run only planned: the spot and the shot's change its live run makes, planned once.
+        /// </summary>
+        /// <param name="pip">The view's object's name.</param>
+        /// <param name="shot">The shot's name.</param>
+        /// <param name="under">What the spot stands under, only planned.</param>
+        /// <param name="name">The spot's name.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>The planned spot.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="under"/> is null.</exception>
+        public static PlannedObject AddShotSpot(string pip, string shot, PlannedObject under, string name, OpContext ctx = null)
+        {
+            if (under == null) throw new ArgumentNullException(nameof(under), "name what the picture's spot stands under");
+            var spot = new PlannedObject(name, under);
+            if (ctx.Planned("create", spot.Path)) return spot;
+            if (ctx == null || !ctx.ShouldCreate(spot.Path, $"place picture '{shot}' here"))
+                EditShot(pip, shot, ctx, s => false, s => { }, $"come up at '{name}'");
+            return spot;
+        }
+
+        /// <summary>Have the shot <paramref name="shot"/> of the view <paramref name="pip"/> bring the card up at <paramref name="at"/> (<see cref="PipShot.at"/>); null: where the view's style puts it.</summary>
+        /// <param name="pip">The view's object's name.</param>
+        /// <param name="shot">The shot's name, which a dry run may only have planned.</param>
+        /// <param name="at">Its place in the scene; null: none.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetShotAt(string pip, string shot, Transform at, OpContext ctx = null)
+            => EditShot(pip, shot, ctx, s => s.at == at, s => s.at = at,
+                        at == null ? "come up where its view's style puts it" : $"come up at '{at.name}'");
+
+        // Change shot of the view pip where has() says it lacks the change; a dry run's planned shot counts as lacking it.
+        static bool EditShot(string pip, string shot, OpContext ctx, Func<PipShot, bool> has, Action<PipShot> make, string what)
+        {
+            GameObject owner = SceneRoots.Find(pip);
+            Transform child = owner == null ? null : owner.transform.Find(shot);
+            PipShot found = child == null ? null : child.GetComponent<PipShot>();
+            PlannedObject planned = Under(pip, shot);
+            if (found == null && !ctx.Planned("create", OpContextEdits.Key(planned, typeof(PipShot))))
+            {
+                ctx.Raise(MissingCode, $"no shot '{shot}' on picture-in-picture '{pip}': make it first (PanelsActions.AddShot)");
+                return false;
+            }
+            if (found != null && has(found)) return false;
+            object asked = found != null ? (object)found : planned.Path;
+            if (ctx.Planned("change", asked, what)) return false;
+            if (ctx != null && !ctx.ShouldChange(asked, what)) return true;
+            make(found);
+            ctx.Edited(found);
+            return true;
         }
 
         /// <summary>
@@ -583,6 +682,69 @@ namespace M3trik.Unitytk.Panels
                         $"come up at {spot:F2} from the eyes");
 
         /// <summary>
+        /// Give page <paramref name="page"/> of placard <paramref name="placard"/> a place of its own in the scene: an object
+        /// named <paramref name="name"/> under <paramref name="under"/> (made where it is missing), which the placard stands at,
+        /// facing as it faces, while the page shows (<see cref="PlacardPage.at"/>). A person moves it in the scene.
+        /// </summary>
+        /// <param name="placard">The placard's object's name.</param>
+        /// <param name="page">The page's name.</param>
+        /// <param name="under">What the spot stands under (where its step stands the user).</param>
+        /// <param name="name">The spot's name.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>The spot's object; null in a dry run that would make it.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="under"/> is null.</exception>
+        public static GameObject AddPageSpot(string placard, string page, Transform under, string name, OpContext ctx = null)
+        {
+            if (under == null) throw new ArgumentNullException(nameof(under), "name what the page's spot stands under");
+            Transform found = under.Find(name);
+            if (found == null)
+            {
+                string key = new PlannedObject(name, under).Path;
+                if (ctx.Planned("create", key)) return null;
+                if (ctx != null && !ctx.ShouldCreate(key, $"place page '{page}' here"))
+                {
+                    // A dry run plans the page's change as well, as its live run makes it (SetAt's words for it).
+                    EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{name}'");
+                    return null;
+                }
+                found = Child(under.gameObject, null, name, ctx).transform;
+            }
+            SetAt(placard, page, found, ctx);
+            return found.gameObject;
+        }
+
+        /// <summary>
+        /// <see cref="AddPageSpot(string, string, Transform, string, OpContext)"/> under <paramref name="under"/>, an object a dry
+        /// run only planned: the spot and the page's change its live run makes, planned once.
+        /// </summary>
+        /// <param name="placard">The placard's object's name.</param>
+        /// <param name="page">The page's name.</param>
+        /// <param name="under">What the spot stands under, only planned.</param>
+        /// <param name="name">The spot's name.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>The planned spot.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="under"/> is null.</exception>
+        public static PlannedObject AddPageSpot(string placard, string page, PlannedObject under, string name, OpContext ctx = null)
+        {
+            if (under == null) throw new ArgumentNullException(nameof(under), "name what the page's spot stands under");
+            var spot = new PlannedObject(name, under);
+            if (ctx.Planned("create", spot.Path)) return spot;
+            if (ctx == null || !ctx.ShouldCreate(spot.Path, $"place page '{page}' here"))
+                EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{name}'");
+            return spot;
+        }
+
+        /// <summary>Have page <paramref name="page"/> of placard <paramref name="placard"/> come up at <paramref name="at"/> (<see cref="PlacardPage.at"/>); null: in front of the eyes.</summary>
+        /// <param name="placard">The placard's object's name.</param>
+        /// <param name="page">The page's name.</param>
+        /// <param name="at">Its place in the scene; null: none.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool SetAt(string placard, string page, Transform at, OpContext ctx = null)
+            => EditPage(placard, page, ctx, p => p.at == at, p => p.at = at,
+                        at == null ? "come up in front of the eyes" : $"come up at '{at.name}'");
+
+        /// <summary>
         /// Have page <paramref name="page"/> of placard <paramref name="placard"/> say
         /// <paramref name="text"/> once <paramref name="choice"/> is chosen or keyed in and the page
         /// stays (a wrong answer's "Try again"); a reply it has to that choice is reworded.
@@ -605,6 +767,41 @@ namespace M3trik.Unitytk.Panels
                                 reply.text = text ?? "";
                             },
                             $"say '{text}' once '{choice}' is chosen");
+        }
+
+        /// <summary>
+        /// Name the right choices of page <paramref name="page"/> of placard <paramref name="placard"/> (a question's answer:
+        /// <see cref="PlacardPage.right"/>), and whether a wrong choice marks them (<see cref="PlacardPage.reveal"/>: the
+        /// answer shown) or leaves the user to try again unaided. A page so already gets nothing.
+        /// </summary>
+        /// <param name="placard">The placard's object's name.</param>
+        /// <param name="page">The page's name, which a dry run may only have planned.</param>
+        /// <param name="right">The right choices' labels.</param>
+        /// <param name="reveal">Mark them once a wrong one is chosen.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="right"/> is null.</exception>
+        public static bool SetRight(string placard, string page, IList<string> right, bool reveal, OpContext ctx = null)
+        {
+            if (right == null) throw new ArgumentNullException(nameof(right), "name the right choices (none: an empty list)");
+            return EditPage(placard, page, ctx,
+                            p => p.reveal == reveal && SameLabels(p.right, right),
+                            p =>
+                            {
+                                p.right = new List<string>(right);
+                                p.reveal = reveal;
+                            },
+                            reveal ? $"mark '{string.Join("', '", right)}' as the answer once a wrong choice is made"
+                                   : $"know '{string.Join("', '", right)}' as the answer");
+        }
+
+        // Whether two lists of labels are the same, in order.
+        static bool SameLabels(IList<string> a, IList<string> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if (a[i] != b[i]) return false;
+            return true;
         }
 
         /// <summary>

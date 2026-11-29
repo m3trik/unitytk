@@ -90,6 +90,34 @@ namespace M3trik.Unitytk.Manifests
                  "listed and reverted with the other adjustments.")]
         public List<Value> moved = new List<Value>();
 
+        [Tooltip("Notes kept here over the sheet's, a line of the Manifest window at a time (a step's own, an object's): for people, " +
+                 "never built. Kept, listed and reverted as edits.")]
+        public List<Note> notes = new List<Note>();
+
+        /// <summary>One line's Notes kept over the sheet's: for people, never built.</summary>
+        [System.Serializable]
+        public sealed class Note
+        {
+            [Tooltip("The step's ID.")]
+            public string step = "";
+
+            [Tooltip("The object, as the sheet's rows name it (a node's path in the delivery); empty: the step's own line.")]
+            public string target = "";
+
+            [Tooltip("The Notes, as text; empty: none, over what the sheet says.")]
+            public string text = "";
+        }
+
+        /// <summary>The Notes kept here for <paramref name="target"/> in <paramref name="step"/> over the sheet's; null where none are.</summary>
+        /// <param name="step">The step's ID.</param>
+        /// <param name="target">The object, as the sheet names it; empty: the step's own line.</param>
+        public string NotesOf(string step, string target)
+        {
+            foreach (Note each in notes)
+                if (each != null && each.step == step && each.target == (target ?? "")) return each.text;
+            return null;
+        }
+
         /// <summary>One object's own values for a behavior in a step: its settings over its kit's, and its row's fields over the sheet's.</summary>
         [System.Serializable]
         public sealed class Tune : Entry

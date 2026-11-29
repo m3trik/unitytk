@@ -2,6 +2,7 @@
   "behavior": "note",
   "order": 5,
   "description": "A row for people, with nothing to build (\"Note: ...\"; any row whose Action cell says note).",
+  "roles": ["notes"],
   "detect": [
     "^note\\s*:\\s*(?P<phrase>.+)$"
   ]

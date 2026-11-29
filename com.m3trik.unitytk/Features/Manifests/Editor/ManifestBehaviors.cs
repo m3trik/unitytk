@@ -27,6 +27,22 @@ namespace M3trik.Unitytk.Manifests
         static readonly Dictionary<string, IManifestBehavior> _instances =
             new Dictionary<string, IManifestBehavior>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// The behavior a saved name means now: a renamed behavior's former name (<see cref="ManifestBehaviorAttribute.Former"/>)
+        /// its current one; any other name as it is.
+        /// </summary>
+        /// <param name="saved">A behavior's name as a manifest saved it.</param>
+        public static string Current(string saved)
+        {
+            if (string.IsNullOrEmpty(saved) || Types().ContainsKey(saved)) return saved;
+            foreach (string name in Names())
+            {
+                string[] former = Mark(name)?.Former;
+                if (former != null && Array.IndexOf(former, saved) >= 0) return name;
+            }
+            return saved;
+        }
+
         /// <summary>The builder of <paramref name="behavior"/>; null when this editor has none.</summary>
         /// <param name="behavior">A plan action's behavior.</param>
         /// <exception cref="InvalidOperationException">Two classes claim the behavior: the message names both.</exception>
@@ -121,6 +137,34 @@ namespace M3trik.Unitytk.Manifests
         {
             if (string.IsNullOrEmpty(behavior) || !Types().TryGetValue(behavior, out Type type)) return null;
             return KitIn(_marks[behavior].GetType().Assembly) ?? KitIn(type.Assembly);
+        }
+
+        /// <summary>
+        /// The settings of <paramref name="settings"/> (a kit's) that the behaviors of more than one family list for every row
+        /// of them (<see cref="ManifestBehaviorAttribute.KitSettings"/>), each with those families, sorted: one value drives
+        /// them all (a cue's colour, every highlight's, arrow's and ring's; a take's speed): the kit's value, the group's, kept
+        /// among its own settings, which every family linked to it builds by; a family may be given its own
+        /// (<see cref="ManifestsActions.SetShared"/>), and a row or one object its own still over that
+        /// (<see cref="ManifestBehaviorAttribute.ObjectSettings"/>).
+        /// </summary>
+        /// <param name="settings">A kit's settings type.</param>
+        public static IReadOnlyDictionary<string, IReadOnlyList<string>> SharedSettings(Type settings)
+        {
+            var by = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            if (settings == null) return new Dictionary<string, IReadOnlyList<string>>();
+            foreach (string name in Names())
+            {
+                if (SettingsOf(name) != settings) continue;
+                foreach (string setting in Mark(name).KitSettings())
+                {
+                    if (!by.TryGetValue(setting, out SortedSet<string> families)) by[setting] = families = new SortedSet<string>(StringComparer.Ordinal);
+                    families.Add(FamilyOf(name));
+                }
+            }
+            var shared = new Dictionary<string, IReadOnlyList<string>>();
+            foreach (var each in by)
+                if (each.Value.Count > 1) shared[each.Key] = new List<string>(each.Value);
+            return shared;
         }
 
         /// <summary>

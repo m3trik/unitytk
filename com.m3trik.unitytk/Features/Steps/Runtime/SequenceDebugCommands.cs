@@ -151,14 +151,16 @@ namespace M3trik.Unitytk.Steps
             pilot.enabled = !pilot.enabled;
         }
 
-        /// <summary>What the status says now: the step running, by ID and title.</summary>
+        /// <summary>What the status says now: the step running, by ID, its place among the steps, and its title.</summary>
         public string Status()
         {
             Sequence walked = Sequence;
             if (walked == null) return "";
+            int at = walked.Current == null ? -1 : walked.steps.IndexOf(walked.Current);
+            string place = at < 0 ? "" : $" ({at + 1} of {walked.steps.Count})";
             string where = walked.Finished ? "Finished" : walked.Current == null ? "Not begun"
                 : string.IsNullOrEmpty(walked.Current.title) || walked.Current.title == walked.Current.id
-                    ? $"Step {walked.Current.id}" : $"Step {walked.Current.id}   {walked.Current.title}";
+                    ? $"Step {walked.Current.id}{place}" : $"Step {walked.Current.id}{place}   {walked.Current.title}";
             SequenceAutopilot pilot = Autopilot;
             return pilot != null && pilot.enabled ? where + "   (autopilot)" : where;
         }

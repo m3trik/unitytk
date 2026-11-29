@@ -174,6 +174,20 @@ namespace M3trik.Unitytk.Kernel
         }
 
         // Whether t, or an object between it and under (under itself never asked), is one skip leaves out.
+        /// <summary>
+        /// Whether <paramref name="node"/> is no part of <paramref name="part"/>'s own shape: it, or an object between it and
+        /// <paramref name="part"/>, carries an <see cref="IOverlay"/> (a cue hung under the part). <paramref name="part"/> itself
+        /// is never asked.
+        /// </summary>
+        /// <param name="node">An object at or under <paramref name="part"/>.</param>
+        /// <param name="part">The part measured.</param>
+        public static bool Overlaid(Transform node, Transform part)
+        {
+            for (Transform t = node; t != null && t != part; t = t.parent)
+                if (t.TryGetComponent(out IOverlay _)) return true;
+            return false;
+        }
+
         static bool Skipped(Transform t, Transform under, Func<Transform, bool> skip)
         {
             for (; t != null && t != under; t = t.parent)
