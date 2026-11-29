@@ -40,7 +40,7 @@ To try it with no sheet of your own: the [Tasks sample](tasks.md#the-sample-task
 
 `Tools > unitytk > Manifest` is the launchpad for a sheet-built scene, and it shares its layout and its words with the Shot Manifest, so a person who knows one reads the other. It shows the manifest it last showed in this project (kept with the project's user settings), and the open scene's own manifest (the one whose scene it is) as it opens and when another scene is opened.
 
-![Assess on a staged plan: each step's objects, each behavior a chip in its state's colour](images/unity_manifest_assess.gif)
+![Assess on a staged plan: each step's objects, each behavior a chip in its state's color](images/unity_manifest_assess.gif)
 *The window on a plan staged from a sheet and its delivery: Assess, Expand > All, every row not built yet, the fades teal (keyed into the delivery's takes in Maya), and Build counting five steps.*
 
 | Part | Holds |

@@ -22,9 +22,13 @@ classifiers = [
 # `Mapping.resolve(base=)`, `Mapping.unmapped_columns`, `BuilderStep.rows` and
 # `lines`, the templates' `row_pass` and the `narrate` audio method, and
 # `FbxFile.take_setup_jumps`, none of them in 0.25.1 (pythontk releases first).
+# 0.27.0: the reader carries a row as written, its chip and its word's children
+# (`ManifestActions.chip`, `children`, `former`, `BEHAVIOR_RENAMES`), and the
+# converter writes a sheet in cells in today's words (`ManifestActions.migrate`);
+# none of them in 0.26.0.
 # Unity's CLI is unitytk's own (`unitytk.UnityCli`, standard library only).
 # The Unity package itself needs no Python at all.
-dependencies = ["pythontk>=0.26.0"]
+dependencies = ["pythontk>=0.27.0"]
 
 # Operations (``python -m pythontk ops``): unitytk's declarations, and the
 # editor's C# operations as the kernel's catalog run wrote them.
