@@ -29,6 +29,11 @@ namespace M3trik.Unitytk.Manifests
         {
             /// <summary>The step it is in.</summary>
             public string step;
+            /// <summary>
+            /// The plan's row it assesses, as built: a block's part where its block made it (the row that stands for the
+            /// sheet's carries its chip; one made beside it, a ring, a pad, a span's end, carries none). Null for none.
+            /// </summary>
+            public SheetPlan.Shape.PlanAction action;
             /// <summary>Its place among the step's actions, from 0.</summary>
             public int index;
             /// <summary>Its behavior.</summary>

@@ -368,10 +368,16 @@ namespace M3trik.Unitytk.Tools.Manifests
                     off = row.off, added = row.added, status = row.Status,
                     offEverywhere = row.off && manifest != null && manifest.off.Contains(row.behavior),
                 };
-                if (row.source >= 0 && step.actions != null && row.source < step.actions.Count && string.IsNullOrEmpty(row.part))
+                // The sheet's row says itself (its chip, where a block's part builds it); a row its block made beside it (a ring,
+                // the pad an answer brings, a span's end) says its part, as it is set.
+                bool sheets = row.source >= 0 && !row.derived && step.actions != null && row.source < step.actions.Count;
+                if (sheets && (string.IsNullOrEmpty(row.part) || !string.IsNullOrEmpty(row.action?.chip)))
                     Say(token, step.actions[row.source]);
                 else if (!string.IsNullOrEmpty(row.part) && row.part != row.behavior)
-                    token.variant = Words(row.part);  // its block's part: a pad its answer brings, a picture's end
+                {
+                    string set = Variant(row.part, row.action?.settings, null);
+                    token.variant = set.Length > 0 ? set : Words(row.part);
+                }
                 token.tooltip = Tooltip(token, RowIssues(row), row.adjusted.ConvertAll(each => $"Adjusted in the scene: {each.Text()}"));
                 yield return (token, row.targets);
                 // The objects the delivery's own build made it on, where it builds the rest: they stand on their lines,

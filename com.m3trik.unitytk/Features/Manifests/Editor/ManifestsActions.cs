@@ -1907,7 +1907,7 @@ namespace M3trik.Unitytk.Manifests
                     var row = new ManifestAssessment.Row
                     {
                         step = step.id, index = -1, source = source, behavior = action.behavior, text = action.text, off = true,
-                        locked = entry.locked, unplaced = scene == null,
+                        locked = entry.locked, unplaced = scene == null, action = action,
                     };
                     if (action.targets != null) row.targets.AddRange(action.targets);
                     row.dropped.AddRange(dropped);
@@ -1923,6 +1923,7 @@ namespace M3trik.Unitytk.Manifests
             var row = new ManifestAssessment.Row
             {
                 step = step.id, index = index, behavior = action.behavior, part = action.part ?? "", text = action.text, unplaced = scene == null,
+                action = action,
             };
             if (action.targets != null) row.targets.AddRange(action.targets);
             if (action.warnings != null) row.warnings.AddRange(action.warnings);

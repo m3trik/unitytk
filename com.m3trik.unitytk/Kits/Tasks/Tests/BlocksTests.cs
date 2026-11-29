@@ -15,9 +15,10 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
     /// </summary>
     public class BlocksTests
     {
-        // A row as written: its word (its chip, so it reads as a row in cells), then its JSON members (single quotes for double).
-        static string Row(string word, string members = "")
-            => $"{{\"behavior\": \"{word}\", \"chip\": \"{word}\", \"text\": \"{word}\"{(members.Length > 0 ? ", " + members.Replace('\'', '"') : "")}}}";
+        // A row as written: its word, its chip (pythontk's; the word where none is given: a row in cells carries one), then its
+        // JSON members (single quotes for double).
+        static string Row(string word, string members = "", string chip = null)
+            => $"{{\"behavior\": \"{word}\", \"chip\": \"{chip ?? word}\", \"text\": \"{word}\"{(members.Length > 0 ? ", " + members.Replace('\'', '"') : "")}}}";
 
         // A plan of steps, each its ID and its rows.
         static SheetPlan.Shape.Payload Plan(params (string id, string[] rows)[] steps)
@@ -207,6 +208,41 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 "A01 set/ [CABINET|BUTTON_GRP] state:amber", "A01 point/arrow [TABLE|KEY_GRP] arrows:ARROWS|KEY_ARROW",
                 "A01 grab/take [TABLE|KEY_GRP]", "A01 hide/fade_out [CABINET|BOLT_GRP] fade=2.5",
             }), "a ghost's span ends by its own builder (no closing row); the sheet's names the kit's where they differ");
+        }
+
+        [Test]
+        public void The_window_says_a_sheets_row_by_its_chip_and_a_row_its_block_made_by_its_part()
+        {
+            // Found 2026-11-29 on the course in the Manifest window: IN_02's "button 'Next' -> next" read "Button pause" and
+            // D08's two buttons "Button goto": an assessed row its block builds through a part said the part, never its chip.
+            var root = new UnityEngine.GameObject("cabinet_2026");
+            try
+            {
+                var cabinet = new UnityEngine.GameObject("CABINET").transform;
+                cabinet.SetParent(root.transform);
+                new UnityEngine.GameObject("DOOR_GRP").transform.SetParent(cabinet);
+                new UnityEngine.GameObject("LID").transform.SetParent(cabinet);
+                var scene = new ManifestScene(root, new UnityEngine.AnimationClip[0]);
+                var plan = Plan(("A01", new[]
+                {
+                    Row("button", "'fields': {'label': 'Next', 'to': 'next'}", "Button 'Next' → next"),
+                    Row("travel", "'targets': ['CABINET'], 'settings': {'ring': 'step'}", "Travel ring"),
+                    Row("answer", "'to': 'A02', 'fields': {'label': '11', 'to': 'A02'}", "Answer '11' → A02"),
+                    Row("picture", "'targets': ['CABINET|LID'], 'settings': {'until': 'A02'}"),
+                }), ("A02", new[] { Row("select", "'targets': ['CABINET|DOOR_GRP']") }));
+                var lines = M3trik.Unitytk.Tools.Manifests.ManifestLines.Of(plan, ManifestsActions.Assess(plan, scene));
+                string[] Said(string step) => M3trik.Unitytk.Tools.Manifests.ManifestWindow.Chips(lines.Single(l => l.IsStep && l.step == step))
+                                                                                         .Select(c => c.label).ToArray();
+                Assert.That(Said("A01"), Is.EqualTo(new[]
+                {
+                    "Button 'Next' → next", "Travel marker", "Travel ring", "Travel hide", "Answer number pad", "Answer '11' → A02",
+                }), "each sheet row its chip; what its block made beside it, its part as set");
+                Assert.That(Said("A02"), Is.EqualTo(new[] { "Picture hide" }), "a span's end in the step it ends in");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         [Test]

@@ -25,7 +25,8 @@
         "M3trik.Unitytk.Placement.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "M3trik.Unitytk.Manifests.Editor"
+        "M3trik.Unitytk.Manifests.Editor",
+        "M3trik.Unitytk.Tools.Manifests"
     ],
     "includePlatforms": [
         "Editor"
