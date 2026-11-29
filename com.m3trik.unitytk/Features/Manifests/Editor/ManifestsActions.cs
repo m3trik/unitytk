@@ -816,7 +816,7 @@ namespace M3trik.Unitytk.Manifests
             {
                 // A part switched off is its block switched off now: said where the block has other ways of being built.
                 var (block, part) = ManifestBehaviors.Saved(manifest.off[i]);
-                if (part.Length > 0 && ManifestBehaviors.Parts(block).Count > 1)
+                if (part.Length > 0 && ManifestBehaviors.Find(part)?.GetType() != ManifestBehaviors.Find(block)?.GetType())
                     ImportLog.Warning(path, $"'{part}' was switched off, and it is one way {block} is built now: {block} is switched off " +
                                             $"whole. To build {block}'s other rows, switch {block} on in the Manifest window and turn off the rows meant.");
                 manifest.off[i] = Now(manifest.off[i]);
@@ -1514,15 +1514,15 @@ namespace M3trik.Unitytk.Manifests
                                 ? action.targets == null || action.targets.Count == 0
                                 : action.targets != null && action.targets.Contains(target));
                         }
-            Manifest.Edit known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.behavior, behavior) && e.row == row);
+            Manifest.Edit known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.Keyed, behavior) && e.row == row);
             // Given back where an edit for every row of it took it away: that edit goes (every row of it again).
             if (known == null && on && sheets && row >= 0)
-                known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.behavior, behavior) && e.row == -1 && !e.add);
+                known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.Keyed, behavior) && e.row == -1 && !e.add);
             string leaf = target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1);
             // Given back for every row: each edit that took a row of it away goes, whichever row it named.
             if (on && sheets && row < 0)
             {
-                List<Manifest.Edit> taken = manifest.edits.FindAll(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.behavior, behavior) && !e.add);
+                List<Manifest.Edit> taken = manifest.edits.FindAll(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.Keyed, behavior) && !e.add);
                 if (taken.Count == 0) return false;
                 if (ctx != null && !ctx.ShouldChange(manifest, $"go by the sheet again for {behavior} on '{leaf}' in {step}")) return true;
                 foreach (Manifest.Edit each in taken) manifest.edits.Remove(each);
@@ -1570,13 +1570,14 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>
         /// The plan as the manifest builds it: the sheet's rows, less every row of a behavior that is off
         /// (<see cref="Manifest.off"/>) and each object an edit leaves a row out for, plus a row for each
-        /// behavior an edit adds (<see cref="Manifest.edits"/>). The plan itself where the manifest keeps
-        /// neither.
+        /// behavior an edit adds (<see cref="Manifest.edits"/>), each row of a block as its builder makes it
+        /// (<see cref="IManifestBlock.Expand"/>). A copy wherever a block's row is expanded or the manifest keeps
+        /// an edit; else the plan itself.
         /// </summary>
         /// <param name="plan">The sheet's plan.</param>
         /// <param name="manifest">The manifest (null: the plan as it is).</param>
         public static SheetPlan.Shape.Payload Effective(SheetPlan.Shape.Payload plan, Manifest manifest)
-            => Effective(plan, manifest, null);  // a copy wherever a block's row is expanded (IManifestBlock), else as its edits leave it
+            => Effective(plan, manifest, null);
 
         // Effective, with where each row came from (and the rows left out) noted per step for the assessment; then every row of a
         // block as its builder makes it (Expand).
@@ -1740,7 +1741,7 @@ namespace M3trik.Unitytk.Manifests
                     {
                         if (edit == null || !edit.add || edit.step != step.id || manifest.IsOff(edit.behavior)) continue;
                         bool own = string.IsNullOrEmpty(edit.target);
-                        if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.behavior) && (own ? a.targets == null || a.targets.Count == 0
+                        if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.Keyed) && (own ? a.targets == null || a.targets.Count == 0
                                                                                       : a.targets != null && a.targets.Contains(edit.target)))) continue;
                         string leaf = own ? step.id : edit.target.Substring(edit.target.LastIndexOf('|') + 1);
                         made.actions.Add(Tuned(new SheetPlan.Shape.PlanAction
@@ -2134,7 +2135,9 @@ namespace M3trik.Unitytk.Manifests
                         string kept = target.Length == 0 ? RowTarget(manifest, step.id, action, row) : target;  // a row of one object's own: kept by it
                         foreach (var (setting, part, property) in bound.Bound(action, step, scene, target))
                             if (part != null)
-                                yield return ($"{step.id}|{kept}|{action.behavior}|{row}|{setting}", step.id, kept, action.behavior, setting, part, property, row);
+                                // Keyed by what the row means (Upgrade saves block names): a sentence sheet's part-named row and its record meet.
+                            yield return ($"{step.id}|{kept}|{ManifestBehaviors.Current(action.behavior)}|{row}|{setting}", step.id, kept, action.behavior,
+                                          setting, part, property, row);
                     }
                 }
             }

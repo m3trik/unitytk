@@ -36,13 +36,21 @@ namespace M3trik.Unitytk.Manifests
         public static string Current(string saved) => Saved(saved).behavior;
 
         /// <summary>
-        /// Whether two names say one behavior (<see cref="Current"/>): what a manifest keys a row's switch, edit and own values
+        /// Whether two names say one behavior (<see cref="Saved"/>): what a manifest keys a row's switch, edit and own values
         /// by, so a value saved under a part's or a former name (<c>take</c>) and a row named either way (a sentence sheet's
-        /// <c>take</c>, a row as written's <c>grab</c>) meet.
+        /// <c>take</c>, a row as written's <c>grab</c>) meet. A block meets each of its parts; two parts of one block
+        /// (<c>pause</c>, <c>goto</c>) stay two.
         /// </summary>
         /// <param name="a">A behavior's name.</param>
         /// <param name="b">Another.</param>
-        public static bool Same(string a, string b) => a == b || (!string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && Current(a) == Current(b));
+        public static bool Same(string a, string b)
+        {
+            if (a == b) return true;
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+            var (blockA, partA) = Saved(a);
+            var (blockB, partB) = Saved(b);
+            return blockA == blockB && (partA.Length == 0 || partB.Length == 0 || partA == partB);
+        }
 
         /// <summary>
         /// The blocks whose parts a manifest once kept values for as the family <paramref name="family"/> (a part's

@@ -62,12 +62,21 @@ namespace M3trik.Unitytk.Manifests
             [Tooltip("Which of the step's rows it is, by its place among them in the sheet (from 0); -1: every row of the behavior " +
                      "the object has, or a row added here. Two rows of one behavior on one object (a marker shown, then hidden) are told apart by it.")]
             public int row = -1;
+
+            /// <summary>
+            /// The name it is matched to a row by (<see cref="ManifestBehaviors.Same"/>): its behavior, or the part of one it was
+            /// saved under (an edit a manifest kept before its builders were folded into blocks: <c>goto</c>, of <c>button</c>).
+            /// </summary>
+            public virtual string Keyed => behavior;
         }
 
         /// <summary>One difference from the sheet: a behavior of one object in one step, left out or added.</summary>
         [System.Serializable]
         public sealed class Edit : Entry
         {
+            /// <inheritdoc/>
+            public override string Keyed => string.IsNullOrEmpty(part) ? behavior : part;
+
             [Tooltip("Added here (the sheet does not give the object this behavior in this step); off: left out (the sheet does).")]
             public bool add;
 
@@ -211,7 +220,7 @@ namespace M3trik.Unitytk.Manifests
             T every = null;
             foreach (T each in list)
             {
-                if (each == null || each.step != step || each.target != (target ?? "") || !ManifestBehaviors.Same(each.behavior, behavior)) continue;
+                if (each == null || each.step != step || each.target != (target ?? "") || !ManifestBehaviors.Same(each.Keyed, behavior)) continue;
                 if (each.row == row) return each;
                 if (each.row == -1) every = each;
             }

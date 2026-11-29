@@ -9,7 +9,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// <c>play</c> ("Trigger Lid Open Animation"): the row's clip plays when the take its <c>after</c> names ends (an old
     /// sentence sheet's row, which names none: the clip of the row before it in its step); the step awaits it too.
     /// </summary>
-    [TaskBehavior("play", Fields = new[] { "clip" }, NamesObjects = false, About = "The row's take plays when the take it plays after ends, at its speed.",
+    [TaskBehavior("play", Fields = new[] { "clip", After }, NamesObjects = false, About = "The row's take plays when the take it plays after ends, at its speed.",
                   Settings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                   RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) })]
     internal sealed class PlayBehavior : IManifestBehavior, IManifestBound, IManifestBlock
@@ -39,8 +39,8 @@ namespace M3trik.Unitytk.Kits.Tasks
                              "(Settings after=<a take of its step>)";
         }
 
-        // The field a row's take it plays after rides in (its sheet's after).
-        const string After = "after";
+        // The field a row's take it plays after rides in (its sheet's after; a row's own, set in the Manifest window).
+        internal const string After = "after";
 
         /// <inheritdoc/>
         public void Apply(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)

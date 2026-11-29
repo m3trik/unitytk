@@ -225,6 +225,28 @@ class SheetConverterTestCase(UnityTkTestCase):
 
 
 class ConvertedSpansTestCase(UnityTkTestCase):
+    def test_a_converted_checklist_is_an_item_a_line_and_its_ticks_read_against_it(self):
+        """The fold's re-review (2026-11-29): a sentence checklist's items, copied to the list's Label on one line, read as
+        one item once a list as written splits by line alone, and its strict check named each tick as held by no list."""
+        from unitytk.sheets import SheetCheck
+
+        folder = self.create_temp_dir()
+        sheet = os.path.join(folder, "task.csv")
+        with open(sheet, "w", encoding="utf-8", newline="") as fh:
+            fh.write("Step,Step Contents,Asset Names\n"
+                     "A01,\"A checklist appears on the placard: 'Door open', 'Lid checked'\",\n"
+                     "A02,Checklist item 'Door open' gets a check mark,\n"
+                     "A03,Checklist item 'Lid checked' gets a check mark,\n")
+        fbx = write_delivery(os.path.join(folder, "task.fbx"))
+        out = os.path.join(folder, "cells.csv")
+        SheetConverter.convert(sheet, fbx, out)
+        with open(out, encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        listed = [r for r in rows[1:] if r[rows[0].index("Action")] == "list"]
+        self.assertEqual([r[rows[0].index("Label")] for r in listed], ["Door open\nLid checked"], "an item a line")
+        check = SheetCheck.run(out, fbx)
+        self.assertEqual([i.line() for i in check.items if "list" in i.reason], [], "each tick held by the list before it")
+
     def test_an_old_sheets_span_is_written_where_it_differs_from_the_words_default_and_a_note_is_notes(self):
         """Revision 4.2 (2026-11-27): a display lasts its step and a checklist until its last check, by default. An old
         sheet's picture stayed until the next replaced it (or to the end); its checklist until a row took it away. The

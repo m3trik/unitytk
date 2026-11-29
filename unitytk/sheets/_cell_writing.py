@@ -16,6 +16,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from unitytk.sheets.reading_spec import ReadingSpec
+from unitytk.sheets.sheet_check import SheetCheck
 
 #: A step ID the old format wrote with a dot, as the reader spells it: its base and its number.
 _DOTTED = re.compile(r"^([A-Z]+_?\d+)_(\d+)$")
@@ -280,7 +281,8 @@ class _CellWriting:
                 self._ended(behavior, shown.pop(behavior), step)
             cells["action"] = _SHOWN[behavior][0]
             if behavior == "checklist":
-                cells["label"] = fields.get("label", "")
+                # A list in cells is an item a line: the sentence's items, each on its own (a comma in one never splits it there).
+                cells["label"] = "\n".join(SheetCheck._list_items(fields.get("label", "")))
                 self.checks = []
             shown[behavior] = {"cells": cells, "step": step.id, "text": action.text}
         elif behavior == "check":

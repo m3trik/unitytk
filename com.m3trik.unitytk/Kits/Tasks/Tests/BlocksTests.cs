@@ -317,11 +317,66 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void A_part_switched_off_widening_to_its_block_is_said()
         {
-            // The fold's review (S2): "Teleport ring" off became every travel off, with nothing said.
+            // The fold's review (S2): "Teleport ring" off became every travel off, with nothing said; its re-review: so did a part
+            // its block builds beside its own (place: every use).
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning,
                 new System.Text.RegularExpressions.Regex("'marker' was switched off, and it is one way travel is built now"));
-            Manifest manifest = Saved(m => m.off.Add("marker"));
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning,
+                new System.Text.RegularExpressions.Regex("'place' was switched off, and it is one way use is built now"));
+            Manifest manifest = Saved(m =>
+            {
+                m.off.Add("marker");
+                m.off.Add("place");
+                m.off.Add("fade_in");  // show's own builder: one behavior, said by nothing
+            });
             UnityEngine.Object.DestroyImmediate(manifest);
+        }
+
+        [Test]
+        public void Two_parts_of_one_block_stay_two_while_the_block_meets_each()
+        {
+            // The fold's re-review (S2): matching by block made a sentence step's goto switch its pause off too.
+            Assert.That(ManifestBehaviors.Same("pause", "goto"), Is.False);
+            Assert.That(ManifestBehaviors.Same("button", "goto") && ManifestBehaviors.Same("take", "grab") && ManifestBehaviors.Same("indicate", "point"));
+            var plan = Plan(("A01", new[]
+            {
+                "{\"behavior\": \"pause\", \"text\": \"Wait\", \"fields\": {\"label\": \"Wait\"}}",
+                "{\"behavior\": \"goto\", \"text\": \"Again\", \"to\": \"A01\", \"fields\": {\"label\": \"Again\"}}",
+            }));
+            Manifest manifest = Saved(m => m.edits.Add(new Manifest.Edit { step = "A01", target = "", behavior = "goto", add = false, row = -1 }));
+            try
+            {
+                Assert.That(Listed(ManifestsActions.Effective(plan, manifest)), Is.EqualTo(new[] { "A01 pause/" }), "the goto taken away, the pause kept");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
+        public void A_play_added_in_the_window_names_the_take_it_follows_as_its_own_field()
+        {
+            // The fold's re-review (S3): an added play row read as written, and nothing could give it an after.
+            Assert.That(ManifestsActions.IsRowField("play", "after"), Is.True);
+            var plan = Plan(("B01", new[] { Row("use", "'targets': ['CABINET|BOLT_GRP'], 'clip': 'B01_1'") }));
+            Manifest manifest = Saved(m =>
+            {
+                m.edits.Add(new Manifest.Edit { step = "B01", target = "", behavior = "play", add = true, row = -1 });
+                m.tunes.Add(new Manifest.Tune { step = "B01", target = "", behavior = "play", row = -1,
+                                                fields = new List<Manifest.Value> { new Manifest.Value { name = "clip", value = "B01_2" },
+                                                                                    new Manifest.Value { name = "after", value = "B01_1" } } });
+            });
+            try
+            {
+                SheetPlan.Shape.PlanAction play = ManifestsActions.Effective(plan, manifest).steps[0].actions.Single(a => a.behavior == "play");
+                Assert.That(play.Field("after"), Is.EqualTo("B01_1"));
+                Assert.That(new PlayBehavior().Check(play, null), Is.Empty, "it follows the take it names");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(manifest);
+            }
         }
 
         [Test]
