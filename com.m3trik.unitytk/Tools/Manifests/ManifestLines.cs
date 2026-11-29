@@ -184,9 +184,9 @@ namespace M3trik.Unitytk.Tools.Manifests
             => string.IsNullOrEmpty(text) ? "" : $"<i>{TooltipFormat.Hl(text, EditorLook.LevelColor("edit"))}</i>";
 
         /// <summary>
-        /// A behavior's name as a label, kept short: the word, then the sheet's keywords that pick it (<see cref="Named"/>):
-        /// <c>press_hold</c> as <c>Press Hold</c>, <c>fade_in</c> as <c>Fade in</c> (as the Shot Manifest reads it),
-        /// <c>pause</c> as <c>Button → next</c>, <c>place</c> as <c>Use near</c>.
+        /// A behavior's name as a label, kept short: the word, then what picks it (<see cref="Named"/>): <c>press_hold</c> as
+        /// <c>Press Hold</c>, <c>fade_in</c> as <c>Fade in</c> (as the Shot Manifest reads it), a block's part <c>pause</c> as
+        /// <c>Button pause</c>.
         /// </summary>
         /// <param name="behavior">A behavior's name.</param>
         public static string BehaviorLabel(string behavior)
@@ -197,9 +197,9 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// A behavior's word and what picks it, apart (a chip puts its row's label and To between them): one of a family
-        /// (<see cref="ManifestBehaviors.FamilyOf"/>) its family's and how it sets it (<c>Fade</c>, <c>in</c>); a kit builder a
-        /// sheet's word folds (<see cref="SheetWords"/>, pythontk's words) that word and its keywords (<c>Button</c>,
-        /// <c>→ next</c>); any other its name in words and nothing.
+        /// (<see cref="ManifestBehaviors.FamilyOf"/>) its family's and how it sets it (<c>Fade</c>, <c>in</c>); a part of a block
+        /// (<see cref="ManifestBehaviorAttribute.Of"/>) its block and the part in words (<c>Button</c>, <c>pause</c>); any other
+        /// its name in words and nothing.
         /// </summary>
         /// <param name="behavior">A behavior's name.</param>
         public static (string word, string variant) Named(string behavior)
@@ -208,8 +208,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(behavior);
             if (mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant))
                 return (Named(mark.Family).word, mark.Variant);
-            var word = SheetWords.Of(behavior);
-            if (word != null && word.Value.word.Name != behavior) return (Title(word.Value.word.Name), word.Value.variant);
+            // A part of a block (an old sheet's row, or one its block made): its block, then the part in words.
+            if (mark != null && !string.IsNullOrEmpty(mark.Of)) return (Title(mark.Of), Words(behavior));
             return (Title(behavior), "");
         }
 
@@ -337,8 +337,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                         behavior = action.behavior, label = BehaviorLabel(action.behavior), text = action.text ?? "", source = i,
                         off = off, offEverywhere = off,
                     };
-                    (token.detail, token.fields) = Fields(action);
-                    token.variant = Variant(action.behavior, action.settings, null);
+                    Say(token, action);
                     token.tooltip = Tooltip(token, new List<(string, string)>());  // a step's own chip says as much as an object's
                     yield return (token, action.targets ?? new List<string>());
                 }
@@ -369,11 +368,10 @@ namespace M3trik.Unitytk.Tools.Manifests
                     off = row.off, added = row.added, status = row.Status,
                     offEverywhere = row.off && manifest != null && manifest.off.Contains(row.behavior),
                 };
-                if (row.source >= 0 && step.actions != null && row.source < step.actions.Count)
-                {
-                    (token.detail, token.fields) = Fields(step.actions[row.source]);
-                    token.variant = Variant(row.behavior, step.actions[row.source].settings, null);
-                }
+                if (row.source >= 0 && step.actions != null && row.source < step.actions.Count && string.IsNullOrEmpty(row.part))
+                    Say(token, step.actions[row.source]);
+                else if (!string.IsNullOrEmpty(row.part) && row.part != row.behavior)
+                    token.variant = Words(row.part);  // its block's part: a pad its answer brings, a picture's end
                 token.tooltip = Tooltip(token, RowIssues(row), row.adjusted.ConvertAll(each => $"Adjusted in the scene: {each.Text()}"));
                 yield return (token, row.targets);
                 // The objects the delivery's own build made it on, where it builds the rest: they stand on their lines,
@@ -443,6 +441,27 @@ namespace M3trik.Unitytk.Tools.Manifests
             return tip;
         }
 
+        // What token says of the sheet's row action: its fields, and beside its word either the row's chip, which says the row
+        // whole, or (a row with none: an old sentence sheet's) what its builder's ChipFields and suffix settings say.
+        static void Say(Token token, SheetPlan.Shape.PlanAction action)
+        {
+            (token.detail, token.fields) = Fields(action);
+            string chipped = Chipped(action);
+            if (chipped != null) token.detail = "";
+            token.variant = chipped ?? Variant(action.behavior, action.settings, null);
+        }
+
+        // What the sheet's row is beyond its block, as pythontk's chip says it (the plan's chip: "Use hold" is "hold", "Button
+        // 'YES' → B05" is "'YES' → B05"): the child its settings make, its label and where it goes; empty where the row says
+        // nothing beyond its block, null where it carries no chip (a row added here, an old sentence sheet's).
+        static string Chipped(SheetPlan.Shape.PlanAction action)
+        {
+            string chip = action?.chip ?? "";
+            string block = BehaviorLabel(action?.behavior ?? "");
+            if (chip.Length == 0 || block.Length == 0) return null;
+            return chip.StartsWith(block, StringComparison.OrdinalIgnoreCase) ? chip.Substring(block.Length).Trim() : chip;
+        }
+
         // How a behavior is set, in words, for its chip: each of its suffix settings (ManifestBehaviorAttribute.Suffix)
         // that the object's own values (tune) or else its row (row) set ("HoldToPlay": "hold to play"); was: the row's.
         static string Variant(string behavior, IDictionary<string, object> row, Manifest.Tune tune, string was = "")
@@ -461,8 +480,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 string value = Value(name);
                 if (string.IsNullOrEmpty(value)) continue;
                 // The sheet's own keywords for it (hold, @start, end), a {setting} filled from the row; else its value in words.
-                string keyword = SheetWords.Keyword(behavior, name, value);
-                said.Add(keyword == null ? Words(value) : Regex.Replace(keyword, @"\{(\w+)\}", m => Value(m.Groups[1].Value) ?? ""));
+                said.Add(Words(value));
             }
             return said.Count > 0 ? string.Join(" ", said) : tune != null ? was : "";
         }
@@ -482,8 +500,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             token.tooltip += "\n" + EditText($"{whose}: " + string.Join("; ", said));
         }
 
-        // A setting's name or a choice ("HoldToPlay") in plain lower-case words ("hold to play").
-        static string Words(string name) => ObjectNames.NicifyVariableName(name).ToLowerInvariant();
+        // A setting's name, a choice or a builder's ("HoldToPlay", "number_pad") in plain lower-case words ("hold to play", "number pad").
+        static string Words(string name) => ObjectNames.NicifyVariableName((name ?? "").Replace('_', ' ')).ToLowerInvariant();
 
         // What the sheet's row gives its behavior, a "Label: value" line a field (the contract's take and jump, then the row's
         // own fields, each labelled as its behavior says: ManifestBehaviorAttribute.FieldLabel), and what its chip says beside
@@ -491,7 +509,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         static (string detail, string fields) Fields(SheetPlan.Shape.PlanAction action)
         {
             if (action == null) return ("", "");
-            ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(action.behavior);
+            ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(action);
             var names = new List<string>(SheetPlan.DeclaredFields);
             if (action.fields != null) names.AddRange(action.fields.Keys);
             var lines = new List<string>();

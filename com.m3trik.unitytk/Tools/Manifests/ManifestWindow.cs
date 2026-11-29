@@ -514,15 +514,45 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (_manifest == null || line == null || behaviors == null || behaviors.Count == 0) return;
             string what = behaviors.Count == 1
-                ? (behaviors.First().Value ? "Give " : "Take ") + ManifestLines.BehaviorLabel(behaviors.First().Key)
+                ? (behaviors.First().Value ? "Give " : "Take ") + ChoiceLabel(behaviors.First().Key)
                 : $"Change {behaviors.Count} Behaviors of";
             string target = line.IsStep ? "" : line.target;  // a step's own: the behaviors that name no object
             Run($"{what} {(line.IsStep ? line.step : line.description)}", run =>
             {
-                foreach (var pair in behaviors) ManifestsActions.SetAssigned(_manifest, line.step, target, pair.Key, pair.Value, run);
+                foreach (var pair in behaviors)
+                {
+                    // A child is its block with settings, as a sheet writes them (pythontk's children): the row given here
+                    // carries them, and the cells it fills are its row's own fields; its block reads it as a sheet's row.
+                    var (behavior, child) = Choice(pair.Key);
+                    ManifestsActions.SetAssigned(_manifest, line.step, target, behavior, pair.Value, run, settings: child?.Settings);
+                    if (!pair.Value || child == null) continue;
+                    foreach (var (cell, value) in child.Cells)
+                        ManifestsActions.SetRowField(_manifest, line.step, target, behavior, cell, value, run);
+                }
             });
             Assess();
         }
+
+        // What the + offers is a block, or one of its children: "block\nchild" (SheetWords' children of the block).
+        const char ChildMark = '\n';
+
+        // The block a + choice gives, and the child of it where one was chosen (null: the block as it is).
+        static (string behavior, SheetChild child) Choice(string key)
+        {
+            int at = key.IndexOf(ChildMark);
+            if (at < 0) return (key, null);
+            string block = key.Substring(0, at), name = key.Substring(at + 1);
+            return (block, SheetWords.Of(block)?.Children.FirstOrDefault(c => c.Name == name));
+        }
+
+        // A + choice as its chip says it: the block, then the child's name.
+        static string ChoiceLabel(string key)
+        {
+            var (behavior, child) = Choice(key);
+            return ManifestLines.BehaviorLabel(behavior) + (child != null ? " " + child.Name : "");
+        }
+
+
 
         // Whether the plan, or an edit of the manifest's, has a row of behavior.
         bool Uses(string behavior)
@@ -1420,18 +1450,31 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
             // Each by the group its word falls in (SheetWords: Placard, Interact, Hints, Scene), a submenu each, in their
             // order; a builder no word folds (an old sheet's) is never offered.
-            string GroupOf(string behavior) => SheetWords.Of(behavior)?.word.Group ?? "";
+            string GroupOf(string behavior) => SheetWords.Of(behavior)?.Group ?? "";
             int Order(string group) => group.Length == 0 ? int.MaxValue : Math.Max(0, SheetWords.Groups.ToList().IndexOf(group));
             foreach (string name in offer.Where(n => !have.Contains(n) && !IsOff(n) && !SheetWords.NoWord.Contains(n))
                                          .OrderBy(n => Order(GroupOf(n))).ToList())
             {
                 string behavior = name, group = GroupOf(name);
                 string section = group.Length > 0 ? lead + group : lead.Length > 0 ? lead.TrimEnd(' ', '·') : "Other";
-                menu.Toggle($"{section}/{ManifestLines.BehaviorLabel(behavior).Replace('/', '∕')}", false, on =>
+                string label = ManifestLines.BehaviorLabel(behavior).Replace('/', '∕');
+                menu.Toggle($"{section}/{label}", false, on =>
                 {
                     if (on) add(behavior);
                     else drop(behavior);
                 }, ManifestBehaviors.Mark(behavior)?.About ?? "");
+                // Under it, its children a manifest adds as they are (revision 5: a child is its block with settings).
+                foreach (SheetChild child in SheetWords.Of(behavior)?.Children ?? Array.Empty<SheetChild>())
+                {
+                    if (!child.ReadyMade) continue;  // a value its row must give (a step to go to): the sheet says it
+                    string key = behavior + ChildMark + child.Name;
+                    string said = string.Join(", ", child.Settings.Select(s => $"{s.setting}={s.value}").Concat(child.Cells.Select(c => $"{c.cell} {c.value}")));
+                    menu.Toggle($"{section}/{label} · {child.Title.Replace('/', '∕')}", false, on =>
+                    {
+                        if (on) add(key);
+                        else drop(key);
+                    }, $"{ManifestLines.BehaviorLabel(behavior)}, {child.Title.ToLowerInvariant()}" + (said.Length > 0 ? $" ({said})" : ""));
+                }
             }
         }
 
@@ -1680,28 +1723,33 @@ namespace M3trik.Unitytk.Tools.Manifests
                 bool fixable = OpContextEdits.CanFix(each.fix);
                 Notice(ManifestStatus.Level(each), each.message, fixable ? "Fix" : "Dismiss", () =>
                 {
-                    if (fixable && !RunFix(each)) return;
+                    string failed = fixable ? RunFix(each) : null;
                     _said.Remove(each);
+                    if (failed != null)  // said where the person asked for it
+                        _said.Add(new Issue { code = each.code, severity = "error", message = $"Its fix failed ({failed}): {each.message}" });
                     ShowNotices();
                 });
             }
         }
 
-        /// <summary>Run <paramref name="issue"/>'s fix (the operation it names, with its arguments), as its notice's Fix does.</summary>
+        /// <summary>
+        /// Run <paramref name="issue"/>'s fix (the operation it names, with its arguments), as its notice's Fix does: as a
+        /// person's menu item runs an action (<see cref="OpContext.RunMenu(string, Action{OpContext})"/>: one undo step, its
+        /// issues in the Console, its scene edits undone where it fails).
+        /// </summary>
         /// <param name="issue">An issue that names a fix.</param>
-        /// <returns>Whether it ran (a failure is in the Console).</returns>
-        internal static bool RunFix(Issue issue)
+        /// <returns>Null where it ran; else why it did not, for the notice that offered it.</returns>
+        internal static string RunFix(Issue issue)
         {
-            if (issue == null || !OpContextEdits.CanFix(issue.fix)) return false;
+            if (issue == null || !OpContextEdits.CanFix(issue.fix)) return "it names no fix this editor has";
             try
             {
-                new OpContext().Fix(issue.fix);
-                return true;
+                OpContext.RunMenu("Fix", ctx => { ctx.Fix(issue.fix); });
+                return null;
             }
-            catch (Exception e)
+            catch (Exception e)  // the fix's own failure, its edits undone: said on the notice that offered it
             {
-                UnityEngine.Debug.LogException(e);
-                return false;
+                return e.Message;
             }
         }
 

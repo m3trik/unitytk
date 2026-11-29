@@ -13,8 +13,14 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="TaskKit.SelectedSignal"/>), and its step awaits that.
     /// </summary>
     [TaskBehavior("select", ActsOn = true, About = "Selecting the object completes its step.")]
-    internal sealed class SelectBehavior : IManifestBehavior
+    internal sealed class SelectBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            yield return new ManifestRow(step.id, Blocks.Kit(row, ""));
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
             => Rows.NeedTargets(action);

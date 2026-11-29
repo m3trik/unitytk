@@ -106,7 +106,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var step in scene.Plan.steps)
                 if (step.actions != null && scene.Builds(step.id))
                     foreach (var action in step.actions)
-                        if (ManifestBehaviors.Find(action.behavior) is IPointsOut) return true;
+                        if (ManifestBehaviors.Find(action) is IPointsOut) return true;
             return false;
         }
 
@@ -120,7 +120,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, scene.Assessment))
             {
                 if (assessed.state != ManifestAssessment.State.Ready || !scene.Builds(step.id)
-                    || !(ManifestBehaviors.Find(action.behavior) is DisplayBehavior)) continue;
+                    || !(ManifestBehaviors.Find(action) is DisplayBehavior)) continue;
                 using (scene.For(step.id)) DisplayBehavior.Place(action, step, scene, ctx);
             }
             TaskKit.BuildVoices(plan, scene, ctx);
@@ -164,9 +164,9 @@ namespace M3trik.Unitytk.Kits.Tasks
             bool chooses = false;
             foreach (var action in step.actions)
             {
-                TaskBehaviorAttribute traits = TaskBehaviors.Traits(action.behavior);
+                TaskBehaviorAttribute traits = TaskBehaviors.Traits(action);
                 if (traits.GoesOn) return true;
-                IStepGate gate = TaskBehaviors.Gate(action.behavior);
+                IStepGate gate = TaskBehaviors.Gate(action);
                 if (gate != null && gate.AtStart(action, step, scene)) continue;
                 chooses |= traits.Chooses;
             }

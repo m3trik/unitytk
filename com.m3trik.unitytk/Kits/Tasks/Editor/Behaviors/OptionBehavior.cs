@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// else left for the user to find (retry). A row of the step that <see cref="TaskBehaviorAttribute.EndsStep"/> offering the same label
     /// (<c>goto</c>, <c>exit</c>) says what it does instead.
     /// </summary>
-    [TaskBehavior("option", Fields = new[] { "label", "value" }, NamesObjects = false, Chooses = true, Offers = true,
+    [TaskBehavior("option", Of = "button", Fields = new[] { "label", "value" }, NamesObjects = false, Chooses = true, Offers = true,
                       About = "An answer button on the step's page: the right one goes on, a wrong one says so and stays (the user tries again, or is shown the answer, by its setting).",
                       Settings = new[] { nameof(TaskSettings.reply), nameof(TaskSettings.wrong) })]
     internal sealed class OptionBehavior : IManifestBehavior, ITaskPageContent
@@ -23,7 +23,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         internal static bool Offered(SheetPlan.Shape.PlanStep step, string label)
         {
             foreach (var other in step.actions)
-                if (TaskBehaviors.Traits(other.behavior).EndsStep && string.Equals(other.Field(TaskKit.Fields.Label), label, StringComparison.OrdinalIgnoreCase))
+                if (TaskBehaviors.Traits(other).EndsStep && string.Equals(other.Field(TaskKit.Fields.Label), label, StringComparison.OrdinalIgnoreCase))
                     return true;
             return false;
         }

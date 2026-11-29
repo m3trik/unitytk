@@ -21,6 +21,13 @@ namespace M3trik.Unitytk.Kits.Tasks
         public static TaskBehaviorAttribute Traits(string behavior)
             => ManifestBehaviors.Mark(behavior) as TaskBehaviorAttribute ?? new TaskBehaviorAttribute(behavior ?? "");
 
+        /// <summary>
+        /// What kind of row <paramref name="action"/> is: the traits of the part it is built by (<c>part</c>: a button's pause
+        /// ends its step, its option does not), else of its block (<see cref="Traits(string)"/>).
+        /// </summary>
+        /// <param name="action">A plan action.</param>
+        public static TaskBehaviorAttribute Traits(SheetPlan.Shape.PlanAction action) => Traits(ManifestBehaviors.BuiltBy(action));
+
         /// <summary>The behaviors this editor builds whose traits <paramref name="has"/> holds for, sorted.</summary>
         /// <param name="has">What their traits are.</param>
         /// <exception cref="ArgumentNullException"><paramref name="has"/> is null.</exception>
@@ -37,6 +44,12 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// </summary>
         /// <param name="behavior">A plan action's behavior.</param>
         /// <param name="other">Another's.</param>
+        public static bool Pairs(SheetPlan.Shape.PlanAction behavior, SheetPlan.Shape.PlanAction other)
+            => Pairs(ManifestBehaviors.BuiltBy(behavior), ManifestBehaviors.BuiltBy(other));
+
+        /// <summary>Whether rows built by <paramref name="behavior"/> and <paramref name="other"/> pair (<see cref="Pairs(SheetPlan.Shape.PlanAction, SheetPlan.Shape.PlanAction)"/>).</summary>
+        /// <param name="behavior">A builder's name.</param>
+        /// <param name="other">Another's.</param>
         public static bool Pairs(string behavior, string other)
         {
             if (string.IsNullOrEmpty(behavior) || string.IsNullOrEmpty(other)) return false;
@@ -46,5 +59,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>The gate <paramref name="behavior"/>'s builder is (<see cref="IStepGate"/>); null where it is none.</summary>
         /// <param name="behavior">A plan action's behavior.</param>
         public static IStepGate Gate(string behavior) => ManifestBehaviors.Find(behavior) as IStepGate;
+
+        /// <summary>The gate <paramref name="action"/>'s builder is (its part's, else its block's); null where it is none.</summary>
+        /// <param name="action">A plan action.</param>
+        public static IStepGate Gate(SheetPlan.Shape.PlanAction action) => ManifestBehaviors.Find(action) as IStepGate;
     }
 }

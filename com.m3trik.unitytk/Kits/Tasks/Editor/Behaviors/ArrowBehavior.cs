@@ -25,9 +25,9 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="Placer.Cluster"/>); an arrow a build made for the step that it no longer makes goes
     /// (<see cref="IndicatorsActions.RemoveIndicator"/>).
     /// </summary>
-    [TaskBehavior("arrow", Former = new[] { "indicate" },
+    [TaskBehavior("arrow", Of = "point",
                       About = "An arrow points at the object while its step runs; things close together share one. Moved or recoloured in the scene, it keeps it.",
-                      Settings = new[] { nameof(TaskSettings.size), nameof(TaskSettings.color), nameof(TaskSettings.arrowOutline),
+                      Settings = new[] { nameof(TaskSettings.size), nameof(TaskSettings.color), nameof(TaskSettings.shape), nameof(TaskSettings.arrowOutline),
                                          nameof(TaskSettings.arrowMerge), nameof(TaskSettings.cueWhen) })]
     internal sealed class ArrowBehavior : IManifestBehavior, IManifestBound, IPointsOut
     {
@@ -133,8 +133,9 @@ namespace M3trik.Unitytk.Kits.Tasks
                     Apart(arrow, new PlannedObject(name, node.transform), ctx);
                     // Styled first: its size is the room it is placed with. The object's colour and size: the task's, or
                     // the object's own (set before a build, or kept from a change in the scene).
-                    if (arrow != null) IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
-                    else IndicatorsActions.SetStyle(node, name, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
+                    bool flat = settings.shape == PointShape.Flat;
+                    if (arrow != null) IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase, flat);
+                    else IndicatorsActions.SetStyle(node, name, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase, flat);
                     Spots.Point(scene, step, node.transform, nodes, name, arrow, ctx);
                     if (arrow != null) Cues.During(scene, step, arrow.gameObject, arrow, nodes, settings, ctx);
                     else Cues.During<Indicator>(scene, step, new PlannedObject(name, node.transform), nodes, ctx);

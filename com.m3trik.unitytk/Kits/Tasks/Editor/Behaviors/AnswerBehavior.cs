@@ -13,8 +13,26 @@ namespace M3trik.Unitytk.Kits.Tasks
     [TaskBehavior("answer", Fields = new[] { "value", "to" }, Settings = new[] { nameof(TaskSettings.answerKind) },
                       Suffix = new[] { nameof(TaskSettings.answerKind) }, NamesObjects = false, Chooses = true,
                       About = "The value keyed in on the step's key pad (or, by its setting, any other) goes to the row's step.")]
-    internal sealed class AnswerBehavior : IManifestBehavior
+    internal sealed class AnswerBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            // The pad a value is entered on, once a step: brought by the step's first answer, where the step has none.
+            bool first = true;
+            foreach (var other in step.actions ?? new List<SheetPlan.Shape.PlanAction>())
+            {
+                if (ReferenceEquals(other, row)) break;
+                if (other != null && (other.behavior == row.behavior || other.part == "number_pad")) first = false;
+            }
+            if (first) yield return new ManifestRow(step.id, Blocks.Made(row, "number_pad"));
+            var answer = Blocks.Kit(row, "");
+            string label = (row.Field(TaskKit.Fields.Label) ?? "").Trim();
+            if (label == "*") answer.settings[nameof(TaskSettings.answerKind)] = nameof(AnswerKind.Otherwise);  // any other value
+            else if (label.Length > 0) answer.fields[TaskKit.Fields.Value] = label;
+            yield return new ManifestRow(step.id, answer);
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {

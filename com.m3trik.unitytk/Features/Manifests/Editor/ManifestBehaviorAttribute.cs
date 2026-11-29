@@ -106,6 +106,14 @@ namespace M3trik.Unitytk.Manifests
         public string[] Former { get; set; }
 
         /// <summary>
+        /// The building block this is a part of: one of that block's mechanisms, which builds a row the plan names the
+        /// block (<c>PlanAction.behavior</c>) and this part (<c>PlanAction.part</c>). Listed, switched off, saved and
+        /// offered as its block, never by its own name (<see cref="ManifestBehaviors.Names"/>); a manifest saved with
+        /// its name reads it as its block's (<see cref="ManifestBehaviors.Current"/>). Null: a block, or a step's own.
+        /// </summary>
+        public string Of { get; set; }
+
+        /// <summary>
         /// The behavior this one is a way of setting, when several are (<c>fade_in</c> and <c>fade_out</c> are
         /// both <c>fade</c>): the manifest reads a family as one behavior, its name led by the family's and
         /// followed by <see cref="Variant"/> (<c>Fade · in</c>), and one switch turns every row of each off or on.

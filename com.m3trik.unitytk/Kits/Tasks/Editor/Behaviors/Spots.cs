@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         }
 
         // Whether action is a row that brings the user to a viewpoint (TaskBehaviorAttribute.Teleports).
-        static bool Teleports(PlanAction action) => TaskBehaviors.Traits(action.behavior).Teleports;
+        static bool Teleports(PlanAction action) => TaskBehaviors.Traits(action).Teleports;
 
         // Where the user stands while step runs: the spot of the last teleport before it (or one
         // early in it), else (not earlierOnly) the task's first; null where none is placed yet.
@@ -326,7 +326,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             var named = new HashSet<Transform>();
             foreach (var (_, action) in RowsThere(scene, step, teleport))
             {
-                if (!TaskBehaviors.Traits(action.behavior).ActsOn || action.targets == null) continue;
+                if (!TaskBehaviors.Traits(action).ActsOn || action.targets == null) continue;
                 foreach (string path in action.targets)
                 {
                     Transform node = scene.Node(path);
@@ -682,7 +682,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var (each, other) in PlanOrder.All(scene.Plan))
             {
                 if (other == action) reached = true;
-                else if (reached && other.behavior == action.behavior && each != step) break;
+                else if (reached && ManifestBehaviors.BuiltBy(other) == ManifestBehaviors.BuiltBy(action) && each != step) break;
                 if (reached && !steps.Contains(each.id)) steps.Add(each.id);
             }
             return steps;

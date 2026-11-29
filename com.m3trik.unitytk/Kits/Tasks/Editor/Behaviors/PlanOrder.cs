@@ -56,7 +56,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var each in step.actions)
             {
                 if (each == action) return advanced;
-                advanced |= TaskBehaviors.Traits(each.behavior).EndsStep;
+                advanced |= TaskBehaviors.Traits(each).EndsStep;
             }
             return false;
         }
@@ -67,7 +67,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         internal static bool AsStepEnds(ManifestScene scene, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action)
         {
             if (AfterAdvance(step, action)) return true;
-            if (scene == null || action == null || !TaskBehaviors.Traits(action.behavior).Teleports) return false;
+            if (scene == null || action == null || !TaskBehaviors.Traits(action).Teleports) return false;
             string target = action.targets != null && action.targets.Count > 0 ? action.targets[0] : "";
             return scene.Settings<TaskSettings>(step.id, target, action).teleportWhen == TeleportWhen.End;
         }

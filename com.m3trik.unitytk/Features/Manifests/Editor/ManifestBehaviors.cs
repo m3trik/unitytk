@@ -28,19 +28,58 @@ namespace M3trik.Unitytk.Manifests
             new Dictionary<string, IManifestBehavior>(StringComparer.Ordinal);
 
         /// <summary>
-        /// The behavior a saved name means now: a renamed behavior's former name (<see cref="ManifestBehaviorAttribute.Former"/>)
-        /// its current one; any other name as it is.
+        /// The behavior a saved name means now: a part's name its block's (<see cref="ManifestBehaviorAttribute.Of"/>), a
+        /// renamed behavior's former name (<see cref="ManifestBehaviorAttribute.Former"/>) its current one; any other
+        /// name as it is.
         /// </summary>
         /// <param name="saved">A behavior's name as a manifest saved it.</param>
-        public static string Current(string saved)
+        public static string Current(string saved) => Saved(saved).behavior;
+
+        /// <summary>
+        /// What a saved name means now: its block, and the part of it the name was, where it was one (a manifest saved
+        /// before its builders were folded into blocks: <c>pause</c> is <c>button</c>'s part <c>pause</c>); empty
+        /// where the name is a block's own, or a former name of one.
+        /// </summary>
+        /// <param name="saved">A behavior's name as a manifest saved it.</param>
+        public static (string behavior, string part) Saved(string saved)
         {
-            if (string.IsNullOrEmpty(saved) || Types().ContainsKey(saved)) return saved;
+            if (string.IsNullOrEmpty(saved)) return (saved, "");
+            if (Types().ContainsKey(saved))
+            {
+                string of = _marks[saved].Of;
+                return string.IsNullOrEmpty(of) ? (saved, "") : (of, saved);
+            }
             foreach (string name in Names())
             {
                 string[] former = Mark(name)?.Former;
-                if (former != null && Array.IndexOf(former, saved) >= 0) return name;
+                if (former != null && Array.IndexOf(former, saved) >= 0) return (name, "");
             }
-            return saved;
+            return (saved, "");
+        }
+
+        /// <summary>The name <paramref name="action"/> is built through: its part, else its block.</summary>
+        /// <param name="action">A plan action.</param>
+        public static string BuiltBy(SheetPlan.Shape.PlanAction action)
+            => action == null ? null : string.IsNullOrEmpty(action.part) ? action.behavior : action.part;
+
+        /// <summary>The builder of <paramref name="action"/>: its part's, else its block's; null when this editor has none.</summary>
+        /// <param name="action">A plan action.</param>
+        public static IManifestBehavior Find(SheetPlan.Shape.PlanAction action) => Find(BuiltBy(action));
+
+        /// <summary>The attribute <paramref name="action"/>'s builder is marked with: its part's, else its block's.</summary>
+        /// <param name="action">A plan action.</param>
+        public static ManifestBehaviorAttribute Mark(SheetPlan.Shape.PlanAction action) => Mark(BuiltBy(action));
+
+        /// <summary>The parts of block <paramref name="block"/> (<see cref="ManifestBehaviorAttribute.Of"/>), sorted; none for one built by its own alone.</summary>
+        /// <param name="block">A block's name.</param>
+        public static IReadOnlyList<string> Parts(string block)
+        {
+            Types();
+            var parts = new List<string>();
+            foreach (var each in _marks)
+                if (each.Value.Of == block && !string.IsNullOrEmpty(block)) parts.Add(each.Key);
+            parts.Sort(StringComparer.Ordinal);
+            return parts;
         }
 
         /// <summary>The builder of <paramref name="behavior"/>; null when this editor has none.</summary>
@@ -68,10 +107,12 @@ namespace M3trik.Unitytk.Manifests
             return !string.IsNullOrEmpty(behavior) && _marks.TryGetValue(behavior, out ManifestBehaviorAttribute mark) ? mark : null;
         }
 
-        /// <summary>Every behavior this editor can build, sorted.</summary>
+        /// <summary>Every behavior this editor can build, sorted: the blocks (and a step's own), never a block's part (<see cref="Parts"/>).</summary>
         public static IReadOnlyList<string> Names()
         {
-            var names = new List<string>(Types().Keys);
+            var names = new List<string>();
+            foreach (var each in Types())
+                if (string.IsNullOrEmpty(_marks[each.Key].Of)) names.Add(each.Key);
             names.Sort(StringComparer.Ordinal);
             return names;
         }

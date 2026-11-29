@@ -7,6 +7,7 @@
 ## Rules
 
 - **A behavior is a combination, never a one-off.** A row is a trigger, a requirement, an effect, a look and a place; a builder wires the feature that owns each through its action. A new word is built from the primitives the kit already builds; a builder is added only for a kind of primitive none covers, never for one word or one setting's value.
+- **A word is a block** (`IManifestBlock`, registered by the word's own name): it reads its row as the sheet writes it (`Blocks`) and makes its parts' rows (`Of`), each in its step and moment; a part is never offered for a row, and only a sentence sheet's row names one.
 - **A setting belongs to its primitive**: one name, one meaning and one editor in every behavior, spelled as the sheet's template spells it (`when`, `hold`, `until`, `state`, `speed`, `color`, `size`, `style`, `fade`). A builder reads its row's settings by those names and takes no second name for one.
 - **A setting resolves in one order**: the kit's default (`TaskSettings`), the manifest's, the row's Settings, an edit made in the Manifest window (`Manifest.Tune`); each level is shown where its value is.
 - **Placing is the Placement feature's, never a behavior's setting.** The search for a first spot (stand-off, view angle, what an arrow merges with) runs once, where nothing is placed yet, and again only when a person resets it. A behavior exposes what a person dials in afterwards; no new search setting goes on a behavior or in `TaskSettings`.

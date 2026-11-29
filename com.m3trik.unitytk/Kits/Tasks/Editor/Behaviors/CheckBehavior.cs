@@ -15,8 +15,14 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// </summary>
     [TaskBehavior("check", Fields = new[] { "label" }, NamesObjects = false, Partner = "checklist",
                       About = "The item is ticked on the checklist as its step's work is done: as the step ends where it asks the user to act or choose, as it starts where it asks nothing.")]
-    internal sealed class CheckBehavior : IManifestBehavior, ITaskPageContent
+    internal sealed class CheckBehavior : IManifestBehavior, ITaskPageContent, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            yield return new ManifestRow(step.id, Blocks.Kit(row, ""));
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {
@@ -48,7 +54,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var each in step.actions)
             {
                 if (each == null) continue;
-                TaskBehaviorAttribute traits = TaskBehaviors.Traits(each.behavior);
+                TaskBehaviorAttribute traits = TaskBehaviors.Traits(each);
                 if (traits.ActsOn || traits.Chooses) return true;
             }
             return false;

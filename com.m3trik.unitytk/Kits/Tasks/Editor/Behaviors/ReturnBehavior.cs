@@ -15,8 +15,14 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// latch take ended and stayed out through the door's take (the user, 2026-11-28).
     /// </summary>
     [TaskBehavior("return", Returns = true, About = "The held object goes back where it rests as its step ends.")]
-    internal sealed class ReturnBehavior : IManifestBehavior
+    internal sealed class ReturnBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            yield return new ManifestRow(step.id, Blocks.Kit(row, ""));
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
             => Rows.NeedTargets(action);
@@ -42,7 +48,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (step.actions == null) return null;
             foreach (var each in step.actions)
             {
-                if (each == null || string.IsNullOrEmpty(each.clip) || !(ManifestBehaviors.Find(each.behavior) is UseBehavior)) continue;
+                if (each == null || string.IsNullOrEmpty(each.clip) || !(ManifestBehaviors.Find(each) is UseBehavior)) continue;
                 if (each.Field(TaskKit.Fields.Tool) != path) continue;
                 AnimationClip clip = scene.Clip(each.clip);
                 if (clip != null) found = clip;

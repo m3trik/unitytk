@@ -209,21 +209,23 @@ namespace M3trik.Unitytk.Indicators
         /// <param name="outline">Draw its dark outline just behind it; false: the arrow alone.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <param name="ease">How long its arrow takes to grow in and shrink back, in seconds (0: at once).</param>
+        /// <param name="flat">The arrow it makes is flat, turning to face the eyes (<see cref="Indicator.flat"/>); false: solid.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="indicator"/> is null.</exception>
         public static bool SetStyle(Indicator indicator, Color color, float size, bool outline = true, OpContext ctx = null,
-                                    float ease = Indicator.DefaultEase)
+                                    float ease = Indicator.DefaultEase, bool flat = true)
         {
             if (indicator == null) throw new ArgumentNullException(nameof(indicator), "name the indicator (a dry run that only planned it: pass its target and name)");
             size = Mathf.Max(0.01f, size);
             ease = Mathf.Max(0f, ease);
             if (indicator.color == color && Mathf.Approximately(indicator.size, size) && indicator.outline == outline
-                && Mathf.Approximately(indicator.ease, ease)) return false;
+                && Mathf.Approximately(indicator.ease, ease) && indicator.flat == flat) return false;
             if (ctx != null && !ctx.ShouldChange(indicator, StyleAction)) return true;
             indicator.color = color;
             indicator.size = size;
             indicator.outline = outline;
             indicator.ease = ease;
+            indicator.flat = flat;
             ctx.Edited(indicator);
             return true;
         }
@@ -240,23 +242,24 @@ namespace M3trik.Unitytk.Indicators
         /// <param name="outline">Draw its dark outline just behind it; false: the arrow alone.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <param name="ease">How long its arrow takes to grow in and shrink back, in seconds (0: at once).</param>
+        /// <param name="flat">The arrow it makes is flat, turning to face the eyes (<see cref="Indicator.flat"/>); false: solid.</param>
         /// <returns>Whether it changed anything (or would, in a dry run); false where there is no indicator, nor one planned.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene.</exception>
         public static bool SetStyle(GameObject target, string name, Color color, float size, bool outline = true, OpContext ctx = null,
-                                    float ease = Indicator.DefaultEase)
+                                    float ease = Indicator.DefaultEase, bool flat = true)
         {
             InScene(target, nameof(target), "name what it points at");
             Indicator indicator = Find(target, name);
-            if (indicator != null) return SetStyle(indicator, color, size, outline, ctx, ease);
+            if (indicator != null) return SetStyle(indicator, color, size, outline, ctx, ease, flat);
             string key = ChildKey(target, name);
             if (ctx == null || !ctx.DryRun || !ctx.Planned("create", key)) return false;
             if (Indicator.DefaultColor == color && Mathf.Approximately(Indicator.DefaultSize, Mathf.Max(0.01f, size)) && outline
-                && Mathf.Approximately(Indicator.DefaultEase, Mathf.Max(0f, ease))) return false;
+                && Mathf.Approximately(Indicator.DefaultEase, Mathf.Max(0f, ease)) && flat) return false;
             return ctx.PlanChange(key, StyleAction);  // the live run's ask names the new indicator by its object's path
         }
 
-        const string StyleAction = "give its arrow its colour, size, outline and ease";
+        const string StyleAction = "give its arrow its color, size, outline, ease and shape";
 
         /// <summary>
         /// Give <paramref name="marker"/> the colour its ring glows (<see cref="Marker.color"/>): every cue's, as an arrow's

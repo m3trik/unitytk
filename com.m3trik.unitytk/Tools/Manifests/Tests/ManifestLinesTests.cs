@@ -18,7 +18,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     public class ManifestLinesTests
     {
         const string Json =
-            "{\"version\": 3, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [\"no step plays the take Z99\"], \"steps\": [" +
+            "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [\"no step plays the take Z99\"], \"steps\": [" +
             "{\"id\": \"S01\", \"actions\": [" +
             "{\"behavior\": \"test_fade\", \"text\": \"The lid fades in\", \"targets\": [\"BOX|LID\", \"BOX|HINGE\"]}," +
             "{\"behavior\": \"unread\", \"text\": \"Something else\", \"issues\": [\"row 2 (Step Contents): no phrase reads it: write an Action\"]}]}]}";
@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void Two_rows_of_one_behavior_say_what_tells_them_apart_and_every_field_the_sheet_gives()
         {
             const string choices =
-                "{\"version\": 3, \"steps\": [{\"id\": \"B03\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"B03\", \"actions\": [" +
                 "{\"behavior\": \"test_choice\", \"text\": \"Selecting YES goes to B03.5\", \"to\": \"B03_5\", \"fields\": {\"label\": \"YES\"}}," +
                 "{\"behavior\": \"test_choice\", \"text\": \"Selecting NO goes to B04\", \"to\": \"B04\", \"fields\": {\"label\": \"NO\"}}," +
                 "{\"behavior\": \"no_builder\", \"text\": \"A row no builder has\", \"fields\": {\"side_of\": \"LID\"}}]}]}";
@@ -45,7 +45,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         {
             // The user: consolidate, and keep chips readable with a suffix when a behavior is set a certain way.
             const string rows =
-                "{\"version\": 3, \"steps\": [{\"id\": \"C01\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"C01\", \"actions\": [" +
                 "{\"behavior\": \"test_marker\", \"text\": \"Destination circle fades in\"}," +
                 "{\"behavior\": \"test_marker\", \"text\": \"Destination circle fades away\", \"settings\": {\"show\": \"Hide\"}}," +
                 "{\"behavior\": \"test_press\", \"text\": \"Pressing and holding the button plays its take\", \"targets\": [\"BOX|BUTTON\"], \"clip\": \"C01\", " +
@@ -253,7 +253,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // Revision 4.2 (2026-11-27): Notes are a column for people, never built: a step's line holds its own (and its rows'
             // that name no object), an object's those of the rows acting on it; one written here is an edit like any other.
             const string noted =
-                "{\"version\": 3, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"notes\": \"Film the real latch.\", \"actions\": [" +
+                "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"notes\": \"Film the real latch.\", \"actions\": [" +
                 "{\"behavior\": \"test_fade\", \"text\": \"The lid fades in\", \"targets\": [\"BOX|LID\", \"BOX|HINGE\"], \"notes\": \"Slow on site.\"}," +
                 "{\"behavior\": \"test_glow\", \"text\": \"The lid glows\", \"targets\": [\"BOX|LID\"], \"notes\": \"Gold.\"}," +
                 "{\"behavior\": \"test_pick\", \"text\": \"Pick the hinge\", \"targets\": [\"BOX|HINGE\"]}]}]}";
@@ -302,18 +302,22 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void A_chip_says_its_word_and_its_settings_in_the_sheets_own_keywords()
         {
             // The maintainer (2026-11-27): "keep overall behavior chip text short: focus on concise keywords and symbols
-            // to communicate its current settings". A chip reads as its row is written: the word, its Label and To, then the
-            // keywords that set it (SheetWords.Keyword, generated from the reading), never a phrase.
+            // to communicate its current settings". Revision 5 (2026-11-29): a row read as written carries pythontk's chip
+            // (ManifestActions.chip: its block, the child its settings make, its Label and To), which says it whole; an old
+            // sentence sheet's row, built by a part of its block, says its block and then the part.
             const string rows =
-                "{\"version\": 3, \"steps\": [{\"id\": \"C10\", \"actions\": [" +
-                "{\"behavior\": \"pause\", \"text\": \"Wait\", \"fields\": {\"label\": \"Wait\"}, \"settings\": {\"pauseWhen\": \"Start\"}}," +
-                "{\"behavior\": \"answer\", \"text\": \"Any other\", \"to\": \"C10\", \"settings\": {\"answerKind\": \"Otherwise\"}}," +
-                "{\"behavior\": \"use\", \"text\": \"Press it\", \"targets\": [\"BOX|LID\"], \"settings\": {\"useTrigger\": \"TimedPress\", \"hold\": \"2\"}}," +
-                "{\"behavior\": \"place\", \"text\": \"Bring it\", \"targets\": [\"BOX|LID\"]}," +
-                "{\"behavior\": \"display\", \"text\": \"Gone\", \"settings\": {\"pipShow\": \"Hide\"}}]}]}";
+                "{\"version\": 4, \"steps\": [{\"id\": \"C10\", \"actions\": [" +
+                "{\"behavior\": \"button\", \"chip\": \"Button at start 'Wait' → next\", \"text\": \"Wait\", \"fields\": {\"label\": \"Wait\", \"to\": \"next\"}, \"settings\": {\"when\": \"start\"}}," +
+                "{\"behavior\": \"answer\", \"chip\": \"Answer '*' → C10\", \"text\": \"Any other\", \"to\": \"C10\", \"fields\": {\"label\": \"*\"}}," +
+                "{\"behavior\": \"use\", \"chip\": \"Use rewinds\", \"text\": \"Hold it\", \"targets\": [\"BOX|LID\"], \"settings\": {\"trigger\": \"hold\", \"release\": \"rewind\"}}," +
+                "{\"behavior\": \"use\", \"chip\": \"Use near\", \"text\": \"Bring it\", \"targets\": [\"BOX|LID\"], \"settings\": {\"trigger\": \"near\"}}," +
+                "{\"behavior\": \"picture\", \"chip\": \"Picture\", \"text\": \"Far side\", \"settings\": {\"until\": \"C12\"}}," +
+                "{\"behavior\": \"pause\", \"text\": \"Wait\", \"fields\": {\"label\": \"Wait\"}, \"settings\": {\"pauseWhen\": \"Start\"}}]}]}";
             ManifestLines.Line step = ManifestLines.Of(SheetPlan.Read(rows, "test", out _), null).Single();
-            Assert.That(ManifestWindow.Chips(step).Select(c => c.label), Is.EqualTo(new[] { "Button 'Wait' → next @start", "Answer → C10 *", "Display end" }));
-            Assert.That(ManifestWindow.Chips(step.rows.Single()).Select(c => c.label), Is.EqualTo(new[] { "Use hold=2", "Use near" }));
+            Assert.That(ManifestWindow.Chips(step).Select(c => c.label),
+                        Is.EqualTo(new[] { "Button at start 'Wait' → next", "Answer '*' → C10", "Picture", "Button 'Wait' pause start" }),
+                        "a chip says its row once: never its Label and To again beside it");
+            Assert.That(ManifestWindow.Chips(step.rows.Single()).Select(c => c.label), Is.EqualTo(new[] { "Use rewinds", "Use near" }));
             Assert.That(ManifestWindow.Chips(step).Concat(ManifestWindow.Chips(step.rows.Single())).Select(c => c.label),
                         Has.None.Contains(" · "), "one space between parts, no dots");
             // The maintainer: "truncate long strings by default, but have the option to increase the truncated length".
@@ -322,17 +326,18 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(ManifestLines.Clip("Button 'YES' → D04", ManifestWindow.DefaultChipLabel), Is.EqualTo("Button 'YES' → D04"), "a short one whole");
             Assert.That(ManifestLines.Clip("Button 'The terminal board lights' ?", 0), Is.EqualTo("Button 'The terminal board lights' ?"), "Full: whole");
             Assert.That(ManifestWindow.ChipLabelLengths.Select(l => l.length), Is.EqualTo(new[] { 10, 14, 24, 0 }));
-            Assert.That(ManifestWindow.Chips(step, 3).First().label, Is.EqualTo("Button 'Wa…' → next @start"), "the window's length, on every chip");
+            Assert.That(ManifestWindow.Chips(step, 3).First().label, Is.EqualTo("Button at start 'Wa…' → next"), "the window's length, on every chip");
         }
 
         [Test]
         public void A_kit_builder_is_shown_as_the_sheets_word_it_folds_in_its_group()
         {
-            // Revision 4.2 (2026-11-27): one vocabulary in both manifests. The kit's builders stay the kit's; the window says the
-            // word a sheet writes (SheetWords, generated from pythontk's word files), and what picks the builder.
+            // Revision 5 (2026-11-29): one vocabulary in both manifests. A block is its word; a part of one (a row of an old
+            // sentence sheet, or one a block made) says its block, then the part (ManifestBehaviorAttribute.Of).
             Assert.That(new[] { "arrow", "display", "set", "pause", "exit", "place", "number_pad", "marker" }.Select(ManifestLines.BehaviorLabel),
-                        Is.EqualTo(new[] { "Arrow", "Display", "Set", "Button → next", "Button → exit", "Use near", "Answer pad", "Teleport ring" }));
-            Assert.That(new[] { "arrow", "display", "use", "fade_in" }.Select(b => SheetWords.Of(b)?.word.Group),
+                        Is.EqualTo(new[] { "Point arrow", "Picture display", "Set", "Button pause", "Button exit", "Use place", "Answer number pad",
+                                           "Travel marker" }));
+            Assert.That(new[] { "point", "picture", "use", "show" }.Select(b => SheetWords.Of(b)?.Group),
                         Is.EqualTo(new[] { "Hints", "Placard", "Interact", "Scene" }));
             Assert.That(SheetWords.Groups, Is.EqualTo(new[] { "Placard", "Interact", "Hints", "Scene" }));
             Assert.That(SheetWords.NoWord, Does.Contain("advance"), "an old sheet's, built and never offered");

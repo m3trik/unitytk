@@ -6,7 +6,7 @@ using M3trik.Unitytk.Steps;
 namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary><c>exit</c> ("Selecting 'Exit' ends the task"): the step offers the row's choice, which finishes the sequence.</summary>
-    [TaskBehavior("exit", Fields = new[] { "label" }, NamesObjects = false, Chooses = true, Offers = true, EndsStep = true, About = "The step offers the row's choice, which finishes the task.")]
+    [TaskBehavior("exit", Of = "button", Fields = new[] { "label" }, NamesObjects = false, Chooses = true, Offers = true, EndsStep = true, About = "The step offers the row's choice, which finishes the task.")]
     internal sealed class ExitBehavior : IManifestBehavior
     {
         /// <inheritdoc/>

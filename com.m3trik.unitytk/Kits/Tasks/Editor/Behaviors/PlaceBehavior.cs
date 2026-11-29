@@ -16,7 +16,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// clip moved into place stays there, out of the hand (<see cref="TaskSettings.placedStays"/>; off:
     /// it comes back to the hand, as a tool does).
     /// </summary>
-    [TaskBehavior("place", ActsOn = true,
+    [TaskBehavior("place", Of = "use", ActsOn = true,
                       About = "Bringing the held thing to the object, or selecting it, plays the row's take, which leaves it in place there.",
                       Settings = new[] { nameof(TaskSettings.refusedReply), nameof(TaskSettings.placedStays), nameof(TaskSettings.speed),
                                          nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },

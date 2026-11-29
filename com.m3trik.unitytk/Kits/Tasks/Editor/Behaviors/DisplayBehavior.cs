@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// does, kept where a person moved it by its manifest (<see cref="Manifest.moved"/>). Where the picture comes up is the
     /// task's (<see cref="TaskSettings.pipStyle"/>, <see cref="TaskSettings.pipAnchorPattern"/>: its one screen), never a row's.
     /// </summary>
-    [TaskBehavior("display", Former = new[] { "pip" },
+    [TaskBehavior("display", Of = "picture",
                       About = "The picture-in-picture shows the object close up from its step on, or (by its setting) the picture an earlier row put up goes.",
                       Settings = new[] { nameof(TaskSettings.pipShow), nameof(TaskSettings.captionPattern), nameof(TaskSettings.captionFrom),
                                          nameof(TaskSettings.pipFieldOfView) },
@@ -77,7 +77,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             foreach (var each in PlanOrder.Before(scene.Plan, action))
             {
-                if (each.action.behavior != action.behavior) continue;
+                if (ManifestBehaviors.BuiltBy(each.action) != ManifestBehaviors.BuiltBy(action)) continue;
                 return Hides(each.action, each.step, scene) ? default : each;
             }
             return default;

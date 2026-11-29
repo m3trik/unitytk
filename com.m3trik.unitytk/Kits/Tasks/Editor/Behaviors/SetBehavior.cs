@@ -21,8 +21,17 @@ namespace M3trik.Unitytk.Kits.Tasks
                       Settings = new[] { nameof(TaskSettings.flash), nameof(TaskSettings.flashIntensity) },
                       About = "The object's indicator light switches to the row's state (off, green, red...) as its step starts, and stays: " +
                               "steady, or flashing by its settings, so many seconds a flash at so bright a flash.")]
-    internal sealed class SetBehavior : IManifestBehavior
+    internal sealed class SetBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            var set = Blocks.Kit(row, "");
+            string state = Blocks.Setting(row, "state");
+            if (state.Length > 0) set.fields["state"] = state;  // the state its targets' light switches to
+            yield return new ManifestRow(step.id, set);
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {

@@ -31,7 +31,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             {
                 var asked = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var (_, row) in PlanOrder.All(scene.Plan))
-                    if (row.targets != null && row.targets.Contains(path) && TaskBehaviors.Traits(row.behavior).ActsOn)
+                    if (row.targets != null && row.targets.Contains(path) && TaskBehaviors.Traits(row).ActsOn)
                         asked.Add(row.Field(TaskKit.Fields.Tool) ?? "");
                 if (asked.Count < 2) continue;
                 Transform node = scene.Node(path);

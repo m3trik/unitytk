@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// <c>check</c>, a project's own), up to the next checklist, in their order) on the task's placard,
     /// shown from its step on, below each step's page, until another list replaces it.
     /// </summary>
-    [TaskBehavior("checklist", NamesObjects = false,
+    [TaskBehavior("checklist", Of = "list", NamesObjects = false,
                       About = "A list of items on the placard, shown from its step on, or (by its setting) the list an earlier row put up goes.",
                       Settings = new[] { nameof(TaskSettings.checklistShow) }, Suffix = new[] { nameof(TaskSettings.checklistShow) })]
     internal sealed class ChecklistBehavior : IManifestBehavior, ITaskPageContent
@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             foreach (var each in PlanOrder.Before(scene.Plan, action))
             {
-                if (each.action.behavior != action.behavior) continue;
+                if (ManifestBehaviors.BuiltBy(each.action) != ManifestBehaviors.BuiltBy(action)) continue;
                 return Hides(each.action, each.step, scene) ? null : each.step;
             }
             return null;

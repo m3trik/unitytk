@@ -82,6 +82,10 @@ namespace M3trik.Unitytk.Kits.Tasks
                  "alike). Off: the arrow alone.")]
         public bool arrowOutline = true;
 
+        [Tooltip("How the arrows the kit makes are drawn (the sheet's shape): flat (default), turning to face the eyes wherever " +
+                 "they are, or solid. An arrow the delivery authored keeps its own.")]
+        public PointShape shape = PointShape.Flat;
+
         [Tooltip("How long a fade in or out takes, in seconds (the sheet's fade).")]
         [Min(0f)]
         [FormerlySerializedAs("fadeSeconds")]

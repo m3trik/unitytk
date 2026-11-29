@@ -11,12 +11,18 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// <c>also</c> highlighting it besides), one builder registered under both names: each target, hidden until
     /// then, fades in as its step starts and stays.
     /// </summary>
-    [TaskBehavior("fade_in", About = "The object, hidden until then, fades in as its step starts.", Family = "fade", Variant = "in",
+    [TaskBehavior("fade_in", Of = "show", About = "The object, hidden until then, fades in as its step starts.",
                   Settings = new[] { nameof(TaskSettings.fade) })]
     [TaskBehavior("show", About = "The object, hidden until then, appears as its step starts and stays.",
                   Settings = new[] { nameof(TaskSettings.fade) })]
-    internal sealed class FadeInBehavior : IManifestBehavior
+    internal sealed class FadeInBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            yield return new ManifestRow(step.id, Blocks.Kit(row, ""));
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
             => Rows.NeedTargets(action);

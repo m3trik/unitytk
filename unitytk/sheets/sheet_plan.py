@@ -125,14 +125,32 @@ class PlanAction(SchemaSpec):
 
     behavior: str = _field(
         help=(
-            "What the row does, as the clause it reads as: `highlight`, `take`, "
-            "`use`, `play`, `place`, `return`, `advance`, `goto` ... "
-            "(the clause templates' behaviors), or `unread` for a row no template "
-            "reads. The kit builds a behavior it has an applier for and reports "
-            "the rest."
+            "What the row does: a row in cells, the building block its word is, as the sheet writes it "
+            "(pythontk's words: `highlight`, `grab`, `use`, `button` ...), its Settings by the sheet's names "
+            "(`settings`) and its cells (`targets`, `clip`, `fields`), which the kit's builder for the block reads "
+            "as written; a sheet of sentences, the clause each row reads as (the phrase templates' behaviors: "
+            "`take`, `pause` ...); or `unread` for a row nothing reads. The kit builds what it has a builder for "
+            "and reports the rest."
         ),
         required=True,
         example="use",
+    )
+    part: str = _field(
+        help=(
+            "The part of its block a row is built by, where the block has several (a `button` row's `pause`, `goto`, "
+            "`exit`, `option`): the kit's own, set as its builder for the block reads a row written in cells; a reader "
+            "of the sheet writes none, and a row with none is built by its block."
+        ),
+        example="pause",
+        default="",
+    )
+    chip: str = _field(
+        help=(
+            "The row as a chip says it, the block and the child its settings make (pythontk's "
+            "`ManifestActions.chip`: `Use hold`, `Button 'YES' -> B05`); absent for a row of no block."
+        ),
+        example="Use hold",
+        default="",
     )
     text: str = _field(
         help="The row as the sheet writes it.",
@@ -191,7 +209,8 @@ class PlanAction(SchemaSpec):
     )
     settings: Dict[str, str] = _field(
         help=(
-            "Settings the row gives its behavior, by its kit's names, over the kit's: what its words say "
+            "Settings the row gives its behavior: a row in cells, its Settings as the sheet writes them (`trigger: "
+            "hold`), each read by the kit's builder for its block; a sentence's, by the kit's names (what its words say "
             '("Pressing and holding ..." a Use held to play: `useTrigger: HoldToPlay`); a person may change '
             "them per object in the manifest. Absent: the kit's."
         ),
@@ -302,11 +321,12 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
 
     TYPED = True
 
-    #: The plan's schema version: the one this writes and the kit reads.
-    VERSION: ClassVar[int] = 3
+    #: The plan's schema version: the one this writes and the kit reads. 4: a row in cells is
+    #: carried as written, its block and its chip (revision 5 of the build sheet).
+    VERSION: ClassVar[int] = 4
 
     version: int = _field(
-        help="The plan's schema version (SheetPlan.VERSION): 3.",
+        help="The plan's schema version (SheetPlan.VERSION): 4.",
         required=True,
         example=2,
     )

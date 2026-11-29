@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
         static SheetPlan.Shape.Payload Plan(string actions)
         {
-            string json = "{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" + actions + "]}], " +
+            string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" + actions + "]}], " +
                           "\"issues\": [\"no step plays the take Z99\"]}";
             var plan = SheetPlan.Read(json, "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -104,7 +104,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void What_the_kit_cannot_fit_place_or_follow_is_raised_by_its_code()
         {
-            string json = "{\"version\": 3, \"extensions\": {\"task\": {\"tools\": {\"LID\": {\"tip\": [0, 1]}}, \"pace\": 2}}, " +
+            string json = "{\"version\": 4, \"extensions\": {\"task\": {\"tools\": {\"LID\": {\"tip\": [0, 1]}}, \"pace\": 2}}, " +
                           "\"steps\": [{\"id\": \"A01\", \"actions\": [" +
                           "{\"behavior\": \"play\", \"text\": \"Door open Animation plays\", \"clip\": \"A01\"}," +
                           "{\"behavior\": \"teleport\", \"text\": \"The user is teleported facing the lid\", \"fields\": {\"facing\": \"CABINET|LID\"}}]}]}";
@@ -180,7 +180,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(ManifestBehaviors.Mark("advance").NamesObjects, Is.False, "a step's own");
             Assert.That(ManifestBehaviors.Mark("highlight").NamesObjects, Is.True);
             var offered = ManifestsActions.Assignable(_scene, "CABINET|DOOR_GRP");
-            Assert.That(offered, Does.Contain("arrow").And.Contain("select"));
+            Assert.That(offered, Does.Contain("point").And.Contain("select"));
+            Assert.That(offered, Does.Not.Contain("arrow").And.Not.Contain("place"), "a block's part is its block's to build, never offered");
             Assert.That(offered, Does.Not.Contain("advance").And.Not.Contain("note").And.Not.Contain("number_pad"),
                         "going on, a note, a number pad: nothing an object is given");
         }
@@ -212,7 +213,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         // A task of every placard-, marker- and press-built behavior, each step its own.
-        const string Task = "{\"version\": 3, \"steps\": [" +
+        const string Task = "{\"version\": 4, \"steps\": [" +
             "{\"id\": \"A01\", \"actions\": [" +
             "{\"behavior\": \"use\", \"text\": \"Pressing and holding the door plays Door open animation\", \"targets\": [\"CABINET|DOOR_GRP\"], \"clip\": \"A01\", \"settings\": {\"useTrigger\": \"HoldToPlay\"}}," +
             "{\"behavior\": \"marker\", \"text\": \"Destination circle fades in\"}," +
@@ -352,7 +353,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             // A marker took the next teleport's viewpoint whether or not that row could be built: one naming a viewpoint the
             // delivery lacks threw as the marker was built, and the whole build stopped there.
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                           "{\"id\": \"A01\", \"actions\": [{\"behavior\": \"marker\", \"text\": \"Destination circle fades in\"}]}," +
                           "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_GONE\", " +
                           "\"targets\": [\"CABINET|VIEW_GONE\"]}]}]}";
@@ -582,7 +583,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 "\"fields\": {\"tool\": \"CABINET|LID\"}, \"clip\": \"A01\"}";
             SheetPlan.Shape.Payload Two(string set)
             {
-                string json = "{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [" + Rows.Replace("SET", set) + "]}, " +
+                string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" + Rows.Replace("SET", set) + "]}, " +
                               "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"highlight\", \"text\": \"The door is highlighted\", " +
                               "\"targets\": [\"CABINET|DOOR_GRP\"]}]}]}";
                 var read = SheetPlan.Read(json, "test plan", out string refusal);
@@ -625,7 +626,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_checklist_goes_from_the_placard_as_the_step_its_span_names_starts()
         {
             // The real task's checklist, done with at its section's end, ran over the buttons of every page after it.
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                           "{\"id\": \"A01\", \"actions\": [{\"behavior\": \"checklist\", \"text\": \"A checklist is shown\", \"fields\": {\"label\": \"Door, Lid\"}}]}, " +
                           "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"checklist\", \"text\": \"A checklist is shown, until A02\", " +
                           "\"settings\": {\"checklistShow\": \"Hide\"}}]}]}";
@@ -643,7 +644,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(sequence.Find("A02").turnsOff.Contains(list), "and off as the step its span names starts");
             Assert.That(GameObject.Find("Placard").GetComponentsInChildren<M3trik.Unitytk.Panels.PlacardList>(true).Length, Is.EqualTo(1), "the row that takes it away makes no list");
 
-            var alone = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"actions\": [{\"behavior\": \"checklist\", " +
+            var alone = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [{\"behavior\": \"checklist\", " +
                                        "\"text\": \"The checklist goes away\", \"settings\": {\"checklistShow\": \"Hide\"}}]}]}", "test plan", out refusal);
             Assert.That(ManifestsActions.Assess(alone, _scene).rows.Single().problems.Single(), Is.EqualTo("no row before it shows a checklist"));
         }
@@ -653,7 +654,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void A_step_a_checklist_stays_up_over_has_a_page_its_name_and_voice_above_the_list()
         {
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                           "{\"id\": \"A01\", \"name\": \"Test it\", \"fields\": {\"voice\": \"Now a quick checklist\"}, \"actions\": [" +
                           "{\"behavior\": \"checklist\", \"text\": \"A checklist is shown\", \"fields\": {\"label\": \"Door, Lid\"}}]}, " +
                           "{\"id\": \"A02\", \"name\": \"Look\", \"fields\": {\"voice\": \"Look the door over\"}}, " +
@@ -708,7 +709,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             disc.name = "VIEW_FRONT";
             disc.transform.SetParent(_root.transform.Find("CABINET"));
             var scene = new ManifestScene(_root, new AnimationClip[0]);
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"voice\": \"one two three four five six seven eight nine ten\", \"placard\": \"Look at the door\"}, \"actions\": [" +
                 "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
                 "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}," +
@@ -751,7 +752,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             disc.name = "VIEW_FRONT";
             disc.transform.SetParent(_root.transform.Find("CABINET"));
             var scene = new ManifestScene(_root, new AnimationClip[0]);
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"placard\": \"Look at the door\"}, \"actions\": [" +
                 "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}," +
                 "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
@@ -790,7 +791,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             disc.name = "VIEW_FRONT";
             disc.transform.SetParent(_root.transform.Find("CABINET"));
             var scene = new ManifestScene(_root, new AnimationClip[0]);
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"placard\": \"Welcome\"}, \"actions\": [" +
                 "{\"behavior\": \"goto\", \"text\": \"Selecting 'Next' triggers step A02\", \"fields\": {\"label\": \"Next\"}, \"to\": \"A02\"}," +
                 "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}]}," +
@@ -816,7 +817,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_step_that_offers_no_choice_goes_on_by_itself_unless_its_advance_is_turned_off()
         {
             // "Do we really need an advance behavior, isn't that just the default?" Added: 2026-11-23
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"voice\": \"Look at the door.\"}, \"actions\": [" +
                 "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}," +
                 "{\"id\": \"A02\", \"actions\": [" +
@@ -860,7 +861,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var voice = AudioClip.Create("grab_the_keys", 24000 * 2, 1, 24000, false);
             var player = M3trik.Unitytk.AnimationAudio.AnimationAudioActions.AddPlayer(_root) ? _root.GetComponent<M3trik.Unitytk.AnimationAudio.AnimationAudioPlayer>() : null;
             var scene = new ManifestScene(_root, new AnimationClip[0]) { FindAsset = (path, type) => path == "narration/grab_the_keys.wav" ? voice : null };
-            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
+            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
                                       "\"sound\": \"narration/grab_the_keys.wav\"}, \"actions\": [{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}]}",
                                       "task", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -899,7 +900,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             {
                 FindAsset = (path, type) => path == "narration/a01.wav" ? keys : path == "narration/a02.wav" ? door : null,
             };
-            var plan = SheetPlan.Read("{\"version\": 3, \"steps\": [" +
+            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [" +
                                       "{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", \"sound\": \"narration/a01.wav\"}, \"actions\": [" + Advance + "]}," +
                                       "{\"id\": \"A02\", \"fields\": {\"voice\": \"Open the door.\", \"sound\": \"narration/a02.wav\"}, \"actions\": [" + Advance + "]}]}",
                                       "task", out string refusal);
@@ -948,7 +949,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 AnimationUtility.SetAnimationEvents(take, new[] { new AnimationEvent { functionName = "PlayAudio", objectReferenceParameter = copy } });
                 var player = M3trik.Unitytk.AnimationAudio.AnimationAudioActions.AddPlayer(_root) ? _root.GetComponent<M3trik.Unitytk.AnimationAudio.AnimationAudioPlayer>() : null;
                 var scene = new ManifestScene(_root, new[] { take }) { FindAsset = (path, type) => path == "narration/a01.wav" ? line : null };
-                plan = SheetPlan.Read("{\"version\": 3, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
+                plan = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
                                       "\"sound\": \"narration/a01.wav\"}, \"actions\": [{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}]}",
                                       "task", out string refusal);
                 Assert.That(refusal, Is.Null);
@@ -971,7 +972,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             var voice = AudioClip.Create("open_the_door", 24000 * 6, 1, 24000, false);  // six seconds
             var scene = new ManifestScene(_root, new AnimationClip[0]) { FindAsset = (path, type) => path == "narration/a01.wav" ? voice : null };
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"voice\": \"Open the door.\", \"sound\": \"narration/a01.wav\"}, \"actions\": [" +
                 "{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}," +
                 "{\"id\": \"A02\", \"fields\": {\"voice\": \"Close it.\", \"sound\": \"narration/missing.wav\"}, \"actions\": [" +
@@ -1546,7 +1547,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             anchored.anchorPattern = "^UI_";  // the task names its anchors (none by default)
             anchored.pipAnchorPattern = "^UI_PIP";  // and its picture's screen
             var scene = new ManifestScene(_root, new AnimationClip[0]).Use(anchored);
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"actions\": [" +
                 "{\"behavior\": \"display\", \"text\": \"PiP screen shows the door behind the lid.\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}," +
                 "{\"id\": \"A02\", \"actions\": [" +
@@ -1624,7 +1625,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             var scene = new ManifestScene(_root, new AnimationClip[0]);
             const string door = "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]";
-            string json = "{\"version\": 3, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"actions\": [" + door + ", \"settings\": {\"mark\": \"ring\", \"ringSize\": \"0.05\"}}]}," +
                 "{\"id\": \"A02\", \"actions\": [" + door + "}," +
                 "{\"behavior\": \"highlight\", \"text\": \"Highlight the lid\", \"targets\": [\"CABINET|LID\"]}]}]}";

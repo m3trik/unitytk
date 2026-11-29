@@ -812,8 +812,24 @@ namespace M3trik.Unitytk.Manifests
                 return now;
             }
             for (int i = 0; i < manifest.off.Count; i++) manifest.off[i] = Now(manifest.off[i]);
-            foreach (Manifest.Edit edit in manifest.edits) if (edit != null) edit.behavior = Now(edit.behavior);
+            int switched = manifest.off.Count;
+            manifest.off = manifest.off.Distinct().ToList();  // two parts switched off: their block, once
+            changed |= manifest.off.Count != switched;
+            foreach (Manifest.Edit edit in manifest.edits)
+            {
+                if (edit == null) continue;
+                var (block, part) = ManifestBehaviors.Saved(edit.behavior);
+                if (block != edit.behavior && string.IsNullOrEmpty(edit.part)) edit.part = part;
+                edit.behavior = Now(edit.behavior);
+            }
             foreach (Manifest.Tune tune in manifest.tunes) if (tune != null) tune.behavior = Now(tune.behavior);
+            // Two entries now naming one row (an object's own values for a take and a hold, both now grab's) are said, never
+            // merged by a guess: the build goes by the first, and a person keeps the one meant. (An upgrade runs as the manifest
+            // is first read, outside any action: the kernel's line for that.)
+            foreach (var twice in manifest.tunes.Where(t => t != null).GroupBy(t => (t.step, t.target, t.behavior, t.row)).Where(g => g.Count() > 1))
+                ImportLog.Warning(AssetDatabase.GetAssetPath(manifest),
+                                  $"{twice.Count()} saved values now name one row ({twice.Key.behavior} on '{twice.Key.target}' in {twice.Key.step}): " +
+                                  "the build goes by the first; keep the one meant in the Manifest window and revert the other.");
             foreach (Manifest.Value value in manifest.built)
             {
                 // step|target|behavior|row|setting, the target a path of its own '|'s: the behavior third from the end.
@@ -1455,7 +1471,10 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
         /// <returns>Whether the manifest changed (or would, in a dry run).</returns>
         /// <param name="row">Which of the step's rows of the sheet it is (its place among them); -1: every row of the behavior the object has.</param>
-        public static bool SetAssigned(Manifest manifest, string step, string target, string behavior, bool on, OpContext ctx = null, int row = -1)
+        /// <param name="settings">A row given here's Settings, by the sheet's names, as a sheet writes them (a child of its
+        /// block: <c>trigger hold</c>; <see cref="Manifest.Edit.settings"/>); null: none.</param>
+        public static bool SetAssigned(Manifest manifest, string step, string target, string behavior, bool on, OpContext ctx = null, int row = -1,
+                                       IEnumerable<(string setting, string value)> settings = null)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
             target ??= "";
@@ -1494,7 +1513,13 @@ namespace M3trik.Unitytk.Manifests
             string what = wanted ? (on ? $"give '{leaf}' {behavior} in {step}" : $"leave {behavior} out for '{leaf}' in {step}")
                                  : $"go by the sheet again for {behavior} on '{leaf}' in {step}";
             if (ctx != null && !ctx.ShouldChange(manifest, what)) return true;
-            if (wanted) manifest.edits.Add(new Manifest.Edit { step = step, target = target, behavior = behavior, add = on, row = on && !sheets ? -1 : row });
+            if (wanted)
+            {
+                var edit = new Manifest.Edit { step = step, target = target, behavior = behavior, add = on, row = on && !sheets ? -1 : row };
+                if (on && !sheets && settings != null)
+                    foreach (var (setting, value) in settings) edit.settings.Add(new Manifest.Value { name = setting, value = value });
+                manifest.edits.Add(edit);
+            }
             else manifest.edits.Remove(known);
             ctx.Edited(manifest);
             return true;
@@ -1532,8 +1557,88 @@ namespace M3trik.Unitytk.Manifests
         public static SheetPlan.Shape.Payload Effective(SheetPlan.Shape.Payload plan, Manifest manifest)
             => Effective(plan, manifest, null);
 
-        // Effective, with where each row came from (and the rows left out) noted per step for the assessment.
+        // Effective, with where each row came from (and the rows left out) noted per step for the assessment; then every row of a
+        // block as its builder makes it (Expand).
         static SheetPlan.Shape.Payload Effective(SheetPlan.Shape.Payload plan, Manifest manifest, Dictionary<string, Origin> origins)
+            => Expand(Edited(plan, manifest, origins), origins);
+
+        // An added row's Settings, as written (Manifest.Edit.settings); an empty list for none.
+        static IDictionary<string, object> Written(List<Manifest.Value> values)
+        {
+            var settings = new Dictionary<string, object>(StringComparer.Ordinal);
+            if (values != null)
+                foreach (Manifest.Value value in values)
+                    if (value != null && !string.IsNullOrEmpty(value.name)) settings[value.name] = value.value ?? "";
+            return settings;
+        }
+
+        /// <summary>
+        /// <paramref name="plan"/> with every row of a block (<see cref="IManifestBlock"/>) that names no part replaced by the rows
+        /// its builder makes of it (<see cref="IManifestBlock.Expand"/>), each in its step and where it stands there; the others as
+        /// they are. A row made in another step is noted there as derived (no row of its own in the sheet, and no edit).
+        /// </summary>
+        /// <param name="plan">The plan as the manifest builds it, its edits applied.</param>
+        /// <param name="origins">Where each step's rows came from (<see cref="Effective(SheetPlan.Shape.Payload, Manifest, Dictionary{string, Origin})"/>); null: none kept.</param>
+        static SheetPlan.Shape.Payload Expand(SheetPlan.Shape.Payload plan, Dictionary<string, Origin> origins)
+        {
+            if (plan == null || plan.steps == null) return plan;
+            static bool Expands(SheetPlan.Shape.PlanAction a) => a != null && string.IsNullOrEmpty(a.part) && ManifestBehaviors.Find(a.behavior) is IManifestBlock;
+            if (!plan.steps.Exists(s => s.actions != null && s.actions.Exists(Expands))) return plan;
+            var made = new Dictionary<string, List<(SheetPlan.Shape.PlanAction action, (int, bool, List<string>, bool) origin, ManifestRow.At at)>>(StringComparer.Ordinal);
+            var later = new Dictionary<string, List<(SheetPlan.Shape.PlanAction, (int, bool, List<string>, bool), ManifestRow.At)>>(StringComparer.Ordinal);
+            foreach (var step in plan.steps)
+            {
+                var rows = made[step.id] = new List<(SheetPlan.Shape.PlanAction, (int, bool, List<string>, bool), ManifestRow.At)>();
+                Origin origin = null;
+                if (origins != null) origins.TryGetValue(step.id, out origin);
+                for (int i = 0; step.actions != null && i < step.actions.Count; i++)
+                {
+                    var action = step.actions[i];
+                    var from = origin != null && i < origin.rows.Count ? origin.rows[i] : (i, false, new List<string>(), false);
+                    if (!Expands(action))
+                    {
+                        rows.Add((action, from, ManifestRow.At.Here));
+                        continue;
+                    }
+                    var block = (IManifestBlock)ManifestBehaviors.Find(action.behavior);
+                    foreach (ManifestRow each in block.Expand(action, step, plan) ?? Array.Empty<ManifestRow>())
+                    {
+                        if (each.action == null) continue;
+                        if (each.step == step.id || string.IsNullOrEmpty(each.step)) rows.Add((each.action, from, each.at));
+                        else
+                        {
+                            if (!later.TryGetValue(each.step, out var there)) later[each.step] = there = new List<(SheetPlan.Shape.PlanAction, (int, bool, List<string>, bool), ManifestRow.At)>();
+                            there.Add((each.action, (-1, false, new List<string>(), true), each.at));
+                        }
+                    }
+                }
+            }
+            SheetPlan.Shape.Payload built = Copy(plan);
+            built.steps = new List<SheetPlan.Shape.PlanStep>();
+            foreach (var step in plan.steps)
+            {
+                var rows = made[step.id];
+                if (later.TryGetValue(step.id, out var arrived)) rows.AddRange(arrived);
+                // What its step starts with, then its own rows in their order, then what it ends with.
+                var ordered = rows.Where(r => r.at == ManifestRow.At.Start).Concat(rows.Where(r => r.at == ManifestRow.At.Here))
+                                  .Concat(rows.Where(r => r.at == ManifestRow.At.End)).ToList();
+                SheetPlan.Shape.PlanStep copy = Copy(step);
+                copy.actions = ordered.Select(r => r.action).ToList();
+                built.steps.Add(copy);
+                if (origins != null && origins.TryGetValue(step.id, out Origin origin))
+                    origin.rows = ordered.Select(r => r.origin).ToList();
+                else if (origins != null)
+                {
+                    var noted = new Origin();
+                    noted.rows = ordered.Select(r => r.origin).ToList();
+                    origins[step.id] = noted;
+                }
+            }
+            return built;
+        }
+
+        // The plan with the manifest's edits applied (Effective), noting where each row came from.
+        static SheetPlan.Shape.Payload Edited(SheetPlan.Shape.Payload plan, Manifest manifest, Dictionary<string, Origin> origins)
         {
             if (plan == null) return null;
             bool edited = manifest != null && (manifest.off.Count > 0 || manifest.edits.Count > 0 || manifest.tunes.Count > 0);
@@ -1601,11 +1706,11 @@ namespace M3trik.Unitytk.Manifests
                             }
                     }
                     made.actions.Add(kept);
-                    origin.rows.Add((i, false, dropped));
+                    origin.rows.Add((i, false, dropped, false));
                     foreach (SheetPlan.Shape.PlanAction one in split)
                     {
                         made.actions.Add(one);
-                        origin.rows.Add((i, false, new List<string>()));
+                        origin.rows.Add((i, false, new List<string>(), false));
                     }
                 }
                 if (manifest != null)
@@ -1619,10 +1724,12 @@ namespace M3trik.Unitytk.Manifests
                         made.actions.Add(Tuned(new SheetPlan.Shape.PlanAction
                         {
                             behavior = edit.behavior,
+                            part = edit.part ?? "",
+                            settings = Written(edit.settings),
                             targets = own ? new List<string>() : new List<string> { edit.target },
                             text = $"{edit.behavior} {leaf} (added in this project)",
                         }, manifest.TuneOf(step.id, edit.target ?? "", edit.behavior)));
-                        origin.rows.Add((-1, true, new List<string>()));
+                        origin.rows.Add((-1, true, new List<string>(), false));
                     }
                 built.steps.Add(made);
                 if (origins != null) origins[step.id] = origin;
@@ -1633,7 +1740,7 @@ namespace M3trik.Unitytk.Manifests
         // Where a step's rows as built came from: per row its place in the sheet (-1: added), and the sheet's rows left out.
         sealed class Origin
         {
-            internal readonly List<(int source, bool added, List<string> dropped)> rows = new List<(int, bool, List<string>)>();
+            internal List<(int source, bool added, List<string> dropped, bool derived)> rows = new List<(int, bool, List<string>, bool)>();
             internal readonly List<(int source, SheetPlan.Shape.PlanAction action, List<string> dropped)> off =
                 new List<(int, SheetPlan.Shape.PlanAction, List<string>)>();
         }
@@ -1785,9 +1892,10 @@ namespace M3trik.Unitytk.Manifests
                     row.locked = entry.locked;
                     if (origin != null && i < origin.rows.Count)
                     {
-                        if (scene != null) scene.Rows[step.actions[i]] = origin.rows[i].added ? -1 : origin.rows[i].source;
+                        if (scene != null) scene.Rows[step.actions[i]] = origin.rows[i].added || origin.rows[i].derived ? -1 : origin.rows[i].source;
                         row.source = origin.rows[i].source;
                         row.added = origin.rows[i].added;
+                        row.derived = origin.rows[i].derived;
                         row.dropped.AddRange(origin.rows[i].dropped);
                     }
                     entry.rows.Add(row);
@@ -1812,7 +1920,10 @@ namespace M3trik.Unitytk.Manifests
         static ManifestAssessment.Row Check(SheetPlan.Shape.PlanStep step, int index, ManifestScene scene)
         {
             var action = step.actions[index];
-            var row = new ManifestAssessment.Row { step = step.id, index = index, behavior = action.behavior, text = action.text, unplaced = scene == null };
+            var row = new ManifestAssessment.Row
+            {
+                step = step.id, index = index, behavior = action.behavior, part = action.part ?? "", text = action.text, unplaced = scene == null,
+            };
             if (action.targets != null) row.targets.AddRange(action.targets);
             if (action.warnings != null) row.warnings.AddRange(action.warnings);
             if (action.upstream != null && action.upstream.Count > 0)
@@ -1825,7 +1936,7 @@ namespace M3trik.Unitytk.Manifests
                     return row;
                 }
             }
-            IManifestBehavior builder = ManifestBehaviors.Find(action.behavior);
+            IManifestBehavior builder = ManifestBehaviors.Find(action);
             foreach (var (problem, cause) in Problems(action, scene, builder))
             {
                 row.problems.Add(problem);
@@ -1850,7 +1961,7 @@ namespace M3trik.Unitytk.Manifests
         {
             if (action == null) throw new ArgumentNullException(nameof(action), "name the row");
             if (scene == null) throw new ArgumentNullException(nameof(scene), "name the delivery (new ManifestScene(root))");
-            return Problems(action, scene, ManifestBehaviors.Find(action.behavior)).Select(each => each.problem).ToList();
+            return Problems(action, scene, ManifestBehaviors.Find(action)).Select(each => each.problem).ToList();
         }
 
         // Each problem that keeps action from being built in scene (null: the plan alone), with its cause (a ManifestStatus),
@@ -1864,7 +1975,7 @@ namespace M3trik.Unitytk.Manifests
                 yield return (issue, ManifestStatus.Sheet);
             }
             if (scene == null) yield break;
-            ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(action.behavior);
+            ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(action);
             var named = new List<(string path, string what)>();
             if (action.targets != null)
                 foreach (string target in action.targets) named.Add((target, "target"));
@@ -1982,9 +2093,9 @@ namespace M3trik.Unitytk.Manifests
                 for (int i = 0; i < step.actions.Count; i++)
                 {
                     var action = step.actions[i];
-                    int row = origin != null && i < origin.rows.Count && !origin.rows[i].added ? origin.rows[i].source : -1;
+                    int row = origin != null && i < origin.rows.Count && !origin.rows[i].added && !origin.rows[i].derived ? origin.rows[i].source : -1;
                     scene.Rows[action] = row;
-                    if (!(ManifestBehaviors.Find(action.behavior) is IManifestBound bound)) continue;
+                    if (!(ManifestBehaviors.Find(action) is IManifestBound bound)) continue;
                     // Only a row a build builds: one the plan or its builder holds back made nothing to keep.
                     if (action.issues != null && action.issues.Count > 0) continue;
                     if (((IManifestBehavior)bound).Check(action, scene)?.Any(problem => !string.IsNullOrEmpty(problem)) == true) continue;
@@ -2084,7 +2195,7 @@ namespace M3trik.Unitytk.Manifests
         static bool Bound(SheetPlan.Shape.Payload plan)
         {
             foreach (var step in plan.steps)
-                if (step.actions != null && step.actions.Exists(a => a != null && ManifestBehaviors.Find(a.behavior) is IManifestBound)) return true;
+                if (step.actions != null && step.actions.Exists(a => a != null && ManifestBehaviors.Find(a) is IManifestBound)) return true;
             return false;
         }
 
@@ -2136,7 +2247,7 @@ namespace M3trik.Unitytk.Manifests
                         {
                             case ManifestAssessment.State.Ready:
                                 using (scene.For(row))
-                                    ManifestBehaviors.Find(action.behavior).Apply(action, step, scene, ctx);
+                                    ManifestBehaviors.Find(action).Apply(action, step, scene, ctx);
                                 row.made = live;
                                 break;
                             case ManifestAssessment.State.Upstream:

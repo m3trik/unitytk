@@ -15,6 +15,12 @@ namespace M3trik.Unitytk.Panels.InputSystem
     /// elsewhere the runtime part's legacy keys stay. A key is found by its name (<c>KeyCode.F1</c> is <c>Key.F1</c>);
     /// one the Input System names otherwise reads as never pressed.
     /// </summary>
+    /// <remarks>
+    /// Prior art: the Input System's own keyboard (<c>Keyboard.current</c>) is adopted as it is. An actions asset with a
+    /// <c>PlayerInput</c> was weighed and not adopted: a window's keys are a few fixed keys of its own, and an actions asset is
+    /// the project's content to bind, not the package's. The legacy Input Manager stays the runtime part's reader where a
+    /// project's active input handling is the old one.
+    /// </remarks>
     sealed class InputSystemKeys : IKeyInput
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

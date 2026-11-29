@@ -22,8 +22,15 @@ namespace M3trik.Unitytk.Kits.Tasks
                       Settings = new[] { nameof(TaskSettings.style), nameof(TaskSettings.mark), nameof(TaskSettings.color), nameof(TaskSettings.highlightStrength), nameof(TaskSettings.pulses),
                                          nameof(TaskSettings.highlightFloor), nameof(TaskSettings.highlightEdge), nameof(TaskSettings.ringSize),
                                          nameof(TaskSettings.highlightNeutral), nameof(TaskSettings.cueWhen) })]
-    internal sealed class HighlightBehavior : IManifestBehavior
+    internal sealed class HighlightBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            // A ring's least diameter is its size, as the sheet spells it; the kit keeps it as the highlight's ring size.
+            yield return new ManifestRow(step.id, Blocks.Kit(row, "", ("size", nameof(TaskSettings.ringSize))));
+        }
+
         /// <summary>Whether a step of <paramref name="plan"/> asks the user to act on the node at <paramref name="path"/> (a row targets it).</summary>
         /// <param name="plan">The plan (null: none does).</param>
         /// <param name="path">A node's path, as the plan names it.</param>
@@ -33,7 +40,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var step in plan.steps)
                 if (step.actions != null)
                     foreach (var each in step.actions)
-                        if (each != null && TaskBehaviors.Traits(each.behavior).ActsOn && each.targets != null && each.targets.Contains(path)) return true;
+                        if (each != null && TaskBehaviors.Traits(each).ActsOn && each.targets != null && each.targets.Contains(path)) return true;
             return false;
         }
 
@@ -68,7 +75,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 if (step.actions == null) continue;
                 foreach (var each in step.actions)
                 {
-                    if (each == null || each.targets == null || !each.targets.Contains(path) || !(ManifestBehaviors.Find(each.behavior) is HighlightBehavior)) continue;
+                    if (each == null || each.targets == null || !each.targets.Contains(path) || !(ManifestBehaviors.Find(each) is HighlightBehavior)) continue;
                     TaskSettings own = scene.Settings<TaskSettings>(step.id, path, each);
                     yield return (each, own.mark, GlowColor(own), Mathf.Max(0f, own.ringSize), own.highlightNeutral, Mathf.Max(-1, own.pulses));
                 }

@@ -10,7 +10,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// what it moves and gives it back to the hand at its end (<see cref="ClipPlayer"/>), so
     /// the row asks for nothing more.
     /// </summary>
-    [TaskBehavior("hold", Holds = true, About = "The object can be held: a clip that moves it gives it back to the hand.")]
+    [TaskBehavior("hold", Of = "grab", Holds = true, About = "The object can be held: a clip that moves it gives it back to the hand.")]
     internal sealed class HoldBehavior : IManifestBehavior
     {
         /// <inheritdoc/>

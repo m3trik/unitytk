@@ -50,7 +50,7 @@
     },
     {
       "displayName": "Tasks",
-      "description": "A cabinet task from a studio's sequence sheet and its delivery: unlock two latches with a key, open the door, take a bolt out with a wrench, press a button and answer a question, each step built by the Tasks kit from the sheet's rows (highlights, arrows, viewpoints, selections, clips, choices). The demo scene puts a desktop rig in it, a camera that looks about with the right mouse button and clicks to select, and plays it.",
+      "description": "A cabinet task from a studio's sequence sheet and its delivery: unlock two latches with a key, open the door, take a bolt out with a wrench, press a button and answer a question, each step built by the Tasks kit from the sheet's rows (highlights, pointers, viewpoints, selections, clips, choices). The demo scene puts a desktop rig in it, a camera that looks about with the right mouse button and clicks to select, and plays it.",
       "path": "Samples~/Tasks"
     }
   ]

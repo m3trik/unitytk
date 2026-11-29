@@ -413,7 +413,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         internal static void PlaceViewpoints(SheetPlan.Shape.Payload plan, ManifestScene scene, ManifestAssessment assessment, OpContext ctx)
         {
             foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, assessment))
-                if (assessed.state == ManifestAssessment.State.Ready && TaskBehaviors.Traits(action.behavior).Teleports
+                if (assessed.state == ManifestAssessment.State.Ready && TaskBehaviors.Traits(action).Teleports
                     && Spots.Placed(action) && scene.Builds(step.id))
                     using (scene.For(step.id))
                         Spots.Viewpoint(scene, step, action, ctx);
@@ -430,7 +430,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 var placed = new HashSet<string>(StringComparer.Ordinal);
                 if (step.actions != null)
                     foreach (var action in step.actions)
-                        if (action != null && TaskBehaviors.Traits(action.behavior).Teleports && Spots.Placed(action))
+                        if (action != null && TaskBehaviors.Traits(action).Teleports && Spots.Placed(action))
                             placed.Add(ViewpointName(step, action, settings));
                 var gone = new List<string>();
                 foreach (Transform view in root.transform)
@@ -509,7 +509,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             float back = scene.Settings<TaskSettings>().startBack;
             foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, scene.Assessment))
             {
-                if (assessed.state != ManifestAssessment.State.Ready || !TaskBehaviors.Traits(action.behavior).Teleports) continue;
+                if (assessed.state != ManifestAssessment.State.Ready || !TaskBehaviors.Traits(action).Teleports) continue;
                 var (made, planned) = Spots.Travel(scene, step, action);
                 Traveler traveler = TravelerOf(scene, rig);
                 // A dry run that only planned to move the viewpoint (a spot placed anew) plans the rig's move after it:
@@ -580,7 +580,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 {
                     string tool = action.Field(Fields.Tool);
                     if (!string.IsNullOrEmpty(tool)) Interaction.Interactions.MakeHoldable(scene.Node(tool).gameObject, ctx);
-                    if (TaskBehaviors.Traits(action.behavior).Holds)
+                    if (TaskBehaviors.Traits(action).Holds)
                         foreach (string target in action.targets)
                             Interaction.Interactions.MakeHoldable(scene.Node(target).gameObject, ctx);
                 }

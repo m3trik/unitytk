@@ -16,7 +16,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// makes it shown while the step runs. Hidden ("Destination circle fades away"): every ring an earlier row showed goes as
     /// its step starts.
     /// </summary>
-    [TaskBehavior("marker", Places = true, Settings = new[] { nameof(TaskSettings.markerShow), nameof(TaskSettings.color) },
+    [TaskBehavior("marker", Of = "travel", Places = true, Settings = new[] { nameof(TaskSettings.markerShow), nameof(TaskSettings.color) },
                       Suffix = new[] { nameof(TaskSettings.markerShow) },
                       About = "A ring on the floor where the user is to go: put up from its step on, or taken away (by its setting).")]
     internal sealed class MarkerBehavior : IManifestBehavior
@@ -29,7 +29,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         internal static (SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action) Teleport(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {
             foreach (var (step, later) in PlanOrder.From(scene.Plan, action))
-                if (TaskBehaviors.Traits(later.behavior).Teleports) return (step, later);
+                if (TaskBehaviors.Traits(later).Teleports) return (step, later);
             return default;
         }
 
@@ -64,7 +64,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             bool after = false;
             foreach (var each in step.actions ?? new List<SheetPlan.Shape.PlanAction>())
             {
-                if (after && each.behavior == action.behavior && Hides(each, step, scene)) return true;
+                if (after && ManifestBehaviors.BuiltBy(each) == ManifestBehaviors.BuiltBy(action) && Hides(each, step, scene)) return true;
                 after |= each == action;
             }
             return false;
@@ -73,7 +73,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         // The showing rows of action's behavior before action (in other steps only, where otherSteps) whose ring has a place.
         static IEnumerable<SheetPlan.Shape.PlanAction> Shows(SheetPlan.Shape.PlanAction action, ManifestScene scene, bool otherSteps = false)
             => PlanOrder.Before(scene.Plan, action)
-                        .Where(each => each.action.behavior == action.behavior && !Hides(each.action, each.step, scene))
+                        .Where(each => ManifestBehaviors.BuiltBy(each.action) == ManifestBehaviors.BuiltBy(action) && !Hides(each.action, each.step, scene))
                         .Where(each => !otherSteps || !(each.step.actions?.Contains(action) ?? false))
                         .Where(each => (each.action.targets?.Count ?? 0) > 0 || Teleport(each.action, scene).action != null)
                         .Select(each => each.action);

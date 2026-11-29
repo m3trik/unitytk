@@ -139,8 +139,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (step.actions == null) return page;
             foreach (var action in step.actions)
             {
-                if (ManifestBehaviors.Find(action.behavior) is ITaskPageContent content) content.Fill(action, step, page, scene);
-                if (TaskBehaviors.Traits(action.behavior).Offers) page.Offer(action.Field(TaskKit.Fields.Label));
+                if (ManifestBehaviors.Find(action) is ITaskPageContent content) content.Fill(action, step, page, scene);
+                if (TaskBehaviors.Traits(action).Offers) page.Offer(action.Field(TaskKit.Fields.Label));
             }
             return page;
         }
@@ -156,13 +156,13 @@ namespace M3trik.Unitytk.Kits.Tasks
             bool acts = false;
             for (int i = 0; assessed != null && i < step.actions.Count && i < assessed.rows.Count; i++)
                 acts |= step.actions[i] != null && assessed.rows[i].state == ManifestAssessment.State.Ready
-                        && TaskBehaviors.Traits(step.actions[i].behavior).ActsOn;
+                        && TaskBehaviors.Traits(step.actions[i]).ActsOn;
             if (!acts) return;
             Steps.Step made = StepsActions.AddStep(scene.Sequence(), step.id, title, ctx);
             foreach (var action in step.actions)
             {
                 string label = action == null ? null : action.Field(TaskKit.Fields.Label);
-                IStepGate gate = action == null ? null : TaskBehaviors.Gate(action.behavior);
+                IStepGate gate = action == null ? null : TaskBehaviors.Gate(action);
                 if (gate == null || string.IsNullOrEmpty(label)) continue;
                 if (gate.AtStart(action, step, scene)) continue;  // its button starts the step: offered at once
                 StepsActions.WaitToOffer(scene.Sequence(), step.id, label, ctx);
@@ -180,7 +180,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (step.actions == null) yield break;
             foreach (var action in step.actions)
             {
-                if (TaskBehaviors.Traits(action.behavior).Places) continue;
+                if (TaskBehaviors.Traits(action).Places) continue;
                 var paths = new List<string>();
                 if (action.targets != null) paths.AddRange(action.targets);
                 if (!string.IsNullOrEmpty(action.Field(TaskKit.Fields.Tool))) paths.Add(action.Field(TaskKit.Fields.Tool));

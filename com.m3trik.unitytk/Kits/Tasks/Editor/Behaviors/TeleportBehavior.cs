@@ -26,7 +26,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// searched for (<see cref="TaskSettings.standOff"/>, <see cref="TaskSettings.viewAngle"/>) is the task's, never a row's:
     /// a person moves the spot itself.
     /// </summary>
-    [TaskBehavior("teleport", Fields = new[] { "facing", "side", "side_of" }, Places = true, Teleports = true,
+    [TaskBehavior("teleport", Of = "travel", Fields = new[] { "facing", "side", "side_of" }, Places = true, Teleports = true,
                       About = "The user is brought to a viewpoint: one the row names, else a spot the build places where what they face is seen; as its step starts, or as it ends, by its setting.",
                       Settings = new[] { nameof(TaskSettings.teleportWhen) })]
     internal sealed class TeleportBehavior : IManifestBehavior

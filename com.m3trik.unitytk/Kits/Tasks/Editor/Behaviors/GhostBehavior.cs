@@ -22,8 +22,18 @@ namespace M3trik.Unitytk.Kits.Tasks
     [TaskBehavior("ghost", About = "The object goes see-through as its step starts, so what is behind it shows, until its span ends (its step, or until a named step starts); its rim may stay more opaque than its middle, and its inside hidden.",
                   Settings = new[] { nameof(TaskSettings.opacity), nameof(TaskSettings.fade), nameof(TaskSettings.ghostEdge),
                                      nameof(TaskSettings.ghostFalloff), nameof(TaskSettings.ghostInside) })]
-    internal sealed class GhostBehavior : IManifestBehavior
+    internal sealed class GhostBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            var ghost = Blocks.Kit(row, "", ("edge", nameof(TaskSettings.ghostEdge)), ("falloff", nameof(TaskSettings.ghostFalloff)),
+                                   ("inside", nameof(TaskSettings.ghostInside)));
+            string until = Blocks.Setting(row, "until");
+            if (until.Length > 0) ghost.fields["until"] = until;  // its span: this builder ends it (Until)
+            yield return new ManifestRow(step.id, ghost);
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {

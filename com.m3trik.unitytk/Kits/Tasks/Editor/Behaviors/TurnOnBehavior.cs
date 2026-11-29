@@ -11,7 +11,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// it (<see cref="TaskSettings.color"/>, the sheet's <c>color</c>: one name and one meaning in every behavior
     /// that glows). A steady glow swings never, so a highlight's pulsing settings are no setting of it.
     /// </summary>
-    [TaskBehavior("turn_on", About = "The object glows steadily while its step runs, in its colour.",
+    [TaskBehavior("turn_on", Of = "highlight", About = "The object glows steadily while its step runs, in its colour.",
                   Settings = new[] { nameof(TaskSettings.color) })]
     internal sealed class TurnOnBehavior : IManifestBehavior
     {

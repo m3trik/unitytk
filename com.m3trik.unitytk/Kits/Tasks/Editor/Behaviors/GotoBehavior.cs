@@ -10,7 +10,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// choice, going to its step; one whose jump the plan says restarts (<c>PlanAction.restart</c>: its reading's
     /// rule for a jump to the first step) starts over (<see cref="StepsActions.AddRestart"/>: the scene loaded again).
     /// </summary>
-    [TaskBehavior("goto", Fields = new[] { "to", "label" }, NamesObjects = false, Chooses = true, Offers = true, EndsStep = true, About = "The step offers the row's choice, going to the step it names.")]
+    [TaskBehavior("goto", Of = "button", Fields = new[] { "to", "label" }, NamesObjects = false, Chooses = true, Offers = true, EndsStep = true, About = "The step offers the row's choice, going to the step it names.")]
     internal sealed class GotoBehavior : IManifestBehavior
     {
         /// <inheritdoc/>

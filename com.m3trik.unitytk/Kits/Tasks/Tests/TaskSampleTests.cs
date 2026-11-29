@@ -324,7 +324,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(_sequence.Current.id, Is.EqualTo("B03"), "the button's selection completed B02");
             Assert.That(Page().choices, Is.EqualTo(new[] { "YES", "NO" }), "the buttons its sheet names, a row saying what each does");
             Press("NO");
-            Assert.That(_sequence.Current.id, Is.EqualTo("B03_5"));
+            Assert.That(_sequence.Current.id, Is.EqualTo("B03A"));
             Press("Try Again");
             Press("YES");
             Assert.That(_sequence.Current.id, Is.EqualTo("B04"));

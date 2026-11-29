@@ -131,13 +131,20 @@ class _ReadingPass:
             (self.columns["contents"], i) for i in found.issues()
         ]
 
+    def _roles(self, clause: Clause) -> set:
+        """The roles of *clause*: a cell row's by the primitives of its word (:meth:`_CellReading.roles`), a phrase's
+        by its clause templates (:meth:`ClauseBook.roles`)."""
+        if clause.template == "cells":
+            return self.rows.cells.roles(clause.behavior, clause.settings, str(clause.fields.get("label") or ""))
+        return self.book.roles(clause.behavior, clause.settings)
+
     def _context(self, clauses: Sequence[Clause], row_of) -> List[str]:
         """What the step shows: the targets of its ``shows`` rows first, then of its ``points`` rows read
         against them ("the lamp on the table" is the new one it highlights)."""
         context: List[str] = []
         for role in ("shows", "points"):
             for clause in clauses:
-                if role not in self.book.roles(clause.behavior, clause.settings):
+                if role not in self._roles(clause):
                     continue
                 for phrase in clause.fields.get("targets", []):
                     for path in self._bind(phrase, clause, row_of, context)[0]:
@@ -199,11 +206,12 @@ class _ReadingPass:
 
         action = PlanAction(
             behavior=clause.behavior,
+            chip=clause.chip,
             text=clause.text,
             settings=dict(clause.settings or {}),
             notes=clause.notes,
         )
-        roles = self.book.roles(clause.behavior, clause.settings)
+        roles = self._roles(clause)
         row_no, row, pre = row_of.get(id(clause), (None, None, []))
         issues: List = list(pre)
         first = next(
@@ -226,7 +234,7 @@ class _ReadingPass:
             else:
                 action.fields[key] = value
         cells = clause.template == "cells"
-        if "points" in roles and action.targets and self.reading.arrows not in action.fields:
+        if "points" in roles and action.targets and self.reading.arrows not in action.fields and "where" not in action.fields:
             pattern = (self.reading.names or {}).get("arrow")
             arrows = [
                 (self.index.arrows_at(t, pattern, step.step_id) or [""])[0]
@@ -247,7 +255,14 @@ class _ReadingPass:
                     step,
                 )
             )
-        if clause.fields.get("to"):
+        written = str(clause.fields.get("to") or "") if cells else ""
+        if written:  # a cell row's To, as written: a step's ID (its jump), or where a choice goes besides one
+            action.fields["to"] = written
+        if written.lower() in ptk.ManifestActions.DESTINATIONS:
+            if written.lower() == "restart" and self.step_ids:
+                action.to = next(iter(self.step_ids))
+                action.restart = self.reading.restart
+        elif clause.fields.get("to"):
             target = ptk.StrUtils.to_legal_name(clause.fields["to"].upper())
             action.to = target
             action.restart = self.reading.restart and target == next(
@@ -271,11 +286,14 @@ class _ReadingPass:
             self._follow_hand(action, roles)
         self._state(action, issues, row_no)
         # The targets the delivery's own build keyed this behavior on: left to it (built once between the two
-        # manifests). Its entry names each as the sheet wrote it, so it is found as the sheet's names are.
+        # manifests). Its entry names each as the sheet wrote it, so it is found as the sheet's names are, and its
+        # behavior as the block it is (a delivery made before a behavior was renamed: ShotStore.BEHAVIOR_RENAMES).
         keyed = self.index.keyed.get(step.step_id, ())
         if keyed:
             look = self.index.named if cells else self.index.find
-            done = {p for name, behavior in keyed if behavior == clause.behavior for p in look(name)}
+            renamed = ptk.ShotStore.BEHAVIOR_RENAMES
+            own = renamed.get(clause.behavior, clause.behavior)
+            done = {p for name, behavior in keyed if renamed.get(behavior, behavior) == own for p in look(name)}
             action.upstream = [t for t in action.targets if t in done]
         return action
 
@@ -592,8 +610,6 @@ class _SheetPlanInternal:
             base,
             {ptk.StrUtils.to_legal_name(r.upper()) for r in retired},
         )
-        if reader.rows:
-            reader.rows.cells.prime(steps)
         plan_steps = [reader.step(step) for step in steps]
         plan_issues = list(index.issues) + [
             f"no step plays the take {t}: play it from its row, or have the artist remove it"

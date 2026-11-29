@@ -70,6 +70,14 @@ namespace M3trik.Unitytk.Manifests
         {
             [Tooltip("Added here (the sheet does not give the object this behavior in this step); off: left out (the sheet does).")]
             public bool add;
+
+            [Tooltip("The part of its behavior an added row is built by, where the behavior has more than one (a button's pause, goto " +
+                     "or exit), kept for a row a manifest added before its builders were folded into blocks; empty: its block's.")]
+            public string part = "";
+
+            [Tooltip("An added row's Settings, by the sheet's names, as a sheet would write them (a child of its block: trigger hold): " +
+                     "its block reads them as it reads a sheet's row.")]
+            public List<Value> settings = new List<Value>();
         }
 
         [Tooltip("An object's own values for a behavior in a step: its settings over its kit's (an arrow's colour, a button held to play), " +

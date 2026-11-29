@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (step.actions == null) return found;
             foreach (PlanAction action in step.actions)
             {
-                if (action == null || action.targets == null || !TaskBehaviors.Traits(action.behavior).ActsOn) continue;
+                if (action == null || action.targets == null || !TaskBehaviors.Traits(action).ActsOn) continue;
                 foreach (string path in action.targets)
                 {
                     Transform node = scene.Node(path);

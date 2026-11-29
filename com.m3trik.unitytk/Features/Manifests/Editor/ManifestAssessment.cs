@@ -33,6 +33,8 @@ namespace M3trik.Unitytk.Manifests
             public int index;
             /// <summary>Its behavior.</summary>
             public string behavior;
+            /// <summary>The part of its behavior it is built by, where its block made it so (a button's pause); empty: its own.</summary>
+            public string part = "";
             /// <summary>The row as the sheet writes it.</summary>
             public string text;
             /// <summary>The objects it acts on, as the sheet names them (those an edit left out aside).</summary>
@@ -47,6 +49,11 @@ namespace M3trik.Unitytk.Manifests
             public bool off;
             /// <summary>Added in this project: the sheet has no such row (<see cref="Manifest.edits"/>).</summary>
             public bool added;
+            /// <summary>
+            /// Made in this step by a block's row in another (<see cref="IManifestBlock.Expand"/>: a picture gone as the step its
+            /// <c>until</c> names starts): no row of this step's in the sheet, and no edit.
+            /// </summary>
+            public bool derived;
             /// <summary>Whether it can be built.</summary>
             public State state;
             /// <summary>Why it cannot be built, as a <see cref="ManifestStatus"/>; null when it can.</summary>

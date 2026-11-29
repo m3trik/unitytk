@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Manifests
     public static partial class SheetPlan
     {
         /// <summary>A sheet plan's schema version: the one read.</summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         /// <summary>A sheet plan's declared shape (SheetPlan).</summary>
         public static class Shape
@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Manifests
             /// <summary>A sheet plan: the steps a sheet writes, each row a behavior on the delivery's nodes.</summary>
             public sealed class Payload
             {
-                /// <summary>The plan's schema version (SheetPlan.VERSION): 3.</summary>
+                /// <summary>The plan's schema version (SheetPlan.VERSION): 4.</summary>
                 public int? version;
                 /// <summary>What the plan was read from.</summary>
                 public PlanSource source;
@@ -173,12 +173,28 @@ namespace M3trik.Unitytk.Manifests
             public sealed class PlanAction
             {
                 /// <summary>
-                /// What the row does, as the clause it reads as: `highlight`, `take`, `use`,
-                /// `play`, `place`, `return`, `advance`, `goto` ... (the clause templates'
-                /// behaviors), or `unread` for a row no template reads. The kit builds a behavior
-                /// it has an applier for and reports the rest.
+                /// What the row does: a row in cells, the building block its word is, as the sheet
+                /// writes it (pythontk's words: `highlight`, `grab`, `use`, `button` ...), its
+                /// Settings by the sheet's names (`settings`) and its cells (`targets`, `clip`,
+                /// `fields`), which the kit's builder for the block reads as written; a sheet of
+                /// sentences, the clause each row reads as (the phrase templates' behaviors:
+                /// `take`, `pause` ...); or `unread` for a row nothing reads. The kit builds what
+                /// it has a builder for and reports the rest.
                 /// </summary>
                 public string behavior;
+                /// <summary>
+                /// The part of its block a row is built by, where the block has several (a `button`
+                /// row's `pause`, `goto`, `exit`, `option`): the kit's own, set as its builder for
+                /// the block reads a row written in cells; a reader of the sheet writes none, and a
+                /// row with none is built by its block.
+                /// </summary>
+                public string part;
+                /// <summary>
+                /// The row as a chip says it, the block and the child its settings make (pythontk's
+                /// `ManifestActions.chip`: `Use hold`, `Button 'YES' -&gt; B05`); absent for a row
+                /// of no block.
+                /// </summary>
+                public string chip;
                 /// <summary>The row as the sheet writes it.</summary>
                 public string text;
                 /// <summary>
@@ -219,10 +235,11 @@ namespace M3trik.Unitytk.Manifests
                 /// </summary>
                 public List<string> issues;
                 /// <summary>
-                /// Settings the row gives its behavior, by its kit's names, over the kit's: what
-                /// its words say ("Pressing and holding ..." a Use held to play: `useTrigger:
-                /// HoldToPlay`); a person may change them per object in the manifest. Absent: the
-                /// kit's.
+                /// Settings the row gives its behavior: a row in cells, its Settings as the sheet
+                /// writes them (`trigger: hold`), each read by the kit's builder for its block; a
+                /// sentence's, by the kit's names (what its words say ("Pressing and holding ..." a
+                /// Use held to play: `useTrigger: HoldToPlay`); a person may change them per object
+                /// in the manifest. Absent: the kit's.
                 /// </summary>
                 public IDictionary<string, object> settings;
                 /// <summary>
@@ -250,10 +267,12 @@ namespace M3trik.Unitytk.Manifests
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
                     Wire.Require(o, "PlanAction", "behavior", "text");
-                    Wire.NotNull(o, "PlanAction", "behavior", "text", "targets", "clip", "to", "restart", "fields", "issues", "settings", "upstream", "warnings", "notes");
+                    Wire.NotNull(o, "PlanAction", "behavior", "part", "chip", "text", "targets", "clip", "to", "restart", "fields", "issues", "settings", "upstream", "warnings", "notes");
                     return new PlanAction
                     {
                         behavior = Wire.Str(o, "behavior"),
+                        part = Wire.Str(o, "part"),
+                        chip = Wire.Str(o, "chip"),
                         text = Wire.Str(o, "text"),
                         targets = Wire.Strs(o, "targets"),
                         clip = Wire.Str(o, "clip"),

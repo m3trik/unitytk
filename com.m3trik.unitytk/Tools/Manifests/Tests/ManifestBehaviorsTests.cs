@@ -23,13 +23,13 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         const string PrefabPath = "Assets/ManifestBehaviorsTests delivery.prefab";
 
         const string Both =
-            "{\"version\": 3, \"extensions\": {\"test\": {\"root\": \"Feature Kit Root\"}, \"tool_test\": {\"holder\": \"Tool Kit Holder\"}}, " +
+            "{\"version\": 4, \"extensions\": {\"test\": {\"root\": \"Feature Kit Root\"}, \"tool_test\": {\"holder\": \"Tool Kit Holder\"}}, " +
             "\"steps\": [{\"id\": \"S01\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_marker\", \"text\": \"A marker goes\", \"settings\": {\"show\": \"Hide\"}}]}]}";
 
         const string FeatureOnly =
-            "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}]}";
+            "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}]}";
 
         static int _ownKit, _named, _withContext, _misnamed;  // the setups below, run
 
@@ -130,7 +130,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void A_family_unlinked_from_a_shared_setting_builds_by_its_own_and_the_linked_by_the_one_group_value()
         {
             const string Rows =
-                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_swing_shut\", \"text\": \"A swings shut\", \"targets\": [\"A\"]}," +
                 "{\"behavior\": \"test_press\", \"text\": \"Press A\", \"targets\": [\"A\"]}," +
                 "{\"behavior\": \"test_swing_open\", \"text\": \"A swings open\", \"targets\": [\"A\"], \"settings\": {\"tint\": \"#00FF00\"}}]}]}";

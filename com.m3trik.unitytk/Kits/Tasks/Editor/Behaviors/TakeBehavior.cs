@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// <see cref="TaskSettings.heldRotation"/>), built into its <see cref="Holdable"/> and bound to it,
     /// so a pose set on the holdable in the scene is kept as that object's own.
     /// </summary>
-    [TaskBehavior("take", ActsOn = true, Holds = true, About = "Selecting the object takes it into the hand, held as its settings place it.",
+    [TaskBehavior("take", Of = "grab", ActsOn = true, Holds = true, About = "Selecting the object takes it into the hand, held as its settings place it.",
                   Settings = new[] { nameof(TaskSettings.heldPosition), nameof(TaskSettings.heldRotation) })]
     internal sealed class TakeBehavior : IManifestBehavior, IManifestBound
     {

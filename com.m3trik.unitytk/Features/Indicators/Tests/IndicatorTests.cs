@@ -404,8 +404,8 @@ namespace M3trik.Unitytk.Indicators.Tests
         {
             // The candidates rendered in the course side by side (#0054DD, #4DA6FF, #66B8FF), the user took #4DA6FF: a clear blue on
             // the beige walls, the dark cabinet and the red door alike, where #66B8FF read washed out.
-            // Then (2026-11-29), asked which blue every cue takes: "Let's use the same default highlight settings as the
-            // mayatk/tentacle highlight tool", and for the arrows and rings "#0054DD for everything": the production blue
+            // Then (2026-11-29), asked which blue every cue takes, the maintainer chose the defaults of the authoring tool's
+            // highlight, for the arrows and rings too ("#0054DD for everything"): the production blue
             // pythontk's effect recipe keys (its pulse_bright), as an 8-bit color editor gives it.
             Color highlight = new Color(0f, 84f / 255f, 221f / 255f);
             Assert.That(Indicator.DefaultColor, Is.EqualTo(highlight), "the highlight blue, #0054DD: every cue's, a part's keyed glow's too");

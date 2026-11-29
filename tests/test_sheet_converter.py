@@ -105,21 +105,26 @@ class SheetConverterTestCase(UnityTkTestCase):
         )
 
     def test_the_strict_reading_of_the_result_binds_what_the_tolerant_reading_did(self):
+        # The tolerant reading names the kit's parts, the strict one each row's word as written (its block builds it,
+        # BlocksTests): what both bind is a step's takes and the nodes its rows name, wherever a row names them.
         before = SheetPlan.from_sheet(self.sheet, self.fbx, mapping="default")
         after = SheetPlan.from_sheet(self.out, self.fbx, mapping="interactive")
+
+        def nodes(action) -> set:
+            named = set(action.targets)
+            for key in ("tool", "facing", "side_of", "with", "where"):  # a phrase's fields, then a cell row's
+                value = action.fields.get(key)
+                named |= set(value) if isinstance(value, list) else {value} if value else set()
+            return named
+
         for old, new in zip(before.steps, after.steps):
-            # A placard line in the hint is the step's placard text now, no action.
-            kept = [
-                (a.behavior, a.targets, a.clip)
-                for a in old.actions
-                if not a.issues and a.behavior != "placard"
-            ]
-            read = [(a.behavior, a.targets, a.clip) for a in new.actions]
-            if any(a.behavior == "placard" for a in old.actions):
-                self.assertTrue(new.field("placard"), old.id)
-            for action in kept:
-                with self.subTest(step=old.id, action=action):
-                    self.assertIn(action, read)
+            with self.subTest(step=old.id):
+                kept = [a for a in old.actions if not a.issues and a.behavior != "placard"]
+                if any(a.behavior == "placard" for a in old.actions):
+                    # A placard line in the hint is the step's placard text now, no action.
+                    self.assertTrue(new.field("placard"), old.id)
+                self.assertEqual(sorted(a.clip for a in kept if a.clip), sorted(a.clip for a in new.actions if a.clip))
+                self.assertLessEqual(set().union(*map(nodes, kept)), set().union(*map(nodes, new.actions)))
 
     def test_what_it_could_not_fill_is_reported_by_cell(self):
         left = {(i["step"], i["row"]) for i in self.result["left"]}
@@ -245,12 +250,12 @@ class ConvertedSpansTestCase(UnityTkTestCase):
             rows = list(csv.reader(fh))
         head = rows[0]
         made = [dict(zip(head, r)) for r in rows[1:] if r[head.index("Action")]]
-        shown = [(r["Action"], r["Settings"]) for r in made if r["Action"] in ("display", "checklist")]
-        self.assertEqual(shown, [("display", "until=A02"), ("checklist", "until=A03"), ("display", "until=A03"), ("display", "")],
+        shown = [(r["Action"], r["Settings"]) for r in made if r["Action"] in ("picture", "list")]
+        self.assertEqual(shown, [("picture", "until=A02"), ("list", "until=A03"), ("picture", "until=A03"), ("picture", "")],
                          "replaced as the next shows, taken away by a row: said; to the end: left")
         self.assertEqual(made[0]["Notes"], "PiP screen shows the door; film the real door", "a note row's words: Notes")
         self.assertNotIn("note", [r["Action"] for r in made])
-        self.assertIn(("A04", "it stayed on show to the task's end, and a display now goes as its step ends: say until when "
+        self.assertIn(("A04", "it stayed on show to the task's end, and a picture now goes as its step ends: say until when "
                               "(Settings until=<a step's ID>), or leave it so"),
                       [(i["step"], i["why"]) for i in result["left"]])
 
@@ -292,4 +297,43 @@ class CellColumnsTestCase(UnityTkTestCase):
         self.assertEqual((use["Target"], use["Clip"], use["Settings"]), ("DOOR_GRP", "A01", ""))
         self.assertEqual([(i["step"], i["why"]) for i in result["left"]],
                          [("A01", "say how long the press is held: Settings hold=<seconds>")])
+        # With its seconds: held for a time, as the format's child is written (trigger=hold and hold=; pythontk's use.json),
+        # never hold= alone, which a click takes not (2026-11-29).
+        with open(os.path.join(folder, "clauses", "press_long.json"), "w", encoding="utf-8") as fh:
+            json.dump({"behavior": "use", "order": 1, "clip": True, "roles": ["uses"],
+                       "settings": {"useTrigger": "TimedPress", "hold": "2"},
+                       "detect": [r"^pressing\s+(?P<targets>.+?)\s+a\s+while\s+triggers\s+(?P<phrase>.+?)\s+animation$"]},
+                      fh)
+        result = SheetConverter.convert(settings=os.path.join(folder, "task.json"), out=out)
+        with open(out, encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        use = dict(zip(rows[0], next(r for r in rows if "use" in r)))
+        self.assertEqual((use["Settings"], result["left"]), ("trigger=hold; hold=2", []))
 
+    def test_a_sheet_already_in_cells_is_written_in_todays_words(self):
+        """A sheet in cells written before revision 5 (``take``, ``teleport``, a ``note`` row) was read through the
+        tolerant reading as if it were sentences: nothing wrote it in today's words, though the guide said
+        ``ManifestActions.migrate`` does. Added: 2026-11-29"""
+        folder = self.create_temp_dir()
+        sheet, out = os.path.join(folder, "old_cells.csv"), os.path.join(folder, "cells.csv")
+        header = "Step,Step Name,Voice,Placard,Audio,Action,Target,With,Clip,Members,Label,To,Settings,Notes"
+        with open(sheet, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join([
+                header,
+                "A01,Open,Open it.,,,,,,,,,,,",
+                ",,,,,teleport,CABINET,,,,,,where=VIEW_FRONT,",
+                ",,,,,take,KEY_GRP,,,,,,,",
+                ",,,,,note,,,,,,,,Film the real key.",
+                ",,,,,use,LATCH_GRP,KEY_GRP,A01,,,,,",
+            ]) + "\n")
+        fbx = write_delivery(os.path.join(folder, "task.fbx"), takes=["A01"])
+        result = SheetConverter.convert(sheet, fbx, out, mapping="interactive")
+        with open(out, encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        self.assertEqual(rows[0], header.split(","))
+        self.assertEqual([(r[5], r[6], r[13]) for r in rows[1:] if r[5]],
+                         [("travel", "CABINET", ""), ("grab", "KEY_GRP", "Film the real key."), ("use", "LATCH_GRP", "")],
+                         "each old word renamed, the note row's words the Notes of the row above it")
+        self.assertEqual([(i["row"], i["why"]) for i in result["left"]],
+                         [(3, "'teleport' is now 'travel'"), (4, "'take' is now 'grab'"), (5, "'note' is now a note: its words are Notes")])
+        self.assertEqual((result["steps"], result["moved"]), (1, 0))

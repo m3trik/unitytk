@@ -21,13 +21,13 @@ from unitytk.sheets.reading_spec import ReadingSpec
 _DOTTED = re.compile(r"^([A-Z]+_?\d+)_(\d+)$")
 #: The behaviors a cell sheet needs no row for: what a step does anyway, or what its other rows say.
 _UNSAID = ("advance", "buttons", "number_pad", "placard", "hold")
-#: The behaviors that are their targets and nothing else, and the word each is written as.
+#: The parts that are their targets and nothing else, and the word each is written as.
 _PLAIN = {
-    "highlight": "highlight", "turn_on": "highlight", "take": "take", "return": "return", "select": "select",
-    "fade_in": "fade_in", "show": "fade_in", "fade_out": "fade_out",
+    "highlight": "highlight", "turn_on": "highlight", "take": "grab", "return": "return", "select": "select",
+    "fade_in": "show", "show": "show", "fade_out": "hide",
 }
 #: The shown things a later row takes away, each the word it is written as and the setting saying it goes.
-_SHOWN = {"display": ("display", "pipShow"), "checklist": ("checklist", "checklistShow")}
+_SHOWN = {"display": ("picture", "pipShow"), "checklist": ("list", "checklistShow")}
 #: The behaviors whose choice ends their step: a teleport written after one happens as the step ends.
 _ENDS = ("pause", "goto", "exit", "quiz")
 #: The template's field (pythontk's ``ColumnMap``) each of a row's cells is written in.
@@ -113,18 +113,21 @@ class _CellWriting:
                     parts.append([title] + [""] * (len(self.columns) - 1))
             fields = step.fields or {}
             made: List[Dict[str, str]] = []
+            kept: List[str] = [step.notes or ""]  # the step's own notes, and those of a row a cell sheet writes none for
             ended = False
             for action in step.actions:
                 cells = self._action(at, step, action, ended, shown)
                 ended = ended or action.behavior in _ENDS
                 if cells is not None:
                     made.append(cells)
+                elif action.notes:  # a note row beside what the step does anyway (it goes on): the step's, never lost
+                    kept.append(action.notes)
             # A hint line that was the page's words is the step's Placard, where the step wrote none.
             page = fields.get("placard", "") or next(
                 ((a.fields or {}).get("label", "") for a in step.actions if a.behavior == "placard"), ""
             )
             head = dict(step=self.ids[step.id], name=step.name, voice=fields.get("voice", ""),
-                        placard=page, audio=self.audio.get(step.id, ""), notes=step.notes or "")
+                        placard=page, audio=self.audio.get(step.id, ""), notes="; ".join(filter(None, kept)))
             parts.append(head)
             parts.extend(made)  # written once every step is read: a later row may still say until when on these
         for behavior, on in shown.items():
@@ -148,12 +151,29 @@ class _CellWriting:
                                             "(Settings until=<a step's ID>), or leave it so" % (
                                                 _SHOWN[behavior][0], "after its last check" if behavior == "checklist" else "as its step ends"))
 
+    def _as_written(self, action) -> Dict[str, str]:
+        """A row the reading carried as written (a row in cells): its word, its names and its cells as they were."""
+        fields = action.fields or {}
+        listed = fields.get("members") or []
+        cells = {
+            "action": action.behavior, "target": self._names(action.targets or ()), "clip": action.clip or "",
+            "notes": action.notes or "", "label": str(fields.get("label") or ""), "to": str(fields.get("to") or ""),
+            "with": self._names([fields["with"]]) if fields.get("with") else "",
+            "members": self._names(listed if isinstance(listed, list) else [listed]),
+        }
+        said = ["%s=%s" % (k, v) for k, v in (action.settings or {}).items()]
+        if said:
+            cells["settings"] = "; ".join(said)
+        return {k: v for k, v in cells.items() if v}
+
     def _action(self, at: int, step, action, ended: bool, shown) -> Optional[Dict[str, str]]:
         """One action's cells, or None where a cell sheet needs no row for it (or it ends a span)."""
         behavior, fields, settings = action.behavior, action.fields or {}, dict(action.settings or {})
         # Its Notes: the old wording, which nothing reads, and the note rows beside it.
         cells = {"notes": "; ".join(filter(None, [action.text or "", action.notes or ""])), "target": self._names(action.targets or ())}
         said: List[str] = []
+        if action.chip:  # a row in cells, as written: written back as it is
+            return self._as_written(action)
         if behavior in _UNSAID:
             return None
         if behavior == "unread" or action.issues:
@@ -163,12 +183,12 @@ class _CellWriting:
         if behavior in _PLAIN:
             cells["action"] = _PLAIN[behavior]
         elif behavior == "arrow":
-            cells["action"] = "arrow"
+            cells["action"] = "point"
             arrows = fields.get("arrows") or []
             if len(arrows) == 1:  # the arrow an artist made: where it happens
                 said.append("where=%s" % self._names(arrows))
             elif arrows:
-                self._leave(step.id, action.text, "name each arrow on a row of its own: indicate <its part>, "
+                self._leave(step.id, action.text, "name each arrow on a row of its own: point <its part>, "
                                                   "Settings where=<its arrow>")
         elif behavior == "set":
             cells["action"] = "set"
@@ -181,6 +201,14 @@ class _CellWriting:
             more = self.moved(self.index, action.clip, listed) if action.clip else []
             if more or behavior == "play":
                 cells["members"] = self._names(listed + list(more))
+            if behavior == "play":
+                # An old sheet's take plays after the one written before it in its step; in cells a row's place means
+                # nothing, so it says which: the take of the row before it.
+                before = [a.clip for a in step.actions[: step.actions.index(action)] if a.clip]
+                if before:
+                    said.append("after=%s" % before[-1])
+                else:
+                    self._leave(step.id, action.text, "say which take it plays after: Settings after=<a take of its step>")
             if behavior == "place":
                 said.append("trigger=near")
             trigger = settings.pop("useTrigger", "")
@@ -188,8 +216,8 @@ class _CellWriting:
                 said.append("trigger=hold")
             elif trigger == "TimedPress":
                 seconds = settings.pop("hold", "")
-                if seconds:
-                    said.append("hold=%s" % seconds)
+                if seconds:  # held for a time: a held press and its seconds, as the format's child is written
+                    said.extend(["trigger=hold", "hold=%s" % seconds])
                 else:  # never the kit's own default: the sheet says how long, or a person does
                     self._leave(step.id, action.text, "say how long the press is held: Settings hold=<seconds>")
         elif behavior in ("pause", "goto", "exit", "quiz", "option"):
@@ -212,7 +240,7 @@ class _CellWriting:
                          to=self.ids.get(action.to, action.to or ""))
         elif behavior == "teleport":
             facing = fields.get("facing") or fields.get("side_of") or ""
-            cells.update(action="teleport", target=self._names([facing]))
+            cells.update(action="travel", target=self._names([facing]))
             viewpoints = list(action.targets or ())
             if len(viewpoints) == 1:  # the viewpoint the row names: where the user stands
                 said.append("where=%s" % self._names(viewpoints))

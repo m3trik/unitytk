@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         const string PlanPath = "Assets/ManifestsActionsTests.plan.json";
 
         const string Json =
-            "{\"version\": 3, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+            "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
             "{\"id\": \"S01\", \"name\": \"One\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_part\", \"text\": \"Part B\", \"targets\": [\"B\"], \"fields\": {\"value\": \"trigger\"}}]}," +
@@ -333,7 +333,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         {
             // A marker shown then hidden in one step: one behavior, two rows on one line; an edit or a value is one row's.
             const string twice =
-                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"trigger\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -364,7 +364,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void Given_back_for_every_row_a_behavior_taken_away_from_one_row_comes_back()
         {
             const string twice =
-                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"two\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -1183,7 +1183,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 return scene.Source("S01");
             }
             string row(string extra) =>
-                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
                 extra + "}]}]}";
             string plain = Source(row(""));
             Assert.That(Source(row(", \"to\": \"S02\"")), Is.Not.EqualTo(plain), "the step it goes to");
@@ -1197,7 +1197,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void An_assessment_finds_only_the_fields_a_behavior_says_name_nodes_or_takes()
         {
             const string rows =
-                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Its tool is a word\", \"targets\": [\"A\"], \"fields\": {\"tool\": \"no node\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Its anchor is a node\", \"targets\": [\"A\"], \"fields\": {\"anchor\": \"NOPE\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"It plays a take\", \"targets\": [\"A\"], \"clip\": \"Z99\"}]}]}";
@@ -1212,7 +1212,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void A_setting_no_field_of_its_kit_holds_is_said_and_never_shares_a_name_with_a_rows_field()
         {
             const string rows =
-                "{\"version\": 3, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"], \"settings\": {\"sise\": 2}}]}]}";
             var build = new OpContext();
             ManifestAssessment built = ManifestsActions.Build(SheetPlan.Read(rows, "test", out _), _scene, build);

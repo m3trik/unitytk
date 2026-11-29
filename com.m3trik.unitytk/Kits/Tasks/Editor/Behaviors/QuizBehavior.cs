@@ -10,7 +10,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// row's choice, a button on its page, going to the quiz: the first later step that asks a
     /// question (holds a row pairing with it, <see cref="TaskBehaviors.Pairs"/>: an <c>option</c>, a project's own).
     /// </summary>
-    [TaskBehavior("quiz", Fields = new[] { "label" }, NamesObjects = false, Partner = "option", Chooses = true, Offers = true, EndsStep = true, About = "The step offers the row's choice, going to the quiz.")]
+    [TaskBehavior("quiz", Of = "button", Fields = new[] { "label" }, NamesObjects = false, Partner = "option", Chooses = true, Offers = true, EndsStep = true, About = "The step offers the row's choice, going to the quiz.")]
     internal sealed class QuizBehavior : IManifestBehavior
     {
         // The first step after action's that holds a row pairing with it (a question's); null when none does.
@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var (step, later) in PlanOrder.From(scene.Plan, action))
             {
                 own = own ?? step.id;
-                if (step.id != own && TaskBehaviors.Pairs(later.behavior, action.behavior)) return step.id;
+                if (step.id != own && TaskBehaviors.Pairs(later, action)) return step.id;
             }
             return null;
         }

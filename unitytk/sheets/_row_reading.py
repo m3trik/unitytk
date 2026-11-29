@@ -84,7 +84,7 @@ class _RowReading:
         self.aliases = aliases
         self.columns = headers(template)
         self.matcher = NodeMatcher(DeliveryIndex([]), vocabulary=reading.vocabulary)
-        # A row in the cell format is read by the reading's words, never by a phrase.
+        # A row in the cell format is read as written, never by a phrase.
         actions = ((template or {}).get("columns") or {}).get("actions")
         self.cells = _CellReading(reading, index, WARNING, UNREAD, actions)
         self.cell_headers = {
@@ -129,12 +129,6 @@ class _RowReading:
                 ``action``, ``clip``).
         """
         out = []
-        placed: List[Tuple[str, str]] = []  # each item's (order, the take it plays after), where a cell row's
-        # What a span of this step's rows shows, first: it is there before the row that set it happens.
-        for clause in self.cells.openings.get(step.step_id, ()):
-            out.append((clause, None, {"cells": True, "assets": []}, []))
-            placed.append(("start", ""))
-        brought: set = set()
         mark = (self.reading.question or {}).get("mark", "")
         # A step with a row written with the question mark is a question: its rows no phrase reads are its options.
         question = bool(mark) and any(
@@ -142,15 +136,9 @@ class _RowReading:
         )
         for n, row in enumerate(step.rows, 1):
             if row.get("cells"):
-                read, issues, order, after = self.cells.read(row, step.rows, self._heads(row), step.step_id)
-                for i, clause in enumerate(read):
-                    last = i == len(read) - 1
-                    if not last and clause.behavior in brought:
-                        continue  # what a case brings, its step has once
-                    if not last:
-                        brought.add(clause.behavior)
-                    out.append((clause, n, row, issues if last else []))
-                    placed.append((order, after) if last else ("", ""))
+                read, issues = self.cells.read(row, step.rows, self._heads(row), step.step_id)
+                for clause in read:
+                    out.append((clause, n, row, issues))
                 continue
             text = (row.get("text") or "").strip()
             action = (row.get("action") or "").strip().lower()
@@ -158,7 +146,6 @@ class _RowReading:
             issues: List[Issue] = []
             if question and text and not read and not action:
                 out.append(self._option(text, n, row, issues))
-                placed.append(("", ""))
                 continue
             if action:
                 read = self._action_cell(action, text, row, read, issues)
@@ -175,29 +162,7 @@ class _RowReading:
                 )
             for i, clause in enumerate(read):
                 out.append((clause, n, row, issues if i == 0 else []))
-                placed.append(("", ""))
-        # What ends in this step: a thing an earlier step showed goes as this one starts, its own as it ends.
-        for clause, from_another in self.cells.closings.get(step.step_id, ()):
-            out.append((clause, None, {"cells": True, "assets": []}, []))
-            placed.append(("start" if from_another else "end", ""))
-        return self._ordered(out, placed)
-
-    @staticmethod
-    def _ordered(items: List, placed: List[Tuple[str, str]]) -> List:
-        """*items* as their step runs them: a cell row's order carries no meaning, so one its word places
-        at its step's start or end stands there, and one that plays after a take follows that take's row."""
-        if not any(order or after for order, after in placed):
-            return items
-        paired = list(zip(items, placed))
-        out = [p for p in paired if p[1][0] == "start"]
-        out += [p for p in paired if p[1][0] not in ("start", "end")]
-        out += [p for p in paired if p[1][0] == "end"]
-        for pair in [p for p in out if p[1][1]]:
-            lead = next((p for p in out if p is not pair and p[0][0].clip and (p[0][2].get("clip") or "") == pair[1][1]), None)
-            if lead is not None:
-                out.remove(pair)
-                out.insert(out.index(lead) + 1, pair)
-        return [item for item, _ in out]
+        return out  # as the sheet writes them: where a block's rows stand, and a take's after, are its builder's
 
     def _action_cell(
         self, action: str, text: str, row: Dict, read: List[Clause], issues: List[Issue]
