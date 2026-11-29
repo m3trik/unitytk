@@ -2,6 +2,7 @@
     "name": "M3trik.Unitytk.Tools.RenderEffects",
     "rootNamespace": "",
     "references": [
+        "M3trik.Unitytk.Core",
         "M3trik.Unitytk.Kernel",
         "M3trik.Unitytk.RenderEffects.Editor"
     ],

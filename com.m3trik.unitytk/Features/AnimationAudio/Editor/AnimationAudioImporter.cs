@@ -467,7 +467,7 @@ namespace M3trik.Unitytk.AnimationAudio
 
         /// <summary>The SHA-256 of the file at <paramref name="assetPath"/>'s bytes,
         /// lowercase hex; null when it cannot be read.</summary>
-        static string Digest(string assetPath)
+        internal static string Digest(string assetPath)
         {
             try
             {

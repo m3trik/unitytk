@@ -419,5 +419,24 @@ namespace M3trik.Unitytk.Kernel
             }
             OpContext.Write(ConsoleTitle, new Issue { code = code, message = message, severity = severity, location = location, fix = fix });
         }
+
+        /// <summary>Whether this editor can run <paramref name="fix"/>: it names an operation the editor has.</summary>
+        /// <param name="fix">An issue's fix (null: none).</param>
+        public static bool CanFix(OpCall fix) => fix != null && OperationRegistry.Find(fix.op) != null;
+
+        /// <summary>
+        /// Run <paramref name="fix"/>, an issue's fix: the operation it names, with its arguments, in <paramref name="ctx"/>
+        /// (what a window's Fix button does, and what an agent does with the same call).
+        /// </summary>
+        /// <param name="ctx">The run's context, which the operation takes where it takes one (null: a new one).</param>
+        /// <param name="fix">The fix.</param>
+        /// <returns>What the operation returned.</returns>
+        /// <exception cref="ArgumentException"><paramref name="fix"/> names no operation this editor has, or an argument it does not take.</exception>
+        public static object Fix(this OpContext ctx, OpCall fix)
+        {
+            OperationRegistry.Operation op = fix == null ? null : OperationRegistry.Find(fix.op);
+            if (op == null) throw new ArgumentException($"no operation '{fix?.op}' in this editor to run as the fix", nameof(fix));
+            return OperationRegistry.Invoke(op, fix.args, ctx ?? new OpContext());
+        }
     }
 }

@@ -53,9 +53,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>The note a fade the task leaves out raises (an object its step returns goes back shown: <see cref="TaskSettings.fadeReturned"/>).</summary>
         public const string FadeReturnedCode = "unity.task.fade_returned";
 
-        /// <summary>A row acts on a target with another thing in hand, or with none, than the target asks for in every step (the last a row names).</summary>
-        public const string OneToolCode = "unity.task.one_tool";
-
         /// <summary>A viewpoint a row names faces away from what the row says the user is brought to face: the user would stand with it behind them.</summary>
         public const string FacesAwayCode = "unity.task.faces_away";
 
@@ -102,7 +99,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             internal const string Tool = "tool", Facing = "facing", Side = "side", SideOf = "side_of", Arrows = "arrows",
                 From = "from", Faces = "faces", Label = "label", Value = "value", Voice = "voice", Placard = "placard", Sound = "sound",
-                Helpers = "helpers";
+                Helpers = "helpers", Image = "image", Video = "video";
         }
 
         /// <summary>
@@ -301,20 +298,21 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         // Each step with a sound plays it while it runs (its cue under the task's Voice object);
         // a sound the scene does not hold is raised, the step built without it. The same line delivered
-        // in a take (the Shot Manifest keys a step's narration onto its first take) is left to the step,
-        // so it plays once, as the step starts: every step's that plays it, a step this run leaves as it
-        // stands (locked, or another than those it builds) by the cue it has.
+        // in a take (the Shot Manifest keys a step's narration onto its first take, its media copy named
+        // by the take) is left to the step, so it plays once, as the step starts: every step's that plays
+        // it, a step this run leaves as it stands (locked, or another than those it builds) by the cue it
+        // has, matched to the takes' cues by name or by bytes (AnimationAudioActions.Leave).
         internal static void BuildVoices(SheetPlan.Shape.Payload plan, ManifestScene scene, OpContext ctx)
         {
             string owner = VoiceName(scene);
-            var voiced = new List<string>();
+            var voiced = new List<AudioClip>();
             foreach (var step in plan.steps)
             {
                 string file = step.Field(Fields.Sound);
                 if (string.IsNullOrEmpty(file)) continue;
                 if (!scene.Builds(step.id))
                 {
-                    string kept = CuedSound(owner, step.id);
+                    AudioClip kept = CuedSound(owner, step.id);
                     if (kept != null) voiced.Add(kept);
                     continue;
                 }
@@ -326,23 +324,23 @@ namespace M3trik.Unitytk.Kits.Tasks
                         ctx.Raise(SoundCode, $"{step.id}: no sound at '{file}': stage it beside the plan", "warning");
                         continue;
                     }
-                    voiced.Add(sound.name);
+                    voiced.Add(sound);
                     AnimationAudio.SoundCue cue = AnimationAudio.AnimationAudioActions.AddSoundCue(owner, step.id, sound, ctx: ctx);
                     if (cue != null) scene.EnableDuring(step.id, cue.gameObject, cue, ctx);
                     else scene.EnableDuring<AnimationAudio.SoundCue>(step.id, PlannedCue(owner, step.id), ctx);
                 }
             }
             foreach (GameObject root in scene.Roots)
-                if (root != null) AnimationAudio.AnimationAudioActions.Leave(root, voiced, ctx);
+                if (root != null) AnimationAudio.AnimationAudioActions.Leave(root, voiced, scene.Clips, ctx);
         }
 
-        // The name of the sound step id's cue under owner plays (an earlier build's); null where it has none.
-        static string CuedSound(string owner, string id)
+        // The sound step id's cue under owner plays (an earlier build's); null where it has none.
+        static AudioClip CuedSound(string owner, string id)
         {
             GameObject root = SceneRoots.Find(owner);
             Transform node = root == null ? null : root.transform.Find(id);
             AnimationAudio.SoundCue cue = node == null ? null : node.GetComponent<AnimationAudio.SoundCue>();
-            return cue == null || cue.clip == null ? null : cue.clip.name;
+            return cue == null ? null : cue.clip;
         }
 
         // The sound cue AddSoundCue makes for step id under owner, as a dry run that only planned it names it.
@@ -415,7 +413,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         internal static void PlaceViewpoints(SheetPlan.Shape.Payload plan, ManifestScene scene, ManifestAssessment assessment, OpContext ctx)
         {
             foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, assessment))
-                if (assessed.state == ManifestAssessment.State.Ready && TaskBehaviors.Traits(action.behavior).Teleports
+                if (assessed.state == ManifestAssessment.State.Ready && TaskBehaviors.Traits(action).Teleports
                     && Spots.Placed(action) && scene.Builds(step.id))
                     using (scene.For(step.id))
                         Spots.Viewpoint(scene, step, action, ctx);
@@ -432,7 +430,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 var placed = new HashSet<string>(StringComparer.Ordinal);
                 if (step.actions != null)
                     foreach (var action in step.actions)
-                        if (action != null && TaskBehaviors.Traits(action.behavior).Teleports && Spots.Placed(action))
+                        if (action != null && TaskBehaviors.Traits(action).Teleports && Spots.Placed(action))
                             placed.Add(ViewpointName(step, action, settings));
                 var gone = new List<string>();
                 foreach (Transform view in root.transform)
@@ -461,8 +459,29 @@ namespace M3trik.Unitytk.Kits.Tasks
             TaskSettings settings = scene.Settings<TaskSettings>();
             if (settings.rig == TaskRig.None) return null;
             Scene home = scene.Root.scene;
+            Camera own = null;
             foreach (Traveler each in UnityEngine.Object.FindObjectsByType<Traveler>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (each.gameObject.scene == home) return null;  // the scene's own rig
+            {
+                if (each.gameObject.scene != home) continue;
+                // The rig an earlier build made here (the main camera itself what travels, the kit's hand in its view) is
+                // the build's still: the task's settings reach it again (its hand's place, its eyes' height, how near
+                // it sees). Any other is the scene's own, and stays as a person set it up.
+                Transform kept = each.transform.Find(Interaction.Interactions.HandName);
+                if (own == null && each.TryGetComponent(out Camera lens) && lens.CompareTag("MainCamera") && kept != null && kept.GetComponent<Interaction.Hand>() != null)
+                {
+                    own = lens;
+                    continue;
+                }
+                return null;  // the scene's own rig
+            }
+            if (own != null)
+            {
+                // Where it stands is a person's to keep (it starts before the first viewpoint only as it is made): no rig
+                // is handed on, so nothing moves it.
+                ViewpointsActions.AddTraveler(own.gameObject, settings.eyeHeight, ctx);
+                Interaction.Interactions.EquipUser(own, settings.handInView, settings.nearClip, ctx);
+                return null;
+            }
             Camera eyes = ViewpointsActions.AddEyes(home, ViewpointsActions.EyesName, ctx);
             TaskState state = scene.State<TaskState>();
             if (eyes == null)
@@ -490,7 +509,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             float back = scene.Settings<TaskSettings>().startBack;
             foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, scene.Assessment))
             {
-                if (assessed.state != ManifestAssessment.State.Ready || !TaskBehaviors.Traits(action.behavior).Teleports) continue;
+                if (assessed.state != ManifestAssessment.State.Ready || !TaskBehaviors.Traits(action).Teleports) continue;
                 var (made, planned) = Spots.Travel(scene, step, action);
                 Traveler traveler = TravelerOf(scene, rig);
                 // A dry run that only planned to move the viewpoint (a spot placed anew) plans the rig's move after it:
@@ -561,7 +580,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 {
                     string tool = action.Field(Fields.Tool);
                     if (!string.IsNullOrEmpty(tool)) Interaction.Interactions.MakeHoldable(scene.Node(tool).gameObject, ctx);
-                    if (TaskBehaviors.Traits(action.behavior).Holds)
+                    if (TaskBehaviors.Traits(action).Holds)
                         foreach (string target in action.targets)
                             Interaction.Interactions.MakeHoldable(scene.Node(target).gameObject, ctx);
                 }

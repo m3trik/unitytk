@@ -3,6 +3,8 @@
     "rootNamespace": "",
     "references": [
         "M3trik.Unitytk.Kernel",
+        "M3trik.Unitytk.Kernel.Runtime",
+        "M3trik.Unitytk.Kernel.URP.Editor",
         "M3trik.Unitytk.Lightmaps.Editor",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"

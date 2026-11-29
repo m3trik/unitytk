@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace M3trik.Unitytk.RenderEffects
 {
-    /// <summary>How render effects are keyed by default, as pythontk's EffectRecipe declares it (the recipe the DCC panels and the Shot Manifest key with): a highlight's colours, linear light, and its pulse's cadence, in seconds and shares of a cycle; a fade's length in frames at ReferenceFps (pythontk.core_utils.engines.shots.effect_recipe:EffectRecipe).</summary>
+    /// <summary>How render effects are keyed by default, as pythontk's EffectRecipe declares it (the recipe the DCC panels and the Shot Manifest key with): a highlight's colours, linear light, and its pulse's cadence, in seconds and shares of a cycle; a fade's length in frames at ReferenceFps; the opacity a ghosted part holds (pythontk.core_utils.engines.shots.effect_recipe:EffectRecipe).</summary>
     internal static class EffectRecipeDefaults
     {
         /// <summary>EffectRecipe.fade_frames's default.</summary>
@@ -17,10 +17,14 @@ namespace M3trik.Unitytk.RenderEffects
         public const float PulseDuty = 0.59f;
         /// <summary>EffectRecipe.pulse_ramp's default.</summary>
         public const float PulseRamp = 0.25f;
+        /// <summary>EffectRecipe.pulse_count's default.</summary>
+        public const int PulseCount = -1;
         /// <summary>EffectRecipe.pulse_bright's default.</summary>
         public static readonly Color PulseBright = new Color(0.0f, 0.088656f, 0.723055f, 1f);
         /// <summary>EffectRecipe.pulse_dim's default.</summary>
         public static readonly Color PulseDim = new Color(0.0f, 0.0f, 0.0f, 1f);
+        /// <summary>EffectRecipe.ghost_opacity's default.</summary>
+        public const float GhostOpacity = 0.25f;
         /// <summary>EffectRecipe.REFERENCE_FPS's default.</summary>
         public const float ReferenceFps = 30.0f;
     }

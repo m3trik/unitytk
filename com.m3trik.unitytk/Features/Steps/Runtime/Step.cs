@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using M3trik.Unitytk.Contracts;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -11,6 +12,8 @@ namespace M3trik.Unitytk.Steps
     /// components it lists are enabled (its targets), and disabled again after; the ones it
     /// lists to end with are enabled as it ends (a tool sent back, a fade); the ones it turns on
     /// stay on after it (a marker showing where to go next), until a later step turns them off.
+    /// Each is switched as <see cref="Switching"/> switches a part: a cue that eases (an arrow, a
+    /// highlight) eases out as its step ends, and stays on where the next step switches it on again.
     /// </summary>
     [AddComponentMenu("unitytk/Steps/Step")]
     [DisallowMultipleComponent]
@@ -104,10 +107,8 @@ namespace M3trik.Unitytk.Steps
             // a viewpoint a later step reuses) ends anew.
             foreach (Behaviour behaviour in ends)
                 if (behaviour != null) behaviour.enabled = false;
-            foreach (Behaviour behaviour in turnsOff)
-                if (behaviour != null) behaviour.enabled = false;
-            foreach (Behaviour behaviour in turnsOn)
-                if (behaviour != null) behaviour.enabled = true;
+            foreach (Behaviour behaviour in turnsOff) Switching.Set(behaviour, false);
+            foreach (Behaviour behaviour in turnsOn) Switching.Set(behaviour, true);
             // Held at its start where a choice starts it (read first): its targets come on as that is taken.
             Started = true;
             foreach (StepChoice choice in choices)
@@ -133,8 +134,7 @@ namespace M3trik.Unitytk.Steps
         internal void Exit()
         {
             Activate(false);
-            foreach (Behaviour behaviour in ends)
-                if (behaviour != null) behaviour.enabled = true;
+            foreach (Behaviour behaviour in ends) Switching.Set(behaviour, true);
             onExit.Invoke();
         }
 
@@ -163,14 +163,14 @@ namespace M3trik.Unitytk.Steps
 
         internal void Activate(bool on)
         {
-            foreach (Behaviour behaviour in activates)
-                if (behaviour != null) behaviour.enabled = on;
+            foreach (Behaviour behaviour in activates) Switching.Set(behaviour, on);
         }
 
-        // Before the sequence begins: nothing it turns on or enables as it ends has happened yet.
+        // Before the sequence begins: nothing it turns on or enables as it ends has happened yet, at once.
         internal void Rewind()
         {
-            Activate(false);
+            foreach (Behaviour behaviour in activates)
+                if (behaviour != null) behaviour.enabled = false;
             foreach (Behaviour behaviour in ends)
                 if (behaviour != null) behaviour.enabled = false;
             foreach (Behaviour behaviour in turnsOn)

@@ -44,6 +44,73 @@ namespace M3trik.Unitytk.Panels.Tests
         Action Message(string name)
             => (Action)typeof(PipView).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate(typeof(Action), _pip);
 
+        // The user (2026-11-28): "when a placard is placed on top of a pip screen, which it should never be, they move
+        // together so I cannot separate them": a shot with a place of its own brings the card up there, the placard's
+        // moves the placard's alone.
+        [Test]
+        public void At_a_place_of_its_own_the_card_stands_there_and_is_no_longer_the_placards_to_move()
+        {
+            _pip.style = PipStyle.Beside;
+            var spot = new GameObject("PIP_A01").transform;
+            spot.SetPositionAndRotation(new Vector3(0.5f, 1.5f, 0.8f), Quaternion.Euler(0f, 30f, 0f));
+            Placard placard = PanelsActions.MakePlacard("Placard (pip at test)");
+            try
+            {
+                placard.eyes = _eyes.transform;
+                placard.Show("A01", "Look at the part.", null);
+                _pip.Show(_part.transform, "The part", null, null, spot);
+                Assert.That(_pip.At, Is.SameAs(spot));
+                Assert.That(Vector3.Distance(_pip.transform.position, spot.position), Is.LessThan(1e-4f), "at its own place");
+                Assert.That(Quaternion.Angle(_pip.transform.rotation, spot.rotation), Is.LessThan(0.01f), "facing as it faces");
+                placard.transform.position += Vector3.right * 0.5f;  // the placard dragged elsewhere
+                Message("LateUpdate")();
+                Assert.That(Vector3.Distance(_pip.transform.position, spot.position), Is.LessThan(1e-4f), "the placard's move is not the picture's");
+                _pip.Clear();
+                Assert.That(_pip.At, Is.Null, "nothing shown: no place held");
+            }
+            finally
+            {
+                Object.DestroyImmediate(placard.gameObject);
+                Object.DestroyImmediate(spot.gameObject);
+            }
+        }
+
+        // Beside the placard it stood where the placard stood as it showed (2026-11-27: the course's B03 page, wider than
+        // B02's, came up over the picture placed at B02): a page shown since, elsewhere or wider, places it again.
+        [Test]
+        public void Beside_the_placard_it_keeps_past_the_edge_of_whatever_page_the_placard_shows()
+        {
+            Placard card = PanelsActions.MakePlacard("PLACARD (pip beside test)");
+            PipView pip = null;
+            try
+            {
+                BoxCollider box = card.GetComponent<BoxCollider>();
+                if (box == null) box = card.gameObject.AddComponent<BoxCollider>();
+                box.size = new Vector3(0.4f, 0.3f, 0.01f);
+                var away = new Vector3(-0.4f, -0.2f, 0.8f);
+                card.transform.SetPositionAndRotation(_eyes.transform.position + away, Quaternion.LookRotation(away));
+                pip = PanelsActions.MakePip("PIP (beside test)", PipStyle.Beside);
+                pip.eyes = _eyes.transform;
+                pip.placard = card;
+                pip.Show(_part.transform, "The part");
+                var frame = (Action)typeof(PipView).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate(typeof(Action), pip);
+                frame();
+                Vector3 first = pip.transform.position;
+                box.size = new Vector3(0.8f, 0.3f, 0.01f);  // a wider page
+                frame();
+                Assert.That(Vector3.Distance(pip.transform.position, first), Is.EqualTo(0.2f).Within(0.02f), "past the wider page's edge");
+                Vector3 second = pip.transform.position;
+                card.transform.position += Vector3.up * 0.2f;  // a page placed higher
+                frame();
+                Assert.That(pip.transform.position.y - second.y, Is.EqualTo(0.2f).Within(0.02f), "with it");
+            }
+            finally
+            {
+                if (pip != null) Object.DestroyImmediate(pip.gameObject);
+                Object.DestroyImmediate(card.gameObject);
+            }
+        }
+
         [Test]
         public void Riding_the_eyes_in_a_corner_it_allocates_nothing_a_frame()
         {

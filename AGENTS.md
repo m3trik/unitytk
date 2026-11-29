@@ -1,7 +1,7 @@
 # unitytk
 
 <!-- packs (generated: edit the packs, then sync) -->
-Shared rules (packs; Claude Code loads them, other agents read them first): [csharp](.claude/rules/csharp.md) · [principles](.agents/packs/principles.md) · [python](.agents/packs/python.md)
+Shared rules (packs; Claude Code loads them, other agents read them first): [csharp](.claude/rules/csharp.md) · [docs](.claude/rules/docs.md) · [principles](.agents/packs/principles.md) · [python](.agents/packs/python.md)
 <!-- /packs -->
 
 **Role**: The Unity package (`com.m3trik.unitytk/`, the product) and the Python automation beside it (`unitytk/`: the agent host, the project builder, the compile check).

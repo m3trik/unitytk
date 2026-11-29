@@ -1,9 +1,9 @@
 {
-  "version": 2,
+  "version": 4,
   "source": {
     "sheet": "cabinet.csv",
     "delivery": "cabinet.fbx",
-    "sheet_digest": "3d061077a660c500eaa3fb8214fe02e86c1e83a177d5dd0c997cf756901221a1",
+    "sheet_digest": "bf64ff195721f3cdefafcb2ff60531d287a9d630c42fe5a6a2b61a0d23be3d48",
     "settings": "",
     "settings_digest": "",
     "clauses": "",
@@ -18,30 +18,8 @@
       "fields": {
         "voice": "Welcome to the cabinet service task."
       },
-      "actions": [
-        {
-          "behavior": "note",
-          "text": "The cabinet stands in front of you with its tools on the table.",
-          "targets": [],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "advance",
-          "text": "Auto Advance",
-          "targets": [],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        }
-      ]
+      "notes": "The cabinet stands in front of you with its tools on the table.",
+      "actions": []
     },
     {
       "id": "IN_02",
@@ -51,19 +29,24 @@
       "fields": {
         "voice": "Select 'Begin' to start."
       },
+      "notes": "",
       "actions": [
         {
-          "behavior": "pause",
-          "text": "Selecting 'Begin' triggers step advancement",
+          "behavior": "button",
+          "part": "",
+          "chip": "Button 'Begin' → next",
+          "text": "Selecting 'Begin' goes on",
           "targets": [],
           "restart": false,
           "fields": {
-            "label": "Begin"
+            "label": "Begin",
+            "to": "next"
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -73,13 +56,35 @@
       "section": "A",
       "section_title": "Open the cabinet",
       "fields": {
-        "voice": "Unlock both latches with the key.",
-        "hint": "-Bouncing arrow pointing at the key on the table"
+        "voice": "Unlock both latches with the key."
       },
+      "notes": "",
       "actions": [
         {
+          "behavior": "travel",
+          "part": "",
+          "chip": "Travel",
+          "text": "The user is brought to VIEW_FRONT",
+          "targets": [
+            "CABINET"
+          ],
+          "restart": false,
+          "fields": {
+            "where": "VIEW_FRONT"
+          },
+          "issues": [],
+          "settings": {
+            "where": "VIEW_FRONT"
+          },
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
           "behavior": "highlight",
-          "text": "Highlight the Cabinet Latches",
+          "part": "",
+          "chip": "Highlight",
+          "text": "CABINET_LATCHES_GRP is highlighted",
           "targets": [
             "CABINET|CABINET_LATCHES_GRP"
           ],
@@ -88,24 +93,34 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "teleport",
-          "text": "The user is teleported to the front view",
+          "behavior": "point",
+          "part": "",
+          "chip": "Point",
+          "text": "KEY_GRP is pointed out",
           "targets": [
-            "VIEW_FRONT"
+            "TABLE|KEY_GRP"
           ],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "helpers": [
+              "POINT_A01_KEY_GRP"
+            ]
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "take",
-          "text": "Selecting the key places it in hand",
+          "behavior": "grab",
+          "part": "",
+          "chip": "Grab",
+          "text": "Selecting KEY_GRP puts it in hand",
           "targets": [
             "TABLE|KEY_GRP"
           ],
@@ -114,45 +129,58 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
-          "text": "Selecting the top latch triggers Top Latch Open Animation and returns the key to hand",
+          "part": "",
+          "chip": "Use",
+          "text": "Selecting LATCH_UPPER_GRP with KEY_GRP in hand plays A01_1",
           "targets": [
             "CABINET|CABINET_LATCHES_GRP|LATCH_UPPER_GRP"
           ],
           "clip": "A01_1",
           "restart": false,
           "fields": {
-            "phrase": "Top Latch Open",
-            "tool": "TABLE|KEY_GRP"
+            "with": "TABLE|KEY_GRP",
+            "members": [
+              "CABINET|CABINET_LATCHES_GRP|LATCH_UPPER_GRP"
+            ]
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
-          "text": "Selecting the bottom latch triggers Bottom Latch Open Animation and returns the key to hand",
+          "part": "",
+          "chip": "Use",
+          "text": "Selecting LATCH_LOWER_GRP with KEY_GRP in hand plays A01_2",
           "targets": [
             "CABINET|CABINET_LATCHES_GRP|LATCH_LOWER_GRP"
           ],
           "clip": "A01_2",
           "restart": false,
           "fields": {
-            "phrase": "Bottom Latch Open",
-            "tool": "TABLE|KEY_GRP"
+            "with": "TABLE|KEY_GRP",
+            "members": [
+              "CABINET|CABINET_LATCHES_GRP|LATCH_LOWER_GRP"
+            ]
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "return",
-          "text": "Return the key to the table",
+          "part": "",
+          "chip": "Return",
+          "text": "KEY_GRP goes back where it rests",
           "targets": [
             "TABLE|KEY_GRP"
           ],
@@ -161,31 +189,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "advance",
-          "text": "Auto Advance when both latches are open",
-          "targets": [],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "indicate",
-          "text": "-Bouncing arrow pointing at the key on the table",
-          "targets": [
-            "TABLE|KEY_GRP"
-          ],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -198,10 +203,13 @@
         "voice": "Now open the door.",
         "placard": "Select the door to open it"
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "highlight",
-          "text": "Highlight the door",
+          "part": "",
+          "chip": "Highlight",
+          "text": "DOOR_GRP is highlighted",
           "targets": [
             "CABINET|DOOR_GRP"
           ],
@@ -210,34 +218,25 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
-          "text": "Selecting the door triggers Door Open Animation",
+          "part": "",
+          "chip": "Use",
+          "text": "Selecting DOOR_GRP plays A02",
           "targets": [
             "CABINET|DOOR_GRP"
           ],
           "clip": "A02",
           "restart": false,
-          "fields": {
-            "phrase": "Door Open"
-          },
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "advance",
-          "text": "Auto Advance",
-          "targets": [],
-          "restart": false,
           "fields": {},
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -247,13 +246,35 @@
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {
-        "voice": "Remove the bolt with the wrench.",
-        "hint": "-Bouncing arrow pointing at the wrench on the table"
+        "voice": "Remove the bolt with the wrench."
       },
+      "notes": "",
       "actions": [
         {
+          "behavior": "travel",
+          "part": "",
+          "chip": "Travel",
+          "text": "The user is brought to VIEW_BACK",
+          "targets": [
+            "CABINET"
+          ],
+          "restart": false,
+          "fields": {
+            "where": "VIEW_BACK"
+          },
+          "issues": [],
+          "settings": {
+            "where": "VIEW_BACK"
+          },
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
           "behavior": "highlight",
-          "text": "Highlight the bolt",
+          "part": "",
+          "chip": "Highlight",
+          "text": "BOLT_GRP is highlighted",
           "targets": [
             "CABINET|BOLT_GRP"
           ],
@@ -262,24 +283,34 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "teleport",
-          "text": "The user is teleported to the back view",
+          "behavior": "point",
+          "part": "",
+          "chip": "Point",
+          "text": "WRENCH_GRP is pointed out",
           "targets": [
-            "VIEW_BACK"
+            "TABLE|WRENCH_GRP"
           ],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "helpers": [
+              "POINT_B01_WRENCH_GRP"
+            ]
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "take",
-          "text": "Selecting the wrench places it in hand",
+          "behavior": "grab",
+          "part": "",
+          "chip": "Grab",
+          "text": "Selecting WRENCH_GRP puts it in hand",
           "targets": [
             "TABLE|WRENCH_GRP"
           ],
@@ -288,42 +319,57 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "use",
-          "text": "Selecting the bolt with wrench in hand triggers Bolt Removal Animation",
+          "part": "",
+          "chip": "Use",
+          "text": "Selecting BOLT_GRP with WRENCH_GRP in hand plays B01_1",
           "targets": [
             "CABINET|BOLT_GRP"
           ],
           "clip": "B01_1",
           "restart": false,
           "fields": {
-            "tool": "TABLE|WRENCH_GRP",
-            "phrase": "Bolt Removal"
+            "with": "TABLE|WRENCH_GRP",
+            "members": [
+              "CABINET|BOLT_GRP"
+            ]
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "play",
-          "text": "Trigger Lid Open Animation",
+          "part": "",
+          "chip": "Play after",
+          "text": "B01_2 plays by itself after B01_1",
           "targets": [],
           "clip": "B01_2",
           "restart": false,
           "fields": {
-            "phrase": "Lid Open"
+            "members": [
+              "CABINET|LID_GRP"
+            ]
           },
           "issues": [],
-          "settings": {},
+          "settings": {
+            "after": "B01_1"
+          },
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "fade_out",
-          "text": "The bolt fades away",
+          "behavior": "hide",
+          "part": "",
+          "chip": "Hide",
+          "text": "BOLT_GRP disappears",
           "targets": [
             "CABINET|BOLT_GRP"
           ],
@@ -332,11 +378,14 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
           "behavior": "return",
-          "text": "Return the wrench to the table",
+          "part": "",
+          "chip": "Return",
+          "text": "WRENCH_GRP goes back where it rests",
           "targets": [
             "TABLE|WRENCH_GRP"
           ],
@@ -345,31 +394,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "advance",
-          "text": "Auto Advance",
-          "targets": [],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "indicate",
-          "text": "-Bouncing arrow pointing at the wrench on the table",
-          "targets": [
-            "TABLE|WRENCH_GRP"
-          ],
-          "restart": false,
-          "fields": {},
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -381,10 +407,13 @@
       "fields": {
         "voice": "Press the button."
       },
+      "notes": "",
       "actions": [
         {
           "behavior": "select",
-          "text": "Selecting the button triggers step advancement",
+          "part": "",
+          "chip": "Select",
+          "text": "Selecting BUTTON_GRP goes on",
           "targets": [
             "CABINET|BUTTON_GRP"
           ],
@@ -393,7 +422,8 @@
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -406,72 +436,73 @@
         "voice": "Did the lamp light?",
         "placard": "Did the lamp light?"
       },
+      "notes": "",
       "actions": [
         {
-          "behavior": "buttons",
-          "text": "YES and NO buttons appear on the placard screen",
-          "targets": [],
-          "restart": false,
-          "fields": {
-            "label": "YES and NO"
-          },
-          "issues": [],
-          "settings": {},
-          "upstream": [],
-          "warnings": []
-        },
-        {
-          "behavior": "goto",
-          "text": "Selecting 'YES' triggers step advancement to step B04",
+          "behavior": "button",
+          "part": "",
+          "chip": "Button 'YES' → B04",
+          "text": "Selecting 'YES' goes to step B04",
           "targets": [],
           "to": "B04",
           "restart": false,
           "fields": {
-            "label": "YES"
+            "label": "YES",
+            "to": "B04"
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         },
         {
-          "behavior": "goto",
-          "text": "Selecting 'NO' triggers step advancement to step B03.5",
+          "behavior": "button",
+          "part": "",
+          "chip": "Button 'NO' → B03A",
+          "text": "Selecting 'NO' goes to step B03A",
           "targets": [],
-          "to": "B03_5",
+          "to": "B03A",
           "restart": false,
           "fields": {
-            "label": "NO"
+            "label": "NO",
+            "to": "B03A"
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
     {
-      "id": "B03_5",
+      "id": "B03A",
       "name": "Wrong answer",
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {
         "voice": "That is not right. Try again."
       },
+      "notes": "",
       "actions": [
         {
-          "behavior": "goto",
-          "text": "Selecting 'Try Again' triggers step advancement to step B03",
+          "behavior": "button",
+          "part": "",
+          "chip": "Button 'Try Again' → B03",
+          "text": "Selecting 'Try Again' goes to step B03",
           "targets": [],
           "to": "B03",
           "restart": false,
           "fields": {
-            "label": "Try Again"
+            "label": "Try Again",
+            "to": "B03"
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -483,19 +514,24 @@
       "fields": {
         "voice": "Well done."
       },
+      "notes": "",
       "actions": [
         {
-          "behavior": "exit",
+          "behavior": "button",
+          "part": "",
+          "chip": "Button 'Exit' → exit",
           "text": "Selecting 'Exit' ends the task",
           "targets": [],
           "restart": false,
           "fields": {
-            "label": "Exit"
+            "label": "Exit",
+            "to": "exit"
           },
           "issues": [],
           "settings": {},
           "upstream": [],
-          "warnings": []
+          "warnings": [],
+          "notes": ""
         }
       ]
     }

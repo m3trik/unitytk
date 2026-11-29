@@ -26,6 +26,7 @@ does not say (a state, a viewpoint): that row is listed for a person instead.
 """
 
 import csv
+import io
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -198,7 +199,8 @@ class SheetConverter(_SheetConverterInternal):
         cells: bool = True,
     ) -> Dict[str, Any]:
         """Rewrite *sheet* in the format *to* at *out*, from what its tolerant reading against *delivery*
-        bound.
+        bound. A sheet already in cells is written in today's words instead (:meth:`_migrated`): each word it once
+        wrote renamed, each note row folded into Notes; nothing is read against the delivery.
 
         Parameters:
             sheet: The old sheet (CSV path or URL); empty where *settings* names it.
@@ -258,6 +260,42 @@ class SheetConverter(_SheetConverterInternal):
             cells=cells,
         )
 
+    @staticmethod
+    def _migrated(sheet: str, out: str, ctx: Optional["ptk.OpContext"] = None) -> Dict[str, Any]:
+        """*sheet*, already written in cells, in today's words at *out* (``ptk.ManifestActions.migrate``: each word a
+        sheet once wrote renamed, each ``note`` row folded into the Notes of an action row of its step); every other
+        cell as it was. ``left`` lists each row a word was renamed on, for the person to read again.
+
+        Parameters:
+            sheet: The sheet (CSV path or URL).
+            out: Where to write it (CSV).
+            ctx: Asked before the file is written: a dry run writes nothing.
+        """
+        text = (ptk.RemoteFile.read_bytes(sheet) if ptk.RemoteFile.is_url(sheet) else Path(sheet).read_bytes()).decode("utf-8-sig")
+        table = list(csv.reader(io.StringIO(text)))
+        if not table:
+            raise ValueError(f"{sheet} holds no rows: name the sheet to convert")
+        header, body = table[0], [dict(zip(table[0], r)) for r in table[1:]]
+        former = ptk.ManifestActions.former()
+        left = [
+            {"step": row.get("Step", ""), "row": n, "text": row.get("Action", ""),
+             "why": "'%s' is now %s" % (row.get("Action", ""), "'%s'" % former[row["Action"].strip().lower()]
+                                         if former[row["Action"].strip().lower()] else "a note: its words are Notes")}
+            for n, row in enumerate(body, 2) if (row.get("Action") or "").strip().lower() in former
+        ]
+        rows = ptk.ManifestActions.migrate(body)
+        if "Notes" not in header and any(r.get("Notes") for r in rows):
+            header = header + ["Notes"]
+        path = Path(out)
+        if ctx is None or ctx.should_write(str(path), "write the sheet in today's words"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                writer = csv.writer(fh, lineterminator="\r\n" if "\r\n" in text else "\n")  # its lines as its tool wrote them
+                writer.writerow(header)
+                writer.writerows([[r.get(h, "") for h in header] for r in rows])
+        steps = sum(1 for r in rows if (r.get("Step") or "").strip() and not r["Step"].strip().upper().startswith(("SECTION", "INTRO")))
+        return {"file": str(path), "steps": steps, "rows": len(rows), "moved": 0, "left": left}
+
     @classmethod
     def _convert(
         cls,
@@ -282,6 +320,8 @@ class SheetConverter(_SheetConverterInternal):
 
         if not out:
             raise ValueError("name where to write the converted sheet: out=<csv>")
+        if cells and SheetMapping.template_for(sheet):
+            return cls._migrated(sheet, out, ctx)
         target, target_reading = SheetMapping.load_mapping(to), ReadingSpec.load(to)
         if not (target_reading.cell_columns if cells else target_reading.columns):
             raise ValueError(

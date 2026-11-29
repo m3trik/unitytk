@@ -8,11 +8,11 @@ namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
     /// <c>turn_on</c> ("The lamp turns on"): each target glows steadily while its step runs, in the colour its settings give
-    /// it (<see cref="TaskSettings.highlightColor"/>, the sheet's <c>color</c>: one name and one meaning in every behavior
+    /// it (<see cref="TaskSettings.color"/>, the sheet's <c>color</c>: one name and one meaning in every behavior
     /// that glows). A steady glow swings never, so a highlight's pulsing settings are no setting of it.
     /// </summary>
-    [TaskBehavior("turn_on", About = "The object glows steadily while its step runs, in its colour.",
-                  Settings = new[] { nameof(TaskSettings.highlightColor) })]
+    [TaskBehavior("turn_on", Of = "highlight", About = "The object glows steadily while its step runs, in its colour.",
+                  Settings = new[] { nameof(TaskSettings.color) })]
     internal sealed class TurnOnBehavior : IManifestBehavior
     {
         /// <inheritdoc/>
@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 var node = scene.Node(path).gameObject;
                 TaskSettings own = scene.Settings<TaskSettings>(step.id, path, action);
                 Highlight glow = RenderEffectsActions.AddHighlight(node, false, ctx: ctx);
-                RenderEffectsActions.SetColor(glow, own.highlightColor, ctx);
+                RenderEffectsActions.SetColor(glow, own.color, ctx);
                 scene.EnableDuring(step.id, node, glow, ctx);
             }
         }

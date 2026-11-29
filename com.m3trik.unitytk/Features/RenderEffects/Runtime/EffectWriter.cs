@@ -11,7 +11,10 @@ namespace M3trik.Unitytk.RenderEffects
     /// state, so every renderer of a group wearing one material shares one. Each write
     /// reads the values, swaps a slot only when its state flips (the shared original at
     /// rest), hides a renderer at alpha 0, and writes an instance's values only when they
-    /// move: a frame with nothing moving touches no renderer and allocates nothing.
+    /// move: a frame with nothing moving touches no renderer and allocates nothing. A group
+    /// whose Fade shapes its see-through (<see cref="Fade.Shaped"/>) wears shaped twins
+    /// (<see cref="TwinState.Shaped"/>), given its Fade's box: the bounds of every renderer
+    /// under the Fade, in the Fade's own space, taken as it is covered.
     /// </summary>
     /// <remarks>
     /// The writers holding twins now are listed (<c>_holding</c>), so a slot scanned
@@ -29,9 +32,13 @@ namespace M3trik.Unitytk.RenderEffects
             public Fade[] chain;  // the fade and every Fade above it, up to the root: its alpha's factors
             public Highlight highlight;
             public float alpha = 1f;
-            public bool hidden, fading, glowing, dimLit;
+            public bool hidden, fading, glowing, dimLit, neutral, shaped, nearest;
             public Color glow = Color.black;
+            public float neutralShare;          // how far its glowing parts' base is neutral, by the highlight's presence
             public int signature = -1;
+            public Bounds box;                  // the fade's renderers' bounds, in its own space
+            public float rim = 1f, falloff;     // the rim's opacity over the middle's; the grade's share of the way in
+            public Matrix4x4 space;             // world to the box, -1 to 1 on each axis
         }
 
         struct Slot
@@ -52,6 +59,10 @@ namespace M3trik.Unitytk.RenderEffects
             public Color rest;
             public float alpha = -1f;
             public Color emission = new Color(-1f, -1f, -1f, -1f);
+            public float neutral = -1f;  // as last written: how far its base is neutral, 0 (the original's) to 1
+            public float rim = -1f, falloff = -1f;  // a shaped twin's, as last written
+            public bool nearest;
+            public Matrix4x4 space;
         }
 
         readonly List<Renderer> _renderers = new List<Renderer>();
@@ -131,7 +142,7 @@ namespace M3trik.Unitytk.RenderEffects
                 if (!groups.TryGetValue((fade, highlight), out int group))
                 {
                     groups[(fade, highlight)] = group = _groups.Count;
-                    _groups.Add(new Group { fade = fade, chain = Chain(fade, root.transform), highlight = highlight });
+                    _groups.Add(new Group { fade = fade, chain = Chain(fade, root.transform), highlight = highlight, box = Box(fade) });
                 }
                 Transform at = renderer.transform;
                 AddRenderer(renderer, group, material =>
@@ -141,6 +152,40 @@ namespace M3trik.Unitytk.RenderEffects
                     return -1;
                 }, null);
             }
+        }
+
+        // The bounds of the renderers under fade that it fades (none past an exemption), in its own space: a shaped
+        // see-through's box. Its renderers keep their places under it as it moves, so it is taken once.
+        static Bounds Box(Fade fade)
+        {
+            var box = new Bounds();
+            if (fade == null) return box;
+            Matrix4x4 into = fade.transform.worldToLocalMatrix;
+            bool any = false;
+            foreach (Renderer renderer in fade.GetComponentsInChildren<Renderer>(true))
+            {
+                if (EffectExempt.Leaves(renderer.transform, fade.transform)) continue;
+                Bounds own = renderer.localBounds;
+                Matrix4x4 to = into * renderer.transform.localToWorldMatrix;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 at = to.MultiplyPoint3x4(own.center + Vector3.Scale(own.extents,
+                        new Vector3((corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f)));
+                    if (any) box.Encapsulate(at);
+                    else box = new Bounds(at, Vector3.zero);
+                    any = true;
+                }
+            }
+            return box;
+        }
+
+        // World to g's box, -1 to 1 on each axis; a flat side kept a hair deep (a thousandth of its largest).
+        static Matrix4x4 Space(Group g)
+        {
+            Vector3 half = g.box.extents;
+            float least = 1e-3f * Mathf.Max(half.x, Mathf.Max(half.y, Mathf.Max(half.z, 1e-6f)));
+            var scale = new Vector3(1f / Mathf.Max(half.x, least), 1f / Mathf.Max(half.y, least), 1f / Mathf.Max(half.z, least));
+            return Matrix4x4.Scale(scale) * Matrix4x4.Translate(-g.box.center) * g.fade.transform.worldToLocalMatrix;
         }
 
         // The enabled Fades from fade up to the root: what its alpha multiplies.
@@ -175,7 +220,7 @@ namespace M3trik.Unitytk.RenderEffects
             }
         }
 
-        /// <summary>The renderers it holds: a track's, each wearing its material (<see cref="IndicatorGlow"/> draws at them).</summary>
+        /// <summary>The renderers it holds: a track's, each wearing its material, none a Fade or Highlight covers.</summary>
         internal IReadOnlyList<Renderer> Renderers => _renderers;
 
         /// <summary>Whether it holds a renderer under <paramref name="node"/>.</summary>
@@ -249,7 +294,11 @@ namespace M3trik.Unitytk.RenderEffects
         internal void Invalidate()
         {
             _fresh = true;
-            foreach (Instance instance in _instances) instance.alpha = -1f;
+            foreach (Instance instance in _instances)
+            {
+                instance.alpha = -1f;
+                instance.rim = -1f;
+            }
         }
 
         /// <summary>Put the current values on every renderer it covers; whether it changed a renderer or a twin.</summary>
@@ -267,8 +316,20 @@ namespace M3trik.Unitytk.RenderEffects
                 g.fading = !g.hidden && g.alpha < 1f;
                 g.glowing = lit && g.highlight.On;
                 g.dimLit = lit && g.highlight.DimLit;
+                g.neutral = g.glowing && g.highlight.neutral;
+                g.neutralShare = g.neutral ? g.highlight.Presence : 0f;  // eased with it, never by its pulse
                 g.glow = lit ? g.highlight.Glow : Color.black;
-                int signature = (g.hidden ? 1 : 0) | (g.fading ? 2 : 0) | (g.glowing ? 4 : 0) | (g.dimLit ? 8 : 0);
+                g.shaped = g.fading && g.fade != null && g.fade.Shaped;
+                if (g.shaped)
+                {
+                    // The rim's opacity, its share of the fade taken (Fade.rim), over the middle's.
+                    float edge = Mathf.Clamp01(1f - (1f - g.alpha) * Mathf.Max(0f, g.fade.rim));
+                    g.rim = edge / g.alpha;
+                    g.falloff = Mathf.Clamp01(g.fade.falloff);
+                    g.nearest = !g.fade.inside;
+                    g.space = Space(g);
+                }
+                int signature = (g.hidden ? 1 : 0) | (g.fading ? 2 : 0) | (g.glowing ? 4 : 0) | (g.dimLit ? 8 : 0) | (g.shaped ? 16 : 0);
                 if (signature != g.signature) swap = true;
                 g.signature = signature;
             }
@@ -298,7 +359,7 @@ namespace M3trik.Unitytk.RenderEffects
                 int state = 0;
                 if (!g.hidden)
                 {
-                    if (g.fading) state |= (int)TwinState.Blended;
+                    if (g.fading) state |= (int)(g.shaped ? TwinState.Blended | TwinState.Shaped : TwinState.Blended);
                     if (g.glowing || (g.dimLit && !slot.mapped)) state |= (int)TwinState.Glowing;
                     else if (slot.track >= 0 && _trackActive[slot.track]) state |= (int)TwinState.Emitting;
                 }
@@ -350,11 +411,29 @@ namespace M3trik.Unitytk.RenderEffects
                 emission = trackOn ? _trackEmission[instance.track] : instance.rest;
             }
             Color shown = emission ?? Color.clear;
-            if (Mathf.Approximately(alpha, instance.alpha) && Same(shown, instance.emission)) return false;
-            instance.alpha = alpha;
-            instance.emission = shown;
-            MaterialWriter.SetTwinValues(instance.twin, instance.original, _host, alpha, emission);
-            return true;
+            // The part drawn neutral while it glows, as far as the highlight has come in: from its own look and back to it.
+            float neutral = (instance.state & TwinState.Glowing) != 0 ? g.neutralShare : 0f;
+            bool wrote = false;
+            if (!Mathf.Approximately(alpha, instance.alpha) || !Same(shown, instance.emission) || !Mathf.Approximately(instance.neutral, neutral))
+            {
+                instance.alpha = alpha;
+                instance.emission = shown;
+                instance.neutral = neutral;
+                MaterialWriter.SetTwinValues(instance.twin, instance.original, _host, alpha, emission, neutral);
+                wrote = true;
+            }
+            if ((instance.state & TwinState.Shaped) != 0 && g.shaped
+                && (!Mathf.Approximately(g.rim, instance.rim) || !Mathf.Approximately(g.falloff, instance.falloff)
+                    || g.nearest != instance.nearest || g.space != instance.space))
+            {
+                instance.rim = g.rim;
+                instance.falloff = g.falloff;
+                instance.nearest = g.nearest;
+                instance.space = g.space;
+                MaterialWriter.SetShape(instance.twin, g.space, g.rim, g.falloff, g.nearest);
+                wrote = true;
+            }
+            return wrote;
         }
 
         Instance InstanceFor(Slot slot)

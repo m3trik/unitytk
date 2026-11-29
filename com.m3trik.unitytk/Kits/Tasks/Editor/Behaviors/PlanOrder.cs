@@ -56,9 +56,20 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var each in step.actions)
             {
                 if (each == action) return advanced;
-                advanced |= TaskBehaviors.Traits(each.behavior).EndsStep;
+                advanced |= TaskBehaviors.Traits(each).EndsStep;
             }
             return false;
+        }
+
+        // Whether action, a row that brings the user somewhere (a teleport), does so as its step ends: it comes after the
+        // step's advance row (AfterAdvance), or says so itself (TaskSettings.teleportWhen: the sheet's when=end), which
+        // holds in a step with no button too (its Next taken away, the teleport still waits for the step to be done).
+        internal static bool AsStepEnds(ManifestScene scene, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.PlanAction action)
+        {
+            if (AfterAdvance(step, action)) return true;
+            if (scene == null || action == null || !TaskBehaviors.Traits(action).Teleports) return false;
+            string target = action.targets != null && action.targets.Count > 0 ? action.targets[0] : "";
+            return scene.Settings<TaskSettings>(step.id, target, action).teleportWhen == TeleportWhen.End;
         }
 
         // The plan's actions from action on (itself first); none when the plan lacks it.

@@ -34,7 +34,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void TearDown()
         {
             Object.DestroyImmediate(_root);
-            foreach (string made in new[] { "Task", "Placard", M3trik.Unitytk.Panels.PanelsActions.InputName, M3trik.Unitytk.Viewpoints.ViewpointsActions.EyesName })
+            foreach (string made in new[] { "Task", "Placard", "Debug", M3trik.Unitytk.Panels.PanelsActions.InputName, M3trik.Unitytk.Viewpoints.ViewpointsActions.EyesName })
             {
                 var node = GameObject.Find(made);
                 if (node != null) Object.DestroyImmediate(node);
@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
         static SheetPlan.Shape.Payload Plan(string actions)
         {
-            string json = "{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" + actions + "]}], " +
+            string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" + actions + "]}], " +
                           "\"issues\": [\"no step plays the take Z99\"]}";
             var plan = SheetPlan.Read(json, "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -104,7 +104,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void What_the_kit_cannot_fit_place_or_follow_is_raised_by_its_code()
         {
-            string json = "{\"version\": 2, \"extensions\": {\"task\": {\"tools\": {\"LID\": {\"tip\": [0, 1]}}, \"pace\": 2}}, " +
+            string json = "{\"version\": 4, \"extensions\": {\"task\": {\"tools\": {\"LID\": {\"tip\": [0, 1]}}, \"pace\": 2}}, " +
                           "\"steps\": [{\"id\": \"A01\", \"actions\": [" +
                           "{\"behavior\": \"play\", \"text\": \"Door open Animation plays\", \"clip\": \"A01\"}," +
                           "{\"behavior\": \"teleport\", \"text\": \"The user is teleported facing the lid\", \"fields\": {\"facing\": \"CABINET|LID\"}}]}]}";
@@ -180,7 +180,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(ManifestBehaviors.Mark("advance").NamesObjects, Is.False, "a step's own");
             Assert.That(ManifestBehaviors.Mark("highlight").NamesObjects, Is.True);
             var offered = ManifestsActions.Assignable(_scene, "CABINET|DOOR_GRP");
-            Assert.That(offered, Does.Contain("indicate").And.Contain("select"));
+            Assert.That(offered, Does.Contain("point").And.Contain("select"));
+            Assert.That(offered, Does.Not.Contain("arrow").And.Not.Contain("place"), "a block's part is its block's to build, never offered");
             Assert.That(offered, Does.Not.Contain("advance").And.Not.Contain("note").And.Not.Contain("number_pad"),
                         "going on, a note, a number pad: nothing an object is given");
         }
@@ -212,11 +213,12 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         // A task of every placard-, marker- and press-built behavior, each step its own.
-        const string Task = "{\"version\": 2, \"steps\": [" +
+        const string Task = "{\"version\": 4, \"steps\": [" +
             "{\"id\": \"A01\", \"actions\": [" +
             "{\"behavior\": \"use\", \"text\": \"Pressing and holding the door plays Door open animation\", \"targets\": [\"CABINET|DOOR_GRP\"], \"clip\": \"A01\", \"settings\": {\"useTrigger\": \"HoldToPlay\"}}," +
             "{\"behavior\": \"marker\", \"text\": \"Destination circle fades in\"}," +
-            "{\"behavior\": \"checklist\", \"text\": \"A checklist appears on the placard: Door open, Lid checked\", \"fields\": {\"label\": \"Door open, Lid checked\"}}]}," +
+            "{\"behavior\": \"checklist\", \"text\": \"A checklist appears on the placard: Door open, Lid checked\", \"fields\": {\"label\": \"Door open, Lid checked\"}}," +
+            "{\"behavior\": \"check\", \"text\": \"Checklist item 'Door open' gets a check mark\", \"fields\": {\"label\": \"Door open\"}}]}," +
             "{\"id\": \"A015\", \"actions\": [" +
             "{\"behavior\": \"show\", \"text\": \"Highlighted lid appears in place\", \"targets\": [\"CABINET|LID\"]}," +
             "{\"behavior\": \"quiz\", \"text\": \"Selecting 'Take Quiz' triggers advancement to the quiz\", \"fields\": {\"label\": \"Take Quiz\"}}]}," +
@@ -273,13 +275,19 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var list = placard.Find(TaskKit.ChecklistName("A01")).GetComponent<M3trik.Unitytk.Panels.PlacardList>();
             Assert.That(list.items, Is.EqualTo(new[] { "Door open", "Lid checked" }));
             Assert.That(sequence.Find("A01").turnsOn, Does.Contain(list));
-            var tick = list.GetComponentInChildren<M3trik.Unitytk.Panels.PlacardTick>(true);
-            Assert.That((tick.item, sequence.Find("A02").ends.Single()), Is.EqualTo(("Lid checked", (Behaviour)tick)), "ticked as A02 ends");
+            // The course's D09 (the user, 2026-11-28): "the final answer never shows checked before moving to the next step":
+            // a tick at the end of a step that only says the answer was right went with the list, never seen.
+            var ticks = list.GetComponentsInChildren<M3trik.Unitytk.Panels.PlacardTick>(true).ToDictionary(t => t.item);
+            Assert.That(sequence.Find("A01").ends, Does.Contain(ticks["Door open"]), "A01 has the user act: ticked as its work is done, at its end");
+            Assert.That(sequence.Find("A02").turnsOn, Does.Contain(ticks["Lid checked"]), "A02 asks nothing of them: ticked as it starts, seen while it is heard");
+            Assert.That(sequence.Find("A02").ends, Has.None.SameAs(ticks["Lid checked"]));
 
             var q01 = placard.Find("Q01").GetComponent<M3trik.Unitytk.Panels.PlacardPage>();
             Assert.That(q01.choices, Is.EqualTo(new[] { "Wrench", "Hammer", "Pliers" }));
-            Assert.That(q01.replies.Select(r => (r.choice, r.text)), Is.EqualTo(new[] { ("Hammer", ScriptableObject.CreateInstance<TaskSettings>().wrongChoiceReply) }),
+            Assert.That(q01.replies.Select(r => (r.choice, r.text)), Is.EqualTo(new[] { ("Hammer", ScriptableObject.CreateInstance<TaskSettings>().reply) }),
                         "a wrong answer says try again; one a row sends somewhere does not");
+            Assert.That(q01.right, Is.EqualTo(new[] { "Wrench" }), "the page knows its answer");
+            Assert.That(q01.reveal, Is.False, "by default a wrong choice leaves the user to try again unaided");
             Assert.That(sequence.Find("Q01").Choice("Wrench").to, Is.Empty, "the right answer goes on");
             Assert.That(sequence.Find("Q01").Choice("Hammer"), Is.Null, "a wrong one stays");
 
@@ -319,7 +327,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             lamp.name = "LAMP";
             lamp.transform.SetParent(_root.transform.Find("CABINET"));
             var plan = Plan("{\"behavior\": \"turn_on\", \"text\": \"The lamp turns on\", \"targets\": [\"CABINET|LAMP\"], " +
-                            "\"settings\": {\"highlightColor\": \"#3399FF\"}}");
+                            "\"settings\": {\"color\": \"#3399FF\"}}");
             var settings = ScriptableObject.CreateInstance<TaskSettings>();
             settings.rig = TaskRig.None;
             try
@@ -345,7 +353,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             // A marker took the next teleport's viewpoint whether or not that row could be built: one naming a viewpoint the
             // delivery lacks threw as the marker was built, and the whole build stopped there.
-            string json = "{\"version\": 2, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                           "{\"id\": \"A01\", \"actions\": [{\"behavior\": \"marker\", \"text\": \"Destination circle fades in\"}]}," +
                           "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_GONE\", " +
                           "\"targets\": [\"CABINET|VIEW_GONE\"]}]}]}";
@@ -465,7 +473,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 lockBox.transform.localScale = Vector3.one * 0.04f;
             }
             var scene = new ManifestScene(_root, new AnimationClip[0]);
-            var plan = Plan("{\"behavior\": \"indicate\", \"text\": \"Arrows point at both locks\", \"targets\": [\"CABINET|LOCKS_GRP\"]}");
+            var plan = Plan("{\"behavior\": \"arrow\", \"text\": \"Arrows point at both locks\", \"targets\": [\"CABINET|LOCKS_GRP\"]}");
             var dry = new OpContext(dryRun: true);
             ManifestsActions.Build(plan, scene, dry);
             var live = new OpContext();
@@ -529,7 +537,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 var held = door.GetComponents<M3trik.Unitytk.Interaction.ClipTrigger>().Single();
                 Assert.That((held.whileHeld, held.reverseOnRelease), Is.EqualTo((true, true)), "its own: held to play, played back as let go");
                 var timed = lid.GetComponents<M3trik.Unitytk.Interaction.ClipTrigger>().Single();
-                Assert.That((timed.whileHeld, timed.pressSeconds), Is.EqualTo((false, quiet.pressSeconds)), "its own: a timed press, the task's seconds");
+                Assert.That((timed.whileHeld, timed.pressSeconds), Is.EqualTo((false, quiet.hold)), "its own: a timed press, the task's seconds");
                 var again = new OpContext(dryRun: true);
                 ManifestsActions.Build(plan, Scene(), again);
                 Assert.That(again.Changes, Is.Empty, "a second build plans nothing");
@@ -568,14 +576,14 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_cue_at_what_a_step_has_the_user_act_on_waits_on_the_hand_and_one_at_what_they_only_look_at_shows_throughout()
         {
             const string Rows =
-                "{\"behavior\": \"indicate\", \"text\": \"Arrow points at the lid\", \"targets\": [\"CABINET|LID\"]}," +
+                "{\"behavior\": \"arrow\", \"text\": \"Arrow points at the lid\", \"targets\": [\"CABINET|LID\"]}," +
                 "{\"behavior\": \"highlight\", \"text\": \"The door is highlighted\", \"targets\": [\"CABINET|DOOR_GRP\"]SET}," +
                 "{\"behavior\": \"take\", \"text\": \"Selecting the lid takes it\", \"targets\": [\"CABINET|LID\"]}," +
                 "{\"behavior\": \"use\", \"text\": \"Selecting the door with the lid opens it\", \"targets\": [\"CABINET|DOOR_GRP\"], " +
                 "\"fields\": {\"tool\": \"CABINET|LID\"}, \"clip\": \"A01\"}";
             SheetPlan.Shape.Payload Two(string set)
             {
-                string json = "{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [" + Rows.Replace("SET", set) + "]}, " +
+                string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" + Rows.Replace("SET", set) + "]}, " +
                               "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"highlight\", \"text\": \"The door is highlighted\", " +
                               "\"targets\": [\"CABINET|DOOR_GRP\"]}]}]}";
                 var read = SheetPlan.Read(json, "test plan", out string refusal);
@@ -618,7 +626,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_checklist_goes_from_the_placard_as_the_step_its_span_names_starts()
         {
             // The real task's checklist, done with at its section's end, ran over the buttons of every page after it.
-            string json = "{\"version\": 2, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                           "{\"id\": \"A01\", \"actions\": [{\"behavior\": \"checklist\", \"text\": \"A checklist is shown\", \"fields\": {\"label\": \"Door, Lid\"}}]}, " +
                           "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"checklist\", \"text\": \"A checklist is shown, until A02\", " +
                           "\"settings\": {\"checklistShow\": \"Hide\"}}]}]}";
@@ -636,9 +644,45 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(sequence.Find("A02").turnsOff.Contains(list), "and off as the step its span names starts");
             Assert.That(GameObject.Find("Placard").GetComponentsInChildren<M3trik.Unitytk.Panels.PlacardList>(true).Length, Is.EqualTo(1), "the row that takes it away makes no list");
 
-            var alone = SheetPlan.Read("{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"actions\": [{\"behavior\": \"checklist\", " +
+            var alone = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [{\"behavior\": \"checklist\", " +
                                        "\"text\": \"The checklist goes away\", \"settings\": {\"checklistShow\": \"Hide\"}}]}]}", "test plan", out refusal);
             Assert.That(ManifestsActions.Assess(alone, _scene).rows.Single().problems.Single(), Is.EqualTo("no row before it shows a checklist"));
+        }
+
+        // The course's checklist stayed up over steps with no placard text (its own step, a tick's, one between): the placard
+        // came up there with no heading, at the last page's spot and its own full size, past the view's edge (2026-11-28).
+        [Test]
+        public void A_step_a_checklist_stays_up_over_has_a_page_its_name_and_voice_above_the_list()
+        {
+            string json = "{\"version\": 4, \"steps\": [" +
+                          "{\"id\": \"A01\", \"name\": \"Test it\", \"fields\": {\"voice\": \"Now a quick checklist\"}, \"actions\": [" +
+                          "{\"behavior\": \"checklist\", \"text\": \"A checklist is shown\", \"fields\": {\"label\": \"Door, Lid\"}}]}, " +
+                          "{\"id\": \"A02\", \"name\": \"Look\", \"fields\": {\"voice\": \"Look the door over\"}}, " +
+                          "{\"id\": \"A03\", \"name\": \"Correct\", \"fields\": {\"voice\": \"Correct.\"}, \"actions\": [" +
+                          "{\"behavior\": \"check\", \"text\": \"Door is ticked\", \"fields\": {\"label\": \"Door\"}}]}, " +
+                          "{\"id\": \"A04\", \"name\": \"Close up\", \"fields\": {\"voice\": \"Close the door\"}, \"actions\": [" +
+                          "{\"behavior\": \"checklist\", \"text\": \"The checklist goes\", \"settings\": {\"checklistShow\": \"Hide\"}}]}]}";
+            var plan = SheetPlan.Read(json, "test plan", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, _scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, _scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))),
+                        "a dry run plans what its live run makes (a step with no rows too: built from nothing, nothing to keep)");
+            Transform placard = GameObject.Find("Placard").transform;
+            foreach (var (id, heading, said) in new[] { ("A01", "Test it", "Now a quick checklist"), ("A02", "Look", "Look the door over"),
+                                                        ("A03", "Correct", "Correct.") })
+            {
+                Transform node = placard.Find(id);
+                Assert.That(node != null && node.TryGetComponent(out M3trik.Unitytk.Panels.PlacardPage _), $"{id}: the list is up over it: a page of its own");
+                var page = node.GetComponent<M3trik.Unitytk.Panels.PlacardPage>();
+                Assert.That((page.heading, page.text), Is.EqualTo((heading, said)), $"{id}: its name, and its voice line as a page with no placard text says");
+            }
+            Assert.That(placard.Find("A04"), Is.Null, "the list goes as its step starts: nothing of its own to show, no page");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, _scene, again);
+            Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
         }
 
         [Test]
@@ -665,7 +709,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             disc.name = "VIEW_FRONT";
             disc.transform.SetParent(_root.transform.Find("CABINET"));
             var scene = new ManifestScene(_root, new AnimationClip[0]);
-            string json = "{\"version\": 2, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"voice\": \"one two three four five six seven eight nine ten\", \"placard\": \"Look at the door\"}, \"actions\": [" +
                 "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
                 "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}," +
@@ -688,15 +732,92 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(sequence.Find("A02").Choice("Restart Tasks").Restarts, Is.True, "back to the first step: start over");
             var page = GameObject.Find("Placard").transform.Find("A01").GetComponent<M3trik.Unitytk.Panels.PlacardPage>();
             Assert.That(page.keepClear, Is.EqualTo(new[] { _root.transform.Find("CABINET/DOOR_GRP") }), "what it shows, not where it goes");
+            // Its place of its own (2026-11-27: the placard on the shared placement, moved with Edit in Scene, kept).
+            Transform placed = disc.transform.Find("PLACARD_A01");
+            Assert.That(page.at, Is.SameAs(placed), "it comes up at a spot placed for its step, under where the user stands");
+            var spot = placed.GetComponent<M3trik.Unitytk.Placement.PlacedSpot>();
+            Assert.That((spot.key, spot.relativeTo), Is.EqualTo(("placard/A01", disc.transform)));
+            Vector3 eyesAt = disc.transform.position + Vector3.up * ScriptableObject.CreateInstance<TaskSettings>().eyeHeight;
+            Assert.That(Vector3.Dot(placed.forward, placed.position - eyesAt), Is.GreaterThan(0f), "facing the user (its face away from them)");
             var marker = disc.transform.Find(M3trik.Unitytk.Indicators.IndicatorsActions.MarkerName).GetComponent<M3trik.Unitytk.Indicators.Marker>();
             Assert.That(marker.enabled, Is.False, "the viewpoint's disc is a marker, off until a row shows it");
+        }
+
+        // A page's spot was moved by a bare handle, nothing showing where its page comes up or how large (2026-11-28): Edit
+        // in Scene offers it with its step's first row, the scene as the step finds it, the page shown there as it moves.
+        [Test]
+        public void A_pages_spot_is_moved_with_its_page_shown_there()
+        {
+            var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = "VIEW_FRONT";
+            disc.transform.SetParent(_root.transform.Find("CABINET"));
+            var scene = new ManifestScene(_root, new AnimationClip[0]);
+            string json = "{\"version\": 4, \"steps\": [" +
+                "{\"id\": \"A01\", \"fields\": {\"placard\": \"Look at the door\"}, \"actions\": [" +
+                "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}," +
+                "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
+                "{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}]}";
+            var plan = SheetPlan.Read(json, "task", out string refusal);
+            Assert.That(refusal, Is.Null);
+            ManifestsActions.Build(plan, scene, new OpContext());
+            SheetPlan.Shape.PlanStep step = plan.steps[0];
+            var kit = new TaskBuild();
+            Transform placed = disc.transform.Find("PLACARD_A01");
+            Assert.That(kit.Spots(scene, step, step.actions[0]).Select(s => s.Part), Has.Member(placed), "offered with its step's first row");
+            Assert.That(kit.Spots(scene, step, step.actions[1]).Select(s => s.Part), Has.No.Member(placed), "once a step");
+            var placard = GameObject.Find("Placard").GetComponent<M3trik.Unitytk.Panels.Placard>();
+            var page = placard.transform.Find("A01").GetComponent<M3trik.Unitytk.Panels.PlacardPage>();
+            Vector3 ownSize = placard.transform.localScale, ownPlace = placard.transform.position;
+            using (IManifestPose pose = kit.Pose(scene, step, step.actions[0]))
+            {
+                Assert.That(pose, Is.Not.Null, "the scene posed as the step finds it");
+                Assert.That(placard.ShownBy, Is.SameAs(page), "its page shown");
+                Assert.That(Vector3.Distance(placard.transform.position, placed.position), Is.LessThan(1e-4f), "at its spot");
+                placed.position += Vector3.up * 0.1f;  // a person drags it
+                pose.Follow();
+                Assert.That(Vector3.Distance(placard.transform.position, placed.position), Is.LessThan(1e-4f), "following it");
+            }
+            Assert.That(placard.ShownBy, Is.Null, "shown no more once done");
+            Assert.That((placard.transform.localScale, placard.transform.position), Is.EqualTo((ownSize, ownPlace)),
+                        "its size and place its own again: the preview's, never the scene's to save");
+        }
+
+        // A step before the task's first teleport had its page placed by that teleport's viewpoint (2026-11-27: the course's
+        // IN_01 and IN_02 placards stood by the cabinet, 2.5 m from where the user starts): it comes up before the eyes.
+        [Test]
+        public void A_page_before_the_first_teleport_comes_up_before_the_eyes_with_no_spot_of_its_own()
+        {
+            var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = "VIEW_FRONT";
+            disc.transform.SetParent(_root.transform.Find("CABINET"));
+            var scene = new ManifestScene(_root, new AnimationClip[0]);
+            string json = "{\"version\": 4, \"steps\": [" +
+                "{\"id\": \"A01\", \"fields\": {\"placard\": \"Welcome\"}, \"actions\": [" +
+                "{\"behavior\": \"goto\", \"text\": \"Selecting 'Next' triggers step A02\", \"fields\": {\"label\": \"Next\"}, \"to\": \"A02\"}," +
+                "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}]}," +
+                "{\"id\": \"A02\", \"fields\": {\"placard\": \"Look at the door\"}, \"actions\": [" +
+                "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
+                "{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}]}";
+            var plan = SheetPlan.Read(json, "task", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            Transform placard = GameObject.Find("Placard").transform;
+            Assert.That(placard.Find("A01").GetComponent<M3trik.Unitytk.Panels.PlacardPage>().at, Is.Null,
+                        "the user still stands where the scene starts them: before the eyes");
+            Assert.That(disc.transform.Find("PLACARD_A01"), Is.Null, "no spot by a viewpoint they are not at yet");
+            Assert.That(placard.Find("A02").GetComponent<M3trik.Unitytk.Panels.PlacardPage>().at, Is.SameAs(disc.transform.Find("PLACARD_A02")),
+                        "once there, its page has its own spot");
         }
 
         [Test]
         public void A_step_that_offers_no_choice_goes_on_by_itself_unless_its_advance_is_turned_off()
         {
             // "Do we really need an advance behavior, isn't that just the default?" Added: 2026-11-23
-            string json = "{\"version\": 2, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"voice\": \"Look at the door.\"}, \"actions\": [" +
                 "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}," +
                 "{\"id\": \"A02\", \"actions\": [" +
@@ -740,7 +861,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var voice = AudioClip.Create("grab_the_keys", 24000 * 2, 1, 24000, false);
             var player = M3trik.Unitytk.AnimationAudio.AnimationAudioActions.AddPlayer(_root) ? _root.GetComponent<M3trik.Unitytk.AnimationAudio.AnimationAudioPlayer>() : null;
             var scene = new ManifestScene(_root, new AnimationClip[0]) { FindAsset = (path, type) => path == "narration/grab_the_keys.wav" ? voice : null };
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
+            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
                                       "\"sound\": \"narration/grab_the_keys.wav\"}, \"actions\": [{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}]}",
                                       "task", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -779,7 +900,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             {
                 FindAsset = (path, type) => path == "narration/a01.wav" ? keys : path == "narration/a02.wav" ? door : null,
             };
-            var plan = SheetPlan.Read("{\"version\": 2, \"steps\": [" +
+            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [" +
                                       "{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", \"sound\": \"narration/a01.wav\"}, \"actions\": [" + Advance + "]}," +
                                       "{\"id\": \"A02\", \"fields\": {\"voice\": \"Open the door.\", \"sound\": \"narration/a02.wav\"}, \"actions\": [" + Advance + "]}]}",
                                       "task", out string refusal);
@@ -807,11 +928,51 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
+        public void A_steps_voice_line_its_delivery_copied_under_its_takes_name_plays_once()
+        {
+            // User 2026-11-27: the narration echoed. The delivery's copy of a step's line is named by its take
+            // (a01_grabthekeys.wav), the staged line by its words: left out by name alone, the take spoke it again over the step.
+            const string Folder = "Assets/TaskKitTests narration";
+            AssetDatabase.CreateFolder("Assets", "TaskKitTests narration");
+            var take = new AnimationClip { name = "A01" };
+            var settings = ScriptableObject.CreateInstance<TaskSettings>();
+            settings.rig = TaskRig.None;
+            SheetPlan.Shape.Payload plan = null;
+            try
+            {
+                M3trik.Unitytk.Testing.Wav.Write(Folder + "/grab_the_keys_0a1b.wav", 1f);
+                System.IO.File.Copy(Folder + "/grab_the_keys_0a1b.wav", Folder + "/a01_grabthekeys.wav");
+                AssetDatabase.ImportAsset(Folder + "/grab_the_keys_0a1b.wav", ImportAssetOptions.ForceSynchronousImport);
+                AssetDatabase.ImportAsset(Folder + "/a01_grabthekeys.wav", ImportAssetOptions.ForceSynchronousImport);
+                var line = AssetDatabase.LoadAssetAtPath<AudioClip>(Folder + "/grab_the_keys_0a1b.wav");
+                var copy = AssetDatabase.LoadAssetAtPath<AudioClip>(Folder + "/a01_grabthekeys.wav");
+                AnimationUtility.SetAnimationEvents(take, new[] { new AnimationEvent { functionName = "PlayAudio", objectReferenceParameter = copy } });
+                var player = M3trik.Unitytk.AnimationAudio.AnimationAudioActions.AddPlayer(_root) ? _root.GetComponent<M3trik.Unitytk.AnimationAudio.AnimationAudioPlayer>() : null;
+                var scene = new ManifestScene(_root, new[] { take }) { FindAsset = (path, type) => path == "narration/a01.wav" ? line : null };
+                plan = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Grab the keys.\", " +
+                                      "\"sound\": \"narration/a01.wav\"}, \"actions\": [{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}]}",
+                                      "task", out string refusal);
+                Assert.That(refusal, Is.Null);
+                ManifestsActions.Build(plan, scene.Use(settings), new OpContext());
+                Assert.That(player.leave, Is.EqualTo(new[] { "a01_grabthekeys", "grab_the_keys_0a1b" }),
+                            "the take's copy is left to the step, known by its bytes");
+            }
+            finally
+            {
+                Object.DestroyImmediate(settings);
+                Object.DestroyImmediate(take);
+                GameObject made = plan == null ? null : GameObject.Find(TaskKit.VoiceName(plan));
+                if (made != null) Object.DestroyImmediate(made);
+                AssetDatabase.DeleteAsset(Folder);
+            }
+        }
+
+        [Test]
         public void A_steps_sound_plays_while_it_runs_and_its_step_waits_for_it()
         {
             var voice = AudioClip.Create("open_the_door", 24000 * 6, 1, 24000, false);  // six seconds
             var scene = new ManifestScene(_root, new AnimationClip[0]) { FindAsset = (path, type) => path == "narration/a01.wav" ? voice : null };
-            string json = "{\"version\": 2, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"fields\": {\"voice\": \"Open the door.\", \"sound\": \"narration/a01.wav\"}, \"actions\": [" +
                 "{\"behavior\": \"advance\", \"text\": \"Auto Advance\"}]}," +
                 "{\"id\": \"A02\", \"fields\": {\"voice\": \"Close it.\", \"sound\": \"narration/missing.wav\"}, \"actions\": [" +
@@ -868,7 +1029,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             lens.AddComponent<Camera>().fieldOfView = 25f;
             var scene = new ManifestScene(_root, new[] { new AnimationClip { name = "A01" } });
             const string Teleport = "{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"CABINET|DOOR_GRP\"}}";
-            const string Picture = "{\"behavior\": \"pip\", \"text\": \"A picture shows the bolt\", \"targets\": [\"CABINET|DOOR_GRP|BOLT\"], " +
+            const string Picture = "{\"behavior\": \"display\", \"text\": \"A picture shows the bolt\", \"targets\": [\"CABINET|DOOR_GRP|BOLT\"], " +
                                    "\"fields\": {\"from\": \"CABINET|CAM_BOLT\"}}";
             const string Act = "{\"behavior\": \"select\", \"text\": \"Selecting the bolt goes on\", \"targets\": [\"CABINET|DOOR_GRP|BOLT\"]}";
             try
@@ -934,8 +1095,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Box("DOOR_GEO", cabinet.Find("DOOR_GRP"), new Vector3(0, 1f, 0), Vector3.one * 0.4f);
             var scene = new ManifestScene(_root, new AnimationClip[0]);
             var plan = Plan("{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"CABINET|DOOR_GRP\"}}," +
-                            "{\"behavior\": \"indicate\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
-                            "{\"behavior\": \"pip\", \"text\": \"PiP screen shows the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
+                            "{\"behavior\": \"arrow\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
+                            "{\"behavior\": \"display\", \"text\": \"PiP screen shows the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
             try
             {
                 Assert.That(ManifestsActions.Assess(plan, scene).rows.Select(r => r.state), Is.All.EqualTo(ManifestAssessment.State.Ready));
@@ -965,6 +1126,16 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                             "its picture taken from a spot that sees the door, the door's own: it rides it");
                 Assert.That(Placement.Placer.Seen(shot.from.position, cabinet.Find("DOOR_GRP/DOOR_GEO").GetComponent<Renderer>().bounds,
                                                   cabinet.Find("DOOR_GRP")), Is.GreaterThan(0.5f));
+                // The user (2026-11-28): "pip screens are being place where they clip geometry. and when a placard is placed
+                // on top of a pip screen, which it should never be, they move together so I cannot separate them": the card
+                // stood beside the placard, toward the middle of the view, wherever that was.
+                Transform frame = view.Find("PIP_A01");
+                Assert.That(frame, Is.Not.Null, "the picture's card has a place of its own, under where its step stands the user");
+                Assert.That(shot.at, Is.SameAs(frame), "where its shot brings the card up");
+                Assert.That(frame.GetComponent<Placement.PlacedSpot>().key, Is.EqualTo("picture/A01"), "kept, and moved, as every placed spot is");
+                Assert.That(view.InverseTransformPoint(frame.position).x * Panels.Placard.DefaultOffset.x, Is.LessThan(0f),
+                            "on the side of the view the placard is not: the two flank the work");
+                Assert.That(Physics.CheckBox(frame.position, new Vector3(0.1f, 0.1f, 0.01f), frame.rotation), Is.False, "clear of the scene");
                 var again = new OpContext(dryRun: true);
                 ManifestsActions.Build(plan, scene, again);
                 Assert.That(again.Changes, Is.Empty);
@@ -1006,7 +1177,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 box.transform.localScale = size;
             }
             SheetPlan.Shape.Payload Picture(string settings) => Plan(
-                "{\"behavior\": \"pip\", \"text\": \"PiP screen shows the door\", \"targets\": [\"CABINET|DOOR_GRP\"]" + settings + "}");
+                "{\"behavior\": \"display\", \"text\": \"PiP screen shows the door\", \"targets\": [\"CABINET|DOOR_GRP\"]" + settings + "}");
             var plan = Picture("");
             try
             {
@@ -1014,7 +1185,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 ManifestsActions.Build(plan, scene, new OpContext());
                 Camera Lens() => GameObject.Find(TaskKit.PipName(plan)).transform.Find("A01").GetComponent<Panels.PipShot>().from.GetComponent<Camera>();
                 Assert.That(Lens().fieldOfView, Is.EqualTo(Panels.PipView.DefaultFieldOfView).Within(1e-4f), "the view's, by default");
-                var bound = ((IManifestBound)ManifestBehaviors.Find("pip")).Bound(plan.steps[0].actions[0], plan.steps[0], scene, "CABINET|DOOR_GRP").ToList();
+                var bound = ((IManifestBound)ManifestBehaviors.Find("display")).Bound(plan.steps[0].actions[0], plan.steps[0], scene, "CABINET|DOOR_GRP").ToList();
                 Assert.That(bound.Select(b => (b.setting, b.part, b.property)),
                             Is.EqualTo(new[] { (nameof(TaskSettings.pipFieldOfView), (Object)Lens(), "field of view") }), "bound to the camera the kit made");
                 using (var held = new SerializedObject(Lens()))
@@ -1032,7 +1203,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 var narrow = Picture(", \"settings\": {\"pipFieldOfView\": 0.5}");
                 var said = new OpContext();
                 ManifestsActions.Build(narrow, new ManifestScene(_root, new AnimationClip[0]), said);
-                Assert.That(Lens().fieldOfView, Is.EqualTo(PipBehavior.LeastAngle).Within(1e-4f), "brought within what a camera takes");
+                Assert.That(Lens().fieldOfView, Is.EqualTo(DisplayBehavior.LeastAngle).Within(1e-4f), "brought within what a camera takes");
                 Assert.That(said.Issues.Any(i => i.code == ManifestsActions.NoteCode && i.message.Contains("is no camera's")), "and said on its row");
             }
             finally
@@ -1042,6 +1213,79 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                     var node = GameObject.Find(made);
                     if (node != null) Object.DestroyImmediate(node);
                 }
+            }
+        }
+
+        [Test]
+        public void A_takes_held_pose_is_each_objects_setting_built_into_its_holdable_and_bound_to_it()
+        {
+            // The user, 2026-11-28 (scripts-a6's review of the demo): "our behavior settings should allow adjusting the position
+            // in hand". The pose was the Holdable's alone, set in its Inspector. It is the take's setting, for the row or one
+            // object it takes, built into the holdable and bound to it, so an edit in the Inspector is kept as that setting.
+            SheetPlan.Shape.Payload Take(string settings) => Plan(
+                "{\"behavior\": \"take\", \"text\": \"Selecting the lid takes it\", \"targets\": [\"CABINET|LID\"]" + settings + "}");
+            var plan = Take("");
+            ManifestsActions.Build(plan, new ManifestScene(_root, new AnimationClip[0]), new OpContext());
+            var lid = _root.transform.Find("CABINET/LID").GetComponent<Interaction.Holdable>();
+            Assert.That((lid.heldPosition, lid.heldRotation), Is.EqualTo((Vector3.zero, Vector3.zero)), "by its middle, tip away, by default");
+            var bound = ((IManifestBound)ManifestBehaviors.Find("take")).Bound(plan.steps[0].actions[0], plan.steps[0],
+                                                                              new ManifestScene(_root, new AnimationClip[0]), "CABINET|LID").ToList();
+            Assert.That(bound.Select(b => (b.setting, b.part, b.property)), Is.EqualTo(new[]
+            {
+                (nameof(TaskSettings.heldPosition), (Object)lid, nameof(Interaction.Holdable.heldPosition)),
+                (nameof(TaskSettings.heldRotation), (Object)lid, nameof(Interaction.Holdable.heldRotation)),
+            }), "bound to its holdable: a change there is the setting's");
+
+            var posed = Take(", \"settings\": {\"heldPosition\": \"0.05,-0.02,0.1\", \"heldRotation\": \"0,90,0\"}");
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(posed, new ManifestScene(_root, new AnimationClip[0]), dry);
+            var live = new OpContext();
+            ManifestsActions.Build(posed, new ManifestScene(_root, new AnimationClip[0]), live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            Assert.That(live.Changes, Is.Not.Empty);
+            Assert.That((lid.heldPosition, lid.heldRotation), Is.EqualTo((new Vector3(0.05f, -0.02f, 0.1f), new Vector3(0f, 90f, 0f))), "its row's");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(posed, new ManifestScene(_root, new AnimationClip[0]), again);
+            Assert.That(again.Changes, Is.Empty, "a second build plans nothing");
+        }
+
+        [Test]
+        public void A_display_shows_its_rows_image_on_the_picture_with_no_camera_and_says_a_file_it_cannot_find()
+        {
+            // Revision 4.2, phase 4 (2026-11-27): the maintainer, "can have a camera input, video, image, etc.". A row's image
+            // (a file under the manifest's asset folder) is the picture: no camera, no spot made for it.
+            var still = new Texture2D(4, 4) { name = "intro" };
+            var plan = Plan("{\"behavior\": \"display\", \"text\": \"The intro\", \"fields\": {\"label\": \"The intro\", \"image\": \"media/intro.png\"}}");
+            var scene = new ManifestScene(_root, new AnimationClip[0]) { FindAsset = (path, type) => path == "media/intro.png" && type == typeof(Texture2D) ? still : null };
+            try
+            {
+                var behavior = ManifestBehaviors.Find("display");
+                Assert.That(behavior.Check(plan.steps[0].actions[0], scene), Is.Empty, "an image is something to show");
+                ManifestsActions.Build(plan, scene, new OpContext());
+                var shot = GameObject.Find(TaskKit.PipName(plan)).transform.Find("A01").GetComponent<Panels.PipShot>();
+                Assert.That((shot.image, shot.video, shot.target, shot.from, shot.caption), Is.EqualTo((still, (UnityEngine.Video.VideoClip)null, (Transform)null, (Transform)null, "The intro")));
+                Assert.That(GameObject.Find(TaskKit.ViewpointsName(plan)), Is.Null, "no spot is placed to take it from");
+                var view = GameObject.Find(TaskKit.PipName(plan)).GetComponent<Panels.PipView>();
+                view.ShowImage(still, "The intro", shot);
+                Assert.That((view.Showing, view.Still, view.Target), Is.EqualTo((true, still, (Transform)null)));
+                view.Clear(shot);
+                Assert.That(view.Showing, Is.False);
+
+                var missing = Plan("{\"behavior\": \"display\", \"text\": \"The intro\", \"fields\": {\"image\": \"media/gone.png\", \"video\": \"media/gone.mp4\"}}");
+                Assert.That(behavior.Check(missing.steps[0].actions[0], scene).ToList(), Is.EqualTo(new[]
+                {
+                    "there is no image 'media/gone.png' under the manifest's asset folder: put the file there, or correct its image",
+                    "there is no video 'media/gone.mp4' under the manifest's asset folder: put the file there, or correct its video",
+                }), "each file it cannot find, and nothing else");
+            }
+            finally
+            {
+                foreach (string made in new[] { TaskKit.ViewpointsName(plan), TaskKit.PipName(plan) })
+                {
+                    var node = GameObject.Find(made);
+                    if (node != null) Object.DestroyImmediate(node);
+                }
+                Object.DestroyImmediate(still);
             }
         }
 
@@ -1064,9 +1308,9 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             string Rows(bool named) =>
                 "{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"CABINET|DOOR_GRP\"" +
                 (named ? ", \"helpers\": [\"VIEW_A01_DOOR_GRP\"]" : "") + "}}," +
-                "{\"behavior\": \"indicate\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]" +
+                "{\"behavior\": \"arrow\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]" +
                 (named ? ", \"fields\": {\"helpers\": [\"ARROW_A01_DOOR_GRP\"]}" : "") + "}," +
-                "{\"behavior\": \"pip\", \"text\": \"PiP screen shows the door\", \"targets\": [\"CABINET|DOOR_GRP\"]" +
+                "{\"behavior\": \"display\", \"text\": \"PiP screen shows the door\", \"targets\": [\"CABINET|DOOR_GRP\"]" +
                 (named ? ", \"fields\": {\"helpers\": [\"CAM_A01_DOOR_GRP\"]}" : "") + "}";
             var before = Plan(Rows(false));
             var plan = Plan(Rows(true));
@@ -1086,7 +1330,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 Assert.That(views.Find("VIEW_A01_DOOR_GRP"), Is.Not.Null, "the viewpoint, as the Shot Manifest names it");
                 Assert.That(views.Find(TaskKit.ViewpointName("A01")), Is.Null, "the old one gone");
                 Assert.That(doorGroup.Find("ARROW_A01_DOOR_GRP").GetComponent<Indicators.Indicator>(), Is.Not.Null, "the arrow");
-                Assert.That(doorGroup.Find(IndicateBehavior.ArrowName("A01")), Is.Null, "the old one gone");
+                Assert.That(doorGroup.Find(ArrowBehavior.ArrowName("A01")), Is.Null, "the old one gone");
                 Assert.That(doorGroup.Find("CAM_A01_DOOR_GRP").GetComponent<Camera>(), Is.Not.Null, "the picture's camera");
                 var shot = GameObject.Find(TaskKit.PipName(plan)).transform.Find("A01").GetComponent<Panels.PipShot>();
                 Assert.That(shot.from, Is.EqualTo(doorGroup.Find("CAM_A01_DOOR_GRP")), "its picture taken from it");
@@ -1121,12 +1365,12 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             door.transform.SetPositionAndRotation(new Vector3(0, 1f, 0), Quaternion.identity);
             door.transform.localScale = Vector3.one * 0.4f;
             var plan = Plan("{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"CABINET|DOOR_GRP\"}}," +
-                            "{\"behavior\": \"indicate\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
+                            "{\"behavior\": \"arrow\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
             try
             {
                 ManifestsActions.Build(plan, new ManifestScene(_root, new AnimationClip[0]), new OpContext());
                 Transform view = GameObject.Find(TaskKit.ViewpointsName(plan)).transform.Find(TaskKit.ViewpointName("A01"));
-                Transform arrow = cabinet.Find("DOOR_GRP/" + IndicateBehavior.ArrowName("A01"));
+                Transform arrow = cabinet.Find("DOOR_GRP/" + ArrowBehavior.ArrowName("A01"));
                 Vector3 first = arrow.position;
 
                 view.position += new Vector3(1.2f, 0f, 0.4f);  // a person moves the viewpoint; the build keeps it
@@ -1141,7 +1385,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 }
                 var dry = new OpContext(dryRun: true);
                 ManifestsActions.Build(plan, Scene(), dry);
-                Assert.That(dry.Changes.Where(c => c.target.Contains(IndicateBehavior.ArrowName("A01"))).Select(c => $"{c.kind} {c.target}: {c.action}"),
+                Assert.That(dry.Changes.Where(c => c.target.Contains(ArrowBehavior.ArrowName("A01"))).Select(c => $"{c.kind} {c.target}: {c.action}"),
                             Is.Empty, "the arrow's first placement holds");
                 ManifestsActions.Build(plan, Scene(), new OpContext());
                 Assert.That(Vector3.Distance(arrow.position, first), Is.LessThan(1e-4f));
@@ -1232,7 +1476,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             crate.transform.SetParent(cabinet);
             crate.transform.SetPositionAndRotation(new Vector3(0, 1f, 0), Quaternion.identity);
             crate.transform.localScale = Vector3.one * 3f;
-            var plan = Plan("{\"behavior\": \"indicate\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
+            var plan = Plan("{\"behavior\": \"arrow\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
             var settings = ScriptableObject.CreateInstance<TaskSettings>();
             settings.rig = TaskRig.None;
             try
@@ -1265,7 +1509,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             // A task's deliveries are dated: swapped over to the next export, the placed instance takes its name, and an
             // arrow's adjustment was kept under a key holding the old name, so the next build put the arrow back.
-            var plan = Plan("{\"behavior\": \"indicate\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
+            var plan = Plan("{\"behavior\": \"arrow\", \"text\": \"Arrow points at the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}");
             var settings = ScriptableObject.CreateInstance<TaskSettings>();
             settings.rig = TaskRig.None;
             try
@@ -1303,13 +1547,13 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             anchored.anchorPattern = "^UI_";  // the task names its anchors (none by default)
             anchored.pipAnchorPattern = "^UI_PIP";  // and its picture's screen
             var scene = new ManifestScene(_root, new AnimationClip[0]).Use(anchored);
-            string json = "{\"version\": 2, \"steps\": [" +
+            string json = "{\"version\": 4, \"steps\": [" +
                 "{\"id\": \"A01\", \"actions\": [" +
-                "{\"behavior\": \"pip\", \"text\": \"PiP screen shows the door behind the lid.\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}," +
+                "{\"behavior\": \"display\", \"text\": \"PiP screen shows the door behind the lid.\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}," +
                 "{\"id\": \"A02\", \"actions\": [" +
-                "{\"behavior\": \"pip\", \"text\": \"PiP screen with the lid appears\", \"targets\": [\"CABINET|LID\"]}]}," +
+                "{\"behavior\": \"display\", \"text\": \"PiP screen with the lid appears\", \"targets\": [\"CABINET|LID\"]}]}," +
                 "{\"id\": \"A03\", \"actions\": [" +
-                "{\"behavior\": \"pip\", \"text\": \"PiP screen fades away\", \"settings\": {\"pipShow\": \"Hide\"}}]}]}";
+                "{\"behavior\": \"display\", \"text\": \"PiP screen fades away\", \"settings\": {\"pipShow\": \"Hide\"}}]}]}";
             var plan = SheetPlan.Read(json, "task", out string refusal);
             Assert.That(refusal, Is.Null);
             Assert.That(ManifestsActions.Assess(plan, scene).rows.Select(r => r.state), Is.All.EqualTo(ManifestAssessment.State.Ready));
@@ -1371,6 +1615,112 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(step.activates, Has.No.Member(travel));
             Assert.That(step.activates, Does.Contain(marker), "the destination shows while the step runs");
             Assert.That(step.turnsOn.Concat(step.turnsOff), Has.No.Member(marker), "and is gone after it");
+        }
+
+        // The course's tools (walked 2026-11-28): ringed as they are introduced (the maintainer: "the rings might be fine
+        // when we are introducing the tools as the tool highlights aren't easy to spot, but later just an arrow and highlight
+        // will do"), they showed no ring: one Highlight a part, and the mark of the last row to highlight it won for every step.
+        [Test]
+        public void A_part_highlighted_two_ways_takes_each_rows_look_as_its_step_starts()
+        {
+            var scene = new ManifestScene(_root, new AnimationClip[0]);
+            const string door = "{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]";
+            string json = "{\"version\": 4, \"steps\": [" +
+                "{\"id\": \"A01\", \"actions\": [" + door + ", \"settings\": {\"mark\": \"ring\", \"ringSize\": \"0.05\"}}]}," +
+                "{\"id\": \"A02\", \"actions\": [" + door + "}," +
+                "{\"behavior\": \"highlight\", \"text\": \"Highlight the lid\", \"targets\": [\"CABINET|LID\"]}]}]}";
+            var plan = SheetPlan.Read(json, "task", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, again);
+            Assert.That(again.Changes, Is.Empty);
+
+            var mark = _root.transform.Find("CABINET/DOOR_GRP").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            var first = (true, M3trik.Unitytk.RenderEffects.MarkShape.Ring, M3trik.Unitytk.Indicators.Indicator.DefaultColor);
+            Assert.That((mark.halo, mark.shape, mark.color), Is.EqualTo(first), "the Highlight holds its first row's look");
+            Assert.That(mark.ringSize, Is.EqualTo(0.05f), "and its ring's size"); 
+            // Walked 2026-11-28: the play project's tools held a look of no row's, left by an earlier build; a build puts the
+            // first row's back, every row of the part saying the same.
+            (mark.halo, mark.shape, mark.color) = (false, M3trik.Unitytk.RenderEffects.MarkShape.Outline, Color.red);
+            var plan2 = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, plan2);
+            var live2 = new OpContext();
+            ManifestsActions.Build(plan, scene, live2);
+            Assert.That(live2.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(plan2.Changes.Select(c => (c.kind, c.target, c.action))));
+            Assert.That((mark.halo, mark.shape, mark.color), Is.EqualTo(first), "an earlier build's look gives way to its first row's");
+
+            var looks = _root.transform.Find("CABINET/DOOR_GRP").GetComponents<M3trik.Unitytk.RenderEffects.HighlightLook>();
+            Assert.That(looks.Length, Is.EqualTo(2), "a look for each way its rows mark it");
+            var ring = looks.Single(l => l.halo);
+            var full = looks.Single(l => !l.halo);
+            Assert.That(ring.shape, Is.EqualTo(M3trik.Unitytk.RenderEffects.MarkShape.Ring));
+            Assert.That((ring.ringSize, full.ringSize), Is.EqualTo((0.05f, 0f)), "each its row's ring size");
+            Assert.That(ring.color, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultColor), "a ring in the cue blue, as it is");
+            Assert.That(full.color, Is.EqualTo(HighlightBehavior.GlowColor(ScriptableObject.CreateInstance<TaskSettings>())), "its own glow at a full highlight's share");
+            var sequence = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>();
+            Assert.That(sequence.Find("A01").activates, Does.Contain(ring), "ringed while A01 runs");
+            Assert.That(sequence.Find("A02").activates, Does.Contain(full), "glowing itself while A02 runs");
+            Assert.That(_root.transform.Find("CABINET/LID").GetComponents<M3trik.Unitytk.RenderEffects.HighlightLook>(), Is.Empty,
+                        "a part its rows mark one way has its Highlight's look alone");
+            var glow = ring.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            ring.Apply();
+            Assert.That((glow.halo, glow.shape, glow.color, glow.ringSize), Is.EqualTo((true, M3trik.Unitytk.RenderEffects.MarkShape.Ring, ring.color, 0.05f)),
+                        "enabled, a look gives the Highlight its mark, colour and ring size");
+            full.Apply();
+            Assert.That((glow.halo, glow.color, glow.ringSize), Is.EqualTo((false, full.color, 0f)));
+        }
+
+        // The course's B07, B09, C03 and C06 (2026-11-28): their Next taken away ("too many steps require clicking a next
+        // button"), a teleport the sheet writes for its step's end (when=end) moved the user as the step started, before
+        // its line said they would be moved: only its place after a Next had said "as it ends".
+        [Test]
+        public void A_teleport_written_for_its_steps_end_waits_for_it_with_no_button_in_the_step()
+        {
+            var view = new GameObject("VIEW_FRONT").transform;
+            view.SetParent(_root.transform.Find("CABINET"));
+            var scene = new ManifestScene(_root, new AnimationClip[0]);
+            var plan = Plan("{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"], " +
+                            "\"settings\": {\"teleportWhen\": \"End\"}}");
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            var step = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>().Find("A01");
+            var travel = view.GetComponent<M3trik.Unitytk.Viewpoints.TravelTo>();
+            Assert.That(step.ends, Does.Contain(travel), "the user is brought there as the step ends");
+            Assert.That(step.activates, Has.No.Member(travel), "never as it starts");
+            Assert.That(ScriptableObject.CreateInstance<TaskSettings>().teleportWhen, Is.EqualTo(TeleportWhen.Start), "by default: as it starts");
+        }
+
+        // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color": the task's one colour, every
+        // cue's (TaskSettings.color), reached the arrows and the highlights but never the teleport's ring, made white.
+        [Test]
+        public void A_teleports_ring_wears_the_tasks_cue_colour_as_its_arrows_and_highlights_do()
+        {
+            Assert.That(ScriptableObject.CreateInstance<TaskSettings>().color, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultColor),
+                        "one default for every cue: the task's (its highlights', arrows' and rings') is the cue blue");
+            var view = new GameObject("VIEW_FRONT").transform;
+            view.SetParent(_root.transform.Find("CABINET"));
+            var scene = new ManifestScene(_root, new AnimationClip[0]);
+            var plan = Plan("{\"behavior\": \"marker\", \"text\": \"Destination circle fades in\", \"settings\": {\"color\": \"#FF8000\"}}," +
+                            "{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}");
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))),
+                        "a dry run plans the colour its live run gives");
+            var marker = view.Find(M3trik.Unitytk.Indicators.IndicatorsActions.MarkerName).GetComponent<M3trik.Unitytk.Indicators.Marker>();
+            Assert.That(marker.color, Is.EqualTo(new Color(1f, 128f / 255f, 0f, 1f)), "the row's colour, as an arrow's or a highlight's row gives its own");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, again);
+            Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
         }
 
         [Test]

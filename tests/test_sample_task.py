@@ -33,11 +33,13 @@ class SampleTaskTestCase(UnityTkTestCase):
     def test_every_row_reads_and_every_take_is_played(self):
         plan = SheetPlan.load(FOLDER / "cabinet.plan.json")
         self.assertEqual(list(plan.actions("unread")), [])
+        self.assertEqual(list(plan.actions("note")), [], "a note is no action (revision 4.2)")
         self.assertEqual(
-            [a.text for a in plan.actions("note")],
-            ["The cabinet stands in front of you with its tools on the table."],
-            "the intro's prose, a note",
+            [(s.id, s.notes) for s in plan.steps if s.notes],
+            [("IN_01", "The cabinet stands in front of you with its tools on the table.")],
+            "the intro's prose: its step's Notes",
         )
+        self.assertEqual([a.notes for a in plan.actions() if a.notes], [])
         self.assertEqual(plan.issues, [])
         self.assertEqual(sum(len(a.issues) for a in plan.actions()), 0)
         takes = list(ptk.FbxFile.load(str(FOLDER / "cabinet.fbx")).take_names())
@@ -94,8 +96,12 @@ class SampleTaskTestCase(UnityTkTestCase):
         node_fields = {fields[name] for name in re.findall(r"Fields\.(\w+)", declared)}
         reading = ReadingSpec.load("interactive")
         bound = {g for _, spec in ClauseBook.load_templates() for g in spec.nodes or []}
-        # And each node a cell row's word binds (a teleport's `faces`: what its row says the user is brought to face).
-        celled = {name for cases in (reading.words or {}).values() for case in cases for name in case.get("nodes") or {}}
+        # And each node a cell row's block hands its part (a travel's `faces`: what its row says the user is brought to
+        # face), from the row's With, Target or where.
+        blocks = "\n".join(p.read_text(encoding="utf-8-sig") for p in sorted((kit / "Behaviors").glob("*.cs")))
+        celled = {fields[name] for name in re.findall(
+            r"fields\[TaskKit\.Fields\.(\w+)\]\s*=\s*(?:new List<object>\s*\{\s*)?(?:with|target|where)\b", blocks)}
+        self.assertTrue(celled, "the blocks' node fields are found")
         self.assertEqual(node_fields, bound | celled | {reading.hand, reading.arrows})
 
     def test_the_kits_traits_that_restate_a_clause_role_say_the_same(self):

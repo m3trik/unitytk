@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// offers (<see cref="TaskBehaviorAttribute.Offers"/>: <c>goto</c>, <c>exit</c>...); a button no row says what
     /// to do with is raised, never guessed.
     /// </summary>
-    [TaskBehavior("buttons", Fields = new[] { "label" }, NamesObjects = false, Settings = new[] { nameof(TaskSettings.labelSeparators) },
+    [TaskBehavior("buttons", Of = "button", Fields = new[] { "label" }, NamesObjects = false, Settings = new[] { nameof(TaskSettings.labelSeparators) },
                       About = "The buttons the row names are on the step's page.")]
     internal sealed class ButtonsBehavior : IManifestBehavior
     {
@@ -54,7 +54,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             {
                 bool offered = false;
                 foreach (var other in step.actions)
-                    if (TaskBehaviors.Traits(other.behavior).Offers
+                    if (TaskBehaviors.Traits(other).Offers
                         && string.Equals(other.Field(TaskKit.Fields.Label), label, StringComparison.OrdinalIgnoreCase)) offered = true;
                 if (!offered)
                     ctx.Raise(ManifestsActions.UnresolvedCode, $"{step.id}: the placard's '{label}' button: no row of the step says what it does");

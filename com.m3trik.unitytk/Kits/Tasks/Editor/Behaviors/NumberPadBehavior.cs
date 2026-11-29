@@ -9,7 +9,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// the task's <see cref="TaskSettings.numberKeys"/> whose Enter chooses what was keyed in, which the step's
     /// <c>answer</c> and <c>answer_else</c> rows send somewhere. Its keys are the task's, one pad for every step: no row's.
     /// </summary>
-    [TaskBehavior("number_pad", NamesObjects = false, Chooses = true,
+    [TaskBehavior("number_pad", Of = "answer", NamesObjects = false, Chooses = true,
                       About = "The step's page has a key pad; Enter chooses what was keyed in.")]
     internal sealed class NumberPadBehavior : IManifestBehavior, ITaskPageContent
     {

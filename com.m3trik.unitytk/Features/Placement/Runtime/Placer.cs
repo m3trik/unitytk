@@ -221,12 +221,13 @@ namespace M3trik.Unitytk.Placement
 
         /// <summary>
         /// Where an arrow points at <paramref name="part"/>: its tip <paramref name="gap"/> off the
-        /// part's side, its body in free space, seen from <paramref name="eyes"/>; above the part where
-        /// that works (the usual arrow), else across the line of sight (never end-on), else beside, else
-        /// straight out of what the part is mounted on (a button on a panel, a nut on a door: the one way
-        /// clear of the panel, whichever way the panel faces), which is also where it goes when no way is
-        /// free. Its rotation turns <c>+Y</c> from the tip toward the tail, so an arrow made tip-down at its
-        /// origin points at the part.
+        /// part's side, its body in free space, seen from <paramref name="eyes"/>; above the part and out of
+        /// what it is mounted on where that works (the usual arrow; a screw's comes out of its flange, never
+        /// along it), else across the line of sight (never end-on), else beside, else straight out of what
+        /// the part is mounted on (a button on a panel, a nut on a door: the one way clear of the panel,
+        /// whichever way the panel faces). Where no way is both free and seen, the best free one; only where
+        /// none is free, out of the mount. Its rotation turns <c>+Y</c> from the tip toward the tail, so an
+        /// arrow made tip-down at its origin points at the part.
         /// </summary>
         /// <param name="part">What it points at: its renderers' bounds.</param>
         /// <param name="partRoot">Its node (null: none).</param>
@@ -271,9 +272,12 @@ namespace M3trik.Unitytk.Placement
         /// <summary>
         /// Where a panel (a placard) comes up beside a person, clear of the scene: of offsets around
         /// <paramref name="preferred"/> (it, mirrored left to right, nearer, higher or lower), one whose
-        /// panel stands in free space, seen from the eyes, covering the fewest of
+        /// panel stands in free space, seen whole from the eyes (its middle and its corners), clear of where moving parts pass, covering the fewest of
         /// <paramref name="keepClear"/>; the nearest to <paramref name="preferred"/> of those. Never further aside than
-        /// <see cref="MostAside"/>: brought nearer, it comes in toward the middle rather than out to the edge.
+        /// <see cref="MostAside"/>: brought nearer, it comes in toward the middle rather than out to the edge, and is cleared
+        /// at the smaller size a placard takes there (the same angle in the view: <c>Placard</c> sizes itself so). With none
+        /// wholly clear, the best it has of those in free space: seen before unseen, then crossing the fewest passes (never
+        /// <paramref name="preferred"/> as it is, which may stand inside what the eyes look at).
         /// </summary>
         /// <param name="eyes">Where the person's eyes are.</param>
         /// <param name="heading">Which way they face (level).</param>
@@ -282,35 +286,161 @@ namespace M3trik.Unitytk.Placement
         /// <param name="keepClear">What the person is to see past it (the parts a step asks them to act on); null: nothing.</param>
         /// <param name="offset">The offset found, as <paramref name="preferred"/> is.</param>
         /// <param name="layers">The layers that stand in the way.</param>
-        /// <returns>Whether any offset is clear.</returns>
+        /// <param name="sweep">Where moving parts pass (each part's box turned as it is, at moments of its move: a door's slab
+        /// through its swing), which the panel never comes within a few centimetres of; null: nothing moves.</param>
+        /// <returns>Whether the offset found is wholly clear (in free space, seen, crossing no pass).</returns>
         public static bool Panel(Vector3 eyes, Quaternion heading, Vector3 preferred, Vector2 half,
                                  IReadOnlyList<Vector3> keepClear, out Vector3 offset,
-                                 int layers = Physics.DefaultRaycastLayers)
+                                 int layers = Physics.DefaultRaycastLayers, IReadOnlyList<OrientedBox> sweep = null)
         {
             Physics.SyncTransforms();
             offset = preferred;
+            // The best so far: unseen after seen, then by the passes it crosses, then by its score.
+            bool bestUnseen = true, found = false;
+            int bestCrossed = int.MaxValue;
             float best = float.NegativeInfinity;
             float[] sides = { 1f, -1f }, nearer = { 1f, 0.8f, 0.6f }, heights = { 0f, 0.15f, -0.15f, 0.3f };
             foreach (float side in sides)
                 foreach (float near in nearer)
                     foreach (float up in heights)
                     {
-                        // Nearer, it comes in with its depth (the same way off the eyes' line), and its middle never
+                        // Nearer, it comes in with its depth (the same way off the eyes' line, aside and below alike: a
+                        // long page brought near no longer hangs off the bottom of the view), and its middle never
                         // stands further aside than MostAside: a desktop view's middle, where a glance in a headset reaches.
                         float depth = preferred.z * near;
                         float aside = Mathf.Min(Mathf.Abs(preferred.x) * near, depth * Mathf.Tan(MostAside * Mathf.Deg2Rad));
-                        var local = new Vector3(aside * Mathf.Sign(preferred.x) * side, preferred.y + up, depth);
+                        var local = new Vector3(aside * Mathf.Sign(preferred.x) * side, (preferred.y + up) * near, depth);
                         Vector3 at = eyes + heading * local;
                         Quaternion facing = Quaternion.LookRotation(at - eyes, Vector3.up);
-                        if (Physics.CheckBox(at, new Vector3(half.x + 0.03f, half.y + 0.03f, 0.03f), facing, layers, Triggers)) continue;
-                        if (!Clear(eyes, at, null, layers)) continue;
-                        float score = -5f * PanelCover.Count(eyes, at, facing, half, keepClear) - (side < 0f ? 0.5f : 0f)
+                        Vector2 sized = half * near;  // brought nearer, it is made smaller: the same angle in the view
+                        if (Physics.CheckBox(at, new Vector3(sized.x + 0.03f, sized.y + 0.03f, 0.03f), facing, layers, Triggers)) continue;
+                        bool unseen = !Seen(eyes, at, facing, sized, layers);
+                        int crossed = Crossed(at, facing, sized, sweep);
+                        float score = -5f * PanelCover.Count(eyes, at, facing, sized, keepClear) - (side < 0f ? 0.5f : 0f)
                                       - 3f * (1f - near) - 2f * Mathf.Abs(up);
-                        if (score <= best) continue;
+                        if (found && (unseen, crossed, -score).CompareTo((bestUnseen, bestCrossed, -best)) >= 0) continue;
+                        found = true;
+                        bestUnseen = unseen;
+                        bestCrossed = crossed;
                         best = score;
                         offset = local;
                     }
-            return best > float.NegativeInfinity;
+            return found && !bestUnseen && bestCrossed == 0;
+        }
+
+        /// <summary>
+        /// Whether a panel standing at <paramref name="at"/>, <paramref name="facing"/>, of <paramref name="half"/> its size,
+        /// stands in free space and is seen whole from <paramref name="eyes"/> (its middle and its corners): one candidate
+        /// of <see cref="Panel"/>'s, for a caller with a place of its own to try (a picture stood on its page).
+        /// </summary>
+        /// <param name="eyes">Where the person's eyes are.</param>
+        /// <param name="at">The panel's middle.</param>
+        /// <param name="facing">How it is turned.</param>
+        /// <param name="half">Half its width and height, in metres.</param>
+        /// <param name="layers">The layers that stand in the way.</param>
+        public static bool PanelClear(Vector3 eyes, Vector3 at, Quaternion facing, Vector2 half, int layers = Physics.DefaultRaycastLayers)
+        {
+            Physics.SyncTransforms();
+            return !Physics.CheckBox(at, new Vector3(half.x + 0.03f, half.y + 0.03f, 0.03f), facing, layers, Triggers)
+                   && Seen(eyes, at, facing, half, layers);
+        }
+
+        // Whether a panel standing at at, facing, of half its size, is seen whole from the eyes: its middle and its corners
+        // (something before one side of it cuts it as surely as something before its middle).
+        static bool Seen(Vector3 eyes, Vector3 at, Quaternion facing, Vector2 half, int layers)
+        {
+            if (!Clear(eyes, at, null, layers)) return false;
+            Vector3 across = facing * new Vector3(half.x, 0f, 0f), up = facing * new Vector3(0f, half.y, 0f);
+            return Clear(eyes, at - across - up, null, layers) && Clear(eyes, at + across - up, null, layers)
+                && Clear(eyes, at - across + up, null, layers) && Clear(eyes, at + across + up, null, layers);
+        }
+
+        // How many of where moving parts pass a panel standing at at, facing, of half its size, comes within SweepRoom of.
+        static int Crossed(Vector3 at, Quaternion facing, Vector2 half, IReadOnlyList<OrientedBox> sweep)
+        {
+            if (sweep == null || sweep.Count == 0) return 0;
+            Vector3 u = facing * new Vector3(half.x, 0f, 0f), v = facing * new Vector3(0f, half.y, 0f);
+            int crossed = 0;
+            foreach (OrientedBox each in sweep)
+                if (each.Meets(at, u, v, SweepRoom)) crossed++;
+            return crossed;
+        }
+
+        // How near a panel may come to a moving part, in metres.
+        const float SweepRoom = 0.03f;
+
+        /// <summary>
+        /// A box turned as what it bounds is: its centre and its three half-axes (each a direction times half the box's
+        /// size along it), world space. A moving part at a moment of its move (a door's slab half open), which a world box
+        /// would swell to the whole square the slab cuts across.
+        /// </summary>
+        public readonly struct OrientedBox
+        {
+            /// <summary>Its centre.</summary>
+            public readonly Vector3 center;
+
+            /// <summary>Its half-axes.</summary>
+            public readonly Vector3 x, y, z;
+
+            /// <summary>The box at <paramref name="center"/> with half-axes <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>.</summary>
+            /// <param name="center">Its centre.</param>
+            /// <param name="x">Its first half-axis.</param>
+            /// <param name="y">Its second.</param>
+            /// <param name="z">Its third.</param>
+            public OrientedBox(Vector3 center, Vector3 x, Vector3 y, Vector3 z)
+            {
+                this.center = center;
+                this.x = x;
+                this.y = y;
+                this.z = z;
+            }
+
+            /// <summary>A world box, unturned.</summary>
+            /// <param name="bounds">The box.</param>
+            public OrientedBox(Bounds bounds)
+                : this(bounds.center, new Vector3(bounds.extents.x, 0f, 0f), new Vector3(0f, bounds.extents.y, 0f), new Vector3(0f, 0f, bounds.extents.z)) { }
+
+            /// <summary>What <paramref name="renderer"/> draws, turned as its transform is: its local bounds (a skinned one's about its root bone).</summary>
+            /// <param name="renderer">The renderer.</param>
+            public static OrientedBox Of(Renderer renderer)
+            {
+                Transform frame = renderer is SkinnedMeshRenderer skinned && skinned.rootBone != null ? skinned.rootBone : renderer.transform;
+                Bounds local = renderer.localBounds;
+                Matrix4x4 m = frame.localToWorldMatrix;
+                return new OrientedBox(m.MultiplyPoint3x4(local.center), m.MultiplyVector(new Vector3(local.extents.x, 0f, 0f)),
+                                       m.MultiplyVector(new Vector3(0f, local.extents.y, 0f)), m.MultiplyVector(new Vector3(0f, 0f, local.extents.z)));
+            }
+
+            /// <summary>
+            /// Whether the flat panel at <paramref name="at"/> with half-axes <paramref name="u"/> and <paramref name="v"/> comes
+            /// within <paramref name="room"/> of it: no separating axis among its three, the panel's normal and each of its
+            /// axes crossed with each of the panel's. A box flat along an axis is met wherever its plane is.
+            /// </summary>
+            /// <param name="at">The panel's centre.</param>
+            /// <param name="u">Its half-width, as a vector.</param>
+            /// <param name="v">Its half-height, as a vector.</param>
+            /// <param name="room">The gap it keeps, in metres.</param>
+            public bool Meets(Vector3 at, Vector3 u, Vector3 v, float room)
+            {
+                Vector3 d = at - center;
+                if (Apart(x, d, u, v, room) || Apart(y, d, u, v, room) || Apart(z, d, u, v, room) || Apart(Vector3.Cross(u, v), d, u, v, room))
+                    return false;
+                foreach (Vector3 axis in new[] { x, y, z })
+                    if (Apart(Vector3.Cross(axis, u), d, u, v, room) || Apart(Vector3.Cross(axis, v), d, u, v, room)) return false;
+                return true;
+            }
+
+            // Whether axis separates the box from the panel (d: the panel's centre from the box's): their spans on it lie
+            // more than room apart. A degenerate axis separates nothing.
+            bool Apart(Vector3 axis, Vector3 d, Vector3 u, Vector3 v, float room)
+            {
+                float length = axis.magnitude;
+                if (length < 1e-6f) return false;
+                Vector3 l = axis / length;
+                float box = Mathf.Abs(Vector3.Dot(l, x)) + Mathf.Abs(Vector3.Dot(l, y)) + Mathf.Abs(Vector3.Dot(l, z));
+                float panel = Mathf.Abs(Vector3.Dot(l, u)) + Mathf.Abs(Vector3.Dot(l, v));
+                return Mathf.Abs(Vector3.Dot(l, d)) > box + panel + room;
+            }
         }
 
         /// <summary>

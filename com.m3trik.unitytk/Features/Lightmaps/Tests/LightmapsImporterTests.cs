@@ -542,7 +542,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             {
                 string record = LightmapsFbx.Record().Replace($"\"map\": \"{LightmapsFbx.CrateMap}\"", "\"map\": \"Gone_Lightmap.exr\"");
                 LogAssert.Expect(LogType.Warning, new Regex("makes no cubemap: it is not imported readable"));
-                LogAssert.Expect(LogType.Warning, new Regex("5 object\\(s\\) have no second UV set \\(uv2\\).*left unbound: Crate, Floor, Wall, BODY, BODY\\..*second set"));
+                LogAssert.Expect(LogType.Warning, new Regex("5 objects have no second UV set \\(uv2\\).*left unbound: Crate, Floor, Wall, BODY, BODY\\..*second set"));
                 LogAssert.Expect(LogType.Warning, new Regex("colour space is Gamma.*Switch to Linear"));
                 LightmapSet set = Assemble(root, record, ColorSpace.Gamma, added);
                 Assert.That(set.receivers, Is.Empty, "no object without lightmap UVs is bound");
@@ -562,8 +562,8 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             {
                 string record = LightmapsFbx.Record().Replace($"\"map\": \"{LightmapsFbx.CrateMap}\"", "\"map\": \"Gone_Lightmap.exr\"");
                 LogAssert.Expect(LogType.Warning, new Regex("makes no cubemap"));
-                LogAssert.Expect(LogType.Warning, new Regex("1 map\\(s\\) the record names are not in the model's media: Gone_Lightmap.exr.*Re-export"));
-                LogAssert.Expect(LogType.Warning, new Regex("map\\(s\\) are not imported as lightmaps.*: [^:]*Room_Lightmap.exr\\. Set each one's Texture Type to Lightmap in its import settings\\.$"));
+                LogAssert.Expect(LogType.Warning, new Regex("1 map the record names is not in the model's media: Gone_Lightmap.exr.*Re-export"));
+                LogAssert.Expect(LogType.Warning, new Regex("1 map is not imported as lightmaps.*: [^:]*Room_Lightmap.exr\\. Set each one's Texture Type to Lightmap in its import settings\\.$"));
                 LightmapSet set = Assemble(root, record, ColorSpace.Linear, added);
                 Assert.That(set.receivers.Select(r => r.renderer.name), Is.EquivalentTo(new[] { "Floor", "Wall", "BODY", "BODY" }),
                             "the crate, whose map is missing, is left unbound");

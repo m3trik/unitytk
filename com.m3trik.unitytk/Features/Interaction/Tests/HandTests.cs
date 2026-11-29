@@ -49,6 +49,28 @@ namespace M3trik.Unitytk.Interaction.Tests
             thing.Tick(thing.TravelFor + 0.01f);
         }
 
+        // The course's C01 (a click-driven walk, 2026-11-28): the new part seated in its slot, a second click on the slot
+        // hit the part and took it back into the hand; the next tool taken then sent it home, the slot left empty.
+        [Test]
+        public void A_thing_put_in_place_is_not_taken_again_by_a_selection_until_it_is_offered_anew()
+        {
+            var slot = new GameObject("SLOT").transform;
+            slot.SetParent(_scene.transform);
+            slot.position = new Vector3(0, 1, 2);
+            _key.TakeBy(_hand);
+            Arrive(_key);
+            _key.WorkAt(slot);
+            Arrive(_key);
+            _key.StayAtWork();
+            Assert.That(_key.Placed && !_hand.Holds(_key), "put in place, out of the hand");
+            _key.TakeBy(_hand);  // a second click on the part just fitted
+            Assert.That(_hand.Holds(_key), Is.False, "it stays in its slot");
+            Assert.That(_key.WorkingAt, Is.SameAs(slot));
+            _key.Offer();  // a later step switches its target on
+            _key.TakeBy(_hand);
+            Assert.That(_hand.Holds(_key) && !_key.Placed, "offered anew, it is taken");
+        }
+
         [Test]
         public void A_taken_thing_moves_to_the_anchor_and_goes_back_to_its_rest()
         {
@@ -70,6 +92,88 @@ namespace M3trik.Unitytk.Interaction.Tests
             Arrive(_key);
             Assert.That(_key.transform.localPosition, Is.EqualTo(new Vector3(1, 0, 0)));
             Assert.That((taken, returned), Is.EqualTo((1, 1)));
+        }
+
+        [Test]
+        public void A_tool_rigged_tip_at_its_pivot_is_held_by_its_middle_tip_away_and_its_held_pose_turns_and_moves_it()
+        {
+            // Rigged as the kit asks (its pivot at its tip, its body behind it), a tool came into the hand pivot first,
+            // its body pointing away and its tip at the eyes: held backwards.
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.transform.SetParent(_key.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0f, 0.1f);
+            body.transform.localScale = new Vector3(0.02f, 0.02f, 0.2f);
+            _key.TakeBy(_hand);
+            Arrive(_key);
+            Transform anchor = _hand.Anchor;
+            Assert.That(Vector3.Distance(body.transform.position, anchor.position), Is.LessThan(1e-3f), "held by its middle");
+            Assert.That(Vector3.Dot(_key.transform.position - body.transform.position, anchor.forward), Is.EqualTo(0.1f).Within(1e-3f),
+                        "its tip away from the eyes");
+            Assert.That(Vector3.Dot(_key.transform.up, anchor.up), Is.GreaterThan(0.99f), "upright");
+
+            // A person's own pose in hand, kept as the part's fields: turned to show its other side, moved to be seen.
+            _key.heldRotation = new Vector3(0f, 180f, 0f);
+            _key.heldPosition = new Vector3(0f, 0.05f, 0f);
+            _key.Tick(0f);
+            Assert.That(Vector3.Distance(body.transform.position, anchor.position + anchor.up * 0.05f), Is.LessThan(1e-3f), "moved");
+            Assert.That(Vector3.Dot(_key.transform.position - body.transform.position, anchor.forward), Is.EqualTo(-0.1f).Within(1e-3f),
+                        "turned about the hand's up: its tip now at the eyes");
+
+            // A part held by its pivot's middle (no tip) is held as it stands, its axes the hand's.
+            _wrench.TakeBy(_hand);
+            Arrive(_wrench);
+            Assert.That((_wrench.transform.position, _wrench.transform.rotation), Is.EqualTo((anchor.position, anchor.rotation)));
+        }
+
+        // A cue hung under a part, as an arrow made under it in Play Mode is: what a part measures its shape by leaves it out.
+        sealed class Cue : MonoBehaviour, Kernel.IOverlay
+        {
+        }
+
+        // scripts-a6's measure of the demo (2026-11-29): the key held in Play Mode stood another way than Edit Mode worked
+        // out, set edge-on, and the screwdriver stood 42 degrees off level: its middle was measured with the cue arrow its
+        // Indicator had made under it in Play Mode (and never in Edit Mode). A part is held by its own shape's middle, never
+        // by a cue hung under it (an IOverlay), whenever that was made; nor does it hold the cue to a rest pose of its own.
+        [Test]
+        public void A_part_is_held_by_its_own_shape_never_by_a_cue_hung_under_it()
+        {
+            Transform Tool(Holdable thing)
+            {
+                var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Object.DestroyImmediate(body.GetComponent<Collider>());
+                body.transform.SetParent(thing.transform, false);
+                body.transform.localPosition = new Vector3(0f, 0f, 0.1f);
+                body.transform.localScale = new Vector3(0.02f, 0.02f, 0.2f);
+                return body.transform;
+            }
+            Tool(_key);
+            Tool(_wrench);
+            // The wrench's cue: an arrow a little over it, 13 cm long, under a node of its own, as an Indicator makes it.
+            var cue = new GameObject("Indicator").AddComponent<Cue>().transform;
+            cue.SetParent(_wrench.transform, false);
+            var arrow = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(arrow.GetComponent<Collider>());
+            arrow.transform.SetParent(cue, false);
+            arrow.transform.localPosition = new Vector3(0f, 0.15f, 0f);
+            arrow.transform.localScale = new Vector3(0.03f, 0.13f, 0.01f);
+            Assert.That(Kernel.SceneBounds.Overlaid(arrow.transform, _wrench.transform), Is.True, "the arrow is no part of the wrench");
+            Assert.That(Kernel.SceneBounds.Overlaid(_wrench.transform.GetChild(0), _wrench.transform), Is.False, "its body is");
+
+            Transform anchor = _hand.Anchor;
+            _key.HeldPose(anchor, out Vector3 keyAt, out Quaternion keyTurn);
+            _wrench.HeldPose(anchor, out Vector3 wrenchAt, out Quaternion wrenchTurn);
+            Assert.That(Quaternion.Angle(keyTurn, wrenchTurn), Is.LessThan(0.01f), "turned as the same tool without a cue");
+            Assert.That(Vector3.Distance(keyAt, wrenchAt), Is.LessThan(1e-4f), "and held by the same middle");
+
+            _wrench.TakeBy(_hand);  // its parts read as it goes
+            Arrive(_wrench);
+            Vector3 placed = new Vector3(0.3f, 0.4f, 0f);
+            arrow.transform.localPosition = placed;  // the cue's own place, as its Indicator sets it each frame
+            _wrench.Lend();                           // a clip moves its parts: out of it they are held in their own shape
+            _wrench.Reclaim();
+            Arrive(_wrench);
+            Assert.That(arrow.transform.localPosition, Is.EqualTo(placed), "the cue is never held to a rest pose of the part's");
         }
 
         [Test]

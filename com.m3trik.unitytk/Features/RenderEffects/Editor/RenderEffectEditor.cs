@@ -33,7 +33,7 @@ namespace M3trik.Unitytk.RenderEffects
                 if (targets.Length == 1 && GUILayout.Button("Prepare Materials"))
                 {
                     var effect = (RenderEffect)target;
-                    OpContext.RunMenu("Prepare Materials", ctx => ctx.Log($"Prepare Materials: {Prepare(effect, ctx)} change(s)."));
+                    OpContext.RunMenu("Prepare Materials", ctx => ctx.Log($"Prepare Materials: {Core.Counted.Of(Prepare(effect, ctx), "change")}."));
                     _unprepared = Unprepared(effect);
                 }
             }

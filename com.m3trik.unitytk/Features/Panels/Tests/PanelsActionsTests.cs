@@ -199,7 +199,8 @@ namespace M3trik.Unitytk.Panels.Tests
                 Assert.That(again.Changes, Is.Empty, "a second run plans nothing");
                 placard.Show("Unlock", "Grab the keys.", null);
                 placard.Tell("Take the keys first.");
-                Assert.That((placard.Heading, placard.Text), Is.EqualTo(("Unlock", "Take the keys first.")), "said in place of the text, the content kept");
+                Assert.That((placard.Heading, placard.Text, placard.Feedback), Is.EqualTo(("Unlock", "Grab the keys.", "Take the keys first.")),
+                            "said under the text, which stays: what the step asks is still read");
                 Undo.PerformUndo();
                 Assert.That(source.onChosen.GetPersistentEventCount(), Is.Zero, "one Ctrl+Z took it away");
             }

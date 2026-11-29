@@ -20,7 +20,7 @@ import csv
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Union
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 import pythontk as ptk
 
@@ -154,15 +154,14 @@ class _SheetCheckInternal:
         """A row done with a tool no row has put in the user's hand by its step, read in sheet order: a
         warning, since a jump may bring them there holding it. The hand's field is the reading's
         (``hand``); what takes, uses and gives back are the clause templates' roles."""
-        field = context.reading.hand
-        if not field:
+        if not context.reading.hand:
             return
         held: set = set()
         for step in plan.steps:
             roles = [(a, context.roles(a)) for a in step.actions]
             taken = {t for a, r in roles if "takes" in r for t in a.targets}
             for a, r in roles:
-                tool = a.field(field)
+                tool = context.tool(a)
                 if tool and "uses" in r and tool not in held | taken:
                     # Named as the sheet names it: a cell its node's own name, a sentence its object's.
                     name = (tool.rsplit("|", 1)[-1] if step.id in context.celled
@@ -172,7 +171,7 @@ class _SheetCheckInternal:
                         a,
                         "warning",
                         "no row puts %s in the user's hand by this step" % name,
-                        "add a %s row for it, in this step or an earlier one" % context.names("takes"),
+                        "add a %s row for it, in this step or an earlier one" % context.names("takes", step),
                         "with",
                     )
             held |= taken
@@ -216,7 +215,7 @@ class _SheetCheckInternal:
         acts = step.actions
         roles = [context.roles(a) for a in acts]
         has = lambda role: [a for a, r in zip(acts, roles) if role in r]  # noqa: E731
-        choices = has("advances") + [a for a in acts if a.behavior == context.option]
+        choices = has("advances") + [a for a in acts if context.is_option(a, acts)]
         for goes_on in has("continues")[:1] if choices else []:
             add(
                 step,
@@ -261,10 +260,10 @@ class _SheetCheckInternal:
                     "add %s" % cells if cells
                     else "add a row taken for any other value (%s)" % context.templates("otherwise"),
                 )
-        options = [a for a in acts if a.behavior == context.option]
-        correct = sum(1 for a in options if a.field(context.value) == context.correct)
+        options = [a for a in acts if context.is_option(a, acts)]
+        correct = sum(1 for a in options if context.is_correct(a))
         if options and correct != 1:
-            cells = context.written(step, behavior=context.option, fields={context.value: context.correct})
+            cells = context.written(step, child=("button", "next"))
             add(
                 step,
                 None,
@@ -276,14 +275,17 @@ class _SheetCheckInternal:
             )
 
     @staticmethod
-    def _list_items(label) -> List[str]:
-        """A list row's own items: its label split at commas and semicolons, unquoted. The Unity kit splits a list's
-        label by the same rule as it builds the row (``Checklists.Items``): it splits the label the row is built with,
-        which a list behavior declaring ``label`` among its fields lets a person set in the manifest, past this
-        reader, so the plan cannot carry the items for both."""
+    def _list_items(label, written: bool = False) -> List[str]:
+        """A list row's own items: its label an item a line, as the format writes a list (*written*: a row as
+        written, which a comma in an item never splits; an old sentence's label, on one line: split at commas and
+        semicolons), unquoted. The Unity kit splits a list's label by the same rule
+        as it builds the row (``Checklists.Items``): it splits the label the row is built with, which a list behavior
+        declaring ``label`` among its fields lets a person set in the manifest, past this reader, so the plan cannot
+        carry the items for both."""
+        text = label or ""
         return [
             i.strip().strip("'\"")
-            for i in re.split(r"[,;]", label or "")
+            for i in re.split(r"[\r\n]" if written or "\n" in text else r"[,;]", text)
             if i.strip().strip("'\"")
         ]
 
@@ -296,7 +298,7 @@ class _SheetCheckInternal:
         for n, (step, a, roles) in enumerate(flat):
             label = a.field("label")
             if "questions" in roles and not any(
-                s.id != step.id and b.behavior == context.option for s, b, _ in flat[n:]
+                s.id != step.id and context.is_option(b, s.actions) for s, b, _ in flat[n:]
             ):
                 add(
                     step,
@@ -306,7 +308,7 @@ class _SheetCheckInternal:
                     "write the questions: a step per question, its options its rows, the right one marked",
                 )
             elif "lists" in roles:
-                items = cls._list_items(label)
+                items = cls._list_items(label, context.is_written(a))
                 if not items:
                     for _, later, later_roles in flat[n + 1 :]:
                         if "lists" in later_roles:
@@ -408,6 +410,35 @@ class _SheetCheckInternal:
                                     "write one of those, or give its emissive group the state in the DCC",
                                 )
                             )
+        return out
+
+    #: A row's fields that list objects, and the header each is written under where the sheet's own is unknown.
+    OBJECT_FIELDS = (("assets", "Target"), ("with", "With"), ("members", "Members"))
+
+    @classmethod
+    def _groups(cls, index: DeliveryIndex, steps) -> List[CheckItem]:
+        """Each name a row lists (its Target, With and Members) that names an object's group where the object is
+        inside it, holding all its meshes (:meth:`DeliveryIndex.own_node`: ``SCREWDRIVER`` in ``SCREWDRIVER_GRP``):
+        what a rig's takes move and a hand holds is the object, so the row names it."""
+        out = []
+        for step in steps:
+            for n, row in enumerate(step.rows, 1):
+                for field, header in cls.OBJECT_FIELDS:
+                    for name in row.get(field) or ():
+                        found = index.named(name)
+                        if len(found) != 1 or index.own_node(found[0]) == found[0]:
+                            continue
+                        own = index.shortest(index.own_node(found[0]))
+                        out.append(
+                            CheckItem(
+                                step.step_id,
+                                n,
+                                (row.get("headers") or {}).get(field) or header,
+                                "warning",
+                                "%s is the group of %s, which is the object" % (name, own),
+                                "write %s" % own,
+                            )
+                        )
         return out
 
     @staticmethod
@@ -577,9 +608,14 @@ class _Context:
     """What the flow checks read a plan by: the reading, the clause book's roles and the column headers."""
 
     def __init__(self, reading: ReadingSpec, book, template: Mapping[str, Any]):
+        from unitytk.sheets._cell_reading import _CellReading
+
         self.reading = reading
         self.book = book
         self.columns = headers(template)
+        #: The template's words: an as-written row is read by the primitives its word is made of.
+        self.actions = ((template or {}).get("columns") or {}).get("actions") or {}
+        self.cells = _CellReading(reading, None, "", "unread", self.actions)
         question = reading.question or {}
         self.option = question.get("behavior", "")
         self.mark = question.get("mark", "")
@@ -591,33 +627,77 @@ class _Context:
         #: The steps whose rows are written in cells: their fixes say the word and its cells.
         self.celled: set = set()
 
-    def written(self, step, role: str = "", behavior: str = "", fields: Optional[Mapping[str, str]] = None) -> str:
-        """How a row of *role* (or of *behavior* carrying *fields*) is written in cells, from the
-        reading's words: ``a button row whose To is next``. Empty where *step* is not written in
-        cells, or no word's case is such a row."""
+    def written(self, step, role: str = "", child: Optional[Tuple[str, str]] = None) -> str:
+        """How a row of *role* (or the block's child *child*, ``(word, name)``) is written in cells, from the words
+        pythontk declares and their children: ``an answer row whose Label is *``. Empty where *step* is not written
+        in cells, or no word's child is such a row."""
         if step.id not in self.celled:
             return ""
-        for word, cases in (self.reading.words or {}).items():
-            for case in cases:
-                made = case.get("behavior", "")
-                if role and role not in self.book.roles(made, case.get("settings") or {}):
+        for word, declared in self.actions.items():
+            for each in ptk.ManifestActions.children(declared):
+                if child is not None and (word, each.get("name")) != child:
                     continue
-                if behavior and made != behavior:
-                    continue
-                if any((case.get("fields") or {}).get(k) != v for k, v in (fields or {}).items()):
-                    continue
-                cells = ["%s is %s" % (k.title(), v) for k, v in (case.get("if") or {}).items() if isinstance(v, str)]
+                if child is None:
+                    label = str((each.get("cells") or {}).get("label") or "")
+                    own = self.cells.roles(word, each.get("settings"), label)
+                    if role not in own or role in self.cells.roles(word):
+                        continue
+                said = ["%s is %s" % (k.title(), v) for k, v in (each.get("cells") or {}).items() if v]
+                said += ["%s=%s" % (k, v) for k, v in (each.get("settings") or {}).items() if v]
                 return "a%s %s row%s" % ("n" if word[:1] in "aeiou" else "", word,
-                                         " whose " + " and ".join(cells) if cells else "")
+                                         " whose " + " and ".join(said) if said else "")
         return ""
 
+    def is_written(self, action) -> bool:
+        """Whether *action* is a row as its sheet writes it in cells: it carries its chip (a phrase's reading names the
+        kit's parts, some of which a word shares: an answer)."""
+        return bool(action.chip) and action.behavior in self.actions
+
+    def cell(self, action, name: str) -> str:
+        """*action*'s cell *name* as written (its To: ``retry``, never the jump it makes), empty for none."""
+        value = (action.fields or {}).get(name)
+        return str(value or "").strip()
+
+    def tool(self, action) -> str:
+        """The node *action* is done with: an as-written row's With, a phrase's hand field (the reading's ``hand``)."""
+        if self.is_written(action):
+            return self.cell(action, "with")
+        return str(action.field(self.reading.hand) or "") if self.reading.hand else ""
+
     def roles(self, action) -> set:
-        """The roles of *action* (its behavior, its settings), the question's options advancing."""
+        """The roles of *action*: an as-written row's by its word's primitives and its cells
+        (:meth:`_CellReading.roles`), a phrase's by its clause templates, the question's options advancing."""
+        if self.is_written(action):
+            return self.cells.roles(action.behavior, action.settings, action.field("label") or "")
         found = set(self.book.roles(action.behavior, action.settings))
         return found | ({"advances"} if action.behavior == self.option else set())
 
-    def names(self, role: str) -> str:
-        """The behaviors of *role*, ``/`` joined."""
+    def is_option(self, action, step_actions) -> bool:
+        """Whether *action* is one of a question's options: a phrase's question option, or an as-written row of a
+        word its user presses on the placard (its trigger ``button``) in a step where one such row is a wrong
+        answer (its To ``retry``)."""
+        if not self.is_written(action):
+            return action.behavior == self.option
+        if not self._pressed(action):
+            return False
+        return any(self.is_written(a) and self._pressed(a) and self.cell(a, "to").lower() == "retry" for a in step_actions)
+
+    def is_correct(self, action) -> bool:
+        """Whether *action*, one of a question's options, is its right answer: marked so, or (as written) going on."""
+        if not self.is_written(action):
+            return action.field(self.value) == self.correct
+        return self.cell(action, "to").lower() != "retry"
+
+    def _pressed(self, action) -> bool:
+        """Whether *action*'s word is pressed on the placard (its trigger ``button``)."""
+        return ((self.actions.get(action.behavior) or {}).get("acts") or {}).get("trigger") == "button"
+
+    def names(self, role: str, step=None) -> str:
+        """The behaviors of *role*, ``/`` joined: for a step written in cells, the words whose rows have it."""
+        if step is not None and step.id in self.celled:
+            words = sorted(w for w in self.actions if role in self.cells.roles(w))
+            if words:
+                return "/".join(words)
         return "/".join(sorted(self.book.with_role(role))) or role
 
     def templates(self, role: str) -> str:
@@ -759,6 +839,7 @@ class SheetCheck(_SheetCheckInternal):
         found += cls._empty_take_cells(steps, takes, columns["clip"])
         if delivery is not None:
             found += cls._states(index, steps, (template.get("columns") or {}).get("actions"))
+            found += cls._groups(index, steps)
         # A step row's own cells (its ID, its To, its Settings): the step's, before its rows'.
         found += [cls._said(i, "error") for i in plan.issues if SheetPlan.parse_issue(i)["step"]]
         for step in plan.steps:

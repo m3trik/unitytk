@@ -131,8 +131,8 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         arrow = "^(?P<part>.+)_ARROW$"
         self.assertEqual(
             index.arrows_at("CABINET|DOOR_GRP", arrow),
-            ["ARROWS|DOOR_ARROW_GRP"],
-            "the chain's top",
+            ["ARROWS|DOOR_ARROW_GRP|DOOR_ARROW"],
+            "the arrow's own node, inside its group (DeliveryIndex.own_node)",
         )
         self.assertEqual(
             index.arrows_at("CABINET|DOOR_GRP"),

@@ -90,7 +90,7 @@ namespace M3trik.Unitytk.Lightmaps
             List<string> taken = bakes.SelectMany(b => b.textures).Where(held.ContainsKey).Distinct().ToList();
             if (taken.Count > 0)
             {
-                ctx.Raise(BakeMapsHeldCode, $"Unity's bake is left as it is: clearing it deletes {taken.Count} map(s) the lightmap " +
+                ctx.Raise(BakeMapsHeldCode, $"Unity's bake is left as it is: clearing it deletes {Counted.Of(taken.Count, "map")} the lightmap " +
                                             $"set(s) {string.Join(", ", taken.SelectMany(t => held[t]).Distinct())} hold " +
                                             $"({string.Join(", ", taken)}). Capture those sets again (Capture copies a bake's maps " +
                                             "out of it), then apply.", "error");
@@ -104,7 +104,7 @@ namespace M3trik.Unitytk.Lightmaps
                     allowed &= ctx == null || ctx.ShouldDelete(file, $"clear the bake of '{scene.name}': {What(file, scene)}");
             }
             if (clear && LightmapSettings.lightProbes != null && LightmapSettings.lightProbes.count > 0)
-                allowed &= ctx == null || ctx.ShouldChange("light probes", $"clear the bake's {LightmapSettings.lightProbes.count} light probe(s)");
+                allowed &= ctx == null || ctx.ShouldChange("light probes", $"clear the bake's {Counted.Of(LightmapSettings.lightProbes.count, "light probe")}");
             if (clear && allowed)
             {
                 Lightmapping.Clear();
@@ -160,7 +160,7 @@ namespace M3trik.Unitytk.Lightmaps
                 if (live ? set.Bound : set.isActiveAndEnabled && (clear || !set.StandsDown)) bound += Bindable(set);
                 if (live) switchedOff.AddRange(set.SwitchedOff.Where(light => light != null).Select(light => light.name));
             }
-            if (live) ctx.Log($"Apply Scene Lightmaps: {sets.Count} lightmap set(s) own the open scene(s), binding {bound} renderer(s)" +
+            if (live) ctx.Log($"Apply Scene Lightmaps: {Counted.Of(sets.Count, "lightmap set")} own{(sets.Count == 1 ? "s" : "")} the open scenes, binding {Counted.Of(bound, "renderer")}" +
                               (clear ? "; Unity's bake cleared" : "") +
                               (switchedOff.Count > 0 ? $"; their maps hold the light, so the realtime light(s) that lit only their " +
                                                        $"renderers are off while they bind: {string.Join(", ", switchedOff)} (clear a set's " +
@@ -250,7 +250,7 @@ namespace M3trik.Unitytk.Lightmaps
                     if (m.shadowMask != null && AssetDatabase.GetAssetPath(m.shadowMask) == from) m.shadowMask = copy;
                 }
             }
-            string action = $"capture the {receivers.Count} renderer(s) the scene shows lightmapped";
+            string action = $"capture the {Counted.Of(receivers.Count, "renderer")} the scene shows lightmapped";
             if (!Ensure(root, ref set, ctx))
             {
                 ctx.ShouldChange(root, action);  // a dry run: the set it would add, by its object's path as the run names it

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using M3trik.Unitytk.Contracts;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -100,7 +101,7 @@ namespace M3trik.Unitytk.Interaction
                 _triggers.Clear();
             }
             _shown = Wanted;
-            if (cue != null) cue.enabled = _shown;
+            Switching.Set(cue, _shown);
         }
 
         /// <summary>Stop watching, its cue off (what disabling it does).</summary>
@@ -109,7 +110,7 @@ namespace M3trik.Unitytk.Interaction
             Unwatch();
             _acted.Clear();
             _shown = false;
-            if (cue != null) cue.enabled = false;
+            Switching.Set(cue, false);
         }
 
         void OnEnable() => Watch();
@@ -139,7 +140,7 @@ namespace M3trik.Unitytk.Interaction
             bool wanted = Wanted;
             if (wanted == _shown) return;
             _shown = wanted;
-            if (cue != null) cue.enabled = wanted;
+            Switching.Set(cue, wanted);  // a cue that eases eases out as what it asks for is done
         }
     }
 }

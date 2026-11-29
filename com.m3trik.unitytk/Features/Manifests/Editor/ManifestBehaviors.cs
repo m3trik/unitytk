@@ -27,6 +27,98 @@ namespace M3trik.Unitytk.Manifests
         static readonly Dictionary<string, IManifestBehavior> _instances =
             new Dictionary<string, IManifestBehavior>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// The behavior a saved name means now: a part's name its block's (<see cref="ManifestBehaviorAttribute.Of"/>), a
+        /// renamed behavior's former name (<see cref="ManifestBehaviorAttribute.Former"/>) its current one; any other
+        /// name as it is.
+        /// </summary>
+        /// <param name="saved">A behavior's name as a manifest saved it.</param>
+        public static string Current(string saved) => Saved(saved).behavior;
+
+        /// <summary>
+        /// Whether two names say one behavior (<see cref="Saved"/>): what a manifest keys a row's switch, edit and own values
+        /// by, so a value saved under a part's or a former name (<c>take</c>) and a row named either way (a sentence sheet's
+        /// <c>take</c>, a row as written's <c>grab</c>) meet. A block meets each of its parts; two parts of one block
+        /// (<c>pause</c>, <c>goto</c>) stay two.
+        /// </summary>
+        /// <param name="a">A behavior's name.</param>
+        /// <param name="b">Another.</param>
+        public static bool Same(string a, string b)
+        {
+            if (a == b) return true;
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+            var (blockA, partA) = Saved(a);
+            var (blockB, partB) = Saved(b);
+            return blockA == blockB && (partA.Length == 0 || partB.Length == 0 || partA == partB);
+        }
+
+        /// <summary>
+        /// The blocks whose parts a manifest once kept values for as the family <paramref name="family"/> (a part's
+        /// <see cref="ManifestBehaviorAttribute.Family"/>: <c>fade</c> was <c>fade_in</c> and <c>fade_out</c>, now
+        /// <c>show</c>'s and <c>hide</c>'s), where no block keeps that family now; empty for any other name.
+        /// </summary>
+        /// <param name="family">A family's name as a manifest saved it.</param>
+        public static IReadOnlyList<string> Regrouped(string family)
+        {
+            var blocks = new List<string>();
+            if (string.IsNullOrEmpty(family)) return blocks;
+            foreach (string name in Types().Keys)
+            {
+                ManifestBehaviorAttribute mark = _marks[name];
+                if (mark.Family == family && !string.IsNullOrEmpty(mark.Of) && FamilyOf(mark.Of) != family && !blocks.Contains(mark.Of))
+                    blocks.Add(mark.Of);
+            }
+            blocks.Sort(StringComparer.Ordinal);
+            return blocks;
+        }
+
+        /// <summary>
+        /// What a saved name means now: its block, and the part of it the name was, where it was one (a manifest saved
+        /// before its builders were folded into blocks: <c>pause</c> is <c>button</c>'s part <c>pause</c>); empty
+        /// where the name is a block's own, or a former name of one.
+        /// </summary>
+        /// <param name="saved">A behavior's name as a manifest saved it.</param>
+        public static (string behavior, string part) Saved(string saved)
+        {
+            if (string.IsNullOrEmpty(saved)) return (saved, "");
+            if (Types().ContainsKey(saved))
+            {
+                string of = _marks[saved].Of;
+                return string.IsNullOrEmpty(of) ? (saved, "") : (of, saved);
+            }
+            foreach (string name in Names())
+            {
+                string[] former = Mark(name)?.Former;
+                if (former != null && Array.IndexOf(former, saved) >= 0) return (name, "");
+            }
+            return (saved, "");
+        }
+
+        /// <summary>The name <paramref name="action"/> is built through: its part, else its block.</summary>
+        /// <param name="action">A plan action.</param>
+        public static string BuiltBy(SheetPlan.Shape.PlanAction action)
+            => action == null ? null : string.IsNullOrEmpty(action.part) ? action.behavior : action.part;
+
+        /// <summary>The builder of <paramref name="action"/>: its part's, else its block's; null when this editor has none.</summary>
+        /// <param name="action">A plan action.</param>
+        public static IManifestBehavior Find(SheetPlan.Shape.PlanAction action) => Find(BuiltBy(action));
+
+        /// <summary>The attribute <paramref name="action"/>'s builder is marked with: its part's, else its block's.</summary>
+        /// <param name="action">A plan action.</param>
+        public static ManifestBehaviorAttribute Mark(SheetPlan.Shape.PlanAction action) => Mark(BuiltBy(action));
+
+        /// <summary>The parts of block <paramref name="block"/> (<see cref="ManifestBehaviorAttribute.Of"/>), sorted; none for one built by its own alone.</summary>
+        /// <param name="block">A block's name.</param>
+        public static IReadOnlyList<string> Parts(string block)
+        {
+            Types();
+            var parts = new List<string>();
+            foreach (var each in _marks)
+                if (each.Value.Of == block && !string.IsNullOrEmpty(block)) parts.Add(each.Key);
+            parts.Sort(StringComparer.Ordinal);
+            return parts;
+        }
+
         /// <summary>The builder of <paramref name="behavior"/>; null when this editor has none.</summary>
         /// <param name="behavior">A plan action's behavior.</param>
         /// <exception cref="InvalidOperationException">Two classes claim the behavior: the message names both.</exception>
@@ -52,10 +144,12 @@ namespace M3trik.Unitytk.Manifests
             return !string.IsNullOrEmpty(behavior) && _marks.TryGetValue(behavior, out ManifestBehaviorAttribute mark) ? mark : null;
         }
 
-        /// <summary>Every behavior this editor can build, sorted.</summary>
+        /// <summary>Every behavior this editor can build, sorted: the blocks (and a step's own), never a block's part (<see cref="Parts"/>).</summary>
         public static IReadOnlyList<string> Names()
         {
-            var names = new List<string>(Types().Keys);
+            var names = new List<string>();
+            foreach (var each in Types())
+                if (string.IsNullOrEmpty(_marks[each.Key].Of)) names.Add(each.Key);
             names.Sort(StringComparer.Ordinal);
             return names;
         }
@@ -67,8 +161,9 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="behavior">A behavior's name.</param>
         public static string FamilyOf(string behavior)
         {
-            ManifestBehaviorAttribute mark = Mark(behavior);
-            return mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant) ? mark.Family : behavior;
+            string now = Current(behavior);  // a part's family is its block's: a sentence sheet's fade_in reads show's values
+            ManifestBehaviorAttribute mark = Mark(now);
+            return mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant) ? mark.Family : now;
         }
 
         /// <summary>
@@ -121,6 +216,34 @@ namespace M3trik.Unitytk.Manifests
         {
             if (string.IsNullOrEmpty(behavior) || !Types().TryGetValue(behavior, out Type type)) return null;
             return KitIn(_marks[behavior].GetType().Assembly) ?? KitIn(type.Assembly);
+        }
+
+        /// <summary>
+        /// The settings of <paramref name="settings"/> (a kit's) that the behaviors of more than one family list for every row
+        /// of them (<see cref="ManifestBehaviorAttribute.KitSettings"/>), each with those families, sorted: one value drives
+        /// them all (a cue's colour, every highlight's, arrow's and ring's; a take's speed): the kit's value, the group's, kept
+        /// among its own settings, which every family linked to it builds by; a family may be given its own
+        /// (<see cref="ManifestsActions.SetShared"/>), and a row or one object its own still over that
+        /// (<see cref="ManifestBehaviorAttribute.ObjectSettings"/>).
+        /// </summary>
+        /// <param name="settings">A kit's settings type.</param>
+        public static IReadOnlyDictionary<string, IReadOnlyList<string>> SharedSettings(Type settings)
+        {
+            var by = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            if (settings == null) return new Dictionary<string, IReadOnlyList<string>>();
+            foreach (string name in Names())
+            {
+                if (SettingsOf(name) != settings) continue;
+                foreach (string setting in Mark(name).KitSettings())
+                {
+                    if (!by.TryGetValue(setting, out SortedSet<string> families)) by[setting] = families = new SortedSet<string>(StringComparer.Ordinal);
+                    families.Add(FamilyOf(name));
+                }
+            }
+            var shared = new Dictionary<string, IReadOnlyList<string>>();
+            foreach (var each in by)
+                if (each.Value.Count > 1) shared[each.Key] = new List<string>(each.Value);
+            return shared;
         }
 
         /// <summary>

@@ -115,7 +115,8 @@ namespace M3trik.Unitytk.Steps
                     return false;
                 }
                 string planned = PlannedStep(sequence, id).Path;  // a dry run's: the step is planned
-                if (!ctx.Planned("change", planned, mark)) ctx.ShouldChange(planned, mark);
+                // A step is made built from nothing: one built from nothing now (no rows) has nothing to keep, as its live run finds.
+                if (source.Length > 0 && !ctx.Planned("change", planned, mark)) ctx.ShouldChange(planned, mark);
                 return false;
             }
             if (step.source == source) return false;
@@ -294,6 +295,65 @@ namespace M3trik.Unitytk.Steps
                         choice.to = to ?? "";
                     },
                     "offer a choice for any other answer");
+
+        /// <summary>
+        /// Have step <paramref name="id"/> call <paramref name="method"/> on <paramref name="to"/>, passing
+        /// <paramref name="argument"/>, as it starts (a persistent call on its <see cref="Step.onEnter"/>, which the inspector
+        /// shows): a value a part takes for that step alone (the tool a target asks for). A call of that method on that object
+        /// the step makes already is replaced, so the step passes one value; one passing the same is left.
+        /// </summary>
+        /// <param name="sequence">The sequence's name.</param>
+        /// <param name="id">The step's ID.</param>
+        /// <param name="to">What is called (a component).</param>
+        /// <param name="method">A public method of it taking one object argument of <paramref name="parameter"/>'s type, and, for a
+        /// null <paramref name="argument"/>, an overload of the same name taking none (a persistent call passes no null object).</param>
+        /// <param name="argument">What it passes; null calls the overload that takes nothing (a cleared value).</param>
+        /// <param name="parameter">The method's parameter type (the argument's own when it is null).</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="to"/> or <paramref name="parameter"/> is null.</exception>
+        public static bool CallOnEnter(string sequence, string id, UnityEngine.Object to, string method, UnityEngine.Object argument,
+                                       Type parameter, OpContext ctx = null)
+        {
+            if (to == null) throw new ArgumentNullException(nameof(to), "name what the step calls");
+            if (parameter == null) throw new ArgumentNullException(nameof(parameter), "name the method's parameter type");
+            System.Reflection.MethodInfo info = to.GetType().GetMethod(method, argument == null ? Type.EmptyTypes : new[] { parameter });
+            if (info == null)
+                throw new ArgumentException($"{to.GetType().Name} has no public {method}({(argument == null ? "" : parameter.Name)})", nameof(method));
+            string label = argument == null ? "nothing" : $"'{argument.name}'";
+            return Edit(sequence, id, ctx,
+                        s =>
+                        {
+                            if (s == null) return false;
+                            IReadOnlyList<PersistentCalls.Call> calls = PersistentCalls.Of(s, s.onEnter, ctx);
+                            if (calls == null) return true;  // unreadable: never wired beside what cannot be seen
+                            int same = 0, other = 0;
+                            foreach (PersistentCalls.Call call in calls)
+                            {
+                                if (!call.Calls(to, method)) continue;
+                                bool passes = argument == null ? call.Mode == PersistentListenerMode.Void : Equals(call.Argument, argument);
+                                if (passes) same++;
+                                else other++;
+                            }
+                            return same == 1 && other == 0;
+                        },
+                        s =>
+                        {
+                            for (int i = s.onEnter.GetPersistentEventCount() - 1; i >= 0; i--)
+                                if (s.onEnter.GetPersistentTarget(i) == to && s.onEnter.GetPersistentMethodName(i) == method)
+                                    UnityEventTools.RemovePersistentListener(s.onEnter, i);
+                            if (argument == null)
+                            {
+                                UnityEventTools.AddVoidPersistentListener(s.onEnter, (UnityAction)Delegate.CreateDelegate(typeof(UnityAction), to, info));
+                                return;
+                            }
+                            Type action = typeof(UnityAction<>).MakeGenericType(parameter);
+                            Delegate call = Delegate.CreateDelegate(action, to, info);
+                            typeof(UnityEventTools).GetMethod(nameof(UnityEventTools.AddObjectPersistentListener))
+                                .MakeGenericMethod(parameter).Invoke(null, new object[] { s.onEnter, call, argument });
+                        },
+                        $"call {method}({label}) on '{(to is Component part ? OpContextEdits.Label(part.gameObject) : to.name)}' as it starts");
+        }
 
         /// <summary>The label <see cref="AddOtherwise"/> gives its choice, as the inspector shows it.</summary>
         public const string OtherwiseLabel = "any other";

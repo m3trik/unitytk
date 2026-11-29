@@ -62,14 +62,31 @@ namespace M3trik.Unitytk.Manifests
             [Tooltip("Which of the step's rows it is, by its place among them in the sheet (from 0); -1: every row of the behavior " +
                      "the object has, or a row added here. Two rows of one behavior on one object (a marker shown, then hidden) are told apart by it.")]
             public int row = -1;
+
+            /// <summary>
+            /// The name it is matched to a row by (<see cref="ManifestBehaviors.Same"/>): its behavior, or the part of one it was
+            /// saved under (an edit a manifest kept before its builders were folded into blocks: <c>goto</c>, of <c>button</c>).
+            /// </summary>
+            public virtual string Keyed => behavior;
         }
 
         /// <summary>One difference from the sheet: a behavior of one object in one step, left out or added.</summary>
         [System.Serializable]
         public sealed class Edit : Entry
         {
+            /// <inheritdoc/>
+            public override string Keyed => string.IsNullOrEmpty(part) ? behavior : part;
+
             [Tooltip("Added here (the sheet does not give the object this behavior in this step); off: left out (the sheet does).")]
             public bool add;
+
+            [Tooltip("The part of its behavior an added row is built by, where the behavior has more than one (a button's pause, goto " +
+                     "or exit), kept for a row a manifest added before its builders were folded into blocks; empty: its block's.")]
+            public string part = "";
+
+            [Tooltip("An added row's Settings, by the sheet's names, as a sheet would write them (a child of its block: trigger hold): " +
+                     "its block reads them as it reads a sheet's row.")]
+            public List<Value> settings = new List<Value>();
         }
 
         [Tooltip("An object's own values for a behavior in a step: its settings over its kit's (an arrow's colour, a button held to play), " +
@@ -89,6 +106,34 @@ namespace M3trik.Unitytk.Manifests
                  "its kit placed it under, its place as that kit writes it. Every build puts them back, in this scene or one built anew; " +
                  "listed and reverted with the other adjustments.")]
         public List<Value> moved = new List<Value>();
+
+        [Tooltip("Notes kept here over the sheet's, a line of the Manifest window at a time (a step's own, an object's): for people, " +
+                 "never built. Kept, listed and reverted as edits.")]
+        public List<Note> notes = new List<Note>();
+
+        /// <summary>One line's Notes kept over the sheet's: for people, never built.</summary>
+        [System.Serializable]
+        public sealed class Note
+        {
+            [Tooltip("The step's ID.")]
+            public string step = "";
+
+            [Tooltip("The object, as the sheet's rows name it (a node's path in the delivery); empty: the step's own line.")]
+            public string target = "";
+
+            [Tooltip("The Notes, as text; empty: none, over what the sheet says.")]
+            public string text = "";
+        }
+
+        /// <summary>The Notes kept here for <paramref name="target"/> in <paramref name="step"/> over the sheet's; null where none are.</summary>
+        /// <param name="step">The step's ID.</param>
+        /// <param name="target">The object, as the sheet names it; empty: the step's own line.</param>
+        public string NotesOf(string step, string target)
+        {
+            foreach (Note each in notes)
+                if (each != null && each.step == step && each.target == (target ?? "")) return each.text;
+            return null;
+        }
 
         /// <summary>One object's own values for a behavior in a step: its settings over its kit's, and its row's fields over the sheet's.</summary>
         [System.Serializable]
@@ -162,13 +207,20 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="row">Which of the step's rows (<see cref="Entry.row"/>): its own, else one kept for every row; -1: the one kept for every row.</param>
         public Edit EditOf(string step, string target, string behavior, int row = -1) => Find(edits, step, target, behavior, row);
 
+        /// <summary>
+        /// Whether <paramref name="behavior"/> is switched off here (<see cref="off"/>), by whatever name it was saved or a row
+        /// says it (<see cref="ManifestBehaviors.Same"/>).
+        /// </summary>
+        /// <param name="behavior">A behavior's name.</param>
+        public bool IsOff(string behavior) => off.Exists(name => ManifestBehaviors.Same(name, behavior));
+
         // The entry of list for one object's behavior in a step: row's own, else the one kept for every row.
         static T Find<T>(List<T> list, string step, string target, string behavior, int row) where T : Entry
         {
             T every = null;
             foreach (T each in list)
             {
-                if (each == null || each.step != step || each.target != (target ?? "") || each.behavior != behavior) continue;
+                if (each == null || each.step != step || each.target != (target ?? "") || !ManifestBehaviors.Same(each.Keyed, behavior)) continue;
                 if (each.row == row) return each;
                 if (each.row == -1) every = each;
             }

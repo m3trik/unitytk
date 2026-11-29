@@ -16,7 +16,7 @@ namespace M3trik.Unitytk.Indicators
     /// Interaction Toolkit's) marks every place one may go, not the one a step asks for.</remarks>
     [AddComponentMenu("unitytk/Indicators/Marker")]
     [DisallowMultipleComponent]
-    public sealed class Marker : MonoBehaviour
+    public sealed class Marker : MonoBehaviour, IOverlay  // a cue: no part of what it is placed under
     {
         [Tooltip("Where it marks (its object's parent when empty): a viewpoint, or an object, whose foot it rings.")]
         public Transform target;
@@ -43,8 +43,9 @@ namespace M3trik.Unitytk.Indicators
         [Min(0f)]
         public float lift = 0.005f;
 
-        [Tooltip("The colour of the ring it makes (a ring given, or the target's own mesh, keeps its own).")]
-        public Color color = Color.white;
+        [Tooltip("The colour the ring it makes glows (a ring given, or the target's own mesh, keeps its own): every cue's by " +
+                 "default, an arrow's and a highlight's alike.")]
+        public Color color = Indicator.DefaultColor;
 
         [Tooltip("How much it swells and shrinks, a fraction of its size.")]
         public float pulse = 0.08f;
@@ -168,7 +169,7 @@ namespace M3trik.Unitytk.Indicators
             var made = new GameObject("Ring");
             made.transform.SetParent(transform, false);
             made.AddComponent<MeshFilter>().sharedMesh = _mesh;
-            _material = PlainMaterial.Of("Marker Ring", color);
+            _material = PlainMaterial.Of("Marker Ring", color, glows: true);  // its colour as it is, as an arrow's
             made.AddComponent<MeshRenderer>().sharedMaterial = _material;
             return made.transform;
         }

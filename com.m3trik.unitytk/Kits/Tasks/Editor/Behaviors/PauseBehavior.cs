@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// on by itself (<see cref="TaskBuild"/>); a pause is what makes one wait (<see cref="IStepGate"/>: the role a
     /// project's own gate takes too).
     /// </summary>
-    [TaskBehavior("pause", Fields = new[] { "label" }, Settings = new[] { nameof(TaskSettings.pauseWhen) },
+    [TaskBehavior("pause", Of = "button", Fields = new[] { "label" }, Settings = new[] { nameof(TaskSettings.pauseWhen) },
                       Suffix = new[] { nameof(TaskSettings.pauseWhen) }, NamesObjects = false, Chooses = true, Offers = true, EndsStep = true,
                       About = "The step waits on the row's button: as it finishes (offered once its actions are done), or at its start (the button starts them).")]
     internal sealed class PauseBehavior : IManifestBehavior, IStepGate

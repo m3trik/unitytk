@@ -34,6 +34,7 @@ VOCABULARY = ("synonyms", "stop", "distinct", "qualifiers", "referents", "opposi
 class _ReadingSpecInternal:
     """Internal helpers for :class:`ReadingSpec` (field validators, the merge)."""
 
+
     @staticmethod
     def _regex_errors(key: str, value: Any) -> List[str]:
         """Why *value* is no regex, each message led by *key* where one is given."""
@@ -235,16 +236,6 @@ class ReadingSpec(SchemaSpec, _ReadingSpecInternal):
         ),
         example=["Step", "Step Name", "Voice", "Action", "Target", "Notes"],
         default_factory=list,
-    )
-    words: Dict[str, Any] = _field(
-        help=(
-            "How a row in the cell format is read (pythontk's `ManifestActions`), `{word: [case, ...]}`: the "
-            "first case whose `if` holds says which behavior the row is and where each cell goes "
-            "(`behavior`, `targets`, `fields`, `nodes`, `lists`, `settings`, `pass`, `to`, `clip`, `brings`, "
-            "`order`; `sheets/_cell_reading.py`). A word with no case here is left as written."
-        ),
-        example={"take": [{"behavior": "take"}]},
-        default_factory=dict,
     )
     question: Dict[str, str] = _field(
         help=(

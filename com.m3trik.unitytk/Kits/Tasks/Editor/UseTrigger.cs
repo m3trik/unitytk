@@ -7,7 +7,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         Click = 0,
         /// <summary>It plays while the object is held pressed; let go, it stops (or plays back: <see cref="TaskSettings.releaseRewinds"/>).</summary>
         HoldToPlay = 1,
-        /// <summary>A press held for <see cref="TaskSettings.pressSeconds"/> plays it, as a click would; let go sooner, nothing plays.</summary>
+        /// <summary>A press held for <see cref="TaskSettings.hold"/> plays it, as a click would; let go sooner, nothing plays.</summary>
         TimedPress = 2,
     }
 }

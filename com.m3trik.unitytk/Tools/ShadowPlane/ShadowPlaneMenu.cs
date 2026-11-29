@@ -111,7 +111,7 @@ namespace M3trik.Unitytk.Tools.ShadowPlane
             var forks = plan.Changes.Where(c => c.kind == "write" && !File.Exists(c.target)
                                                 && c.action.Contains(ShadowPlaneActions.NewFileNote)).ToList();
             if (overwrites.Count == 0) return true;
-            string message = $"{title} writes over {overwrites.Count} horizon map(s) already on disk:\n\n{List(overwrites)}\n\n" +
+            string message = $"{title} writes over {Core.Counted.Of(overwrites.Count, "horizon map")} already on disk:\n\n{List(overwrites)}\n\n" +
                              "No undo brings the old maps back.";
             if (forks.Count > 0)
                 message += $"\n\n{forks.Count} plane(s) get a new map, since another plane holds theirs too (that map is " +

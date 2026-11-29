@@ -4,9 +4,9 @@
 
 The spec is the template (pythontk's ``mapping/<template>.json``): its columns and its
 actions, each word with its cells and settings. Everything else restates part of it and is
-held to it here: the starter sheets an author copies, the reading that binds each word to a
-builder (``sheets/readings/default.json`` ``words``), and the builders and their settings
-in the Unity package (the Tasks kit's C#)."""
+held to it here: the starter sheets an author copies, and the Unity package's builders (the
+Tasks kit's C#), where each word is a block, registered by the word's own name, that reads its
+row as written: its settings by the sheet's names."""
 
 import os
 import re
@@ -22,115 +22,114 @@ except ImportError:
 
 from pythontk.core_utils.engines.shots.manifest.mapping import Mapping
 
-from unitytk.sheets import DeliveryIndex, ReadingSpec, SheetCheck
-from unitytk.sheets._cell_reading import _CellReading
+from unitytk.sheets import SheetCheck
 
 KIT = Path(__file__).resolve().parent.parent / "com.m3trik.unitytk" / "Kits" / "Tasks" / "Editor"
 
-#: The settings a template declares that no builder is handed yet: each a gap, listed so it is
-#: closed on purpose (a setting carried leaves this list, and the test says so).
-NOT_CARRIED = {}
-#: What the reader itself reads of a word's settings (where its row stands among its step's).
-READ_BY_THE_READER = {"play": {"after"}}
+#: The settings a template declares that no block reads yet: each a gap, listed so it is closed on purpose (a setting
+#: read leaves this list, and the test says so).
+NOT_CARRIED: dict = {}
+#: What the reader itself binds of a word's settings, beside the setting as written (an ``object`` setting: its node).
+BOUND_BY_THE_READER = {"where"}
+#: The package's constants a kit setting starts at, by their values (``ghostFalloff = Fade.DefaultFalloff``).
+KIT_CONSTANTS = {"DefaultFalloff": "0.5"}
+#: How a block reads its row as written (``Blocks``): a setting, or a cell, by its name.
+_READS = re.compile(r"Blocks\.(?:Setting|Is|Written|SpanEnd|Stray|Cell)\(row,\s*(?:step,\s*plan,\s*)?([^,)]+)")
+#: A sheet name a block hands on under the kit's (``Blocks.Kit(row, part, ("size", nameof(TaskSettings.ringSize)))``).
+_RENAMES = re.compile(r'\("(\w+)",\s*nameof\(TaskSettings\.(\w+)\)\)')
 
 
 def _actions(template: str) -> dict:
     return Mapping.load_mapping(template)["columns"]["actions"]
 
 
-def _words() -> dict:
-    return ReadingSpec.load("interactive").words
+def _kit_constants() -> dict:
+    """The kit's names for the plan's values (``TaskKit.Fields``): ``Image`` -> ``image``."""
+    return dict(re.findall(r'(\w+) = "(\w+)"', (KIT / "TaskKit.cs").read_text(encoding="utf-8-sig")))
 
 
-def _read_by(cases) -> set:
-    """The sheet settings and cells any of a word's cases reads (each case's own: ``_CellReading.reads``)."""
-    return set().union(*(_CellReading.reads(case) for case in cases))
-
-
-#: A value of each setting type the templates declare, for a row that sets it.
-VALUES = {"number": "2", "color": "#fff", "object": "NODE_GRP", "span": "step", "clip": "A01", "text": "x",
-          "state": "amber", "step": "A01", "flag": "on"}
-
-
-def _row(word: str, conditions: dict, settings=None) -> dict:
-    """A cell row of *word* meeting *conditions* (a case's ``if``), with *settings* over them."""
-    row = {"word": word, "cells": True, "settings": {}, "issues": [], "warnings": []}
-    for key, wanted in (conditions or {}).items():
-        if key == "any":
+def _blocks() -> dict:
+    """``{word: its block's C# source}``: every builder the kit registers by a name of its own (no ``Of``: no block's
+    part) whose class is a block (``IManifestBlock``, ``TaskBlock``)."""
+    found = {}
+    for path in sorted((KIT / "Behaviors").glob("*.cs")):
+        source = path.read_text(encoding="utf-8-sig")
+        if not re.search(r"class \w+ : [^{]*\b(IManifestBlock|TaskBlock)\b", source):
             continue
-        value = "x" if wanted == "?" else str(wanted)
-        if key == "target":
-            row["assets"] = [value] if value else []
-        elif key in _CellReading.CELLS:
-            row[key] = value
-        elif value:
-            row["settings"][key] = value
-    row["settings"].update(settings or {})
-    return row
+        for mark in re.finditer(r'\[TaskBehavior\("(\w+)"(.*?)\)\]\s*(?=\[|internal|public)', source, re.S):
+            if "Of = " not in mark.group(2):
+                found[mark.group(1)] = source
+    return found
+
+
+def _settings_fields() -> dict:
+    """``{field: initial value}`` of the kit's settings (``TaskSettings``), each public field's."""
+    text = (KIT / "TaskSettings.cs").read_text(encoding="utf-8-sig")
+    fields = {name: "" for name in re.findall(r"public\s+[\w.\[\]]+\s+(\w+)\s*(?:=|;)", text)}
+    fields.update(dict(re.findall(r"public\s+[\w.\[\]]+\s+(\w+)\s*=\s*([^;]+);", text)))
+    return fields
+
+
+def _read_by(source: str) -> set:
+    """The names a block's source reads of its row as written: through ``Blocks`` (a literal, or a ``TaskKit.Fields``
+    name), and each name it hands on under the kit's."""
+    constants = _kit_constants()
+    names = set()
+    for argument in _READS.findall(source):
+        argument = argument.strip()
+        if argument.startswith('"'):
+            names.add(argument.strip('"'))
+        elif argument.startswith("TaskKit.Fields."):
+            names.add(constants.get(argument.rsplit(".", 1)[-1], argument))
+    for listed in re.findall(r"foreach\s*\(\s*string\s+\w+\s+in\s+new\[\]\s*\{([^}]*)\}", source):  # { "hold", "release" }
+        for literal in re.findall(r'"(\w+)"', listed):
+            names.add(literal)
+        for constant in re.findall(r"TaskKit\.Fields\.(\w+)", listed):
+            names.add(constants.get(constant, constant))
+    return names | {sheet for sheet, _ in _RENAMES.findall(source)}
 
 
 class SpecTestCase(UnityTkTestCase):
-    def test_every_word_of_the_templates_has_its_binding_and_no_other_word_does(self):
+    def test_every_word_of_the_templates_is_a_block_of_the_kit_and_no_other_name_is(self):
         declared = {w for name in ("interactive", "linear") for w in _actions(name) if w}
-        self.assertEqual(set(_words()), declared)
+        self.assertEqual(set(_blocks()), declared)
 
-    def test_every_setting_a_word_declares_is_carried_or_is_a_listed_gap(self):
-        words = _words()
+    def test_every_setting_a_word_declares_is_read_by_its_block_or_is_a_listed_gap(self):
+        blocks, held = _blocks(), set(_settings_fields())
         gaps = {}
         for word, declared in _actions("interactive").items():
-            missing = set(declared.get("settings") or {}) - _read_by(words[word]) - READ_BY_THE_READER.get(word, set())
+            # A setting the kit's settings hold by the sheet's own name is handed on as it is (Blocks.Kit).
+            read = _read_by(blocks[word]) | held | BOUND_BY_THE_READER
+            missing = set(declared.get("settings") or {}) - read
             if missing:
                 gaps[word] = missing
         self.assertEqual(gaps, NOT_CARRIED)
 
-    def test_a_setting_its_rows_case_does_not_read_is_said_never_dropped(self):
-        """Per case, not per word: a setting one case of a word read counted as read for every row of the word, so
-        ``trigger=near; hold=2`` lost its hold and a ``when`` on a button leaving the task was dropped, with nothing
-        said. Each case, given each setting of its word it does not read (at a value that keeps the row its case's),
-        warns. Added: 2026-11-26"""
-        reading, actions = ReadingSpec.load("interactive"), _actions("interactive")
-        reader = _CellReading(reading, DeliveryIndex(["NODE_GRP", "X"]), "warning: ", "unread", actions)
-        heads = {"action": "Action", "settings": "Settings", "to": "To", "label": "Label", "target": "Target"}
-        checked = 0
-        for word, cases in reading.words.items():
-            declared = actions[word].get("settings") or {}
-            for case in cases:
-                for name in set(declared) - _CellReading.reads(case) - READ_BY_THE_READER.get(word, set()):
-                    spec = declared[name]
-                    values = [c for c in spec.get("choices") or () if c != spec.get("default")] or [VALUES[spec.get("type", "text")]]
-                    for value in values:
-                        row = _row(word, case.get("if"), {name: value})
-                        siblings = [row] + ([_row(word, case["if"]["any"])] if "any" in (case.get("if") or {}) else [])
-                        if reader._case(row, siblings) is not case:
-                            continue  # the setting makes it another case's row, which reads it
-                        _, issues, _, _ = reader.read(row, siblings, heads, "A01")
-                        with self.subTest(word=word, case=case.get("if"), setting=name):
-                            self.assertTrue(any(i.startswith("warning: ") and " takes no %s," % name in i for _, i in issues), issues)
-                        checked += 1
-        self.assertGreater(checked, 10)
-
-    def test_a_binding_reads_only_what_its_word_declares(self):
+    def test_a_block_reads_only_what_its_word_declares(self):
         cells = {"target", "with", "clip", "members", "label", "to"}
-        for word, cases in _words().items():
+        for word, source in _blocks().items():
             declared = _actions("interactive")[word]
-            known = cells | set(declared.get("settings") or {}) | {"any"}
-            self.assertEqual(_read_by(cases) - known, set(), word)
+            with self.subTest(word=word):
+                self.assertEqual(_read_by(source) - cells - set(declared.get("settings") or {}), set())
 
-    def test_every_behavior_and_builder_setting_a_binding_names_is_the_kits(self):
-        sources = "\n".join(p.read_text(encoding="utf-8") for p in (KIT / "Behaviors").glob("*.cs"))
-        built = set(re.findall(r'\[TaskBehavior\("(\w+)"', sources))
-        settings = (KIT / "TaskSettings.cs").read_text(encoding="utf-8")
-        fields = {name: kind for kind, name in re.findall(r"public\s+([\w.\[\]]+)\s+(\w+)\s*(?:=|;)", settings)}
-        for word, cases in _words().items():
-            for case in cases:
-                for name in filter(None, (case.get("behavior"), case.get("brings"))):
-                    self.assertIn(name, built, f"{word}: no builder is registered as {name}")
-                for name in list(case.get("pass") or {}) + list(case.get("settings") or {}):
-                    self.assertIn(name, fields, f"{word}: the kit's settings hold no {name}")
-                for name, value in (case.get("settings") or {}).items():
-                    enum = KIT / f"{fields[name]}.cs"
-                    self.assertTrue(enum.is_file(), f"{word}: {name} is a {fields[name]}, which is no enum of the kit")
-                    self.assertRegex(enum.read_text(encoding="utf-8"), rf"\b{value}\b", f"{word}: {name} has no value {value}")
+    def test_a_kit_setting_a_word_passes_starts_at_the_words_default(self):
+        """A row that leaves a setting out builds as the word declares (the kit's field holds the default the template
+        names): the highlight's ``style`` default was changed to ``pulse`` in both and held by nothing. Added: 2026-11-28"""
+        initial, blocks, checked = _settings_fields(), _blocks(), 0
+        for word, declared in _actions("interactive").items():
+            renamed = dict(_RENAMES.findall(blocks[word]))
+            for sheet_name, spec in (declared.get("settings") or {}).items():
+                field = renamed.get(sheet_name, sheet_name)
+                default = (spec or {}).get("default")
+                if default is None or not initial.get(field):
+                    continue  # read by its block, not handed on; or a field no initial value is written for
+                value = initial[field].strip().rsplit(".", 1)[-1]  # HighlightStyle.Pulse, true, 0.4f, Fade.DefaultFalloff
+                value = KIT_CONSTANTS.get(value, value)
+                wanted = {"on": "true", "off": "false"}.get(str(default).lower(), str(default).lower())  # a flag's
+                with self.subTest(word=word, setting=sheet_name):
+                    self.assertEqual(value.lower().rstrip("f"), wanted, f"TaskSettings.{field} starts at {initial[field]}")
+                checked += 1
+        self.assertGreater(checked, 1)
 
 
 class StarterTestCase(UnityTkTestCase):

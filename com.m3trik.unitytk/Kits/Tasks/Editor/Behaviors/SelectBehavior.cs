@@ -13,8 +13,14 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="TaskKit.SelectedSignal"/>), and its step awaits that.
     /// </summary>
     [TaskBehavior("select", ActsOn = true, About = "Selecting the object completes its step.")]
-    internal sealed class SelectBehavior : IManifestBehavior
+    internal sealed class SelectBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            yield return new ManifestRow(step.id, Blocks.Kit(row, ""));
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
             => Rows.NeedTargets(action);
@@ -22,7 +28,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <inheritdoc/>
         public void Apply(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
         {
-            Rows.OneTool(action, step, scene, ctx);
             foreach (string path in action.targets)
             {
                 var node = scene.Node(path).gameObject;
@@ -31,6 +36,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 StepsActions.SignalOn(node, target, target == null ? null : target.onSelected, scene.Sequence(), TaskKit.SelectedSignal(scene, node), ctx);
                 StepsActions.Await(scene.Sequence(), step.id, TaskKit.SelectedSignal(scene, node), ctx);
             }
+            Rows.OneTool(action, step, scene, ctx);
         }
     }
 }

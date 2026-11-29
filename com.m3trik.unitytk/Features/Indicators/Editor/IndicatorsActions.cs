@@ -198,53 +198,132 @@ namespace M3trik.Unitytk.Indicators
         }
 
         /// <summary>
-        /// Give <paramref name="indicator"/> the look of the arrow it makes: its <paramref name="color"/> and its
-        /// <paramref name="size"/> (<see cref="Indicator.color"/>, <see cref="Indicator.size"/>). One with that look
-        /// gets nothing.
+        /// Give <paramref name="indicator"/> the look of the arrow it makes: its <paramref name="color"/>, its
+        /// <paramref name="size"/>, whether its dark outline is drawn and how long it takes to come and go
+        /// (<see cref="Indicator.color"/>, <see cref="Indicator.size"/>, <see cref="Indicator.outline"/>, <see cref="Indicator.ease"/>).
+        /// One with that look gets nothing.
         /// </summary>
         /// <param name="indicator">An indicator.</param>
         /// <param name="color">Its arrow's colour.</param>
         /// <param name="size">Its arrow's length, in metres (at least 0.01).</param>
+        /// <param name="outline">Draw its dark outline just behind it; false: the arrow alone.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="ease">How long its arrow takes to grow in and shrink back, in seconds (0: at once).</param>
+        /// <param name="flat">The arrow it makes is flat, turning to face the eyes (<see cref="Indicator.flat"/>); false: solid.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="indicator"/> is null.</exception>
-        public static bool SetStyle(Indicator indicator, Color color, float size, OpContext ctx = null)
+        public static bool SetStyle(Indicator indicator, Color color, float size, bool outline = true, OpContext ctx = null,
+                                    float ease = Indicator.DefaultEase, bool flat = true)
         {
             if (indicator == null) throw new ArgumentNullException(nameof(indicator), "name the indicator (a dry run that only planned it: pass its target and name)");
             size = Mathf.Max(0.01f, size);
-            if (indicator.color == color && Mathf.Approximately(indicator.size, size)) return false;
+            ease = Mathf.Max(0f, ease);
+            if (indicator.color == color && Mathf.Approximately(indicator.size, size) && indicator.outline == outline
+                && Mathf.Approximately(indicator.ease, ease) && indicator.flat == flat) return false;
             if (ctx != null && !ctx.ShouldChange(indicator, StyleAction)) return true;
             indicator.color = color;
             indicator.size = size;
+            indicator.outline = outline;
+            indicator.ease = ease;
+            indicator.flat = flat;
             ctx.Edited(indicator);
             return true;
         }
 
         /// <summary>
-        /// <see cref="SetStyle(Indicator, Color, float, OpContext)"/> on the indicator on <paramref name="target"/>'s child
+        /// <see cref="SetStyle(Indicator, Color, float, bool, OpContext)"/> on the indicator on <paramref name="target"/>'s child
         /// <paramref name="name"/>; where a dry run only planned it, the change its live run makes on a new one
-        /// (one whose look differs from <see cref="Indicator.DefaultColor"/>, <see cref="Indicator.DefaultSize"/>), planned once.
+        /// (one whose look differs from <see cref="Indicator.DefaultColor"/>, <see cref="Indicator.DefaultSize"/>, outlined), planned once.
         /// </summary>
         /// <param name="target">What it points at, a scene object.</param>
         /// <param name="name">Its child's name (<see cref="ChildName"/>, or the one <see cref="AddIndicator(GameObject, string, bool, bool, OpContext)"/> gave it).</param>
         /// <param name="color">Its arrow's colour.</param>
         /// <param name="size">Its arrow's length, in metres (at least 0.01).</param>
+        /// <param name="outline">Draw its dark outline just behind it; false: the arrow alone.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <param name="ease">How long its arrow takes to grow in and shrink back, in seconds (0: at once).</param>
+        /// <param name="flat">The arrow it makes is flat, turning to face the eyes (<see cref="Indicator.flat"/>); false: solid.</param>
         /// <returns>Whether it changed anything (or would, in a dry run); false where there is no indicator, nor one planned.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene.</exception>
-        public static bool SetStyle(GameObject target, string name, Color color, float size, OpContext ctx = null)
+        public static bool SetStyle(GameObject target, string name, Color color, float size, bool outline = true, OpContext ctx = null,
+                                    float ease = Indicator.DefaultEase, bool flat = true)
         {
             InScene(target, nameof(target), "name what it points at");
             Indicator indicator = Find(target, name);
-            if (indicator != null) return SetStyle(indicator, color, size, ctx);
+            if (indicator != null) return SetStyle(indicator, color, size, outline, ctx, ease, flat);
             string key = ChildKey(target, name);
             if (ctx == null || !ctx.DryRun || !ctx.Planned("create", key)) return false;
-            if (Indicator.DefaultColor == color && Mathf.Approximately(Indicator.DefaultSize, Mathf.Max(0.01f, size))) return false;
+            if (Indicator.DefaultColor == color && Mathf.Approximately(Indicator.DefaultSize, Mathf.Max(0.01f, size)) && outline
+                && Mathf.Approximately(Indicator.DefaultEase, Mathf.Max(0f, ease)) && flat) return false;
             return ctx.PlanChange(key, StyleAction);  // the live run's ask names the new indicator by its object's path
         }
 
-        const string StyleAction = "give its arrow its colour and size";
+        const string StyleAction = "give its arrow its color, size, outline, ease and shape";
+
+        /// <summary>
+        /// Give <paramref name="marker"/> the colour its ring glows (<see cref="Marker.color"/>): every cue's, as an arrow's
+        /// (<see cref="SetStyle(Indicator, Color, float, OpContext)"/>). One in that colour gets nothing.
+        /// </summary>
+        /// <param name="marker">A marker.</param>
+        /// <param name="color">Its ring's colour.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="marker"/> is null.</exception>
+        public static bool SetColor(Marker marker, Color color, OpContext ctx = null)
+        {
+            if (marker == null) throw new ArgumentNullException(nameof(marker), "name the marker (one a dry run only planned: pass where it marks)");
+            if (marker.color == color) return false;
+            if (ctx != null && !ctx.ShouldChange(marker, ColorAction)) return true;
+            marker.color = color;
+            ctx.Edited(marker);
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="SetColor(Marker, Color, OpContext)"/> on the marker at <paramref name="target"/>
+        /// (<see cref="AddMarker(GameObject, bool, bool, OpContext)"/>'s); where a dry run only planned it, the change its live
+        /// run makes on a new one (one whose colour differs from <see cref="Indicator.DefaultColor"/>), planned once.
+        /// </summary>
+        /// <param name="target">Where it marks, a scene object.</param>
+        /// <param name="color">Its ring's colour.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run); false where there is no marker, nor one planned.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene.</exception>
+        public static bool SetColor(GameObject target, Color color, OpContext ctx = null)
+        {
+            InScene(target, nameof(target), "name where it marks");
+            foreach (Transform child in target.transform)
+                if (child.name == MarkerName && child.TryGetComponent(out Marker existing)) return SetColor(existing, color, ctx);
+            return PlanColor(OpContextEdits.Key(target, typeof(Marker)), color, ctx);
+        }
+
+        /// <summary>
+        /// <see cref="SetColor(Marker, Color, OpContext)"/> on the marker a dry run planned on <paramref name="target"/>, an
+        /// object it only planned (<see cref="AddMarker(PlannedObject, OpContext)"/>): the change its live run makes, planned
+        /// once; nothing in a live run.
+        /// </summary>
+        /// <param name="target">The planned object it marks.</param>
+        /// <param name="color">Its ring's colour.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Whether it planned the change now.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+        public static bool SetColor(PlannedObject target, Color color, OpContext ctx = null)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target), "name the planned object it marks");
+            return PlanColor(OpContextEdits.Key(target, typeof(Marker)), color, ctx);
+        }
+
+        // A dry run's: the colour its live run gives the marker it plans under key (a change named by the marker's object, as
+        // the live run asks), where it differs from the one a new marker has.
+        static bool PlanColor(string key, Color color, OpContext ctx)
+        {
+            if (ctx == null || !ctx.DryRun || !ctx.Planned("create", key) || color == Indicator.DefaultColor) return false;
+            return ctx.PlanChange(key, ColorAction);
+        }
+
+        const string ColorAction = "give its ring its colour";
 
         /// <summary>
         /// Take away the indicator on <paramref name="target"/>'s child <paramref name="name"/>, with its child (one a

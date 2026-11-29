@@ -440,6 +440,12 @@ def main(argv=None) -> int:
     """The command line (the module docstring's usage); its exit code."""
     import argparse
 
+    # A failure's message may hold any character (a chip's arrow); a console or a
+    # redirect on Windows' own code page must still print the tally.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
     parser = argparse.ArgumentParser(description="Run UnityTk tests")
     parser.add_argument("modules", nargs="*", help="Specific test modules to run")
     parser.add_argument("--all", action="store_true", help="Run all available tests")

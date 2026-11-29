@@ -29,10 +29,17 @@ namespace M3trik.Unitytk.Manifests
         {
             /// <summary>The step it is in.</summary>
             public string step;
+            /// <summary>
+            /// The plan's row it assesses, as built: a block's part where its block made it (the row that stands for the
+            /// sheet's carries its chip; one made beside it, a ring, a pad, a span's end, carries none). Null for none.
+            /// </summary>
+            public SheetPlan.Shape.PlanAction action;
             /// <summary>Its place among the step's actions, from 0.</summary>
             public int index;
             /// <summary>Its behavior.</summary>
             public string behavior;
+            /// <summary>The part of its behavior it is built by, where its block made it so (a button's pause); empty: its own.</summary>
+            public string part = "";
             /// <summary>The row as the sheet writes it.</summary>
             public string text;
             /// <summary>The objects it acts on, as the sheet names them (those an edit left out aside).</summary>
@@ -47,6 +54,11 @@ namespace M3trik.Unitytk.Manifests
             public bool off;
             /// <summary>Added in this project: the sheet has no such row (<see cref="Manifest.edits"/>).</summary>
             public bool added;
+            /// <summary>
+            /// Made in this step by a block's row in another (<see cref="IManifestBlock.Expand"/>: a picture gone as the step its
+            /// <c>until</c> names starts): no row of this step's in the sheet, and no edit.
+            /// </summary>
+            public bool derived;
             /// <summary>Whether it can be built.</summary>
             public State state;
             /// <summary>Why it cannot be built, as a <see cref="ManifestStatus"/>; null when it can.</summary>
@@ -213,10 +225,14 @@ namespace M3trik.Unitytk.Manifests
             return false;
         }
 
-        /// <summary>How many warnings the actions carry (the plan's, and their builds' notes).</summary>
+        /// <summary>
+        /// How many warnings the window shows: the plan's on its rows, and every note a build said, of a row, of a step
+        /// itself (a spot no place was found for) or of what the steps share.
+        /// </summary>
         public int Warnings()
         {
-            int n = 0;
+            int n = shared.notes.Count;
+            foreach (Step step in steps) n += step.notes.Count;
             foreach (Row row in rows) n += row.warnings.Count + row.notes.Count;
             return n;
         }
@@ -267,32 +283,57 @@ namespace M3trik.Unitytk.Manifests
             public string Text()
             {
                 var parts = new List<string>();
-                if (create > 0) parts.Add($"builds {create} row(s)");
+                if (create > 0) parts.Add($"builds {Counted.Of(create, "row")}");
                 if (update > 0) parts.Add($"updates {update}");
-                if (shared > 0) parts.Add($"makes {shared} change(s) to what the steps share");
+                if (shared > 0) parts.Add($"makes {Counted.Of(shared, "change")} to what the steps share");
                 string does = parts.Count == 0 ? "Nothing to build" : "Build " + string.Join(", ", parts);
-                if (locked > 0) does += $"; {locked} step(s) locked";
-                if (needsYou > 0) does += $"; {needsYou} row(s) wait on a sheet or delivery fix";
+                if (locked > 0) does += $"; {Counted.Of(locked, "step")} locked";
+                if (needsYou > 0) does += $"; {Counted.Of(needsYou, "row")} wait{(needsYou == 1 ? "s" : "")} on a sheet or delivery fix";
                 return does + ".";
             }
         }
 
-        /// <summary>One line: the counts a run reports.</summary>
+        /// <summary>
+        /// One line: the counts a run reports, each row counted under its own status's word, as the window shows it: built
+        /// (here, as the sheet says), to build, to update where any are, needing a person, and, said where there are any,
+        /// built by the delivery (<see cref="ManifestStatus.Upstream"/>), turned off, and locked. Then what a build changes
+        /// that no row says, so the Build button's count is always accounted for: a step's own parts (its page, its sound)
+        /// where none of its rows is to build, and what the steps share where nothing else is. Then every warning shown.
+        /// </summary>
         public string Summary()
         {
-            int built = 0, toBuild = 0, needsYou = 0, locked = 0;
+            int built = 0, toBuild = 0, toUpdate = 0, needsYou = 0, locked = 0, upstream = 0, off = 0;
             foreach (Row row in rows)
             {
                 string status = row.Status;
                 if (ManifestStatus.NeedsYou(status)) needsYou++;
                 else if (status == ManifestStatus.Locked) locked++;
-                else if (status == ManifestStatus.Missing || status == ManifestStatus.Update) toBuild++;
+                else if (status == ManifestStatus.Missing) toBuild++;
+                else if (status == ManifestStatus.Update) toUpdate++;
+                else if (status == ManifestStatus.Upstream) upstream++;
+                else if (status == ManifestStatus.Off) off++;
                 else built++;
             }
-            string text = $"{steps.Count} steps, {rows.Count} rows: {built} built, {toBuild} to build, {needsYou} need you";
+            string text = $"{Counted.Of(steps.Count, "step")}, {Counted.Of(rows.Count, "row")}: {built} built, {toBuild} to build, " +
+                          (toUpdate > 0 ? $"{toUpdate} to update, " : "") + $"{needsYou} need{(needsYou == 1 ? "s" : "")} you";
+            if (upstream > 0) text += $", {upstream} in the delivery";
+            if (off > 0) text += $", {off} off";
             if (locked > 0) text += $", {locked} locked";
-            text += $"; {Warnings()} warning(s)";
-            if (planIssues.Count > 0) text += $"; {planIssues.Count} sheet issue(s)";
+            var own = new SortedDictionary<string, List<string>>(System.StringComparer.Ordinal);  // "to build" / "to update": the steps
+            foreach (Step step in steps)
+                if (!step.locked && !step.made && step.changes.Count > 0 && !step.rows.Exists(row => row.NeedsBuild))
+                {
+                    string word = step.parts.Count == 0 ? "to build" : "to update";
+                    if (!own.TryGetValue(word, out List<string> ids)) own[word] = ids = new List<string>();
+                    ids.Add(step.id);
+                }
+            foreach (KeyValuePair<string, List<string>> each in own)
+                text += $"; {(each.Value.Count <= 3 ? string.Join(", ", each.Value) : Counted.Of(each.Value.Count, "step"))} {each.Key} " +
+                        $"({(each.Value.Count == 1 ? "its" : "their")} own parts)";
+            if (own.Count == 0 && toBuild + toUpdate == 0 && !shared.made && shared.changes.Count > 0)
+                text += $"; what the steps share {(shared.parts.Count == 0 ? "to build" : "to update")}";
+            text += $"; {Counted.Of(Warnings(), "warning")}";
+            if (planIssues.Count > 0) text += $"; {Counted.Of(planIssues.Count, "sheet issue")}";
             return text;
         }
     }

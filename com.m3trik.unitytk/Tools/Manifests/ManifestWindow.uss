@@ -7,10 +7,37 @@
     height: 22px;
 }
 
+/* Under it, the plan in brief: its sheet and where it stands, when it was read, its size, its delivery and scene. */
 .manifest__source {
     margin-left: 4px;
-    opacity: 0.7;
+    color: var(--unitytk-quiet);
     white-space: normal;
+}
+
+/* The manifest field: red where what its plan is read from is gone or the plan will not load, sand where the sheet
+   changed since it was read (its tooltip says why); Read Again beside it while reading helps. */
+.manifest__pick--broken .unity-object-field__input { border-color: var(--unitytk-error-line); }
+.manifest__pick--broken .unity-object-field-display__label { color: var(--unitytk-error); }
+.manifest__pick--stale .unity-object-field__input { border-color: var(--unitytk-warn-line); }
+.manifest__pick--stale .unity-object-field-display__label { color: var(--unitytk-warn); }
+.manifest__reread { color: var(--unitytk-warn); -unity-font-style: bold; }
+
+/* The view row's menus share the row up to the search field (the Shot Manifest's combo boxes): name left, arrow right. */
+.manifest__view-menu {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding-left: 6px;
+    padding-right: 4px;
+}
+
+.manifest__view-menu-text,
+.manifest__view-menu-arrow {
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-left;
 }
 
 /* -- the table ---------------------------------------------------------------------------- */
@@ -162,10 +189,16 @@
 .manifest-chip--info { color: var(--unitytk-info); border-color: var(--unitytk-info-line); }
 .manifest-chip--warn { color: var(--unitytk-warn); border-color: var(--unitytk-warn-line); }
 .manifest-chip--error { color: var(--unitytk-error); border-color: var(--unitytk-error-line); }
-.manifest-chip--edit { color: var(--unitytk-edit); border-color: var(--unitytk-edit-line); }
 .manifest-chip--off { color: var(--unitytk-quiet); background-color: rgba(0, 0, 0, 0); }
 .manifest-chip--locked { color: var(--unitytk-quiet); }
 .manifest-chip--upstream { color: var(--unitytk-upstream); border-color: var(--unitytk-upstream-line); -unity-font-style: italic; }
+/* An edit (added here, values of its own, moved in the scene): its state's colour kept, a lavender edge (as Unity marks a
+   prefab override in the margin). No italic: on a chip italic is the delivery's, and the edge is a shape of its own. */
+.manifest-chip--edited { border-left-width: 3px; border-left-color: var(--unitytk-edit-line); }
+/* A text this project keeps over the sheet's (its Notes): the Shot Manifest's redline, italic in the edit colour. */
+.manifest-cell--edited { -unity-font-style: italic; color: var(--unitytk-edit); }
+.manifest-detail__notes--edited > .unity-base-field__input { -unity-font-style: italic; color: var(--unitytk-edit); }
+.manifest-detail__notes > .unity-label { min-width: 60px; }
 
 .manifest-chip--plus {
     padding: 0 5px;
@@ -182,7 +215,6 @@
 .manifest-status--warn { color: var(--unitytk-warn); }
 .manifest-status--info { color: var(--unitytk-info); }
 .manifest-status--valid { color: var(--unitytk-valid); }
-.manifest-status--edit { color: var(--unitytk-edit); }
 .manifest-status--locked { color: var(--unitytk-quiet); }
 .manifest-status--off { color: var(--unitytk-quiet); }
 
@@ -191,7 +223,6 @@
 .manifest-mark.manifest-status--warn { --unity-image-tint-color: var(--unitytk-warn); }
 .manifest-mark.manifest-status--info { --unity-image-tint-color: var(--unitytk-info); }
 .manifest-mark.manifest-status--valid { --unity-image-tint-color: var(--unitytk-valid); }
-.manifest-mark.manifest-status--edit { --unity-image-tint-color: var(--unitytk-edit); }
 .manifest-mark.manifest-status--locked { --unity-image-tint-color: var(--unitytk-quiet); }
 .manifest-mark.manifest-status--off { --unity-image-tint-color: var(--unitytk-quiet); }
 
@@ -238,7 +269,7 @@
 .manifest-behavior--warn { border-left-color: var(--unitytk-warn); }
 .manifest-behavior--info { border-left-color: var(--unitytk-info); }
 .manifest-behavior--valid { border-left-color: var(--unitytk-valid); }
-.manifest-behavior--edit { border-left-color: var(--unitytk-edit); }
+.manifest-detail__edit { -unity-font-style: italic; color: var(--unitytk-edit); }
 
 .manifest-behavior__name {
     -unity-font-style: bold;

@@ -86,6 +86,36 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(track.weight, Is.EqualTo(0f), "left as it was");
         }
 
+        // User 2026-11-27: "led indicator lights that flash on ALL the solenoids, and change color to indicate status";
+        // 2026-11-28: "an emissive flashing option ... with a flash intensity setting".
+        [Test]
+        public void A_state_switched_to_flashing_is_lit_at_its_intensity_the_first_half_of_each_cycle_and_dark_the_rest()
+        {
+            var material = _stage.Lit("lens_led", new LitSurface { emission = Color.white });
+            var model = _stage.Node("Board");
+            model.AddComponent<Animator>();
+            _stage.Renderer("Lens", model.transform, material);
+            var track = Track(model.transform, material, 1f);
+            track.color = MaterialColor.Encode(Color.white);
+            track.strength = 1f;
+            track.states.Add(new EmissionState { name = "off", tint = Color.white, weight = 0f });
+            track.states.Add(new EmissionState { name = "green", tint = new Color(0f, 1f, 0f), weight = 1f });
+
+            Assert.That(track.SetState("green", 1f), Is.True);
+            Assert.That((track.flash, track.flashIntensity), Is.EqualTo((1f, 1f)), "at the state's own light where none is asked");
+            Stage.AssertRgb(track.EmissionAt(0.25f), new Color(0f, 1f, 0f), "on: its first half");
+            Stage.AssertRgb(track.EmissionAt(0.75f), Color.black, "off: its second");
+            Stage.AssertRgb(track.EmissionAt(1.25f), new Color(0f, 1f, 0f), "on again: the next cycle");
+
+            Assert.That(track.SetState("green", 1f, 2f), Is.True);
+            Stage.AssertRgb(track.EmissionAt(0.25f), new Color(0f, 2f, 0f), "lit at its flash intensity: twice the state's light");
+            Stage.AssertRgb(track.EmissionAt(0.75f), Color.black, "and dark between");
+
+            Assert.That(track.SetState("green"), Is.True, "a state switched to steadily");
+            Assert.That(track.flash, Is.EqualTo(0f), "flashes no more");
+            Stage.AssertRgb(track.EmissionAt(0.75f), new Color(0f, 1f, 0f), "lit throughout, at the state's own light");
+        }
+
         [Test]
         public void A_fade_over_a_renderer_takes_the_tracks_emission_into_its_twin()
         {

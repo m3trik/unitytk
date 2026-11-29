@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using M3trik.Unitytk.Kernel;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -91,6 +92,46 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(renderer.sharedMaterial.GetShaderPassEnabled("ShadowCaster"), Is.True, "casting shadows again");
             Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), "the renderer's own setting untouched");
             Assert.That(renderer.HasPropertyBlock(), Is.False, "no property block, ever");
+        }
+
+        [Test]
+        public void A_shaped_see_through_wears_the_ghost_twin_graded_to_its_rim_over_its_box_and_an_even_one_the_blended_twin()
+        {
+            // The user, 2026-11-28: a ghost cleared in its middle, its edges "somewhat opaque", its inner geometry hidden.
+            var material = _stage.Lit("Door", new Color(0.8f, 0.1f, 0.1f, 1f));
+            var root = _stage.Node("Door");
+            root.transform.SetPositionAndRotation(new Vector3(1f, 2f, 3f), Quaternion.Euler(0f, 30f, 0f));
+            var fade = root.AddComponent<Fade>();
+            var renderer = _stage.Renderer("Slab", root.transform, material);
+            renderer.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");  // its box: its bounds
+            renderer.transform.localScale = new Vector3(0.6f, 1.8f, 0.04f);  // a door's own proportions
+
+            fade.alpha = 0.5f;
+            fade.Apply();
+            Material even = renderer.sharedMaterial;
+            Assert.That(even.shader.name, Is.EqualTo(material.shader.name), "an even see-through: its own shader");
+
+            fade.rim = Fade.RimFor(0.5f, 0.9f);
+            fade.inside = false;
+            fade.Apply();
+            Material shaped = renderer.sharedMaterial;
+            Assert.That(shaped.shader.name, Is.EqualTo(MaterialWriter.GhostOf(material.shader.name)), "shaped: its shader's ghost");
+            Assert.That(_stage.BaseColor(shaped).a, Is.EqualTo(0.5f).Within(1e-5f), "its middle's opacity, as an even one's");
+            Stage.AssertRgb(_stage.BaseColor(shaped), _stage.BaseColor(material), "its own colour");
+            Assert.That(shaped.GetFloat("_GhostRim"), Is.EqualTo(0.9f / 0.5f).Within(1e-4f), "its rim's opacity over its middle's");
+            Assert.That(shaped.GetFloat("_GhostDepth"), Is.EqualTo(1f), "its nearest surface alone");
+            Matrix4x4 space = shaped.GetMatrix("_GhostSpace");
+            Vector3 corner = renderer.transform.TransformPoint(new Vector3(0.5f, 0.5f, 0.5f));
+            Assert.That((space.MultiplyPoint3x4(corner) - Vector3.one).magnitude, Is.LessThan(1e-3f), "its box's corner at 1, 1, 1");
+            Assert.That(space.MultiplyPoint3x4(renderer.transform.position).magnitude, Is.LessThan(1e-3f), "its middle at 0");
+
+            root.transform.position += Vector3.right;
+            fade.Apply();
+            Assert.That(renderer.sharedMaterial.GetMatrix("_GhostSpace").MultiplyPoint3x4(renderer.transform.position).magnitude,
+                        Is.LessThan(1e-3f), "its box goes with it");
+            fade.alpha = 1f;
+            fade.Apply();
+            Assert.That(renderer.sharedMaterial, Is.SameAs(material), "at rest: its own, shared");
         }
 
         [Test]

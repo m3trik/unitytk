@@ -317,6 +317,18 @@ class CellSheetCheckTestCase(UnityTkTestCase):
         self.assertEqual([(i.severity, i.reason) for i in empty.items], [("error", "the sheet holds no step")])
         self.assertFalse(empty.passed)
 
+    def test_a_list_as_written_holds_an_item_a_line_a_comma_in_one_its_own(self):
+        """A one-line list with a comma was two items, so its check named an item no list held (the fold's review,
+        2026-11-29: the format writes a list an item a line; the comma rule is an old sentence's)."""
+        check = self._check(
+            "A01,List,Do it.,,,,,,,,,,,", ',,,,,list,,,,,"Open the lid, then close it",,,',
+            "A02,One,Done.,,,,,,,,,,,", ',,,,,check,,,,,"Open the lid, then close it",,,')
+        self.assertEqual(self._lines(check), [])
+        two = self._check(
+            "A01,List,Do it.,,,,,,,,,,,", ',,,,,list,,,,,"Lid\nDoor",,,',
+            "A02,One,Done.,,,,,,,,,,,", ",,,,,check,,,,,Door,,,")
+        self.assertEqual(self._lines(two), [], "an item a line")
+
     def test_a_sheet_with_no_notes_column_reads_and_a_missing_column_is_said_once(self):
         """A sheet in cells without its Notes column (which nothing reads) could not be read at all. Added: 2026-11-25"""
         check = self._check(
@@ -357,8 +369,23 @@ class CellSheetDeliveryCheckTestCase(UnityTkTestCase):
         ])  # the bolt's material is none the record names: Unity's build gives it the defaults, and says
         self.assertEqual([i.line() for i in self._check(*rows).items if "state" in i.reason], [], "no record: Unity's to say")
 
-    STEP = ("B01,Remove the bolt,Remove the bolt.,,,,,,,,,,,", ",,,,,teleport,CABINET,,,,,,where=VIEW_BACK,",
-            ",,,,,highlight,BOLT_GRP,,,,,,,", ",,,,,take,WRENCH_GRP,,,,,,,")
+    STEP = ("B01,Remove the bolt,Remove the bolt.,,,,,,,,,,,", ",,,,,travel,CABINET,,,,,,where=VIEW_BACK,",
+            ",,,,,highlight,BOLT_GRP,,,,,,,", ",,,,,grab,WRENCH_GRP,,,,,,,")
+
+    def test_a_name_of_an_objects_group_says_to_name_the_object_inside_it(self):
+        """A converted sheet named every object by its group (SCREWDRIVER_GRP), where the takes move and a hand
+        holds the object inside it (SCREWDRIVER). Added: 2026-11-27"""
+        sheet = os.path.join(self.create_temp_dir(), "cells.csv")
+        with open(sheet, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join((self.HEADER,) + self.STEP + (",,,,,use,BOLT_GRP,WRENCH_GRP,B01_1,,,,,",)) + "\n")
+        nodes = list(self.NODES) + ["TABLE|WRENCH_GRP|WRENCH", "TABLE|WRENCH_GRP|WRENCH|WRENCH_GEO"]
+        worn = {"TABLE|WRENCH_GRP|WRENCH|WRENCH_GEO": ["m"], "CABINET|BOLT_GRP|BOLT_GEO": ["m"]}
+        index = DeliveryIndex(nodes, ["B01_1"], "cabinet.fbx", moved={"B01_1": ("CABINET|BOLT_GRP",)}, worn=worn)
+        check = SheetCheck.run(sheet, index, mapping="interactive")
+        self.assertEqual([(i.row, i.column, i.severity, i.reason, i.fix) for i in check.items if "group of" in i.reason], [
+            (3, "Target", "warning", "WRENCH_GRP is the group of WRENCH, which is the object", "write WRENCH"),
+            (4, "With", "warning", "WRENCH_GRP is the group of WRENCH, which is the object", "write WRENCH"),
+        ], "BOLT_GRP has no node named BOLT inside: the group is the object")
 
     def test_a_take_that_moves_its_rows_target_is_its_rows_whatever_else_the_step_names(self):
         """The row's Target counted for nothing where another row named it too (its highlight), so the take
@@ -388,23 +415,23 @@ class CellSheetDeliveryCheckTestCase(UnityTkTestCase):
         ])  # a path's names are found as a name is (2026-11-26: a path's tail names a node)
 
     def test_a_tool_no_row_puts_in_hand_by_its_step_is_a_warning(self):
-        """``use BOLT_GRP`` with a wrench no ``take`` row gives the user read clean: the step could not be done.
+        """``use BOLT_GRP`` with a wrench no ``grab`` row gives the user read clean: the step could not be done.
         Added: 2026-11-25"""
-        rows = ("A01,Get it,Take the key.,,,,,,,,,,,", ",,,,,take,KEY_GRP,,,,,,,",
+        rows = ("A01,Get it,Take the key.,,,,,,,,,,,", ",,,,,grab,KEY_GRP,,,,,,,",
                 "B01,Remove the bolt,Remove the bolt.,,,,,,,,,,,", ",,,,,use,BOLT_GRP,WRENCH_GRP,B01_1,,,,,",
                 ",,,,,play,,,B01_2,LID_GRP,,,after=B01_1,")
         check = self._check(*rows)
         self.assertEqual([(i.step, i.row, i.column, i.severity, i.reason, i.fix) for i in check.items], [
             ("B01", 1, "With", "warning", "no row puts WRENCH_GRP in the user's hand by this step",
-             "add a take row for it, in this step or an earlier one"),
+             "add a grab row for it, in this step or an earlier one"),
         ])
         # Taken in an earlier step and kept, or taken in its own step (rows of a step are open together): in hand.
-        kept = self._check("A01,Get it,Take it.,,,,,,,,,,,", ",,,,,take,WRENCH_GRP,,,,,,,", *rows[2:])
+        kept = self._check("A01,Get it,Take it.,,,,,,,,,,,", ",,,,,grab,WRENCH_GRP,,,,,,,", *rows[2:])
         self.assertEqual([i.line() for i in kept.items], [])
-        same = self._check(rows[2], rows[3], ",,,,,take,WRENCH_GRP,,,,,,,", rows[4])
+        same = self._check(rows[2], rows[3], ",,,,,grab,WRENCH_GRP,,,,,,,", rows[4])
         self.assertEqual([i.line() for i in same.items], [])
         # Given back before the step that needs it: said.
-        back = self._check("A01,Get it,Take it.,,,,,,,,,,,", ",,,,,take,WRENCH_GRP,,,,,,,", ",,,,,return,WRENCH_GRP,,,,,,,", *rows[2:])
+        back = self._check("A01,Get it,Take it.,,,,,,,,,,,", ",,,,,grab,WRENCH_GRP,,,,,,,", ",,,,,return,WRENCH_GRP,,,,,,,", *rows[2:])
         self.assertEqual([i.reason for i in back.items], ["no row puts WRENCH_GRP in the user's hand by this step"])
 
 

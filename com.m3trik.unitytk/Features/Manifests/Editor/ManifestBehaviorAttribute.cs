@@ -43,6 +43,15 @@ namespace M3trik.Unitytk.Manifests
         public string[] ObjectSettings()
             => Settings == null ? Array.Empty<string>() : Array.FindAll(Settings, setting => !IsRowSetting(setting));
 
+        /// <summary>
+        /// The settings the manifest offers for every row of it (its kit's, kept in the manifest): its <see cref="Settings"/>
+        /// but its <see cref="Suffix"/>. A suffix setting is one the row's words read several ways (<c>Marker · hide</c>, a
+        /// button that pauses at its start), set case by case by the sheet's reader: a value for every row would turn each row
+        /// its words leave at the usual way, so it is set on a row or one object alone.
+        /// </summary>
+        public string[] KitSettings()
+            => Settings == null ? Array.Empty<string>() : Array.FindAll(Settings, setting => Suffix == null || Array.IndexOf(Suffix, setting) < 0);
+
         /// <summary>Whether <paramref name="setting"/> is its rows' as a whole (<see cref="RowSettings"/>), never one object's.</summary>
         /// <param name="setting">A setting's name.</param>
         public bool IsRowSetting(string setting) => RowSettings != null && Array.IndexOf(RowSettings, setting) >= 0;
@@ -89,6 +98,20 @@ namespace M3trik.Unitytk.Manifests
         /// behavior read several ways: <c>Pause · start</c>, <c>Marker · hide</c>), by name. Null: none.
         /// </summary>
         public string[] Suffix { get; set; }
+
+        /// <summary>
+        /// The names it was kept under before it was renamed: a manifest saved with one reads as this one as it loads
+        /// (<see cref="ManifestBehaviors.Current"/>). Never a name a plan or a sheet may use: a plan is read again instead.
+        /// </summary>
+        public string[] Former { get; set; }
+
+        /// <summary>
+        /// The building block this is a part of: one of that block's mechanisms, which builds a row the plan names the
+        /// block (<c>PlanAction.behavior</c>) and this part (<c>PlanAction.part</c>). Listed, switched off, saved and
+        /// offered as its block, never by its own name (<see cref="ManifestBehaviors.Names"/>); a manifest saved with
+        /// its name reads it as its block's (<see cref="ManifestBehaviors.Current"/>). Null: a block, or a step's own.
+        /// </summary>
+        public string Of { get; set; }
 
         /// <summary>
         /// The behavior this one is a way of setting, when several are (<c>fade_in</c> and <c>fade_out</c> are

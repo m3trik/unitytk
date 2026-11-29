@@ -219,6 +219,38 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
+        public void A_shaped_fade_is_its_own_and_a_dry_run_prepares_its_shaped_twin_as_its_live_run_does()
+        {
+            // Added 2026-11-28: a ghost graded to its rim asks for a twin an even fade does not, before a dry run has made it.
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            string path = Folder + "/Shed Twins.asset";
+            void Run(OpContext ctx)
+            {
+                RenderEffectsActions.AddFadeTo(_door, 0.2f, ctx: ctx, rim: 0.25f, falloff: 0.6f, inside: false);
+                RenderEffectsActions.AddFadeTo(_door, 1f, ctx: ctx);
+                RenderEffectsActions.AddFadeTo(_door, 1f, ctx: ctx, rim: 0.25f, falloff: 0.6f, inside: false);
+                RenderEffectsActions.PrepareMaterials(_model, path, ctx);
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))),
+                        "the plan is the run, the shaped twin with it");
+            FadeTo[] fades = _door.GetComponents<FadeTo>();
+            Assert.That(fades.Length, Is.EqualTo(3), "an even fade to 1 and a shaped one are two");
+            Assert.That(fades.Count(f => f.Shaped), Is.EqualTo(2));
+            var table = AssetDatabase.LoadAssetAtPath<MaterialTwins>(path);
+            Assert.That(table.twins.Select(t => t.state), Is.EquivalentTo(new[] { TwinState.Blended, TwinState.Blended | TwinState.Shaped }),
+                        "an even see-through's twin and a shaped one's");
+            Assert.That(table.twins.Single(t => (t.state & TwinState.Shaped) != 0).template.shader.name, Does.StartWith(MaterialWriter.GhostPrefix),
+                        "held by the table, so a player build keeps its shader");
+            var again = new OpContext(dryRun: true);
+            Run(again);
+            Assert.That(again.Changes, Is.Empty, "a second run plans nothing");
+        }
+
+        [Test]
         public void A_table_already_at_the_path_is_added_to_and_given_to_new_effects_never_a_second_beside_it()
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
@@ -322,6 +354,27 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Stage.AssertRgb(_stage.Emission(lens.sharedMaterial), new Color(2f, 1f, 0f), "white x amber x strength 2");
             var refused = Assert.Throws<ArgumentException>(() => RenderEffectsActions.AddStateSwitch(track, "blue"));
             Assert.That(refused.Message, Does.Contain("off, amber"), "its states named");
+
+            EmissionStateSwitch flashing = RenderEffectsActions.AddStateSwitch(track, "amber", flash: 0.8f, flashIntensity: 1.5f);
+            Assert.That(flashing, Is.Not.SameAs(amber), "a flashing amber is a switch of its own");
+            Assert.That((flashing.flash, flashing.flashIntensity), Is.EqualTo((0.8f, 1.5f)));
+            Assert.That(RenderEffectsActions.AddStateSwitch(track, "amber", flash: 0.8f, flashIntensity: 1.5f), Is.SameAs(flashing),
+                        "once per state and flash");
+            Assert.That(RenderEffectsActions.AddStateSwitch(track, "amber", flash: 0.8f, flashIntensity: 2f), Is.Not.SameAs(flashing),
+                        "a brighter flash is a switch of its own");
+            Assert.That(flashing.Switch(), Is.True);
+            Assert.That((track.flash, track.flashIntensity), Is.EqualTo((0.8f, 1.5f)), "the track flashes as it says");
+            Assert.That(amber.Switch(), Is.True);
+            Assert.That(track.flash, Is.EqualTo(0f), "steady again");
+        }
+
+        [Test]
+        public void A_fade_to_see_through_rests_shown()
+        {
+            // Added 2026-11-27: a ghost's fade to 0.25 made its Fade rest at 0.75, the part see-through before its step.
+            FadeTo ghost = RenderEffectsActions.AddFadeTo(_door, FadeTo.GhostAlpha);
+            Assert.That(ghost.alpha, Is.EqualTo(FadeTo.GhostAlpha));
+            Assert.That(_door.GetComponent<Fade>().alpha, Is.EqualTo(1f), "shown, as authored, until its step");
         }
 
         [Test]
@@ -344,6 +397,83 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             {
                 UnityEngine.Object.DestroyImmediate(twin);
             }
+        }
+
+        // A mark outlines a large part with a shader of the package's own, which a player build keeps only where a scene
+        // references it: a highlight made to mark, or set to, holds it, one made before the outline included.
+        [Test]
+        public void A_marking_highlight_holds_its_outlines_shader_so_a_player_build_keeps_it()
+        {
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, halo: true);
+            Assert.That(glow.outlineShader, Is.Not.Null, "made to mark: it holds the outline's shader");
+            Assert.That(glow.outlineShader.name, Is.EqualTo(HighlightOutline.ShaderName));
+            glow.outlineShader = null;  // one made before the outline was
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity), Is.True, "its mark as asked, its shader not held");
+            Assert.That(glow.outlineShader, Is.Not.Null, "held now");
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity), Is.False, "a second build changes nothing");
+        }
+
+        // A ring's dark edge is made with its highlight, so a dry run plans what its live run makes, and set on one made before.
+        [Test]
+        public void A_rings_edge_is_made_with_its_highlight_and_set_on_one_made_before()
+        {
+            Highlight made = RenderEffectsActions.AddHighlight(_door, true, halo: true);
+            Assert.That(made.ringEdge, Is.False, "made plain by default");
+            UnityEngine.Object.DestroyImmediate(made);
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, halo: true, ringEdge: true);
+            Assert.That(glow.ringEdge, Is.True, "made with it");
+            Assert.That(RenderEffectsActions.SetRingEdge(glow, true), Is.False, "one so already gets nothing");
+            Assert.That(RenderEffectsActions.SetRingEdge(glow, false), Is.True);
+            Assert.That(glow.ringEdge, Is.False);
+            var plan = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.SetRingEdge(glow, true, plan), Is.True, "planned");
+            Assert.That(glow.ringEdge, Is.False, "a dry run changes nothing");
+        }
+
+        // A pulse count is made with its highlight, so a dry run plans what its live run makes with nothing set after it, and
+        // set on one made before; a look carries its own, given as its step enables it.
+        [Test]
+        public void A_pulse_count_is_made_with_its_highlight_set_on_one_made_before_and_carried_by_a_look()
+        {
+            Highlight made = RenderEffectsActions.AddHighlight(_door, true);
+            Assert.That(made.pulseCount, Is.EqualTo(-1), "as long as it is on by default, the effect recipe's");
+            UnityEngine.Object.DestroyImmediate(made);
+            var plan = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.AddHighlight(_door, true, ctx: plan, pulseCount: 2), Is.Null, "planned");
+            Assert.That(plan.Changes.Count(), Is.EqualTo(1), "one highlight planned, its count with it");
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, pulseCount: 2);
+            Assert.That(glow.pulseCount, Is.EqualTo(2), "made with it");
+            Assert.That(RenderEffectsActions.SetPulses(glow, 2), Is.False, "one so already gets nothing");
+            Assert.That(RenderEffectsActions.SetPulses(glow, -7), Is.True);
+            Assert.That(glow.pulseCount, Is.EqualTo(-1), "below -1 is -1");
+            Assert.That(RenderEffectsActions.SetPulses(glow, 1, new OpContext(dryRun: true)), Is.True, "planned");
+            Assert.That(glow.pulseCount, Is.EqualTo(-1), "a dry run changes nothing");
+            HighlightLook look = RenderEffectsActions.AddLook(_door, false, MarkShape.Auto, glow.color, pulseCount: 3);
+            Assert.That(RenderEffectsActions.AddLook(_door, false, MarkShape.Auto, glow.color, pulseCount: 3), Is.SameAs(look), "once per look");
+            Assert.That(RenderEffectsActions.AddLook(_door, false, MarkShape.Auto, glow.color), Is.Not.SameAs(look), "another count, another look");
+            Assert.That(look.Apply(), Is.True);
+            Assert.That(glow.pulseCount, Is.EqualTo(3), "the look's count, from its step's start");
+        }
+
+        // A mark's shape is its author's (by size, a ring, an outline): made with its highlight, so a dry run plans what its
+        // live run makes with nothing set after it, and set on one made before.
+        [Test]
+        public void A_marks_shape_is_made_with_its_highlight_and_set_on_one_made_before()
+        {
+            Highlight made = RenderEffectsActions.AddHighlight(_door, true, halo: true);
+            Assert.That(made.shape, Is.EqualTo(MarkShape.Auto), "by size by default, as before");
+            UnityEngine.Object.DestroyImmediate(made);
+            var plan = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.AddHighlight(_door, true, ctx: plan, halo: true, shape: MarkShape.Ring), Is.Null, "planned");
+            Assert.That(plan.Changes.Count(), Is.EqualTo(1), "one highlight planned");
+            Assert.That(_door.GetComponent<Highlight>() == null, Is.True, "a dry run makes nothing");
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true, halo: true, shape: MarkShape.Ring);
+            Assert.That(glow.shape, Is.EqualTo(MarkShape.Ring), "made with it");
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity, shape: MarkShape.Ring), Is.False, "one so already gets nothing");
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity, shape: MarkShape.Outline), Is.True);
+            Assert.That(glow.shape, Is.EqualTo(MarkShape.Outline));
+            Assert.That(RenderEffectsActions.SetMark(glow, true, glow.pulseFloor, glow.intensity, new OpContext(dryRun: true), MarkShape.Ring), Is.True, "planned");
+            Assert.That(glow.shape, Is.EqualTo(MarkShape.Outline), "a dry run changes nothing");
         }
     }
 }

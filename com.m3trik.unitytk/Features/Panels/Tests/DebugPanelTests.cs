@@ -62,6 +62,41 @@ namespace M3trik.Unitytk.Panels.Tests
             Assert.That(_panel.Commands, Is.Empty, "taken away with their owner");
         }
 
+        // The user (2026-11-28): "where is our optional debug window panel? lets improve that and bring it back. the hotkey
+        // for toggling off it should be visible in the panel."
+        [Test]
+        public void Its_key_hides_it_and_shows_it_again_and_its_card_names_the_key()
+        {
+            Assert.That(_panel.toggleKey, Is.EqualTo(KeyCode.F1));
+            Assert.That(_panel.Heading, Does.Contain("F1"), "the card says which key hides it");
+            Assert.That(_panel.Shown, Is.True, "shown as it comes up");
+            var keys = new Keys();
+            WindowKeys.UseKeys(keys);
+            try
+            {
+                Assert.That(WindowKeys.Pressed(KeyCode.F1), Is.False);
+                keys.down = KeyCode.F1;
+                Assert.That(WindowKeys.Pressed(KeyCode.F1) && !WindowKeys.Pressed(KeyCode.F2), "the key read through what was registered");
+                Assert.That(WindowKeys.Pressed(KeyCode.None), Is.False, "no key: never pressed");
+                _panel.Show(false);
+                Assert.That(_panel.Shown, Is.False, "hidden whole");
+                _panel.Show(true);
+                Assert.That(_panel.Shown, Is.True);
+                _panel.toggleKey = KeyCode.None;
+                Assert.That(_panel.Heading, Is.EqualTo(_panel.title), "no key: its title alone");
+            }
+            finally
+            {
+                WindowKeys.UseKeys(null);
+            }
+        }
+
+        sealed class Keys : IKeyInput
+        {
+            public KeyCode down = KeyCode.None;
+            public bool Pressed(KeyCode key) => key == down;
+        }
+
         [Test]
         public void A_release_build_shows_it_only_where_asked_and_a_drag_keeps_within_its_limits()
         {
