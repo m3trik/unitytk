@@ -1314,7 +1314,9 @@ namespace M3trik.Unitytk.Manifests
             if (manifest == null || type == null) throw new ArgumentNullException(manifest == null ? nameof(manifest) : nameof(type));
             ScriptableObject kit = manifest.Settings(type);
             ScriptableObject copy = kit != null ? UnityEngine.Object.Instantiate(kit) : ScriptableObject.CreateInstance(type);
-            copy.hideFlags = HideFlags.HideAndDontSave;
+            // A working copy: hidden, never saved, and editable. HideAndDontSave holds NotEditable too, under which every
+            // field a front end binds to the copy draws disabled (a person could open an object's settings and change none).
+            copy.hideFlags = HideFlags.HideAndDontSave & ~HideFlags.NotEditable;
             Manifest.Tune own = string.IsNullOrEmpty(behavior) ? null : manifest.TuneOf("", "", ManifestBehaviors.FamilyOf(behavior));
             if (own != null) ManifestValues.WriteAll(copy, own.values);
             return copy;
