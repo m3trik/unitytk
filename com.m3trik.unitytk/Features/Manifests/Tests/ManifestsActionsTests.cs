@@ -329,6 +329,37 @@ namespace M3trik.Unitytk.Manifests.Tests
         }
 
         [Test]
+        public void A_settings_copy_handed_to_a_front_end_to_edit_can_be_edited()
+        {
+            // REGRESSION (2026-11-30): the copies were made HideAndDontSave, which holds NotEditable, so every field the
+            // Manifest window bound to one (a chip's Settings > For 'X'..., a family's own value of a shared setting) drew
+            // disabled: a person could open an object's settings and change none of them. Found recording the window: a
+            // click on a setting's box ticked nothing.
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            var kit = ScriptableObject.CreateInstance<TestSettings>();
+            ScriptableObject own = null, family = null;
+            try
+            {
+                manifest.settings.Add(kit);
+                own = ManifestsActions.OwnSettings(manifest, typeof(TestSettings), "S01", "B");
+                family = ManifestsActions.FamilySettings(manifest, typeof(TestSettings), "test_part");
+                foreach (ScriptableObject copy in new[] { own, family })
+                {
+                    Assert.That(new SerializedObject(copy).FindProperty("size").editable, Is.True, "a field bound to it takes an edit");
+                    Assert.That(copy.hideFlags & HideFlags.DontSave, Is.EqualTo(HideFlags.DontSave), "still a working copy: never saved");
+                    Assert.That(EditorUtility.IsPersistent(copy), Is.False);
+                }
+            }
+            finally
+            {
+                if (own != null) Object.DestroyImmediate(own);
+                if (family != null) Object.DestroyImmediate(family);
+                Object.DestroyImmediate(manifest);
+                Object.DestroyImmediate(kit);
+            }
+        }
+
+        [Test]
         public void Two_rows_of_one_behavior_on_one_object_are_edited_apart_by_their_place_in_the_step()
         {
             // A marker shown then hidden in one step: one behavior, two rows on one line; an edit or a value is one row's.

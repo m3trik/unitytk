@@ -50,7 +50,7 @@ declared, optional extension the others ignore.
    + ▸ Install package from git URL**, then
 
    ```
-   https://github.com/m3trik/unitytk.git?path=/com.m3trik.unitytk#v0.7.0
+   https://github.com/m3trik/unitytk.git?path=/com.m3trik.unitytk#v<version>
    ```
 
    That adds one line to the project's `Packages/manifest.json`, naming a version;

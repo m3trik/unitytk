@@ -32,8 +32,8 @@ So what is off in a built scene is the sheet's (a row to change), a setting's (a
 3. **Assess.** The table shows every step with its rows and where each stands in the open scene. Nothing is changed.
 4. **Build.** The delivery is placed, every row that can be built is built, and the scene is saved as the manifest's (the first Build of a manifest just made makes its scene, beside its plan, and builds there, never in whatever scene is open). Adjust what a build placed, change the sheet, re-export the delivery: stage again and Build again. A build changes only what differs, and keeps what a person adjusted. **An update is one click in the window**: where the sheet, its settings or its delivery changed since the plan was read, **Build** asks whether to build the updated sheet (read again first: step 1's command for this manifest, run from the window, what it staged imported) or the one loaded; **Don't ask again** keeps the answer, and the **≡** menu's *When the Sheet Changed* sets it back. Build stays on while the sheet changed, even with nothing left in the plan as read. **Read the Sheet Again** (the notice that the sheet changed, or the **≡** menu) reads it without building. Reading needs the Python automation on the machine, as step 1 does; where it cannot be run the window says why, offers the command to copy, and builds nothing.
 
-![Build: the delivery placed and every row built, a row's cards, Select framing its part](images/unity_manifest_build.gif)
-*Build places the delivery and builds every row: a check down the table, a row's cards with what each of its behaviors built, Select framing the latch's target in the Scene view, and a scroll back to the door it opens.*
+![Build: the delivery placed, lit by its own lightmaps, every row built; then a behavior's settings changed for one part from its chip](images/unity_manifest_build.gif)
+*Build places the delivery, which arrives lit by the lightmaps baked where it was made, and builds every row: a check down the table. Then a behavior is edited where it shows: the screwdriver's Highlight chip opens its menu (off here or everywhere, what it built, its settings, what the sheet gives it), **Settings > For 'SCREWDRIVER'...** opens that part's own values, Highlight Neutral is ticked, the chip is edged as an edit, and Build (1) builds that one row again.*
 
 **One task, however its inputs change.** A task is its settings file: staged, it names the folder, the plan (`<settings>.plan.json`), the manifest beside it and the objects its build makes in the scene (`Task (<settings>)`, `Placard (<settings>)`...). Everything the settings file points at is a version of the task, so an update is the same manifest built again, never a new one:
 
@@ -53,7 +53,7 @@ To try it with no sheet of your own: the [Tasks sample](tasks.md#the-sample-task
 `Tools > unitytk > Manifest` is the launchpad for a sheet-built scene, and it shares its layout and its words with the Shot Manifest, so a person who knows one reads the other. It shows the manifest it last showed in this project (kept with the project's user settings), and the open scene's own manifest (the one whose scene it is) as it opens and when another scene is opened.
 
 ![Assess on a staged plan: each step's objects, each behavior a chip in its state's color](images/unity_manifest_assess.gif)
-*The window on a plan staged from a sheet and its delivery: Assess, Expand > All, every row not built yet, the fades teal (keyed into the delivery's takes in Maya), and Build counting five steps.*
+*The window alone, on a plan staged from a sheet and its delivery (nothing is in the scene yet): Assess, Expand > All, every row not built yet, the fades teal (keyed into the delivery's takes in Maya), and Build counting five steps.*
 
 | Part | Holds |
 |:---|:---|
