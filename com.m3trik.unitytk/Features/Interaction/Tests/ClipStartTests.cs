@@ -29,17 +29,21 @@ namespace M3trik.Unitytk.Interaction.Tests
             Object.DestroyImmediate(_root);
         }
 
+        // What switching it on runs in a player: Edit Mode calls no OnEnable of a component that runs in players alone.
+        static void SwitchOn(ClipStart start)
+            => typeof(ClipStart).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(start, null);
+
         [Test]
         public void Switched_on_it_plays_its_clip_with_nothing_selected()
         {
             var node = new GameObject("Start Close");
             node.transform.SetParent(_root.transform);
             var start = node.AddComponent<ClipStart>();
-            start.Begin();  // what switching it on does, in a player
+            SwitchOn(start);
             Assert.That(_player.IsPlaying("Close"), Is.False, "with no player or clip it plays nothing");
             start.player = _player;
             start.clip = "Close";
-            start.Begin();
+            SwitchOn(start);
             Assert.That(_player.IsPlaying("Close"), "its clip plays by itself");
         }
     }

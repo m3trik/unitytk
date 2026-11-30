@@ -415,6 +415,83 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(first.shadowCastingMode, Is.EqualTo(ShadowCastingMode.ShadowsOnly), "a change made since is left as it is");
         }
 
+        // A bound set holds its rules' fields as the lights and the environment are held: a change a person makes to one
+        // meanwhile is that renderer's own (a save writes it; the set gives it back as it lets go), and the set takes it
+        // again as it binds. Keeping a mapped renderer's shadows is the set's switch (Shadows Off), never one renderer's.
+        [Test]
+        public void A_change_made_to_a_held_renderer_is_its_own_which_a_save_writes_and_the_set_holds_again_once_saved()
+        {
+            LightmapSet set = Room("Room", out Renderer first, out Renderer second, out _);
+            set.gameObject.SetActive(true);
+            foreach (Renderer held in new[] { first, second })
+                held.shadowCastingMode = ShadowCastingMode.ShadowsOnly;  // a person's, while the set holds them (the file is read by its first)
+            Scene scene = SceneManager.GetActiveScene();
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            string path = Folder + "/Held.unity";
+
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            Assert.That(Saved(path, 23, "m_CastShadows"), Is.EqualTo(((int)ShadowCastingMode.ShadowsOnly).ToString()), "the renderer's own, as the person set it");
+            Assert.That((first.shadowCastingMode, first.receiveShadows), Is.EqualTo((ShadowCastingMode.Off, false)), "bound again: the set holds it again");
+            set.enabled = false;
+            Assert.That((first.shadowCastingMode, first.receiveShadows), Is.EqualTo((ShadowCastingMode.ShadowsOnly, true)), "letting go, it gives the person's back");
+        }
+
+        // Unity keeps the open scenes as play mode starts, to put them back as it ends: a set still bound then left its rules'
+        // edits in them as the scene's own (a renderer out of shadows, a light off), and bound again over them it found
+        // nothing to give back.
+        [Test]
+        public void As_play_mode_starts_every_set_gives_its_binding_back_and_binds_again_once_it_has_started()
+        {
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.type = LightType.Point;
+            lamp.range = 2f;
+            LightmapSet set = Room("Room", out Renderer first, out _, out _);
+            set.lightsOff = true;
+            set.gameObject.SetActive(true);
+            Assert.That((lamp.enabled, first.shadowCastingMode), Is.EqualTo((false, ShadowCastingMode.Off)), "premise: both rules hold");
+
+            LightmapOwner.OnPlayMode(PlayModeStateChange.ExitingEditMode);
+            Assert.That((lamp.enabled, first.shadowCastingMode, first.receiveShadows), Is.EqualTo((true, ShadowCastingMode.On, true)),
+                        "the scene as Unity keeps it: its own");
+            LightmapOwner.OnPlayMode(PlayModeStateChange.EnteredPlayMode);
+            Assert.That(set.Bound, Is.True, "bound again, where play mode loaded nothing again");
+            Assert.That((lamp.enabled, first.shadowCastingMode), Is.EqualTo((false, ShadowCastingMode.Off)));
+            LightmapOwner.OnPlayMode(PlayModeStateChange.EnteredEditMode);
+            Assert.That(set.Bound, Is.True, "nothing given back: nothing to take again");
+        }
+
+        // Two sets that held one renderer (or one light): the second found it held already and took nothing, so the first
+        // gave it its own back as it let go while the second still bound it.
+        [Test]
+        public void A_renderer_or_a_light_two_sets_hold_stays_held_until_the_last_of_them_lets_go()
+        {
+            foreach (bool firstGoesFirst in new[] { true, false })
+            {
+                LightmapSet one = Room("One", out Renderer shared, out _, out _);
+                LightmapSet two = Room("Two", out _, out _, out _);
+                shared.transform.position = new Vector3(20f, 0f, 0f);
+                var lamp = new GameObject("Lamp").AddComponent<Light>();  // reaches the shared renderer alone
+                lamp.type = LightType.Point;
+                lamp.range = 2f;
+                lamp.transform.position = shared.transform.position;
+                two.receivers.Add(new LightmapSet.Receiver { renderer = shared, map = 0 });
+                one.lightsOff = two.lightsOff = true;
+                one.gameObject.SetActive(true);
+                two.gameObject.SetActive(true);
+                Assert.That((lamp.enabled, shared.shadowCastingMode), Is.EqualTo((false, ShadowCastingMode.Off)), "premise: held");
+
+                (firstGoesFirst ? one : two).enabled = false;
+                Assert.That((lamp.enabled, shared.shadowCastingMode, shared.receiveShadows), Is.EqualTo((false, ShadowCastingMode.Off, false)),
+                            $"the {(firstGoesFirst ? "second" : "first")} set still holds them");
+                (firstGoesFirst ? two : one).enabled = false;
+                Assert.That((lamp.enabled, shared.shadowCastingMode, shared.receiveShadows), Is.EqualTo((true, ShadowCastingMode.On, true)),
+                            "the last to let go gives them their own back");
+                Object.DestroyImmediate(one.gameObject);
+                Object.DestroyImmediate(two.gameObject);
+                Object.DestroyImmediate(lamp.gameObject);
+            }
+        }
+
         [Test]
         public void A_saved_scene_holds_nothing_its_binding_changed_and_it_binds_again_once_saved()
         {

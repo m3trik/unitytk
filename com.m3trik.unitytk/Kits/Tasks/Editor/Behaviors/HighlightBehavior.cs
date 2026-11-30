@@ -48,7 +48,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         }
 
         /// <summary>
-        /// The colour a highlight by <paramref name="own"/> glows: its colour, as given, for a mark around the part (a ring, a
+        /// The color a highlight by <paramref name="own"/> glows: its color, as given, for a mark around the part (a ring, a
         /// border); for a part that glows on its own surfaces, at the share of it a full highlight is added at
         /// (<see cref="TaskSettings.highlightStrength"/>: whole by default, as the DCC tool keys a highlight).
         /// </summary>
@@ -97,7 +97,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             return true;
         }
 
-        /// <summary>Whether the plan's highlight rows that mark <paramref name="node"/> give it more than one look (its mark, its colour, its pulses).</summary>
+        /// <summary>Whether the plan's highlight rows that mark <paramref name="node"/> give it more than one look (its mark, its color, its pulses).</summary>
         /// <param name="scene">The delivery, its plan and settings.</param>
         /// <param name="node">A marked object (<see cref="Marks"/>).</param>
         internal static bool LooksDiffer(ManifestScene scene, GameObject node)
@@ -106,7 +106,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             return looks.Skip(1).Any(look => look != looks[0]);
         }
 
-        // Each highlight row that marks node, with its look (its mark, colour, ring size, neutral base and pulse count), in plan order.
+        // Each highlight row that marks node, with its look (its mark, color, ring size, neutral base and pulse count), in plan order.
         static IEnumerable<(SheetPlan.Shape.PlanAction action, HighlightMark mark, Color color, float ringSize, bool neutral, int pulses)> Looks(ManifestScene scene, GameObject node)
         {
             if (scene.Plan == null || scene.Plan.steps == null) yield break;

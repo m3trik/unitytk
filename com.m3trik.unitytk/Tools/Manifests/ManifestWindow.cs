@@ -96,6 +96,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         ScrollView _detail;
         ToolbarSearchField _search;
         Button _build, _assess;
+        string _buildTip = "", _rereadTip = "";  // Build's and Read Again's words as their state says, their keys added at each hover
 
         /// <summary>Open the manifest window.</summary>
         [MenuItem("Tools/unitytk/Manifest")]
@@ -906,6 +907,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             // Read Again, left of the field it brings up to date: shown only while the sheet changed since it was read, or
             // its plan will not load and reading it again may mend it (ShowSource).
             _reread = new ToolbarButton(ReadAgain) { name = "reread", text = "↻ Read Again" };
+            ToolShortcuts.Name(_reread, ManifestShortcuts.ReadId, () => _rereadTip);
             _reread.AddToClassList("manifest__reread");
             _reread.style.display = DisplayStyle.None;
             source.Add(_reread);
@@ -1026,11 +1028,12 @@ namespace M3trik.Unitytk.Tools.Manifests
             export.clicked += () => ExportMenu(export);
             footer.Add(export);
             const string assessTip = "Check every row against the open scene: what is built, what a build would change, what waits on a person. Changes nothing.";
-            _assess = new Button(Assess) { name = "assess", text = "Assess", tooltip = ToolShortcuts.Tip(assessTip, ManifestShortcuts.AssessId) };
-            // Its key as it is bound now, each time it is hovered: a person may change it in Unity's Shortcut Manager.
-            _assess.RegisterCallback<MouseEnterEvent>(_ => _assess.tooltip = ToolShortcuts.Tip(assessTip, ManifestShortcuts.AssessId));
+            _assess = new Button(Assess) { name = "assess", text = "Assess" };
+            // Each button's key as it is bound now, each time it is hovered: a person may change it in Unity's Shortcut Manager.
+            ToolShortcuts.Name(_assess, ManifestShortcuts.AssessId, () => assessTip);
             footer.Add(_assess);
             _build = new Button(() => Build()) { name = "build", text = "Build" };
+            ToolShortcuts.Name(_build, ManifestShortcuts.BuildId, () => _buildTip);
             _build.AddToClassList("manifest__build");
             footer.Add(_build);
             _body.Add(footer);
@@ -1079,7 +1082,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 menu.Toggle($"Build These Behaviors/{ManifestLines.BehaviorLabel(ManifestBehaviors.FamilyOf(behavior))}", !IsOff(behavior),
                             on => SetOff(behavior, !on), AboutFamily(behavior), IsOff(behavior) ? "off" : "");
             }
-            menu.Item("Options/Shortcuts…", () => ToolShortcuts.OpenManager(),
+            menu.Item("Options/Shortcuts…", () => { if (!ToolShortcuts.OpenManager()) ShowNotification(new GUIContent(ToolShortcuts.ManagerUnopened)); },
                       tooltip: $"Change this window's keys in Unity's Shortcut Manager: they are listed under {ManifestShortcuts.Prefix.TrimEnd('/')}.",
                       hint: ToolShortcuts.Key(ManifestShortcuts.BuildId));
             menu.Toggle("Options/Assess as the Scene Changes", AutoAssess, on => AutoAssess = on);
@@ -1604,8 +1607,9 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (_reread != null)
             {
                 _reread.style.display = state.reread ? DisplayStyle.Flex : DisplayStyle.None;
-                _reread.tooltip = ToolShortcuts.Tip("Read the manifest's sheet, its settings file and its delivery again and stage them here, as its " +
-                                                    "command does in a terminal. Then Build.", ManifestShortcuts.ReadId) + $"\n\n{state.why}";
+                _rereadTip = "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its " +
+                             $"command does in a terminal. Then Build.\n\n{state.why}";
+                _reread.tooltip = ToolShortcuts.Tip(_rereadTip, ManifestShortcuts.ReadId);
             }
             if (_source != null)
             {
@@ -1926,7 +1930,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 foreach (Change change in _assessed.shared.changes.Take(6))
                     why.Append('\n').Append("• ").Append(change.kind).Append(' ').Append(change.target)
                        .Append(string.IsNullOrEmpty(change.action) ? "" : $": {change.action}");
-            _build.tooltip = ToolShortcuts.Tip(why.ToString(), ManifestShortcuts.BuildId);
+            _buildTip = why.ToString();
+            _build.tooltip = ToolShortcuts.Tip(_buildTip, ManifestShortcuts.BuildId);
         }
 
         // -- the detail: the selected line's words, issues, parts and what a build would do --------

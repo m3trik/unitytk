@@ -1607,6 +1607,21 @@ namespace M3trik.Unitytk.Manifests
             return added;
         }
 
+        /// <summary>
+        /// <paramref name="row"/>'s chip once the row fields <paramref name="tune"/> keeps for it are over the sheet's (the take
+        /// it plays, its label, where it goes): the plan's own chip where the tune changes none of them, else the chip
+        /// <see cref="SheetWords.Chip"/> says of the row as it builds. Empty for a row that carries no chip (a part's, an old
+        /// sentence sheet's); the plan's for a behavior no sheet word declares, whose chip has no other reading.
+        /// </summary>
+        /// <param name="row">The sheet's row, as the plan holds it.</param>
+        /// <param name="tune">The values an object (or the row) keeps of its own (<see cref="Manifest.TuneOf"/>); null for none.</param>
+        public static string ChipOf(SheetPlan.Shape.PlanAction row, Manifest.Tune tune)
+        {
+            string chip = row?.chip ?? "";
+            if (chip.Length == 0 || tune?.fields == null || tune.fields.Count == 0 || SheetWords.Of(row.behavior ?? "") == null) return chip;
+            return SheetWords.Chip(row.behavior, row.settings, Cells(Tuned(row, tune)));
+        }
+
         // The cells of a row its chip reads (SheetWords.Chip): the take it plays, its label, where it goes and each cell a child
         // of its block fills.
         static IDictionary<string, object> Cells(SheetPlan.Shape.PlanAction row)

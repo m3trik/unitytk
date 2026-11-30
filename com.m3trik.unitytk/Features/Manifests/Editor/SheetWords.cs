@@ -31,7 +31,8 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>
         /// A row as a chip says it (pythontk's <c>ManifestActions.chip</c>): its block, the take it plays where its Clip names
-        /// one, then each child its settings make, in the block's order and between commas, then its label and where it goes
+        /// one (a word that plays none, whose Clip only times its row, names none: <see cref="SheetWord.Take"/>), then each
+        /// child its settings make, in the block's order and between commas, then its label and where it goes
         /// (<c>Use A01_1</c>, <c>Use A07 hold</c>, <c>Ghost opacity, framed</c>, <c>Button 'YES' → B05</c>).
         /// </summary>
         /// <param name="word">The row's block.</param>
@@ -42,7 +43,7 @@ namespace M3trik.Unitytk.Manifests
             var parts = new List<string>();
             if (!string.IsNullOrEmpty(word)) parts.Add(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(word.Replace('_', ' ')));
             Dictionary<string, string> filled = Texts(cells);
-            if (filled.TryGetValue("clip", out string clip) && clip.Length > 0) parts.Add(clip);
+            if (filled.TryGetValue("clip", out string clip) && clip.Length > 0 && Of(word ?? "")?.Take == true) parts.Add(clip);
             var named = ChildrenOf(word, settings, cells).FindAll(c => c.Settings.Count > 0 && !string.IsNullOrEmpty(c.Name)).ConvertAll(c => c.Name);
             if (named.Count > 0) parts.Add(string.Join(", ", named));
             if (filled.TryGetValue("label", out string label) && label.Length > 0) parts.Add($"'{label}'");

@@ -296,7 +296,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         [Tooltip("How far behind the task's first viewpoint a desktop rig just made starts, in metres, so its marker shows ahead " +
                  "on the floor, inside the view (nearer than about 3 m it lies under the view's lower edge). Unused where the first " +
-                 "step has a Travel row: the user starts on that row's viewpoint, which is moved in the scene.")]
+                 "step has a Travel row that goes as the step starts: the user starts on that row's viewpoint, which is moved in the scene.")]
         [Min(0f)]
         public float startBack = 3.5f;
 

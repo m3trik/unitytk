@@ -19,15 +19,21 @@ namespace M3trik.Unitytk.Tools.Manifests
         internal const string ReadId = Prefix + "Read the Sheet Again";
 
         [Shortcut(AssessId, typeof(ManifestWindow), KeyCode.F5)]
-        static void Assess(ShortcutArguments args) => (args.context as ManifestWindow)?.Assess();
+        static void Assess(ShortcutArguments args) => On(args, window => window.Assess());
 
         [Shortcut(BuildId, typeof(ManifestWindow), KeyCode.Return, ShortcutModifiers.Action)]
-        static void Build(ShortcutArguments args) => (args.context as ManifestWindow)?.Build();
+        static void Build(ShortcutArguments args) => On(args, window => window.Build());
 
         [Shortcut(NewSceneId, typeof(ManifestWindow), KeyCode.Return, ShortcutModifiers.Action | ShortcutModifiers.Shift)]
-        static void NewScene(ShortcutArguments args) => (args.context as ManifestWindow)?.AskReset();
+        static void NewScene(ShortcutArguments args) => On(args, window => window.AskReset());
 
         [Shortcut(ReadId, typeof(ManifestWindow), KeyCode.R, ShortcutModifiers.Action | ShortcutModifiers.Shift)]
-        static void Read(ShortcutArguments args) => (args.context as ManifestWindow)?.ReadAgain();
+        static void Read(ShortcutArguments args) => On(args, window => window.ReadAgain());
+
+        // The window a key was pressed in, acted on; nothing where it is gone (Unity's own null: never ?. on an Object).
+        static void On(ShortcutArguments args, System.Action<ManifestWindow> act)
+        {
+            if (args.context is ManifestWindow window && window != null) act(window);
+        }
     }
 }

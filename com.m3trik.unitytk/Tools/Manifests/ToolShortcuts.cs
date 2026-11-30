@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.ShortcutManagement;
+using UnityEngine.UIElements;
 
 namespace M3trik.Unitytk.Tools.Manifests
 {
@@ -42,8 +43,24 @@ namespace M3trik.Unitytk.Tools.Manifests
             return line < 0 ? $"{text} ({key})" : text.Insert(line, $" ({key})");
         }
 
+        /// <summary>
+        /// Keep <paramref name="control"/>'s tooltip naming the key <paramref name="id"/> is bound to as it is hovered (a person
+        /// may rebind it while the window is open): <paramref name="text"/> says the control's words now, which may follow its state.
+        /// </summary>
+        /// <param name="control">A button the shortcut does the work of.</param>
+        /// <param name="id">The shortcut's ID.</param>
+        /// <param name="text">What its tooltip says, read at each hover.</param>
+        internal static void Name(VisualElement control, string id, Func<string> text)
+        {
+            control.tooltip = Tip(text(), id);
+            control.RegisterCallback<MouseEnterEvent>(_ => control.tooltip = Tip(text(), id));
+        }
+
+        /// <summary>What a window says where <see cref="OpenManager"/> found no menu to open the manager by.</summary>
+        internal const string ManagerUnopened = "Unity's Shortcut Manager did not open: open it from Edit > Shortcuts (Unity > Shortcuts on macOS).";
+
         /// <summary>Open Unity's Shortcut Manager, where a key is changed.</summary>
-        /// <returns>Whether it opened.</returns>
+        /// <returns>Whether it opened: false where this editor has no such menu (the caller says <see cref="ManagerUnopened"/>).</returns>
         internal static bool OpenManager()
             => EditorApplication.ExecuteMenuItem("Edit/Shortcuts...") || EditorApplication.ExecuteMenuItem("Unity/Shortcuts...");
     }

@@ -1361,6 +1361,10 @@ namespace M3trik.Unitytk.Manifests.Tests
             // build in a new scene. A build adds what its manifest outlines, and no manifest outlines Unity's default objects.
             Assert.That(Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None).Select(l => l.name), Is.Empty,
                         "the new scene is made empty: no default light");
+            // Nor a default camera (the user chose an empty scene): a kit that plays makes the view it plays in (the Tasks
+            // kit's rig), and this manifest's kit plays nothing.
+            Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None).Select(c => c.name), Is.Empty,
+                        "no default camera");
             var again = new OpContext(dryRun: true);
             Assert.That(ManifestsActions.Build(manifest, again), Is.Not.Null, "and builds again by the same reference");
             Assert.That(again.Issues.Select(i => i.message), Has.None.Contains("the manifest"), "its plan is read, as before the reset");

@@ -71,6 +71,29 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             }
         }
 
+        // A chip names the take its row plays (pythontk's chip, carried in the plan): a take given in this project names the
+        // project's, where the plan's own chip still named the sheet's.
+        [Test]
+        public void A_row_given_a_take_of_its_own_names_that_take_on_its_chip()
+        {
+            const string rows =
+                "{\"version\": 4, \"steps\": [{\"id\": \"D09\", \"actions\": [" +
+                "{\"behavior\": \"play\", \"text\": \"D09 plays by itself\", \"clip\": \"D09\", \"chip\": \"Play D09\"}]}]}";
+            SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
+            Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null).Single()).Single().label, Is.EqualTo("Play D09"), "premise: the sheet's take");
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                Assert.That(ManifestsActions.SetRowField(manifest, "D09", "", "play", "clip", "D10", row: 0), Is.True);
+                var chip = ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single()).Single();
+                Assert.That((chip.label, chip.edited), Is.EqualTo(("Play D10", true)), "the take it plays here, marked as an edit");
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
         [Test]
         public void A_plan_is_a_line_a_step_and_a_line_each_object_with_no_status_until_it_is_assessed()
         {
@@ -360,6 +383,12 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 (row.added, row.action) = (true, added);
                 Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, Assessed(plan, row)).Single().rows.Single()).Select(c => c.label),
                             Is.EqualTo(new[] { "Ghost shell" }), "and after one");
+
+                // A take added here, given its take (the row field a row added here needs): its chip names it.
+                var play = new Manifest.Edit { step = "S01", target = "", behavior = "play", add = true };
+                manifest.edits.Add(play);
+                Assert.That(ManifestsActions.SetRowField(manifest, "S01", "", "play", "clip", "S01_2"), Is.True);
+                Assert.That(ManifestsActions.Added(manifest, play).chip, Is.EqualTo("Play S01_2"));
             }
             finally
             {

@@ -13,7 +13,8 @@ namespace M3trik.Unitytk.Lightmaps
     /// takes every set's bindings down first (it bakes the scene as it is), and once a
     /// bake ends -- completed or cancelled -- or a clear changes a scene's owner, every
     /// set binds or stands down again. Around every save of a scene each bound set gives its
-    /// binding back itself, through the kernel's one save hook (<see cref="Kernel.ISaveSuspended"/>).
+    /// binding back itself, through the kernel's one save hook (<see cref="Kernel.ISaveSuspended"/>), and so does every set
+    /// as play mode starts (<see cref="OnPlayMode"/>).
     /// A player build marks each scene a bake owns (<see cref="OnProcessScene"/>,
     /// <see cref="LightmapBakeMark"/>), since a player has no Lighting Data Asset to ask.
     /// </summary>
@@ -39,6 +40,25 @@ namespace M3trik.Unitytk.Lightmaps
             Lightmapping.bakeCancelled += RefreshAll;
             Lightmapping.lightingDataCleared += RefreshAll;
             Lightmapping.lightingDataAssetCleared += RefreshAll;
+            EditorApplication.playModeStateChanged += OnPlayMode;
+        }
+
+        /// <summary>
+        /// As play mode starts, every bound set gives back what a save would not write (<see cref="Kernel.ISaveSuspended"/>):
+        /// Unity keeps the open scenes as they stand then, to put them back as play mode ends, so a set still bound would
+        /// leave a light it switched off, or a renderer it took out of shadows, in them as the scene's own, and, binding
+        /// again over it, find nothing to give back. Each binds again as play mode enables it; one play mode did not load
+        /// again (Enter Play Mode Options) binds again once play mode has started, and once edit mode is back.
+        /// </summary>
+        internal static void OnPlayMode(PlayModeStateChange change)
+        {
+            bool giveBack = change == PlayModeStateChange.ExitingEditMode;
+            if (!giveBack && change != PlayModeStateChange.EnteredPlayMode && change != PlayModeStateChange.EnteredEditMode) return;
+            foreach (LightmapSet set in Object.FindObjectsByType<LightmapSet>(FindObjectsSortMode.None))
+            {
+                if (giveBack) ((Kernel.ISaveSuspended)set).Suspend();
+                else ((Kernel.ISaveSuspended)set).Resume();
+            }
         }
 
         /// <summary>
