@@ -1,6 +1,8 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-11-29 -- 0.11.0: the pythontk floor is 0.27.1 (`pyproject.toml`; `unitytk/__init__.py`; `com.m3trik.unitytk/package.json`).** The sheet reader embeds pythontk's chips, and 0.27.0's join them with spaces and name ghost's even child otherwise.
+  - Test(s): the release's full suites and strict receipt.
 - **2026-11-29 -- Docs and comments say what the Manifest does (`docs/manifest.md`; `Features/Manifests/Editor/ManifestsActions.cs`, `SheetWords.g.cs`; `Tools/Manifests/ManifestLines.cs`).** The guide is in American spelling throughout (color, gray); `Written`'s comment is back above it (it sat over `Added`); `Chipped` no longer says a row added here carries no chip, which it does for a block's row; ghost's `opacity` child title follows pythontk's ("At the opacity the row gives").
   - Test(s): `check_csharp.py unitytk` OK; `sync_unity_contracts.py --check` in sync.
 - **2026-11-29 -- Changed: a baked surface casts and receives no realtime shadow, by default (`Features/Lightmaps/Runtime/LightmapSet.cs` new `shadowsOff`; `README.md`; `docs/manifest.md`).** USER 11-29: "We can make no shadows on for lightmapped objects default." The maps hold the room's shadows already, so a light's shadow on a mapped surface was a second one. While a set binds, the renderers its maps light have shadow casting off and receive none (**Shadows Off**, on by default, a set made before included); each gets its own back as the set releases, as the switch is turned off and around every save, and one a person changed since is left as they set it. What no map lights (a door that moves, a tool) keeps its shadows.
