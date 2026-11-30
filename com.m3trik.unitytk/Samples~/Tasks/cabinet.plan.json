@@ -135,7 +135,7 @@
         {
           "behavior": "use",
           "part": "",
-          "chip": "Use",
+          "chip": "Use A01_1",
           "text": "Selecting LATCH_UPPER_GRP with KEY_GRP in hand plays A01_1",
           "targets": [
             "CABINET|CABINET_LATCHES_GRP|LATCH_UPPER_GRP"
@@ -157,7 +157,7 @@
         {
           "behavior": "use",
           "part": "",
-          "chip": "Use",
+          "chip": "Use A01_2",
           "text": "Selecting LATCH_LOWER_GRP with KEY_GRP in hand plays A01_2",
           "targets": [
             "CABINET|CABINET_LATCHES_GRP|LATCH_LOWER_GRP"
@@ -224,7 +224,7 @@
         {
           "behavior": "use",
           "part": "",
-          "chip": "Use",
+          "chip": "Use A02",
           "text": "Selecting DOOR_GRP plays A02",
           "targets": [
             "CABINET|DOOR_GRP"
@@ -325,7 +325,7 @@
         {
           "behavior": "use",
           "part": "",
-          "chip": "Use",
+          "chip": "Use B01_1",
           "text": "Selecting BOLT_GRP with WRENCH_GRP in hand plays B01_1",
           "targets": [
             "CABINET|BOLT_GRP"
@@ -347,7 +347,7 @@
         {
           "behavior": "play",
           "part": "",
-          "chip": "Play after",
+          "chip": "Play B01_2 after",
           "text": "B01_2 plays by itself after B01_1",
           "targets": [],
           "clip": "B01_2",

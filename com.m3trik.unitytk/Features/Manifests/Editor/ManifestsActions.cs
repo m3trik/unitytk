@@ -1584,7 +1584,73 @@ namespace M3trik.Unitytk.Manifests
         static SheetPlan.Shape.Payload Effective(SheetPlan.Shape.Payload plan, Manifest manifest, Dictionary<string, Origin> origins)
             => Expand(Edited(plan, manifest, origins), origins);
 
-        // An added row's Settings, as written (Manifest.Edit.settings); an empty list for none.
+        /// <summary>
+        /// The row <paramref name="edit"/> adds (<see cref="Manifest.Edit.add"/>), as it builds: its settings, the object's own
+        /// fields and, for a block's row, the chip a sheet's row of it carries (the child its settings make, its Label and To:
+        /// <see cref="SheetWords.Chip"/>).
+        /// </summary>
+        /// <param name="manifest">The manifest that holds <paramref name="edit"/>.</param>
+        /// <param name="edit">An edit that adds a row.</param>
+        public static SheetPlan.Shape.PlanAction Added(Manifest manifest, Manifest.Edit edit)
+        {
+            bool own = string.IsNullOrEmpty(edit.target);
+            string leaf = own ? edit.step : edit.target.Substring(edit.target.LastIndexOf('|') + 1);
+            var added = Tuned(new SheetPlan.Shape.PlanAction
+            {
+                behavior = edit.behavior,
+                part = edit.part ?? "",
+                settings = Written(edit.settings),
+                targets = own ? new List<string>() : new List<string> { edit.target },
+                text = $"{edit.behavior} {leaf} (added in this project)",
+            }, manifest?.TuneOf(edit.step, edit.target ?? "", edit.behavior));
+            if (string.IsNullOrEmpty(edit.part)) added.chip = SheetWords.Chip(edit.behavior, ChipSettings(added), Cells(added));
+            return added;
+        }
+
+        /// <summary>
+        /// <paramref name="row"/>'s chip once the row fields <paramref name="tune"/> keeps for it are over the sheet's (the take
+        /// it plays, its label, where it goes): the plan's own chip where the tune changes none of them, else the chip
+        /// <see cref="SheetWords.Chip"/> says of the row as it builds. Empty for a row that carries no chip (a part's, an old
+        /// sentence sheet's); the plan's for a behavior no sheet word declares, whose chip has no other reading.
+        /// </summary>
+        /// <param name="row">The sheet's row, as the plan holds it.</param>
+        /// <param name="tune">The values an object (or the row) keeps of its own (<see cref="Manifest.TuneOf"/>); null for none.</param>
+        public static string ChipOf(SheetPlan.Shape.PlanAction row, Manifest.Tune tune)
+        {
+            string chip = row?.chip ?? "";
+            if (chip.Length == 0 || tune?.fields == null || tune.fields.Count == 0 || SheetWords.Of(row.behavior ?? "") == null) return chip;
+            SheetPlan.Shape.PlanAction tuned = Tuned(row, tune);
+            return SheetWords.Chip(row.behavior, ChipSettings(tuned), Cells(tuned));
+        }
+
+        // The settings of a row its chip reads: the sheet's, each setting a child of its block keys on given by a row field of
+        // the same name where the row has one (a play row's after, given in the window, is a field the kit reads where the
+        // sheet writes a setting).
+        static IDictionary<string, object> ChipSettings(SheetPlan.Shape.PlanAction row)
+        {
+            var settings = new Dictionary<string, object>(StringComparer.Ordinal);
+            if (row.settings != null)
+                foreach (var pair in row.settings) settings[pair.Key] = pair.Value;
+            foreach (SheetChild child in SheetWords.Of(row.behavior ?? "")?.Children ?? Array.Empty<SheetChild>())
+                foreach (var (setting, _) in child.Settings)
+                    if (row.Field(setting) is string value && value.Length > 0) settings[setting] = value;
+            return settings;
+        }
+
+        // The cells of a row its chip reads (SheetWords.Chip): the take it plays, its label, where it goes and each cell a child
+        // of its block fills.
+        static IDictionary<string, object> Cells(SheetPlan.Shape.PlanAction row)
+        {
+            var cells = new Dictionary<string, object>(StringComparer.Ordinal);
+            var names = new List<string> { "clip", "label", "to" };
+            foreach (SheetChild child in SheetWords.Of(row.behavior ?? "")?.Children ?? Array.Empty<SheetChild>())
+                foreach (var (cell, _) in child.Cells) names.Add(cell);
+            foreach (string name in names)
+                if (row.Field(name) is string value) cells[name] = value;
+            return cells;
+        }
+
+        // An added row's Settings, as written (Manifest.Edit.settings); empty for none.
         static IDictionary<string, object> Written(List<Manifest.Value> values)
         {
             var settings = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -1743,16 +1809,7 @@ namespace M3trik.Unitytk.Manifests
                         bool own = string.IsNullOrEmpty(edit.target);
                         if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.Keyed) && (own ? a.targets == null || a.targets.Count == 0
                                                                                       : a.targets != null && a.targets.Contains(edit.target)))) continue;
-                        string leaf = own ? step.id : edit.target.Substring(edit.target.LastIndexOf('|') + 1);
-                        made.actions.Add(Tuned(new SheetPlan.Shape.PlanAction
-                        {
-                            behavior = edit.behavior,
-                            part = edit.part ?? "",
-                            chip = string.IsNullOrEmpty(edit.part) ? edit.behavior : "",
-                            settings = Written(edit.settings),
-                            targets = own ? new List<string>() : new List<string> { edit.target },
-                            text = $"{edit.behavior} {leaf} (added in this project)",
-                        }, manifest.TuneOf(step.id, edit.target ?? "", edit.behavior)));
+                        made.actions.Add(Added(manifest, edit));
                         origin.rows.Add((-1, true, new List<string>(), false));
                     }
                 built.steps.Add(made);
@@ -2382,7 +2439,10 @@ namespace M3trik.Unitytk.Manifests
             manifest.hideFlags = flags | HideFlags.DontUnloadUnusedAsset;
             try
             {
-                EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+                // Empty: a build adds what its manifest outlines, and Unity's default camera and sun are no part of that (the
+                // sun lit a baked delivery a second time and cast shadows over it). A kit makes what its rows need (a user's
+                // camera), a delivery brings its lighting, and a light of a person's own is theirs to add.
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
             finally
             {

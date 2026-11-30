@@ -71,6 +71,32 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             }
         }
 
+        // A chip names the take its row plays (pythontk's chip, carried in the plan): a take given in this project names the
+        // project's, where the plan's own chip still named the sheet's.
+        [Test]
+        public void A_row_given_a_take_of_its_own_names_that_take_on_its_chip()
+        {
+            const string rows =
+                "{\"version\": 4, \"steps\": [{\"id\": \"D09\", \"actions\": [" +
+                "{\"behavior\": \"play\", \"text\": \"D09 plays by itself\", \"clip\": \"D09\", \"chip\": \"Play D09\"}]}]}";
+            SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
+            Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null).Single()).Single().label, Is.EqualTo("Play D09"), "premise: the sheet's take");
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                Assert.That(ManifestsActions.SetRowField(manifest, "D09", "", "play", "clip", "D10", row: 0), Is.True);
+                var chip = ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single()).Single();
+                Assert.That((chip.label, chip.edited), Is.EqualTo(("Play D10", true)), "the take it plays here, marked as an edit");
+                // The take it follows, given here: a row field the kit reads where the sheet writes a setting (its after).
+                Assert.That(ManifestsActions.SetRowField(manifest, "D09", "", "play", "after", "D08", row: 0), Is.True);
+                Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single()).Single().label, Is.EqualTo("Play D10 after"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
         [Test]
         public void A_plan_is_a_line_a_step_and_a_line_each_object_with_no_status_until_it_is_assessed()
         {
@@ -327,6 +353,52 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(ManifestLines.Clip("Button 'The terminal board lights' ?", 0), Is.EqualTo("Button 'The terminal board lights' ?"), "Full: whole");
             Assert.That(ManifestWindow.ChipLabelLengths.Select(l => l.length), Is.EqualTo(new[] { 10, 14, 24, 0 }));
             Assert.That(ManifestWindow.Chips(step, 3).First().label, Is.EqualTo("Button at start 'Wa…' → next"), "the window's length, on every chip");
+        }
+
+        [Test]
+        public void A_row_added_here_says_the_children_it_is_as_pythontks_chip_says_a_sheets_row()
+        {
+            // Fixed: 2026-11-29 -- a child added with + said its block alone ("Ghost") where the Shot Manifest named the child.
+            // The maintainer (2026-11-29): a row that is several children names each, between commas. SheetWords.Chip says a row
+            // added here as pythontk's ManifestActions.chip says a sheet's: held to what pythontk says of each child of every
+            // word, each two and every child that can stand together (the contract's cases).
+            System.Collections.Generic.Dictionary<string, object> Of((string, string)[] pairs) => pairs.ToDictionary(p => p.Item1, p => (object)p.Item2);
+            Assert.That(SheetWords.ChipCases.Select(c => c.chip), Does.Contain("Ghost opacity, framed, shell, lasting").And.Contain("Travel after next, ring"));
+            foreach (var (word, settings, cells, chip) in SheetWords.ChipCases)
+                Assert.That(SheetWords.Chip(word, Of(settings), Of(cells)), Is.EqualTo(chip), $"{word} {string.Join("; ", settings)}");
+
+            // A ghost's shell, as + adds it (a ready-made child: its block with the child's settings).
+            var plan = SheetPlan.Read("{\"version\": 4, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"actions\": []}]}", "test", out _);
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                var ghost = new Manifest.Edit
+                {
+                    step = "S01", target = "BOX|LID", behavior = "ghost", add = true,
+                    settings = { new Manifest.Value { name = "inside", value = "off" } },
+                };
+                manifest.edits.Add(ghost);
+                SheetPlan.Shape.PlanAction added = ManifestsActions.Added(manifest, ghost);
+                Assert.That(added.chip, Is.EqualTo("Ghost shell"));
+                Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single().rows.Single()).Select(c => c.label),
+                            Is.EqualTo(new[] { "Ghost shell" }), "before an assessment");
+                ManifestAssessment.Row row = Row("ghost", added.text, -1, "BOX|LID");
+                (row.added, row.action) = (true, added);
+                Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, Assessed(plan, row)).Single().rows.Single()).Select(c => c.label),
+                            Is.EqualTo(new[] { "Ghost shell" }), "and after one");
+
+                // A take added here, given its take (the row field a row added here needs): its chip names it.
+                var play = new Manifest.Edit { step = "S01", target = "", behavior = "play", add = true };
+                manifest.edits.Add(play);
+                Assert.That(ManifestsActions.SetRowField(manifest, "S01", "", "play", "clip", "S01_2"), Is.True);
+                Assert.That(ManifestsActions.Added(manifest, play).chip, Is.EqualTo("Play S01_2"));
+                Assert.That(ManifestsActions.SetRowField(manifest, "S01", "", "play", "after", "S01_1"), Is.True);
+                Assert.That(ManifestsActions.Added(manifest, play).chip, Is.EqualTo("Play S01_2 after"), "the take it follows, as a sheet's row of it says");
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
         }
 
         [Test]

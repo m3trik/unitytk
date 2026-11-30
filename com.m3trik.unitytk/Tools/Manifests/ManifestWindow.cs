@@ -96,6 +96,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         ScrollView _detail;
         ToolbarSearchField _search;
         Button _build, _assess;
+        string _buildTip = "", _rereadTip = "";  // Build's and Read Again's words as their state says, their keys added at each hover
 
         /// <summary>Open the manifest window.</summary>
         [MenuItem("Tools/unitytk/Manifest")]
@@ -861,7 +862,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             _quietUntil = EditorApplication.timeSinceStartup + Quiet;
         }
 
-        void AskReset()
+        // Build in a New Scene, asked first: what the menu's entry and its key do.
+        internal void AskReset()
         {
             if (_manifest == null) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -905,6 +907,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             // Read Again, left of the field it brings up to date: shown only while the sheet changed since it was read, or
             // its plan will not load and reading it again may mend it (ShowSource).
             _reread = new ToolbarButton(ReadAgain) { name = "reread", text = "↻ Read Again" };
+            ToolShortcuts.Name(_reread, ManifestShortcuts.ReadId, () => _rereadTip);
             _reread.AddToClassList("manifest__reread");
             _reread.style.display = DisplayStyle.None;
             source.Add(_reread);
@@ -932,7 +935,9 @@ namespace M3trik.Unitytk.Tools.Manifests
                 "2. New... picks the plan: its manifest is made beside it. Setup holds its delivery, scene and each kit's settings.\n" +
                 "3. Each row shows where it stands in the open scene; hover it for why, select it for its parts. Assess checks again.\n" +
                 "4. Build brings the scene in line with the sheet. Move what it placed and Build again: your adjustments are kept. " +
-                "A row's right-click menu leads with its own fix; a locked step is left as it is.",
+                "A row's right-click menu leads with its own fix; a locked step is left as it is.\n" +
+                "It builds what the sheet, its settings file and Setup outline, and nothing else: the delivery's content (models, " +
+                "materials, bakes), the scene's own lights and cameras and the project's settings are out of its scope.",
                 HelpBoxMessageType.Info);
             _help.style.display = DisplayStyle.None;
             root.Add(_help);
@@ -1022,9 +1027,13 @@ namespace M3trik.Unitytk.Tools.Manifests
             var export = new Button { text = "Export", tooltip = "Copy what waits on the sheet's or the delivery's owner, or the table as shown." };
             export.clicked += () => ExportMenu(export);
             footer.Add(export);
-            _assess = new Button(Assess) { name = "assess", text = "Assess", tooltip = "Check every row against the open scene: what is built, what a build would change, what waits on a person. Changes nothing." };
+            const string assessTip = "Check every row against the open scene: what is built, what a build would change, what waits on a person. Changes nothing.";
+            _assess = new Button(Assess) { name = "assess", text = "Assess" };
+            // Each button's key as it is bound now, each time it is hovered: a person may change it in Unity's Shortcut Manager.
+            ToolShortcuts.Name(_assess, ManifestShortcuts.AssessId, () => assessTip);
             footer.Add(_assess);
             _build = new Button(() => Build()) { name = "build", text = "Build" };
+            ToolShortcuts.Name(_build, ManifestShortcuts.BuildId, () => _buildTip);
             _build.AddToClassList("manifest__build");
             footer.Add(_build);
             _body.Add(footer);
@@ -1051,10 +1060,12 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             var menu = new WindowMenu();
             bool has = _manifest != null;
-            menu.Item("Build in a New Scene…", has ? AskReset : (Action)null, tooltip: "Build the manifest anew in a new scene.");
+            menu.Item("Build in a New Scene…", has ? AskReset : (Action)null, tooltip: "Build the manifest anew in a new scene.",
+                      hint: ToolShortcuts.Key(ManifestShortcuts.NewSceneId));
             string sync = has ? ManifestsActions.SyncCommand(_manifest) : "";
             menu.Item("Read the Sheet Again", sync.Length > 0 ? ReadAgain : (Action)null,
-                      tooltip: "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its command does in a terminal. Then Build.");
+                      tooltip: "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its command does in a terminal. Then Build.",
+                      hint: ToolShortcuts.Key(ManifestShortcuts.ReadId));
             menu.Item("Copy the Read Command", sync.Length > 0 ? () => EditorGUIUtility.systemCopyBuffer = sync : (Action)null,
                       tooltip: "The same, to run in a terminal yourself (python -m pythontk ops apply sheet.sync ...).");
             menu.Item("Open Scene", SceneAsset() != null ? OpenScene : (Action)null, tooltip: "Open the scene the manifest builds.");
@@ -1071,6 +1082,9 @@ namespace M3trik.Unitytk.Tools.Manifests
                 menu.Toggle($"Build These Behaviors/{ManifestLines.BehaviorLabel(ManifestBehaviors.FamilyOf(behavior))}", !IsOff(behavior),
                             on => SetOff(behavior, !on), AboutFamily(behavior), IsOff(behavior) ? "off" : "");
             }
+            menu.Item("Options/Shortcuts…", () => { if (!ToolShortcuts.OpenManager()) ShowNotification(new GUIContent(ToolShortcuts.ManagerUnopened)); },
+                      tooltip: $"Change this window's keys in Unity's Shortcut Manager: they are listed under {ManifestShortcuts.Prefix.TrimEnd('/')}.",
+                      hint: ToolShortcuts.Key(ManifestShortcuts.BuildId));
             menu.Toggle("Options/Assess as the Scene Changes", AutoAssess, on => AutoAssess = on);
             menu.Toggle("Options/Follow Scene Selection", FollowSelection, on => FollowSelection = on);
             menu.Toggle("Options/Long Names", LongNames, on => LongNames = on,
@@ -1593,8 +1607,9 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (_reread != null)
             {
                 _reread.style.display = state.reread ? DisplayStyle.Flex : DisplayStyle.None;
-                _reread.tooltip = "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its command does " +
-                                  $"in a terminal. Then Build.\n\n{state.why}";
+                _rereadTip = "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its " +
+                             $"command does in a terminal. Then Build.\n\n{state.why}";
+                _reread.tooltip = ToolShortcuts.Tip(_rereadTip, ManifestShortcuts.ReadId);
             }
             if (_source != null)
             {
@@ -1915,7 +1930,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 foreach (Change change in _assessed.shared.changes.Take(6))
                     why.Append('\n').Append("• ").Append(change.kind).Append(' ').Append(change.target)
                        .Append(string.IsNullOrEmpty(change.action) ? "" : $": {change.action}");
-            _build.tooltip = why.ToString();
+            _buildTip = why.ToString();
+            _build.tooltip = ToolShortcuts.Tip(_buildTip, ManifestShortcuts.BuildId);
         }
 
         // -- the detail: the selected line's words, issues, parts and what a build would do --------

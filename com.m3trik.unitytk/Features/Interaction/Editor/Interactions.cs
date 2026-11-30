@@ -860,6 +860,45 @@ namespace M3trik.Unitytk.Interaction
             return null;
         }
 
+        /// <summary>The name of the object <see cref="AddClipStart"/> makes under a delivery's root for <paramref name="clip"/>.</summary>
+        /// <param name="clip">The clip's name.</param>
+        public static string ClipStartName(string clip) => $"Start {clip}";
+
+        /// <summary>
+        /// Give <paramref name="root"/> (a delivery's instance) a <see cref="ClipStart"/> for <paramref name="clip"/>, on an
+        /// object of its own under the root (<see cref="ClipStartName"/>), disabled: whatever enables it (a step, as it
+        /// starts) plays the clip by itself, with no selection and no take before it. The clip must be the root's clip
+        /// player's (or planned to be: raised as <see cref="MissingPartCode"/> otherwise, and nothing is made). One
+        /// there already is returned as it is.
+        /// </summary>
+        /// <param name="root">The delivery's instance (its <see cref="ClipPlayer"/>).</param>
+        /// <param name="clip">The clip's name.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>The start; null in a dry run that would make one, or where a part is missing (raised).</returns>
+        public static ClipStart AddClipStart(GameObject root, string clip, OpContext ctx = null)
+        {
+            InScene(root);
+            if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, clip, ctx)) return null;
+            string name = ClipStartName(clip);
+            Transform found = root.transform.Find(name);
+            if (found != null && found.TryGetComponent(out ClipStart made)) return made;
+            string key = new PlannedObject(name, root.transform).Path;
+            if (ctx.Planned("create", key)) return null;
+            if (ctx != null && !ctx.ShouldCreate(key, $"play '{clip}' by itself as it is switched on")) return null;
+            GameObject node = found != null ? found.gameObject : new GameObject(name);
+            if (found == null)
+            {
+                node.transform.SetParent(root.transform, false);
+                ctx.Created(node);
+            }
+            ClipStart start = ctx.AddComponent<ClipStart>(node);
+            start.enabled = false;
+            start.player = player;
+            start.clip = clip;
+            ctx.Edited(start);
+            return start;
+        }
+
         /// <summary>
         /// Put a <see cref="SelectNear"/> on <paramref name="node"/> (a target, or planned to be),
         /// disabled unless <paramref name="startEnabled"/>: while something enables it (a step), the

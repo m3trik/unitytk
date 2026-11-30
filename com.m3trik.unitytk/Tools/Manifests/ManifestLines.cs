@@ -55,6 +55,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             public string variant = "";
             /// <summary>What the sheet's row gives it, a <c>Label: value</c> line a field (<see cref="ManifestBehaviorAttribute.FieldLabel"/>); empty for none.</summary>
             public string fields = "";
+            // The sheet's row it says (null for a row its block made): its chip is said again over the object's own fields.
+            internal SheetPlan.Shape.PlanAction sheetRow;
 
             /// <summary>Its severity (<see cref="ManifestStatus.Levels"/>): off before whatever its row says.</summary>
             public string Level => off ? "off" : string.IsNullOrEmpty(status) ? "" : ManifestStatus.Level(status);
@@ -350,6 +352,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                     {
                         behavior = edit.behavior, label = BehaviorLabel(edit.behavior), added = true, off = off, offEverywhere = off,
                     };
+                    Say(added, ManifestsActions.Added(manifest, edit));  // as a sheet's row of it says itself: the child it is
                     added.tooltip = Tooltip(added, new List<(string, string)>());
                     yield return (added, string.IsNullOrEmpty(edit.target) ? new List<string>() : new List<string> { edit.target });
                 }
@@ -373,6 +376,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 bool sheets = row.source >= 0 && !row.derived && step.actions != null && row.source < step.actions.Count;
                 if (sheets && (string.IsNullOrEmpty(row.part) || !string.IsNullOrEmpty(row.action?.chip)))
                     Say(token, step.actions[row.source]);
+                else if (row.added && !string.IsNullOrEmpty(row.action?.chip))
+                    Say(token, row.action);  // a block's row added here says itself as a sheet's row of it does (ManifestsActions.Added)
                 else if (!string.IsNullOrEmpty(row.part) && row.part != row.behavior)
                 {
                     string set = Variant(row.part, row.action?.settings, null);
@@ -387,7 +392,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                     var delivered = new Token
                     {
                         behavior = row.behavior, label = token.label, text = token.text, row = at, source = row.source, status = ManifestStatus.Upstream,
-                        detail = token.detail, fields = token.fields, variant = token.variant,
+                        detail = token.detail, fields = token.fields, variant = token.variant, sheetRow = token.sheetRow,
                     };
                     delivered.tooltip = Tooltip(delivered, new List<(string, string)>());
                     yield return (delivered, row.upstream);
@@ -397,7 +402,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 var dropped = new Token
                 {
                     behavior = row.behavior, label = token.label, text = token.text, row = -1, source = row.source, off = true, status = ManifestStatus.Off,
-                    detail = token.detail, fields = token.fields, variant = token.variant,
+                    detail = token.detail, fields = token.fields, variant = token.variant, sheetRow = token.sheetRow,
                 };
                 dropped.tooltip = Tooltip(dropped, new List<(string, string)>());
                 yield return (dropped, row.dropped);
@@ -412,7 +417,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 behavior = token.behavior, label = token.label, status = token.status, text = token.text, tooltip = token.tooltip, row = token.row,
                 source = token.source, off = token.off, added = token.added, offEverywhere = token.offEverywhere,
-                detail = token.detail, fields = token.fields, tuned = token.tuned, variant = token.variant,
+                detail = token.detail, fields = token.fields, tuned = token.tuned, variant = token.variant, sheetRow = token.sheetRow,
             };
             Manifest.Edit edit = manifest != null && !own.off && !own.added ? manifest.EditOf(step, target, own.behavior, own.source) : null;
             if (edit != null && !edit.add)
@@ -452,18 +457,19 @@ namespace M3trik.Unitytk.Tools.Manifests
         static void Say(Token token, SheetPlan.Shape.PlanAction action)
         {
             (token.detail, token.fields) = Fields(action);
-            string chipped = Chipped(action);
+            string chipped = Chipped(action?.behavior, action?.chip);
             if (chipped != null) token.detail = "";
             token.variant = chipped ?? Variant(action.behavior, action.settings, null);
+            token.sheetRow = action;
         }
 
         // What the sheet's row is beyond its block, as pythontk's chip says it (the plan's chip: "Use hold" is "hold", "Button
         // 'YES' → B05" is "'YES' → B05"): the child its settings make, its label and where it goes; empty where the row says
-        // nothing beyond its block, null where it carries no chip (a row added here, an old sentence sheet's).
-        static string Chipped(SheetPlan.Shape.PlanAction action)
+        // nothing beyond its block, null where it carries no chip (an old sentence sheet's).
+        static string Chipped(string behavior, string chip)
         {
-            string chip = action?.chip ?? "";
-            string block = BehaviorLabel(action?.behavior ?? "");
+            if (chip == null) chip = "";
+            string block = BehaviorLabel(behavior ?? "");
             if (chip.Length == 0 || block.Length == 0) return null;
             return chip.StartsWith(block, StringComparison.OrdinalIgnoreCase) ? chip.Substring(block.Length).Trim() : chip;
         }
@@ -496,6 +502,9 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (tune == null || tune.Empty || token.off) return;
             token.tuned = true;
+            // A row given its own take, label or To: its chip says the row as it builds (ManifestsActions.ChipOf).
+            if (token.sheetRow != null && tune.fields.Count > 0)
+                token.variant = Chipped(token.sheetRow.behavior, ManifestsActions.ChipOf(token.sheetRow, tune)) ?? token.variant;
             token.variant = Variant(token.behavior, null, tune, token.variant);
             var said = new List<string>();
             foreach (Manifest.Value value in tune.values)

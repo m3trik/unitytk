@@ -153,18 +153,26 @@ namespace M3trik.Unitytk.Lightmaps
             int bound = 0;
             bool live = ctx == null || !ctx.DryRun;
             var switchedOff = new List<string>();
+            var unshadowed = new HashSet<Renderer>();
             // A reimported map reimports its model: its instances' sets are new ones.
             foreach (LightmapSet set in live ? OpenSets() : sets)
             {
                 if (live && set.isActiveAndEnabled) set.Refresh();
                 if (live ? set.Bound : set.isActiveAndEnabled && (clear || !set.StandsDown)) bound += Bindable(set);
                 if (live) switchedOff.AddRange(set.SwitchedOff.Where(light => light != null).Select(light => light.name));
+                // Shadows Off is on by default, whatever a hand-off's record says: what it holds is said here.
+                if (live && set.Bound && set.shadowsOff)
+                    foreach (LightmapSet.Receiver receiver in set.receivers)
+                        if (receiver != null && receiver.renderer != null) unshadowed.Add(receiver.renderer);
             }
             if (live) ctx.Log($"Apply Scene Lightmaps: {Counted.Of(sets.Count, "lightmap set")} own{(sets.Count == 1 ? "s" : "")} the open scenes, binding {Counted.Of(bound, "renderer")}" +
                               (clear ? "; Unity's bake cleared" : "") +
                               (switchedOff.Count > 0 ? $"; their maps hold the light, so the realtime light(s) that lit only their " +
                                                        $"renderers are off while they bind: {string.Join(", ", switchedOff)} (clear a set's " +
-                                                       "Lights Off to keep them)." : "."));
+                                                       "Lights Off to keep them)" : "") +
+                              (unshadowed.Count > 0 ? $"; their maps hold the shadows too, so {Counted.Of(unshadowed.Count, "renderer")} " +
+                                                      $"{(unshadowed.Count == 1 ? "casts and receives" : "cast and receive")} no realtime shadow " +
+                                                      "while they bind (clear a set's Shadows Off to keep its shadows)" : "") + ".");
             return bound;
         }
 

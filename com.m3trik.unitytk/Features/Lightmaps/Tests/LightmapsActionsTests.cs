@@ -400,6 +400,21 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(sun.enabled, Is.False);
         }
 
+        // Shadows Off is on by default, a hand-off's record saying nothing of it: what it took is said where it binds.
+        [Test]
+        public void Apply_says_its_sets_mapped_renderers_cast_no_realtime_shadow_as_they_bind()
+        {
+            LightmapSet set = Room(Map(), out Renderer part);
+            LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex(
+                @"1 renderer casts and receives no realtime shadow while they bind \(clear a set's Shadows Off to keep its shadows\)"));
+            Assert.That(LightmapsActions.Apply(new OpContext()), Is.EqualTo(1));
+            Assert.That(part.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
+
+            set.shadowsOff = false;
+            LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex(@"binding 1 renderer\.$"));  // nothing of shadows
+            LightmapsActions.Apply(new OpContext());
+        }
+
         [Test]
         public void Assign_fills_a_set_by_hand_and_one_ctrl_z_takes_it_back()
         {

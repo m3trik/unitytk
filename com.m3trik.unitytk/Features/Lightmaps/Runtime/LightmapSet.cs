@@ -36,6 +36,14 @@ namespace M3trik.Unitytk.Lightmaps
     /// by the room the maps were baked in, not by the scene's sky), and a realtime light that lights
     /// its mapped renderers and nothing else is switched off (<see cref="lightsOff"/>: the maps
     /// already hold that light). A light that also lights anything no map lights is never touched.
+    /// And, on by default, its mapped renderers cast and receive no realtime shadow (<see cref="shadowsOff"/>: the
+    /// maps hold the room's shadows already, so a realtime light's shadow on a mapped surface would be a second one),
+    /// each renderer given its own back in the same three ways; what no map lights keeps its shadows.
+    /// While it binds, the set holds what its rules change, as an animator holds what it animates: a change a person makes
+    /// meanwhile to a held light, renderer or environment is that one's own (a save writes it, and the set gives it back as
+    /// it lets go), and the set takes it again as it binds. So a rule is kept or cleared on the set (its switch), never on
+    /// one light or renderer. One two sets hold stays held until the last of them lets go, and every set gives its binding
+    /// back as play mode starts (the editor part's), since Unity keeps the open scenes as they stand then.
     /// How a mapped surface reflects is its probe's and its material's (the import sets the probe's
     /// intensity and puts the material on the pipeline's shader for a baked surface, URP's Baked Lit,
     /// from the record), never the set's.</para>
@@ -133,6 +141,12 @@ namespace M3trik.Unitytk.Lightmaps
                  "rendering.keyLight.disabledWhen says.")]
         public bool lightsOff;
 
+        [Tooltip("While the set binds, the renderers its maps light cast and receive no realtime shadow: the maps hold the " +
+                 "room's shadows already, so a light's shadow on them would be a second one. Each gets its own back as the set " +
+                 "releases, once turned off, and around every save. On by default; off: they keep the shadows they were made with. " +
+                 "The switch is the set's: a change made to one held renderer is that renderer's own, shown once the set lets go.")]
+        public bool shadowsOff = true;
+
         // The probe's box as its import placed it, at a scale of 1 (ReflectionProbe.center
         // and size): a probe's box is world-sized, and no transform scale reaches it
         // (measured 2026-10), so each bind sizes it by the probe's lossyScale. Zero for a
@@ -165,6 +179,9 @@ namespace M3trik.Unitytk.Lightmaps
         [NonSerialized] readonly List<(Renderer renderer, int index, Vector4 rect, int boundIndex, Vector4 boundRect)> _found =
             new List<(Renderer, int, Vector4, int, Vector4)>();
         [NonSerialized] readonly List<Light> _switchedOff = new List<Light>();
+        // Each mapped renderer it took out of realtime shadows, with what it had (shadowsOff).
+        [NonSerialized] readonly List<(Renderer renderer, ShadowCastingMode cast, bool receive)> _unshadowed =
+            new List<(Renderer, ShadowCastingMode, bool)>();
         [NonSerialized] Environment _foundEnvironment;  // its scene's own, as the first set to light it found it
         [NonSerialized] Environment _boundEnvironment;
         [NonSerialized] bool _lit;  // it lights a scene's environment by its probe's light
@@ -266,6 +283,7 @@ namespace M3trik.Unitytk.Lightmaps
             {
                 SetProbe(false);
                 GiveLightsBack();
+                GiveShadowsBack();
                 GiveEnvironmentBack();
                 return;
             }
@@ -309,6 +327,8 @@ namespace M3trik.Unitytk.Lightmaps
             SetProbe(true);
             if (lightsOff) SwitchLightsOff();
             else GiveLightsBack();
+            if (shadowsOff) SwitchShadowsOff();
+            else GiveShadowsBack();
             if (environment && Room(out SphericalHarmonicsL2 room)) LightByProbe(room);
             else GiveEnvironmentBack();
         }
@@ -474,12 +494,67 @@ namespace M3trik.Unitytk.Lightmaps
             }
         }
 
-        // Every light it switched off, on again.
+        // Its mapped renderers out of realtime shadows, each one's own kept; one no longer a receiver (its lists
+        // changed) has its own back.
+        void SwitchShadowsOff()
+        {
+            var mapped = new HashSet<Renderer>();
+            foreach (Receiver receiver in receivers)
+                if (receiver != null && receiver.renderer != null) mapped.Add(receiver.renderer);
+            for (int i = _unshadowed.Count - 1; i >= 0; i--)
+            {
+                if (mapped.Remove(_unshadowed[i].renderer)) continue;  // held already
+                GiveShadowBack(_unshadowed[i]);
+                _unshadowed.RemoveAt(i);
+            }
+            foreach (Renderer r in mapped)
+            {
+                if (r.shadowCastingMode == ShadowCastingMode.Off && !r.receiveShadows) continue;  // none to take
+                _unshadowed.Add((r, r.shadowCastingMode, r.receiveShadows));
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
+
+        // Every renderer it took out of realtime shadows, its own back; then the other bound sets take what they hold.
+        void GiveShadowsBack()
+        {
+            if (_unshadowed.Count == 0) return;
+            foreach (var taken in _unshadowed) GiveShadowBack(taken);
+            _unshadowed.Clear();
+            HandOver();
+        }
+
+        // One renderer's own shadows back, each field where it stands as the set left it: a person's change to one since
+        // is kept, and the other is still given back.
+        static void GiveShadowBack((Renderer renderer, ShadowCastingMode cast, bool receive) taken)
+        {
+            Renderer r = taken.renderer;
+            if (r == null) return;
+            if (r.shadowCastingMode == ShadowCastingMode.Off) r.shadowCastingMode = taken.cast;
+            if (!r.receiveShadows) r.receiveShadows = taken.receive;
+        }
+
+        // Every light it switched off, on again; then the other bound sets take what they hold.
         void GiveLightsBack()
         {
+            if (_switchedOff.Count == 0) return;
             foreach (Light light in _switchedOff)
                 if (light != null) light.enabled = true;
             _switchedOff.Clear();
+            HandOver();
+        }
+
+        // What it gave back of the scene's lights and renderers, taken again by each other bound set whose rule wants it:
+        // a light or a renderer two sets hold stays held until the last of them lets go, which gives it its own back.
+        void HandOver()
+        {
+            foreach (LightmapSet set in FindObjectsByType<LightmapSet>(FindObjectsSortMode.None))
+            {
+                if (set == this || !set._bound) continue;
+                if (set.lightsOff) set.SwitchLightsOff();
+                if (set.shadowsOff) set.SwitchShadowsOff();
+            }
         }
 
         /// <summary>
@@ -519,6 +594,7 @@ namespace M3trik.Unitytk.Lightmaps
             {
                 GiveEnvironmentBack();
                 GiveLightsBack();
+                GiveShadowsBack();
             }
             foreach (var (r, index, rect, boundIndex, boundRect) in _found)
             {

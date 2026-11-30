@@ -51,17 +51,20 @@ namespace M3trik.Unitytk.Manifests
         public readonly string Says;
         /// <summary>The word whose rows complete a row of it (pythontk's <c>done_by</c>: a list's checks); empty for none.</summary>
         public readonly string DoneBy;
+        /// <summary>Whether a row of it plays a take (pythontk's <c>take</c>): its Clip names that take; another word's Clip only times its row.</summary>
+        public readonly bool Take;
         /// <summary>The settings it declares a default for, by the sheet's names, as written.</summary>
         public readonly IReadOnlyList<(string setting, string value)> Defaults;
         /// <summary>Its children (<see cref="SheetChild"/>), in its file's order.</summary>
         public readonly IReadOnlyList<SheetChild> Children;
 
-        internal SheetWord(string name, string group, string says, string doneBy, (string, string)[] defaults, SheetChild[] children)
+        internal SheetWord(string name, string group, string says, string doneBy, bool take, (string, string)[] defaults, SheetChild[] children)
         {
             Name = name;
             Group = group;
             Says = says;
             DoneBy = doneBy;
+            Take = take;
             Defaults = defaults;
             Children = children;
         }
@@ -76,7 +79,7 @@ namespace M3trik.Unitytk.Manifests
     }
 
     /// <summary>The interactive template's words, generated from pythontk's word files: what the kit and the Manifest window read.</summary>
-    public static class SheetWords
+    public static partial class SheetWords
     {
         /// <summary>The groups, in their order.</summary>
         public static readonly IReadOnlyList<string> Groups = new[] { "Placard", "Interact", "Hints", "Scene" };
@@ -93,23 +96,23 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>Every word, in the template's order.</summary>
         public static readonly IReadOnlyList<SheetWord> All = new[]
         {
-            new SheetWord("button", "Placard", "Selecting '{label}' goes to step {to}", "", new (string, string)[] { ("when", "end"), ("wrong", "retry") }, new SheetChild[] { new SheetChild("next", "Next", new (string, string)[] {  }, new (string, string)[] { ("to", "next") }), new SheetChild("go to", "Go to a step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }), new SheetChild("restart", "Restart", new (string, string)[] {  }, new (string, string)[] { ("to", "restart") }), new SheetChild("exit", "Exit", new (string, string)[] {  }, new (string, string)[] { ("to", "exit") }), new SheetChild("wrong", "A wrong answer", new (string, string)[] {  }, new (string, string)[] { ("to", "retry") }), new SheetChild("at start", "Shown as the step starts", new (string, string)[] { ("when", "start") }, new (string, string)[] {  }) }),
-            new SheetWord("answer", "Placard", "Entering '{label}' goes to step {to}", "", new (string, string)[] {  }, new SheetChild[] { new SheetChild("value", "One value", new (string, string)[] {  }, new (string, string)[] { ("label", "") }), new SheetChild("any other", "Any other value", new (string, string)[] {  }, new (string, string)[] { ("label", "*") }) }),
-            new SheetWord("picture", "Placard", "A picture shows[ {target}][ the image {image}][ the video {video}][, captioned '{label}'][, until {until}]", "", new (string, string)[] { ("until", "step") }, new SheetChild[] { new SheetChild("image", "An image", new (string, string)[] { ("image", "") }, new (string, string)[] {  }), new SheetChild("video", "A video", new (string, string)[] { ("video", "") }, new (string, string)[] {  }), new SheetChild("camera", "From a camera an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }),
-            new SheetWord("list", "Placard", "A list is shown[: {label}][, until {until}]", "check", new (string, string)[] { ("until", "done") }, new SheetChild[] { new SheetChild("lasting", "Up until a named step", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }),
-            new SheetWord("check", "Placard", "'{label}' is checked off the list", "", new (string, string)[] {  }, new SheetChild[] {  }),
-            new SheetWord("select", "Interact", "Selecting {target} goes on[ to step {to}]", "", new (string, string)[] {  }, new SheetChild[] { new SheetChild("to a step", "To a named step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }) }),
-            new SheetWord("grab", "Interact", "Selecting {target} puts it in hand", "", new (string, string)[] {  }, new SheetChild[] {  }),
-            new SheetWord("return", "Interact", "{target} goes back where it rests", "", new (string, string)[] {  }, new SheetChild[] {  }),
-            new SheetWord("use", "Interact", "Selecting {target}[ with {with} in hand] plays {clip}", "", new (string, string)[] { ("release", "stop"), ("trigger", "select") }, new SheetChild[] { new SheetChild("click", "Click", new (string, string)[] { ("trigger", "select") }, new (string, string)[] {  }), new SheetChild("hold", "Press and hold", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] {  }), new SheetChild("timed hold", "Held for a time", new (string, string)[] { ("trigger", "hold"), ("hold", "") }, new (string, string)[] {  }), new SheetChild("near", "Place a part in its slot", new (string, string)[] { ("trigger", "near") }, new (string, string)[] {  }), new SheetChild("with a tool", "With a tool in hand", new (string, string)[] {  }, new (string, string)[] { ("with", "") }), new SheetChild("rewinds", "Held, rewinding when let go", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] {  }) }),
-            new SheetWord("highlight", "Hints", "{target} is highlighted", "", new (string, string)[] { ("mark", "full"), ("pulses", "-1"), ("style", "pulse") }, new SheetChild[] { new SheetChild("glow", "Glow", new (string, string)[] { ("mark", "full") }, new (string, string)[] {  }), new SheetChild("ring", "A ring around it", new (string, string)[] { ("mark", "ring") }, new (string, string)[] {  }), new SheetChild("outline", "An outline", new (string, string)[] { ("mark", "border") }, new (string, string)[] {  }), new SheetChild("pulsing", "Pulsing", new (string, string)[] { ("style", "pulse") }, new (string, string)[] {  }), new SheetChild("steady", "Steady", new (string, string)[] { ("style", "steady") }, new (string, string)[] {  }), new SheetChild("pulses", "A set number of pulses", new (string, string)[] { ("pulses", "") }, new (string, string)[] {  }) }),
-            new SheetWord("point", "Hints", "{target} is pointed out", "", new (string, string)[] { ("shape", "flat") }, new SheetChild[] { new SheetChild("flat", "Flat arrow", new (string, string)[] { ("shape", "flat") }, new (string, string)[] {  }), new SheetChild("solid", "Solid arrow", new (string, string)[] { ("shape", "solid") }, new (string, string)[] {  }), new SheetChild("placed", "At a spot an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }),
-            new SheetWord("ghost", "Hints", "{target} is ghosted[ until {until}]", "", new (string, string)[] { ("falloff", "0.5"), ("inside", "on") }, new SheetChild[] { new SheetChild("even", "Even, at an opacity", new (string, string)[] { ("opacity", "") }, new (string, string)[] {  }), new SheetChild("framed", "Clear in the middle, framed at its rim", new (string, string)[] { ("edge", "") }, new (string, string)[] {  }), new SheetChild("shell", "Outer shell only", new (string, string)[] { ("inside", "off") }, new (string, string)[] {  }), new SheetChild("lasting", "Across steps", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }),
-            new SheetWord("show", "Scene", "{target} appears", "", new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }),
-            new SheetWord("hide", "Scene", "{target} disappears", "", new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }),
-            new SheetWord("set", "Scene", "{target} turns {state}[, flashing every {flash} s]", "", new (string, string)[] {  }, new SheetChild[] { new SheetChild("flashing", "Flashing", new (string, string)[] { ("flash", "") }, new (string, string)[] {  }) }),
-            new SheetWord("play", "Scene", "{clip} plays by itself[ after {after}]", "", new (string, string)[] {  }, new SheetChild[] { new SheetChild("after", "After another clip", new (string, string)[] { ("after", "") }, new (string, string)[] {  }), new SheetChild("speed", "Faster or slower", new (string, string)[] { ("speed", "") }, new (string, string)[] {  }) }),
-            new SheetWord("travel", "Scene", "The user is brought to {where}[, its ring shown until {ring}]", "", new (string, string)[] { ("when", "start") }, new SheetChild[] { new SheetChild("after next", "After Next", new (string, string)[] { ("when", "end") }, new (string, string)[] {  }), new SheetChild("ring", "With a ring where they will stand", new (string, string)[] { ("ring", "") }, new (string, string)[] {  }) }),
+            new SheetWord("button", "Placard", "Selecting '{label}' goes to step {to}", "", false, new (string, string)[] { ("when", "end"), ("wrong", "retry") }, new SheetChild[] { new SheetChild("next", "Next", new (string, string)[] {  }, new (string, string)[] { ("to", "next") }), new SheetChild("go to", "Go to a step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }), new SheetChild("restart", "Restart", new (string, string)[] {  }, new (string, string)[] { ("to", "restart") }), new SheetChild("exit", "Exit", new (string, string)[] {  }, new (string, string)[] { ("to", "exit") }), new SheetChild("wrong", "A wrong answer", new (string, string)[] {  }, new (string, string)[] { ("to", "retry") }), new SheetChild("at start", "Shown as the step starts", new (string, string)[] { ("when", "start") }, new (string, string)[] {  }) }),
+            new SheetWord("answer", "Placard", "Entering '{label}' goes to step {to}", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("value", "One value", new (string, string)[] {  }, new (string, string)[] { ("label", "") }), new SheetChild("any other", "Any other value", new (string, string)[] {  }, new (string, string)[] { ("label", "*") }) }),
+            new SheetWord("picture", "Placard", "A picture shows[ {target}][ the image {image}][ the video {video}][, captioned '{label}'][, until {until}]", "", false, new (string, string)[] { ("until", "step") }, new SheetChild[] { new SheetChild("image", "An image", new (string, string)[] { ("image", "") }, new (string, string)[] {  }), new SheetChild("video", "A video", new (string, string)[] { ("video", "") }, new (string, string)[] {  }), new SheetChild("camera", "From a camera an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }),
+            new SheetWord("list", "Placard", "A list is shown[: {label}][, until {until}]", "check", false, new (string, string)[] { ("until", "done") }, new SheetChild[] { new SheetChild("lasting", "Up until a named step", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }),
+            new SheetWord("check", "Placard", "'{label}' is checked off the list", "", false, new (string, string)[] {  }, new SheetChild[] {  }),
+            new SheetWord("select", "Interact", "Selecting {target} goes on[ to step {to}]", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("to a step", "To a named step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }) }),
+            new SheetWord("grab", "Interact", "Selecting {target} puts it in hand", "", false, new (string, string)[] {  }, new SheetChild[] {  }),
+            new SheetWord("return", "Interact", "{target} goes back where it rests", "", false, new (string, string)[] {  }, new SheetChild[] {  }),
+            new SheetWord("use", "Interact", "Selecting {target}[ with {with} in hand] plays {clip}", "", true, new (string, string)[] { ("release", "stop"), ("trigger", "select") }, new SheetChild[] { new SheetChild("click", "Click", new (string, string)[] { ("trigger", "select") }, new (string, string)[] {  }), new SheetChild("hold", "Press and hold", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] {  }), new SheetChild("timed hold", "Held for a time", new (string, string)[] { ("trigger", "hold"), ("hold", "") }, new (string, string)[] {  }), new SheetChild("near", "Place a part in its slot", new (string, string)[] { ("trigger", "near") }, new (string, string)[] {  }), new SheetChild("with a tool", "With a tool in hand", new (string, string)[] {  }, new (string, string)[] { ("with", "") }), new SheetChild("rewinds", "Held, rewinding when let go", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] {  }) }),
+            new SheetWord("highlight", "Hints", "{target} is highlighted", "", false, new (string, string)[] { ("mark", "full"), ("pulses", "-1"), ("style", "pulse") }, new SheetChild[] { new SheetChild("glow", "Glow", new (string, string)[] { ("mark", "full") }, new (string, string)[] {  }), new SheetChild("ring", "A ring around it", new (string, string)[] { ("mark", "ring") }, new (string, string)[] {  }), new SheetChild("outline", "An outline", new (string, string)[] { ("mark", "border") }, new (string, string)[] {  }), new SheetChild("pulsing", "Pulsing", new (string, string)[] { ("style", "pulse") }, new (string, string)[] {  }), new SheetChild("steady", "Steady", new (string, string)[] { ("style", "steady") }, new (string, string)[] {  }), new SheetChild("pulses", "A set number of pulses", new (string, string)[] { ("pulses", "") }, new (string, string)[] {  }) }),
+            new SheetWord("point", "Hints", "{target} is pointed out", "", false, new (string, string)[] { ("shape", "flat") }, new SheetChild[] { new SheetChild("flat", "Flat arrow", new (string, string)[] { ("shape", "flat") }, new (string, string)[] {  }), new SheetChild("solid", "Solid arrow", new (string, string)[] { ("shape", "solid") }, new (string, string)[] {  }), new SheetChild("placed", "At a spot an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }),
+            new SheetWord("ghost", "Hints", "{target} is ghosted[ until {until}]", "", false, new (string, string)[] { ("falloff", "0.5"), ("inside", "on") }, new SheetChild[] { new SheetChild("opacity", "At the opacity the row gives", new (string, string)[] { ("opacity", "") }, new (string, string)[] {  }), new SheetChild("framed", "Clear in the middle, framed at its rim", new (string, string)[] { ("edge", "") }, new (string, string)[] {  }), new SheetChild("shell", "Outer shell only", new (string, string)[] { ("inside", "off") }, new (string, string)[] {  }), new SheetChild("lasting", "Across steps", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }),
+            new SheetWord("show", "Scene", "{target} appears", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }),
+            new SheetWord("hide", "Scene", "{target} disappears", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }),
+            new SheetWord("set", "Scene", "{target} turns {state}[, flashing every {flash} s]", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("flashing", "Flashing", new (string, string)[] { ("flash", "") }, new (string, string)[] {  }) }),
+            new SheetWord("play", "Scene", "{clip} plays by itself[ after {after}]", "", true, new (string, string)[] {  }, new SheetChild[] { new SheetChild("after", "After another clip", new (string, string)[] { ("after", "") }, new (string, string)[] {  }), new SheetChild("speed", "Faster or slower", new (string, string)[] { ("speed", "") }, new (string, string)[] {  }) }),
+            new SheetWord("travel", "Scene", "The user is brought to {where}[, its ring shown until {ring}]", "", false, new (string, string)[] { ("when", "start") }, new SheetChild[] { new SheetChild("after next", "After Next", new (string, string)[] { ("when", "end") }, new (string, string)[] {  }), new SheetChild("ring", "With a ring where they will stand", new (string, string)[] { ("ring", "") }, new (string, string)[] {  }) }),
         };
 
         /// <summary>
@@ -117,6 +120,112 @@ namespace M3trik.Unitytk.Manifests
         /// by itself, a block's own parts): built where an old sheet names them, never offered for a row.
         /// </summary>
         public static readonly IReadOnlyCollection<string> NoWord = new HashSet<string> { "advance", "arrow", "buttons", "checklist", "display", "exit", "fade_in", "fade_out", "goto", "hold", "marker", "number_pad", "pause", "placard", "place", "quiz", "take", "teleport", "turn_on" };
+
+        /// <summary>
+        /// What pythontk's chip (<c>ManifestActions.chip</c>) says of a row of each word that has children: each child, each two
+        /// and every child that can stand together, with the settings and cells that make them. <see cref="Chip"/> is held to them.
+        /// </summary>
+        public static readonly IReadOnlyList<(string word, (string, string)[] settings, (string, string)[] cells, string chip)> ChipCases = new[]
+        {
+            ("button", new (string, string)[] {  }, new (string, string)[] { ("to", "next") }, "Button → next"),
+            ("button", new (string, string)[] {  }, new (string, string)[] { ("to", "B05") }, "Button → B05"),
+            ("button", new (string, string)[] {  }, new (string, string)[] { ("to", "restart") }, "Button → restart"),
+            ("button", new (string, string)[] {  }, new (string, string)[] { ("to", "exit") }, "Button → exit"),
+            ("button", new (string, string)[] {  }, new (string, string)[] { ("to", "retry") }, "Button → retry"),
+            ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] {  }, "Button at start"),
+            ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] { ("to", "next") }, "Button at start → next"),
+            ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] { ("to", "B05") }, "Button at start → B05"),
+            ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] { ("to", "restart") }, "Button at start → restart"),
+            ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] { ("to", "exit") }, "Button at start → exit"),
+            ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] { ("to", "retry") }, "Button at start → retry"),
+            ("answer", new (string, string)[] {  }, new (string, string)[] { ("label", "YES") }, "Answer 'YES'"),
+            ("answer", new (string, string)[] {  }, new (string, string)[] { ("label", "*") }, "Answer '*'"),
+            ("picture", new (string, string)[] { ("image", "2") }, new (string, string)[] {  }, "Picture image"),
+            ("picture", new (string, string)[] { ("video", "2") }, new (string, string)[] {  }, "Picture video"),
+            ("picture", new (string, string)[] { ("where", "2") }, new (string, string)[] {  }, "Picture camera"),
+            ("picture", new (string, string)[] { ("image", "2"), ("video", "2") }, new (string, string)[] {  }, "Picture image, video"),
+            ("picture", new (string, string)[] { ("image", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture image, camera"),
+            ("picture", new (string, string)[] { ("video", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture video, camera"),
+            ("picture", new (string, string)[] { ("image", "2"), ("video", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture image, video, camera"),
+            ("list", new (string, string)[] { ("until", "2") }, new (string, string)[] {  }, "List lasting"),
+            ("select", new (string, string)[] {  }, new (string, string)[] { ("to", "B05") }, "Select → B05"),
+            ("use", new (string, string)[] { ("trigger", "select") }, new (string, string)[] {  }, "Use click"),
+            ("use", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] {  }, "Use hold"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2") }, new (string, string)[] {  }, "Use timed hold"),
+            ("use", new (string, string)[] { ("trigger", "near") }, new (string, string)[] {  }, "Use near"),
+            ("use", new (string, string)[] {  }, new (string, string)[] { ("with", "2") }, "Use"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] {  }, "Use rewinds"),
+            ("use", new (string, string)[] { ("trigger", "select") }, new (string, string)[] { ("with", "2") }, "Use click"),
+            ("use", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] { ("with", "2") }, "Use hold"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2") }, new (string, string)[] { ("with", "2") }, "Use timed hold"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2"), ("release", "rewind") }, new (string, string)[] {  }, "Use timed hold, rewinds"),
+            ("use", new (string, string)[] { ("trigger", "near") }, new (string, string)[] { ("with", "2") }, "Use near"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] { ("with", "2") }, "Use rewinds"),
+            ("use", new (string, string)[] {  }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1"),
+            ("use", new (string, string)[] { ("trigger", "select") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 click"),
+            ("use", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 hold"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 timed hold"),
+            ("use", new (string, string)[] { ("trigger", "near") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 near"),
+            ("use", new (string, string)[] {  }, new (string, string)[] { ("with", "2"), ("clip", "A01_1") }, "Use A01_1"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 rewinds"),
+            ("highlight", new (string, string)[] { ("mark", "full") }, new (string, string)[] {  }, "Highlight glow"),
+            ("highlight", new (string, string)[] { ("mark", "ring") }, new (string, string)[] {  }, "Highlight ring"),
+            ("highlight", new (string, string)[] { ("mark", "border") }, new (string, string)[] {  }, "Highlight outline"),
+            ("highlight", new (string, string)[] { ("style", "pulse") }, new (string, string)[] {  }, "Highlight pulsing"),
+            ("highlight", new (string, string)[] { ("style", "steady") }, new (string, string)[] {  }, "Highlight steady"),
+            ("highlight", new (string, string)[] { ("pulses", "2") }, new (string, string)[] {  }, "Highlight pulses"),
+            ("highlight", new (string, string)[] { ("mark", "full"), ("style", "pulse") }, new (string, string)[] {  }, "Highlight glow, pulsing"),
+            ("highlight", new (string, string)[] { ("mark", "full"), ("style", "steady") }, new (string, string)[] {  }, "Highlight glow, steady"),
+            ("highlight", new (string, string)[] { ("mark", "full"), ("pulses", "2") }, new (string, string)[] {  }, "Highlight glow, pulses"),
+            ("highlight", new (string, string)[] { ("mark", "ring"), ("style", "pulse") }, new (string, string)[] {  }, "Highlight ring, pulsing"),
+            ("highlight", new (string, string)[] { ("mark", "ring"), ("style", "steady") }, new (string, string)[] {  }, "Highlight ring, steady"),
+            ("highlight", new (string, string)[] { ("mark", "ring"), ("pulses", "2") }, new (string, string)[] {  }, "Highlight ring, pulses"),
+            ("highlight", new (string, string)[] { ("mark", "border"), ("style", "pulse") }, new (string, string)[] {  }, "Highlight outline, pulsing"),
+            ("highlight", new (string, string)[] { ("mark", "border"), ("style", "steady") }, new (string, string)[] {  }, "Highlight outline, steady"),
+            ("highlight", new (string, string)[] { ("mark", "border"), ("pulses", "2") }, new (string, string)[] {  }, "Highlight outline, pulses"),
+            ("highlight", new (string, string)[] { ("style", "pulse"), ("pulses", "2") }, new (string, string)[] {  }, "Highlight pulsing, pulses"),
+            ("highlight", new (string, string)[] { ("style", "steady"), ("pulses", "2") }, new (string, string)[] {  }, "Highlight steady, pulses"),
+            ("highlight", new (string, string)[] { ("mark", "full"), ("style", "pulse"), ("pulses", "2") }, new (string, string)[] {  }, "Highlight glow, pulsing, pulses"),
+            ("highlight", new (string, string)[] {  }, new (string, string)[] { ("clip", "A01_1") }, "Highlight"),
+            ("highlight", new (string, string)[] { ("mark", "full") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight glow"),
+            ("highlight", new (string, string)[] { ("mark", "ring") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight ring"),
+            ("highlight", new (string, string)[] { ("mark", "border") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight outline"),
+            ("highlight", new (string, string)[] { ("style", "pulse") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight pulsing"),
+            ("highlight", new (string, string)[] { ("style", "steady") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight steady"),
+            ("highlight", new (string, string)[] { ("pulses", "2") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight pulses"),
+            ("point", new (string, string)[] { ("shape", "flat") }, new (string, string)[] {  }, "Point flat"),
+            ("point", new (string, string)[] { ("shape", "solid") }, new (string, string)[] {  }, "Point solid"),
+            ("point", new (string, string)[] { ("where", "2") }, new (string, string)[] {  }, "Point placed"),
+            ("point", new (string, string)[] { ("shape", "flat"), ("where", "2") }, new (string, string)[] {  }, "Point flat, placed"),
+            ("point", new (string, string)[] { ("shape", "solid"), ("where", "2") }, new (string, string)[] {  }, "Point solid, placed"),
+            ("ghost", new (string, string)[] { ("opacity", "2") }, new (string, string)[] {  }, "Ghost opacity"),
+            ("ghost", new (string, string)[] { ("edge", "2") }, new (string, string)[] {  }, "Ghost framed"),
+            ("ghost", new (string, string)[] { ("inside", "off") }, new (string, string)[] {  }, "Ghost shell"),
+            ("ghost", new (string, string)[] { ("until", "2") }, new (string, string)[] {  }, "Ghost lasting"),
+            ("ghost", new (string, string)[] { ("opacity", "2"), ("edge", "2") }, new (string, string)[] {  }, "Ghost opacity, framed"),
+            ("ghost", new (string, string)[] { ("opacity", "2"), ("inside", "off") }, new (string, string)[] {  }, "Ghost opacity, shell"),
+            ("ghost", new (string, string)[] { ("opacity", "2"), ("until", "2") }, new (string, string)[] {  }, "Ghost opacity, lasting"),
+            ("ghost", new (string, string)[] { ("edge", "2"), ("inside", "off") }, new (string, string)[] {  }, "Ghost framed, shell"),
+            ("ghost", new (string, string)[] { ("edge", "2"), ("until", "2") }, new (string, string)[] {  }, "Ghost framed, lasting"),
+            ("ghost", new (string, string)[] { ("inside", "off"), ("until", "2") }, new (string, string)[] {  }, "Ghost shell, lasting"),
+            ("ghost", new (string, string)[] { ("opacity", "2"), ("edge", "2"), ("inside", "off"), ("until", "2") }, new (string, string)[] {  }, "Ghost opacity, framed, shell, lasting"),
+            ("show", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }, "Show at once"),
+            ("show", new (string, string)[] {  }, new (string, string)[] { ("clip", "A01_1") }, "Show"),
+            ("show", new (string, string)[] { ("fade", "0") }, new (string, string)[] { ("clip", "A01_1") }, "Show at once"),
+            ("hide", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }, "Hide at once"),
+            ("hide", new (string, string)[] {  }, new (string, string)[] { ("clip", "A01_1") }, "Hide"),
+            ("hide", new (string, string)[] { ("fade", "0") }, new (string, string)[] { ("clip", "A01_1") }, "Hide at once"),
+            ("set", new (string, string)[] { ("flash", "2") }, new (string, string)[] {  }, "Set flashing"),
+            ("play", new (string, string)[] { ("after", "2") }, new (string, string)[] {  }, "Play after"),
+            ("play", new (string, string)[] { ("speed", "2") }, new (string, string)[] {  }, "Play speed"),
+            ("play", new (string, string)[] { ("after", "2"), ("speed", "2") }, new (string, string)[] {  }, "Play after, speed"),
+            ("play", new (string, string)[] {  }, new (string, string)[] { ("clip", "A01_1") }, "Play A01_1"),
+            ("play", new (string, string)[] { ("after", "2") }, new (string, string)[] { ("clip", "A01_1") }, "Play A01_1 after"),
+            ("play", new (string, string)[] { ("speed", "2") }, new (string, string)[] { ("clip", "A01_1") }, "Play A01_1 speed"),
+            ("travel", new (string, string)[] { ("when", "end") }, new (string, string)[] {  }, "Travel after next"),
+            ("travel", new (string, string)[] { ("ring", "2") }, new (string, string)[] {  }, "Travel ring"),
+            ("travel", new (string, string)[] { ("when", "end"), ("ring", "2") }, new (string, string)[] {  }, "Travel after next, ring"),
+        };
 
         /// <summary>The word named <paramref name="name"/>; null where none is.</summary>
         /// <param name="name">A word's name, as a sheet writes it.</param>

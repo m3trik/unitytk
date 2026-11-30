@@ -280,20 +280,24 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
             Assert.That(_sequence.Current.id, Is.EqualTo("A01"));
             // The key first, then the latches: a cue shows while the user can act on what it points out.
-            var glow = Node("CABINET_LATCHES_GRP").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            // The row highlights the pair; each latch glows by itself, until it is the one done.
+            var upper = Node("LATCH_UPPER_GRP").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            var lower = Node("LATCH_LOWER_GRP").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
             var arrow = key.GetComponentInChildren<M3trik.Unitytk.Indicators.Indicator>(true);
             Assert.That(Shows(arrow), "A01 points at the key");
-            Assert.That(Shows(glow), Is.False, "and the latches wait: nothing can be done at them before the key is in hand");
+            Assert.That(Shows(upper) | Shows(lower), Is.False, "and the latches wait: nothing can be done at them before the key is in hand");
             Brought("VIEW_FRONT");
             Assert.That(Node("LATCH_UPPER_GRP").GetComponent<Target>().Select(_hand), Is.False, "the latch wants the key in hand");
             Select("KEY_GRP");
             Assert.That(Shows(arrow), Is.False, "taken: no arrow rides the key into the hand");
-            Assert.That(Shows(glow), "the key is in hand: A01 highlights the latches");
+            Assert.That(Shows(upper) & Shows(lower), "the key is in hand: A01 highlights each latch");
             Select("LATCH_UPPER_GRP");
+            Assert.That(Shows(upper), Is.False, "worked: the upper latch's glow goes as its take starts");
+            Assert.That(Shows(lower), "the lower latch is still to do: its glow stays through the upper's take");
             Play(2f);
-            Assert.That(Shows(glow), "one latch is still to do");
+            Assert.That((Shows(upper), Shows(lower)), Is.EqualTo((false, true)), "only the latch still to do glows");
             Select("LATCH_LOWER_GRP");
-            Assert.That(Shows(glow), Is.False, "both done: the glow goes as the last one is worked");
+            Assert.That(Shows(lower), Is.False, "both done: the last glow goes as its latch is worked");
             Play(2f);
             _sequence.Tick(60f);  // a step going on by itself runs long enough to be read
             Assert.That(_sequence.Current.id, Is.EqualTo("A02"), "both latch clips ended: A01 went on");
@@ -317,7 +321,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             _sequence.Tick(60f);  // a step going on by itself runs long enough to be read
             Assert.That(_sequence.Current.id, Is.EqualTo("B02"));
             Assert.That(Node("BOLT_GRP").GetComponents<M3trik.Unitytk.RenderEffects.FadeTo>().Single().enabled, "the bolt fades away as B01 ends");
-            Assert.That(Shows(Node("CABINET_LATCHES_GRP").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>()), Is.False, "A01's glow is A01's alone");
+            Assert.That(Shows(upper) | Shows(lower), Is.False, "A01's glows are A01's alone");
 
             Select("BUTTON_GRP");
             _sequence.Tick(60f);  // a step going on by itself runs long enough to be read

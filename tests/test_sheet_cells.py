@@ -254,8 +254,8 @@ class WordsTestCase(UnityTkTestCase):
             "A02,Next,Go on.,,,,,,,,,,,",
         )
         self.assertEqual([_said(a, "with", "where") for a in actions], [
-            ("use", "Use hold", {"trigger": "hold"}, "", ""),
-            ("use", "Use near", {"trigger": "near"}, "KEY_GRP", ""),
+            ("use", "Use A01_1 hold", {"trigger": "hold"}, "", ""),  # its chip says the take it plays
+            ("use", "Use A01_2 near", {"trigger": "near"}, "KEY_GRP", ""),
             ("travel", "Travel ring", {"where": "VIEW_FRONT", "ring": "step"}, "", "VIEW_FRONT"),
             ("picture", "Picture", {"until": "A02"}, "", ""),
             ("set", "Set", {"state": "amber"}, "", ""),
@@ -381,8 +381,8 @@ class WordsTestCase(UnityTkTestCase):
             delivery=index,
         ).steps[0].actions
         self.assertEqual([(a.behavior, a.chip, a.settings) for a in actions], [
-            ("use", "Use timed hold", {"trigger": "hold", "hold": "2"}),
-            ("use", "Use near", {"trigger": "near", "hold": "2"}),
+            ("use", "Use A01_1 timed hold", {"trigger": "hold", "hold": "2"}),
+            ("use", "Use A01_2 near", {"trigger": "near", "hold": "2"}),
             ("button", "Button at start 'Leave' \u2192 exit", {"when": "start"}),
         ])
 
