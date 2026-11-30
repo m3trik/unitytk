@@ -1584,7 +1584,6 @@ namespace M3trik.Unitytk.Manifests
         static SheetPlan.Shape.Payload Effective(SheetPlan.Shape.Payload plan, Manifest manifest, Dictionary<string, Origin> origins)
             => Expand(Edited(plan, manifest, origins), origins);
 
-        // An added row's Settings, as written (Manifest.Edit.settings); an empty list for none.
         /// <summary>
         /// The row <paramref name="edit"/> adds (<see cref="Manifest.Edit.add"/>), as it builds: its settings, the object's own
         /// fields and, for a block's row, the chip a sheet's row of it carries (the child its settings make, its Label and To:
@@ -1620,6 +1619,7 @@ namespace M3trik.Unitytk.Manifests
             return cells;
         }
 
+        // An added row's Settings, as written (Manifest.Edit.settings); empty for none.
         static IDictionary<string, object> Written(List<Manifest.Value> values)
         {
             var settings = new Dictionary<string, object>(StringComparer.Ordinal);

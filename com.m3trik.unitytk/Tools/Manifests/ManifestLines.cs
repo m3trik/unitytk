@@ -462,7 +462,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         // What the sheet's row is beyond its block, as pythontk's chip says it (the plan's chip: "Use hold" is "hold", "Button
         // 'YES' → B05" is "'YES' → B05"): the child its settings make, its label and where it goes; empty where the row says
-        // nothing beyond its block, null where it carries no chip (a row added here, an old sentence sheet's).
+        // nothing beyond its block, null where it carries no chip (an old sentence sheet's).
         static string Chipped(SheetPlan.Shape.PlanAction action)
         {
             string chip = action?.chip ?? "";
