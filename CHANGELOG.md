@@ -1,6 +1,7 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-11-30 -- README: the front page in the package pages' shape, and no longer than it was (`docs/README.md`; `com.m3trik.unitytk/README.md`).** About, the ecosystem diagram at the top, a Design table of five (an FBX imports ready to play; a build sheet becomes a playable task; behaviors are registered; Unity driven from Python; test-driven on both pipelines), what's in it with each part linked once, the install line, the license. Out: the GIF and the demo links (each is on its guide: `manifest.md`, `tasks.md`), the links said twice, `ProjectBuilder` (our own test project). 386 words on screen before, 397 after, the install URL and the test row now among them. The package README's install line named `v0.7.0`, four releases old: it names `v<version>`, as its opening does.
 - **2026-11-30 -- `Counted.Of` takes English's regular plurals, as pythontk's `StrUtils.counted` now does (`Core/Counted.cs`).** "-s", "-x", "-z", "-ch", "-sh" take "es", a consonant and "y" "ies"; an uppercase noun (an acronym) takes "s". Its comment says the two agree: the twin had kept "+s" alone ("2 meshs").
   - Test(s): `Kernel/Tests/CountedTests.cs` new `A_count_takes_the_regular_plurals_english_spells` (ten cases); `unity_package.compile`, every assembly and test assembly, 0 errors.
 - **2026-11-29 -- 0.11.0: the pythontk floor is 0.27.1 (`pyproject.toml`; `unitytk/__init__.py`; `com.m3trik.unitytk/package.json`).** The sheet reader embeds pythontk's chips, and 0.27.0's join them with spaces and name ghost's even child otherwise.
