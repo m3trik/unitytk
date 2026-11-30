@@ -189,8 +189,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(Built(plan, "after"), Is.EqualTo(new[] { "B01 play/ after:B01_1", "B01 use/ [CABINET|BOLT_GRP]" }),
                         "as written: its after says which take, its place nothing; what it moves is its take's, never a target");
             var none = Plan(("B01", new[] { Row("use", "'targets': ['CABINET|BOLT_GRP'], 'clip': 'B01_1'"), Row("play", "'clip': 'B01_2'") }));
-            Assert.That(new PlayBehavior().Check(Rows(none, "B01")[1], null), Has.Some.StartsWith("it plays by itself as its step starts"),
-                        "one naming no take to follow says what the kit cannot build yet, never chains to the row above by its place");
+            Assert.That(new PlayBehavior().Check(Rows(none, "B01")[1], null), Is.Empty,
+                        "one naming no take to follow plays by itself as its step starts: nothing to say, and never chained to the row above by its place");
         }
 
         [Test]

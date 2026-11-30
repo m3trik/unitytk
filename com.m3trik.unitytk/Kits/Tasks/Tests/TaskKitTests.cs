@@ -102,11 +102,10 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
-        public void What_the_kit_cannot_fit_place_or_follow_is_raised_by_its_code()
+        public void What_the_kit_cannot_fit_or_place_is_raised_by_its_code()
         {
             string json = "{\"version\": 4, \"extensions\": {\"task\": {\"tools\": {\"LID\": {\"tip\": [0, 1]}}, \"pace\": 2}}, " +
                           "\"steps\": [{\"id\": \"A01\", \"actions\": [" +
-                          "{\"behavior\": \"play\", \"text\": \"Door open Animation plays\", \"clip\": \"A01\"}," +
                           "{\"behavior\": \"teleport\", \"text\": \"The user is teleported facing the lid\", \"fields\": {\"facing\": \"CABINET|LID\"}}]}]}";
             var plan = SheetPlan.Read(json, "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -125,7 +124,6 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 Assert.That(Said(TaskKit.ExtensionCode, "task tools are not read: a tool rigged off its work is adjusted on the tool"),
                             "a settings file's tool table, which the kit no longer reads, is said with where its adjustment goes");
                 Assert.That(Said(TaskKit.ExtensionCode, "holds 'pace', which the kit does not read"), "and anything else it holds");
-                Assert.That(Said(TaskKit.FollowsNothingCode, "plays after no clip of its step"), "a play row with nothing to follow");
                 Assert.That(Said(TaskKit.SpotCode, "no spot on the floor sees 'LID'"), "no spot sees what the teleport faces: said");
             }
             finally
@@ -133,6 +131,66 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 Object.DestroyImmediate(settings);
                 var viewpoints = GameObject.Find(TaskKit.ViewpointsName(plan));
                 if (viewpoints != null) Object.DestroyImmediate(viewpoints);
+            }
+        }
+
+        // The real task said nowhere where the user starts: a rig stood a set way behind the first viewpoint, a number in
+        // Setup (the user, 2026-11-29: "the csv doesn't specify a starting position ... I need to be able to specify and
+        // adjust these through the manifest"). A first step that travels is the start: a row, and a helper to move.
+        [Test]
+        public void A_first_step_that_brings_the_user_to_a_viewpoint_is_where_a_made_rig_starts()
+        {
+            var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = "VIEW_FRONT";
+            disc.transform.SetParent(_root.transform.Find("CABINET"));
+            disc.transform.SetPositionAndRotation(new Vector3(2f, 0f, 3f), Quaternion.Euler(0f, 90f, 0f));
+            var scene = new ManifestScene(_root, new AnimationClip[0]);
+            string json = "{\"version\": 4, \"steps\": [" +
+                "{\"id\": \"A01\", \"actions\": [{\"behavior\": \"teleport\", \"text\": \"The user is teleported to VIEW_FRONT\", \"targets\": [\"CABINET|VIEW_FRONT\"]}]}," +
+                "{\"id\": \"A02\", \"actions\": [{\"behavior\": \"highlight\", \"text\": \"Highlight the door\", \"targets\": [\"CABINET|DOOR_GRP\"]}]}]}";
+            var plan = SheetPlan.Read(json, "task", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            Transform eyes = GameObject.Find(M3trik.Unitytk.Viewpoints.ViewpointsActions.EyesName).transform;
+            Assert.That(new Vector2(eyes.position.x, eyes.position.z), Is.EqualTo(new Vector2(2f, 3f)).Using(UnityEngine.TestTools.Utils.Vector2EqualityComparer.Instance),
+                        "on the viewpoint itself: no set way behind it");
+            Assert.That(Vector3.Dot(eyes.forward, disc.transform.forward), Is.GreaterThan(0.99f), "facing its way");
+        }
+
+        // The real task's locker door, opened to test its release button, stayed open to the end: no row could close it
+        // again without a click (the user, 2026-11-29: "it should auto close after the test").
+        [Test]
+        public void A_take_with_none_to_follow_plays_by_itself_as_its_step_starts()
+        {
+            foreach (string chip in new[] { "\"chip\": \"Play\", ", "" })  // a row as written, and an old sentence sheet's
+            {
+                TearDown();
+                SetUp();
+                string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                              "{\"behavior\": \"play\", " + chip + "\"text\": \"A01 plays by itself\", \"clip\": \"A01\"}]}]}";
+                var plan = SheetPlan.Read(json, "test plan", out string refusal);
+                Assert.That(refusal, Is.Null);
+                Assert.That(ManifestsActions.Assess(plan, _scene).rows.Single().state, Is.EqualTo(ManifestAssessment.State.Ready));
+                var dry = new OpContext(dryRun: true);
+                ManifestsActions.Build(plan, _scene, dry);
+                var live = new OpContext();
+                ManifestsActions.Build(plan, _scene, live);
+                Assert.That(live.Issues, Is.Empty);
+                Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+                var start = _root.GetComponentInChildren<M3trik.Unitytk.Interaction.ClipStart>(true);
+                Assert.That(start, Is.Not.Null, "a start for its take, under the delivery");
+                Assert.That((start.clip, start.player, start.enabled), Is.EqualTo(("A01", _root.GetComponent<M3trik.Unitytk.Interaction.ClipPlayer>(), false)),
+                            "off until something switches it on");
+                var step = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>().Find("A01");
+                Assert.That(step.activates.Contains(start), "its step switches it on as it starts");
+                Assert.That(step.awaits, Does.Contain("A01"), "and waits for the take to end");
+                var again = new OpContext(dryRun: true);
+                ManifestsActions.Build(plan, _scene, again);
+                Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
             }
         }
 
@@ -620,6 +678,69 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             ManifestsActions.Build(Two(", \"settings\": {\"cueWhen\": \"Step\"}"), _scene, new OpContext());
             Assert.That(glows.waitsForHand || glows.goesOnceActed, Is.False);
             Assert.That(points.waitsForHand && points.goesOnceActed, "the arrow's row says nothing: it keeps the task's");
+        }
+
+        // The real task marked two locks by one glow on their group: it went out on both while the first lock's take
+        // played, and came back on both, the one done with too (the user, 2026-11-29). An arrow already stood at each.
+        [Test]
+        public void A_highlight_at_a_group_whose_parts_the_step_has_the_user_act_on_marks_each_part_until_it_is_done()
+        {
+            Transform cabinet = _root.transform.Find("CABINET");
+            var latches = new GameObject("LATCHES").transform;
+            latches.SetParent(cabinet);
+            foreach (string name in new[] { "TOP", "BOTTOM" })
+            {
+                var latch = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                latch.name = name;
+                latch.transform.SetParent(latches);
+            }
+            var panel = GameObject.CreatePrimitive(PrimitiveType.Cube);  // a region with one thing to act on inside it
+            panel.name = "PANEL";
+            panel.transform.SetParent(cabinet);
+            var button = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            button.name = "BUTTON";
+            button.transform.SetParent(panel.transform);
+            var scene = new ManifestScene(_root, new[] { new AnimationClip { name = "A01" }, new AnimationClip { name = "A02" }, new AnimationClip { name = "A03" } });
+            string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                          "{\"behavior\": \"highlight\", \"text\": \"Both latches are highlighted\", \"targets\": [\"CABINET|LATCHES\"]}," +
+                          "{\"behavior\": \"use\", \"text\": \"Selecting the top latch opens it\", \"targets\": [\"CABINET|LATCHES|TOP\"], \"clip\": \"A01\"}," +
+                          "{\"behavior\": \"use\", \"text\": \"Selecting the bottom latch opens it\", \"targets\": [\"CABINET|LATCHES|BOTTOM\"], \"clip\": \"A02\"}]}, " +
+                          "{\"id\": \"A02\", \"actions\": [" +
+                          "{\"behavior\": \"highlight\", \"text\": \"Both latches are highlighted\", \"targets\": [\"CABINET|LATCHES\"]}," +
+                          "{\"behavior\": \"highlight\", \"text\": \"The panel is highlighted\", \"targets\": [\"CABINET|PANEL\"]}," +
+                          "{\"behavior\": \"use\", \"text\": \"Selecting the button\", \"targets\": [\"CABINET|PANEL|BUTTON\"], \"clip\": \"A03\"}]}]}";
+            var plan = SheetPlan.Read(json, "test plan", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, scene, live);
+            Assert.That(live.Issues, Is.Empty);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+
+            var sequence = GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>();
+            var first = sequence.Find("A01");
+            foreach (string name in new[] { "TOP", "BOTTOM" })
+            {
+                Transform latch = latches.Find(name);
+                var glow = latch.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+                var shows = latch.GetComponent<M3trik.Unitytk.Interaction.TargetCue>();
+                Assert.That(glow, Is.Not.Null, $"{name} glows by itself");
+                Assert.That((shows.cue, shows.targets.Single(), shows.goesOnceActed), Is.EqualTo(((Behaviour)glow, latch.gameObject, true)),
+                            $"{name}'s glow goes as it alone is used, and stays through the other's take");
+                Assert.That(first.activates.Contains(shows), $"its step switches what shows {name}'s glow");
+            }
+            var whole = latches.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            Assert.That(first.activates.Any(b => b != null && b.transform == latches), Is.False, "nothing glows the group as one in that step");
+            var second = sequence.Find("A02");
+            Assert.That(whole != null && second.activates.Contains(whole), "a step that only shows the group glows it as one, throughout");
+            // A region with a thing to act on inside it is no group of parts: it keeps its own mark, as before.
+            var region = panel.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            Assert.That(region, Is.Not.Null);
+            Assert.That(button.GetComponent<M3trik.Unitytk.RenderEffects.Highlight>(), Is.Null, "the button no row highlights is not marked for the panel");
+            var again = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, scene, again);
+            Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
         }
 
         [Test]
@@ -1139,6 +1260,35 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 var again = new OpContext(dryRun: true);
                 ManifestsActions.Build(plan, scene, again);
                 Assert.That(again.Changes, Is.Empty);
+
+                // The user (2026-11-29): the picture "is auto placed in the wrong location and I need to be able to edit via
+                // the settings": its row offered nothing to move. It offers where its card comes up and where it is taken
+                // from, the picture shown there while either is moved.
+                SheetPlan.Shape.PlanStep step = plan.steps[0];
+                var kit = new TaskBuild();
+                var offered = kit.Spots(scene, step, step.actions[2]).ToList();
+                Assert.That(offered.Select(s => (s.Part, s.Label)), Is.EqualTo(new[]
+                {
+                    (frame, "Where A01's picture comes up"),
+                    (shot.from, "Where A01's picture is taken from"),
+                }), "its card's place and its camera, each a thing a person moves");
+                Assert.That(offered[0].Steps, Is.EqualTo(new[] { "A01" }), "with the steps it is up over");
+                Assert.That(kit.Spots(scene, step, step.actions[1]).Select(s => s.Part), Has.No.Member(frame), "its own row's alone");
+                var picture = GameObject.Find(TaskKit.PipName(plan)).GetComponent<Panels.PipView>();
+                Vector3 ownPlace = picture.transform.position, ownSize = picture.transform.localScale;
+                using (IManifestPose pose = kit.Pose(scene, step, step.actions[2]))
+                {
+                    Assert.That(pose, Is.Not.Null, "the scene posed as the step finds it");
+                    Assert.That(picture.ShownBy, Is.SameAs(shot), "its picture shown");
+                    Assert.That(Vector3.Distance(picture.transform.position, frame.position), Is.LessThan(1e-4f), "at its place");
+                    frame.position += Vector3.up * 0.1f;  // a person drags it
+                    pose.Follow();
+                    Assert.That(Vector3.Distance(picture.transform.position, frame.position), Is.LessThan(1e-4f), "following it");
+                    frame.position -= Vector3.up * 0.1f;
+                }
+                Assert.That(picture.ShownBy, Is.Null, "shown no more once done");
+                Assert.That((picture.transform.position, picture.transform.localScale), Is.EqualTo((ownPlace, ownSize)),
+                            "its place and size its own again: the preview's, never the scene's to save");
 
                 // A person moves the viewpoint; the capture keeps it, and the next build puts it there.
                 view.position += Vector3.right * 0.5f;

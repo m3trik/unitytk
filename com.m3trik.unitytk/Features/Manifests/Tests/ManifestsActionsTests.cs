@@ -1357,6 +1357,10 @@ namespace M3trik.Unitytk.Manifests.Tests
 
             Assert.That(ManifestsActions.Reset(manifest, discard: true, new OpContext()), Is.Not.Null);
             Assert.That(manifest != null, "the caller's manifest is still loaded");
+            // The user (2026-11-29): the new scene's default sun lit the baked delivery and cast shadows over it, on every
+            // build in a new scene. A build adds what its manifest outlines, and no manifest outlines Unity's default objects.
+            Assert.That(Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None).Select(l => l.name), Is.Empty,
+                        "the new scene is made empty: no default light");
             var again = new OpContext(dryRun: true);
             Assert.That(ManifestsActions.Build(manifest, again), Is.Not.Null, "and builds again by the same reference");
             Assert.That(again.Issues.Select(i => i.message), Has.None.Contains("the manifest"), "its plan is read, as before the reset");

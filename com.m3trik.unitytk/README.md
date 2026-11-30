@@ -271,6 +271,11 @@ render pipeline's own Lit materials, with no shader of unitytk's and nothing to 
   `probeIntensity`, in place of the scene's sky. Measured on a production room: a new scene's sun lit
   every mapped wall a second time, and its sky lit the unmapped parts (doors, tools) at a tenth to a
   twentieth of the room's own light, so the room read as too bright.
+- **A baked surface casts and receives no realtime shadow, by default.** The maps hold the room's shadows
+  already, so a light's shadow on a mapped surface would be a second one: while the set binds, the renderers
+  its maps light have their shadows off (**Shadows Off**, on unless turned off), each given its own back as the
+  set releases, as the switch is turned off and around every save. What no map lights (a door that moves, a
+  tool) keeps its shadows.
 - **A baked surface reflects as its bake allows**, where the hand-off states it (its
   `rendering.lightmappedMaterials`; a file that states none keeps its materials on Lit). Its reflection's
   scale (`envMapIntensity`) is the delivery's own reflection probe's intensity, which Unity hands each

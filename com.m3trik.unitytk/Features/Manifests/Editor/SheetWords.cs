@@ -30,20 +30,21 @@ namespace M3trik.Unitytk.Manifests
         }
 
         /// <summary>
-        /// A row as a chip says it (pythontk's <c>ManifestActions.chip</c>): its block, then each child its settings make, in
-        /// the block's order and between commas, then its label and where it goes (<c>Use hold</c>, <c>Ghost opacity, framed</c>,
-        /// <c>Button 'YES' → B05</c>).
+        /// A row as a chip says it (pythontk's <c>ManifestActions.chip</c>): its block, the take it plays where its Clip names
+        /// one, then each child its settings make, in the block's order and between commas, then its label and where it goes
+        /// (<c>Use A01_1</c>, <c>Use A07 hold</c>, <c>Ghost opacity, framed</c>, <c>Button 'YES' → B05</c>).
         /// </summary>
         /// <param name="word">The row's block.</param>
         /// <param name="settings">The row's settings, by the sheet's names.</param>
-        /// <param name="cells">The row's cells (<c>label</c>, <c>to</c> ...).</param>
+        /// <param name="cells">The row's cells (<c>clip</c>, <c>label</c>, <c>to</c> ...).</param>
         public static string Chip(string word, IDictionary<string, object> settings, IDictionary<string, object> cells)
         {
             var parts = new List<string>();
             if (!string.IsNullOrEmpty(word)) parts.Add(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(word.Replace('_', ' ')));
+            Dictionary<string, string> filled = Texts(cells);
+            if (filled.TryGetValue("clip", out string clip) && clip.Length > 0) parts.Add(clip);
             var named = ChildrenOf(word, settings, cells).FindAll(c => c.Settings.Count > 0 && !string.IsNullOrEmpty(c.Name)).ConvertAll(c => c.Name);
             if (named.Count > 0) parts.Add(string.Join(", ", named));
-            Dictionary<string, string> filled = Texts(cells);
             if (filled.TryGetValue("label", out string label) && label.Length > 0) parts.Add($"'{label}'");
             if (filled.TryGetValue("to", out string to) && to.Length > 0) parts.Add("→ " + to);
             return string.Join(" ", parts);

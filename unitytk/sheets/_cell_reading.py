@@ -207,7 +207,9 @@ class _CellReading:
             fields["members"] = members
         if helpers:
             fields["helpers"] = helpers
-        chip = ptk.ManifestActions.chip(word, self.actions.get(word), settings, {"label": label, "to": to})
+        chip = ptk.ManifestActions.chip(
+            word, self.actions.get(word), settings, {"clip": row.get("clip") or "", "label": label, "to": to}
+        )
         take = bool((self.actions.get(word) or {}).get("take")) and bool(row.get("clip"))
         clause = Clause(word, text, fields, take, "cells", settings, nodes, notes, chip)
         return [clause], issues

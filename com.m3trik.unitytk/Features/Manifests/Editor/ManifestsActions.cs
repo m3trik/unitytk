@@ -1607,11 +1607,12 @@ namespace M3trik.Unitytk.Manifests
             return added;
         }
 
-        // The cells of a row its chip reads (SheetWords.Chip): its label, where it goes and each cell a child of its block fills.
+        // The cells of a row its chip reads (SheetWords.Chip): the take it plays, its label, where it goes and each cell a child
+        // of its block fills.
         static IDictionary<string, object> Cells(SheetPlan.Shape.PlanAction row)
         {
             var cells = new Dictionary<string, object>(StringComparer.Ordinal);
-            var names = new List<string> { "label", "to" };
+            var names = new List<string> { "clip", "label", "to" };
             foreach (SheetChild child in SheetWords.Of(row.behavior ?? "")?.Children ?? Array.Empty<SheetChild>())
                 foreach (var (cell, _) in child.Cells) names.Add(cell);
             foreach (string name in names)
@@ -2408,7 +2409,10 @@ namespace M3trik.Unitytk.Manifests
             manifest.hideFlags = flags | HideFlags.DontUnloadUnusedAsset;
             try
             {
-                EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+                // Empty: a build adds what its manifest outlines, and Unity's default camera and sun are no part of that (the
+                // sun lit a baked delivery a second time and cast shadows over it). A kit makes what its rows need (a user's
+                // camera), a delivery brings its lighting, and a light of a person's own is theirs to add.
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
             finally
             {

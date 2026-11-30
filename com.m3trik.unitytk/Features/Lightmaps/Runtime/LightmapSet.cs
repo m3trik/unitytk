@@ -36,6 +36,9 @@ namespace M3trik.Unitytk.Lightmaps
     /// by the room the maps were baked in, not by the scene's sky), and a realtime light that lights
     /// its mapped renderers and nothing else is switched off (<see cref="lightsOff"/>: the maps
     /// already hold that light). A light that also lights anything no map lights is never touched.
+    /// And, on by default, its mapped renderers cast and receive no realtime shadow (<see cref="shadowsOff"/>: the
+    /// maps hold the room's shadows already, so a realtime light's shadow on a mapped surface would be a second one),
+    /// each renderer given its own back in the same three ways; what no map lights keeps its shadows.
     /// How a mapped surface reflects is its probe's and its material's (the import sets the probe's
     /// intensity and puts the material on the pipeline's shader for a baked surface, URP's Baked Lit,
     /// from the record), never the set's.</para>
@@ -133,6 +136,11 @@ namespace M3trik.Unitytk.Lightmaps
                  "rendering.keyLight.disabledWhen says.")]
         public bool lightsOff;
 
+        [Tooltip("While the set binds, the renderers its maps light cast and receive no realtime shadow: the maps hold the " +
+                 "room's shadows already, so a light's shadow on them would be a second one. Each gets its own back as the set " +
+                 "releases, once turned off, and around every save. On by default; off: they keep the shadows they were made with.")]
+        public bool shadowsOff = true;
+
         // The probe's box as its import placed it, at a scale of 1 (ReflectionProbe.center
         // and size): a probe's box is world-sized, and no transform scale reaches it
         // (measured 2026-10), so each bind sizes it by the probe's lossyScale. Zero for a
@@ -165,6 +173,9 @@ namespace M3trik.Unitytk.Lightmaps
         [NonSerialized] readonly List<(Renderer renderer, int index, Vector4 rect, int boundIndex, Vector4 boundRect)> _found =
             new List<(Renderer, int, Vector4, int, Vector4)>();
         [NonSerialized] readonly List<Light> _switchedOff = new List<Light>();
+        // Each mapped renderer it took out of realtime shadows, with what it had (shadowsOff).
+        [NonSerialized] readonly List<(Renderer renderer, ShadowCastingMode cast, bool receive)> _unshadowed =
+            new List<(Renderer, ShadowCastingMode, bool)>();
         [NonSerialized] Environment _foundEnvironment;  // its scene's own, as the first set to light it found it
         [NonSerialized] Environment _boundEnvironment;
         [NonSerialized] bool _lit;  // it lights a scene's environment by its probe's light
@@ -266,6 +277,7 @@ namespace M3trik.Unitytk.Lightmaps
             {
                 SetProbe(false);
                 GiveLightsBack();
+                GiveShadowsBack();
                 GiveEnvironmentBack();
                 return;
             }
@@ -309,6 +321,8 @@ namespace M3trik.Unitytk.Lightmaps
             SetProbe(true);
             if (lightsOff) SwitchLightsOff();
             else GiveLightsBack();
+            if (shadowsOff) SwitchShadowsOff();
+            else GiveShadowsBack();
             if (environment && Room(out SphericalHarmonicsL2 room)) LightByProbe(room);
             else GiveEnvironmentBack();
         }
@@ -474,6 +488,44 @@ namespace M3trik.Unitytk.Lightmaps
             }
         }
 
+        // Its mapped renderers out of realtime shadows, each one's own kept; one no longer a receiver (its lists
+        // changed) has its own back.
+        void SwitchShadowsOff()
+        {
+            var mapped = new HashSet<Renderer>();
+            foreach (Receiver receiver in receivers)
+                if (receiver != null && receiver.renderer != null) mapped.Add(receiver.renderer);
+            for (int i = _unshadowed.Count - 1; i >= 0; i--)
+            {
+                if (mapped.Remove(_unshadowed[i].renderer)) continue;  // held already
+                GiveShadowBack(_unshadowed[i]);
+                _unshadowed.RemoveAt(i);
+            }
+            foreach (Renderer r in mapped)
+            {
+                if (r.shadowCastingMode == ShadowCastingMode.Off && !r.receiveShadows) continue;  // none to take
+                _unshadowed.Add((r, r.shadowCastingMode, r.receiveShadows));
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
+
+        // Every renderer it took out of realtime shadows, its own back.
+        void GiveShadowsBack()
+        {
+            foreach (var taken in _unshadowed) GiveShadowBack(taken);
+            _unshadowed.Clear();
+        }
+
+        // One renderer's own shadows back, where it stands as the set left it (a person's change since is kept).
+        static void GiveShadowBack((Renderer renderer, ShadowCastingMode cast, bool receive) taken)
+        {
+            Renderer r = taken.renderer;
+            if (r == null || r.shadowCastingMode != ShadowCastingMode.Off || r.receiveShadows) return;
+            r.shadowCastingMode = taken.cast;
+            r.receiveShadows = taken.receive;
+        }
+
         // Every light it switched off, on again.
         void GiveLightsBack()
         {
@@ -519,6 +571,7 @@ namespace M3trik.Unitytk.Lightmaps
             {
                 GiveEnvironmentBack();
                 GiveLightsBack();
+                GiveShadowsBack();
             }
             foreach (var (r, index, rect, boundIndex, boundRect) in _found)
             {

@@ -7,9 +7,11 @@ namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
     /// <c>play</c> ("Trigger Lid Open Animation"): the row's clip plays when the take its <c>after</c> names ends (an old
-    /// sentence sheet's row, which names none: the clip of the row before it in its step); the step awaits it too.
+    /// sentence sheet's row, which names none: the clip of the row before it in its step), or, with no take to follow, by
+    /// itself as its step starts (<see cref="Interactions.AddClipStart"/>: a door that closes again once a check is done);
+    /// the step awaits it either way.
     /// </summary>
-    [TaskBehavior("play", Fields = new[] { "clip", After }, NamesObjects = false, About = "The row's take plays when the take it plays after ends, at its speed.",
+    [TaskBehavior("play", Fields = new[] { "clip", After }, NamesObjects = false, About = "The row's take plays by itself, at its speed: when the take it plays after ends, or, where it names none, as its step starts.",
                   Settings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                   RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) })]
     internal sealed class PlayBehavior : IManifestBehavior, IManifestBound, IManifestBlock
@@ -33,10 +35,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {
             if (string.IsNullOrEmpty(action.clip)) yield return "it names no clip to play";
-            // A row as written (its chip) chains by its after alone; one with none plays by itself as its step starts.
-            if (!string.IsNullOrEmpty(action.chip) && string.IsNullOrEmpty(action.Field(After)))
-                yield return "it plays by itself as its step starts, which the kit does not build yet: say the take it plays after " +
-                             "(Settings after=<a take of its step>)";
         }
 
         // The field a row's take it plays after rides in (its sheet's after; a row's own, set in the Manifest window).
@@ -45,20 +43,25 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <inheritdoc/>
         public void Apply(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
         {
+            // A row as written (its chip) chains by its after alone, never by its place; an old sentence sheet's row,
+            // which names none, follows the take of the row before it.
             string before = action.Field(After);
             if (string.IsNullOrEmpty(before) && string.IsNullOrEmpty(action.chip))
-                foreach (var other in step.actions)  // an old sentence sheet's row: the take of the row before it
+                foreach (var other in step.actions)
                 {
                     if (other == action) break;
                     if (!string.IsNullOrEmpty(other.clip)) before = other.clip;
                 }
-            if (before == null)
+            Clips.Play(action, step, scene, ctx);
+            if (!string.IsNullOrEmpty(before))
             {
-                ctx.Raise(TaskKit.FollowsNothingCode, $"{step.id}: '{action.text}' plays after no clip of its step: play it on a row that selects something");
+                Interactions.PlayAfter(scene.Root, action.clip, before, ctx);
                 return;
             }
-            Clips.Play(action, step, scene, ctx);
-            Interactions.PlayAfter(scene.Root, action.clip, before, ctx);
+            // No take to follow: it plays by itself as its step starts, switched on by the step as every part is.
+            ClipStart start = Interactions.AddClipStart(scene.Root, action.clip, ctx);
+            if (start != null) scene.EnableDuring(step.id, start.gameObject, start, ctx);
+            else scene.EnableDuring<ClipStart>(step.id, new PlannedObject(Interactions.ClipStartName(action.clip), scene.Root.transform), ctx);
         }
     }
 }

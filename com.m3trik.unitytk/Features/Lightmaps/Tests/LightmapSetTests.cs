@@ -383,6 +383,38 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             LogAssert.NoUnexpectedReceived();  // a bind says nothing: the action that binds names what it switched off
         }
 
+        // The user (2026-11-29): "We can make no shadows on for lightmapped objects default." The maps hold the room's
+        // shadows already: a realtime light's shadow on a mapped surface is a second one, and one it casts falls twice.
+        [Test]
+        public void Bound_by_default_its_mapped_renderers_cast_and_receive_no_realtime_shadow_and_get_their_own_back()
+        {
+            LightmapSet set = Room("Room", out Renderer first, out Renderer second, out _);
+            var loose = GameObject.CreatePrimitive(PrimitiveType.Cube).GetComponent<Renderer>();  // no map lights it
+            second.shadowCastingMode = ShadowCastingMode.TwoSided;
+            Assert.That(set.shadowsOff, Is.True, "on by default");
+
+            set.gameObject.SetActive(true);
+            foreach (Renderer mapped in new[] { first, second })
+                Assert.That((mapped.shadowCastingMode, mapped.receiveShadows), Is.EqualTo((ShadowCastingMode.Off, false)), $"{mapped.name}: no realtime shadow");
+            Assert.That((loose.shadowCastingMode, loose.receiveShadows), Is.EqualTo((ShadowCastingMode.On, true)), "what no map lights keeps its shadows");
+
+            set.enabled = false;
+            Assert.That((first.shadowCastingMode, first.receiveShadows), Is.EqualTo((ShadowCastingMode.On, true)), "given back");
+            Assert.That(second.shadowCastingMode, Is.EqualTo(ShadowCastingMode.TwoSided), "each its own");
+
+            set.shadowsOff = false;
+            set.enabled = true;
+            Assert.That((first.shadowCastingMode, first.receiveShadows), Is.EqualTo((ShadowCastingMode.On, true)), "switched off: the renderers keep theirs");
+            var so = new SerializedObject(set);  // ticked again in the inspector, the set bound
+            so.FindProperty(nameof(LightmapSet.shadowsOff)).boolValue = true;
+            so.ApplyModifiedProperties();
+            Assert.That(first.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "at once");
+
+            first.shadowCastingMode = ShadowCastingMode.ShadowsOnly;  // a person's own choice since
+            set.enabled = false;
+            Assert.That(first.shadowCastingMode, Is.EqualTo(ShadowCastingMode.ShadowsOnly), "a change made since is left as it is");
+        }
+
         [Test]
         public void A_saved_scene_holds_nothing_its_binding_changed_and_it_binds_again_once_saved()
         {
@@ -403,6 +435,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
 
             Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
             Assert.That(Saved(path, 108, "m_Enabled"), Is.EqualTo("1"), "the lamp saved as the scene had it");
+            Assert.That(Saved(path, 23, "m_CastShadows"), Is.EqualTo("1"), "a mapped renderer saved casting, as it was made");
             Assert.That(Saved(path, 104, "m_AmbientMode"), Is.EqualTo(((int)AmbientMode.Flat).ToString()), "the scene's own environment saved");
             Assert.That(set.Bound, Is.True, "bound again once saved");
             Assert.That(lamp.enabled, Is.False, "its rule holds again");

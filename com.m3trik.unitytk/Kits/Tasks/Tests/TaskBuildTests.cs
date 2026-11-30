@@ -153,9 +153,12 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             // The sheet's format declares all four, and no builder took them: a row that wrote one built as if it had not.
             ManifestsActions.Build(_task, new OpContext());
             const string latches = "CABINET|CABINET_LATCHES_GRP", bolt = "CABINET|BOLT_GRP";
-            var glow = ManifestsActions.SceneOf(_task).Node(latches).GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            // The row names the pair; the step has the user work each latch, so each is marked by itself (the user, 2026-11-29:
+            // "after one plug is clicked both plugs remain highlighted ... it should only be the remaining plug"), by the row's settings.
+            var glow = ManifestsActions.SceneOf(_task).Node(latches + "|LATCH_UPPER_GRP").GetComponent<M3trik.Unitytk.RenderEffects.Highlight>();
+            Assert.That(ManifestsActions.SceneOf(_task).Node(latches).GetComponent<M3trik.Unitytk.RenderEffects.Highlight>(), Is.Null, "the pair is not marked as one");
             // The maintainer (2026-11-28): "Do all highlight types (ring, outline, etc) pulse (they should by default)?"
-            Assert.That(glow.pulse, Is.True, "by default it pulses, even where the user only looks (they act on each latch, not on the pair)");
+            Assert.That(glow.pulse, Is.True, "by default it pulses");
             Assert.That(glow.pulseFloor, Is.EqualTo(_settings.highlightFloor), "its low point its settings', as every pulsing highlight's is");
             // The maintainer (2026-11-29), asked which blue and which pulse, chose the defaults of the authoring tool's
             // highlight, for the rings, outlines and arrows too ("#0054DD for everything"), and the rings

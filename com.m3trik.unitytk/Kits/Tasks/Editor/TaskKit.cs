@@ -59,9 +59,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>A pattern setting of the task (<see cref="TaskSettings.anchorPattern"/>, <see cref="TaskSettings.pipAnchorPattern"/>, <see cref="TaskSettings.captionPattern"/>) that is no regular expression: it matches nothing.</summary>
         public const string PatternCode = "unity.task.pattern";
 
-        /// <summary>A <c>play</c> row with no row before it in its step whose clip it can follow.</summary>
-        public const string FollowsNothingCode = "unity.task.play_follows_nothing";
-
         /// <summary>The value the plan gives a question's right answer (an <c>option</c> row's <c>value</c>).</summary>
         public const string Correct = "correct";
 
@@ -86,8 +83,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         }
 
         // How the kit wires a step's rows, by number: raised when it comes to wire the same rows another way (2: a cue
-        // at what the user acts on is switched by a TargetCue, where the step switched it itself).
-        const string Wiring = "3";
+        // at what the user acts on is switched by a TargetCue, where the step switched it itself; 4: a highlight at a group
+        // of the parts its step has the user act on is each part's own, where one on the group showed for them all).
+        const string Wiring = "4";
 
         // What the kit marks a step as built from (StepsActions.BuiltFrom): its rows as the manifest builds them, and the
         // way the kit wires rows. So a scene an earlier kit built has every step wired anew once, and nothing that kit
@@ -499,9 +497,11 @@ namespace M3trik.Unitytk.Kits.Tasks
             return eyes;
         }
 
-        // A rig this build made starts a little behind the task's first viewpoint, facing the way it
-        // does, so its marker shows ahead; a rig the scene had stays where a person put it. A dry run, the rig
-        // or the viewpoint's travel only planned, plans the move its live run makes.
+        // A rig this build made starts where the task first stands the user: on the first step's viewpoint, where
+        // that step brings them there as it starts (the task's start is then a row and a helper, moved like any other);
+        // else a little behind the task's first viewpoint (startBack), facing the way it does, so its marker shows
+        // ahead. A rig the scene had stays where a person put it. A dry run, the rig or the viewpoint's travel only
+        // planned, plans the move its live run makes.
         internal static void StartRig(SheetPlan.Shape.Payload plan, ManifestScene scene, OpContext ctx)
         {
             PlannedObject rig = scene.State<TaskState>().Rig;
@@ -510,6 +510,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             foreach (var (step, action, assessed) in PlanOrder.Assessed(plan, scene.Assessment))
             {
                 if (assessed.state != ManifestAssessment.State.Ready || !TaskBehaviors.Traits(action).Teleports) continue;
+                if (plan.steps[0].id == step.id && !PlanOrder.AsStepEnds(scene, step, action)) back = 0f;  // the start itself
                 var (made, planned) = Spots.Travel(scene, step, action);
                 Traveler traveler = TravelerOf(scene, rig);
                 // A dry run that only planned to move the viewpoint (a spot placed anew) plans the rig's move after it:
