@@ -1603,7 +1603,7 @@ namespace M3trik.Unitytk.Manifests
                 targets = own ? new List<string>() : new List<string> { edit.target },
                 text = $"{edit.behavior} {leaf} (added in this project)",
             }, manifest?.TuneOf(edit.step, edit.target ?? "", edit.behavior));
-            if (string.IsNullOrEmpty(edit.part)) added.chip = SheetWords.Chip(edit.behavior, added.settings, Cells(added));
+            if (string.IsNullOrEmpty(edit.part)) added.chip = SheetWords.Chip(edit.behavior, ChipSettings(added), Cells(added));
             return added;
         }
 
@@ -1619,7 +1619,22 @@ namespace M3trik.Unitytk.Manifests
         {
             string chip = row?.chip ?? "";
             if (chip.Length == 0 || tune?.fields == null || tune.fields.Count == 0 || SheetWords.Of(row.behavior ?? "") == null) return chip;
-            return SheetWords.Chip(row.behavior, row.settings, Cells(Tuned(row, tune)));
+            SheetPlan.Shape.PlanAction tuned = Tuned(row, tune);
+            return SheetWords.Chip(row.behavior, ChipSettings(tuned), Cells(tuned));
+        }
+
+        // The settings of a row its chip reads: the sheet's, each setting a child of its block keys on given by a row field of
+        // the same name where the row has one (a play row's after, given in the window, is a field the kit reads where the
+        // sheet writes a setting).
+        static IDictionary<string, object> ChipSettings(SheetPlan.Shape.PlanAction row)
+        {
+            var settings = new Dictionary<string, object>(StringComparer.Ordinal);
+            if (row.settings != null)
+                foreach (var pair in row.settings) settings[pair.Key] = pair.Value;
+            foreach (SheetChild child in SheetWords.Of(row.behavior ?? "")?.Children ?? Array.Empty<SheetChild>())
+                foreach (var (setting, _) in child.Settings)
+                    if (row.Field(setting) is string value && value.Length > 0) settings[setting] = value;
+            return settings;
         }
 
         // The cells of a row its chip reads (SheetWords.Chip): the take it plays, its label, where it goes and each cell a child

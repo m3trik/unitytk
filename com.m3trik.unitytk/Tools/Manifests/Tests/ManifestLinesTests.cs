@@ -87,6 +87,9 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 Assert.That(ManifestsActions.SetRowField(manifest, "D09", "", "play", "clip", "D10", row: 0), Is.True);
                 var chip = ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single()).Single();
                 Assert.That((chip.label, chip.edited), Is.EqualTo(("Play D10", true)), "the take it plays here, marked as an edit");
+                // The take it follows, given here: a row field the kit reads where the sheet writes a setting (its after).
+                Assert.That(ManifestsActions.SetRowField(manifest, "D09", "", "play", "after", "D08", row: 0), Is.True);
+                Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null, manifest).Single()).Single().label, Is.EqualTo("Play D10 after"));
             }
             finally
             {
@@ -389,6 +392,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 manifest.edits.Add(play);
                 Assert.That(ManifestsActions.SetRowField(manifest, "S01", "", "play", "clip", "S01_2"), Is.True);
                 Assert.That(ManifestsActions.Added(manifest, play).chip, Is.EqualTo("Play S01_2"));
+                Assert.That(ManifestsActions.SetRowField(manifest, "S01", "", "play", "after", "S01_1"), Is.True);
+                Assert.That(ManifestsActions.Added(manifest, play).chip, Is.EqualTo("Play S01_2 after"), "the take it follows, as a sheet's row of it says");
             }
             finally
             {

@@ -31,12 +31,14 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// <paramref name="text"/> with the key of <paramref name="id"/> after it (<c>Check every row. (F5)</c>), at the end of
-        /// its first line where it runs over several (a control's summary, then its details); the text alone where it has none.
+        /// its first line where it runs over several (a control's summary, then its details); the text alone where it has none,
+        /// and nothing for no text.
         /// </summary>
         /// <param name="text">What a tooltip says.</param>
         /// <param name="id">The shortcut that does what the tooltip's control does.</param>
         internal static string Tip(string text, string id)
         {
+            if (string.IsNullOrEmpty(text)) return "";  // words not said yet (Build before an assessment): no key alone
             string key = Key(id);
             if (key.Length == 0) return text;
             int line = (text ?? "").IndexOf('\n');

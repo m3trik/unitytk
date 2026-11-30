@@ -41,6 +41,9 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 Assert.That(ToolShortcuts.Tip("Builds 3 steps.\n• change A\n• change B", id),
                             Is.EqualTo(key.Length == 0 ? "Builds 3 steps.\n• change A\n• change B" : $"Builds 3 steps. ({key})\n• change A\n• change B"),
                             "a tooltip of several lines names its key with its summary, never after its last detail");
+                // A control whose words are not said yet (Build before an assessment): no key standing alone.
+                Assert.That(ToolShortcuts.Tip("", id), Is.Empty);
+                Assert.That(ToolShortcuts.Tip(null, id), Is.Empty);
             }
             Assert.That(ToolShortcuts.Key("unitytk/Manifest/No Such Key"), Is.Empty, "no such shortcut: nothing to name");
             Assert.That(ToolShortcuts.Tip("Does it.", "unitytk/Manifest/No Such Key"), Is.EqualTo("Does it."));
