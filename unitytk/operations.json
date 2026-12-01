@@ -61,7 +61,7 @@
           },
           "delivery": {
             "type": "string",
-            "description": "Its delivery's FBX or GLB; empty where *settings* names it.",
+            "description": "Its delivery's FBX or GLB; empty where *settings* names it, or for a sheet already in cells.",
             "default": ""
           },
           "out": {
