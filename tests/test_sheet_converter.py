@@ -350,8 +350,7 @@ class CellColumnsTestCase(UnityTkTestCase):
                 ",,,,,note,,,,,,,,Film the real key.",
                 ",,,,,use,LATCH_GRP,KEY_GRP,A01,,,,,",
             ]) + "\n")
-        fbx = write_delivery(os.path.join(folder, "task.fbx"), takes=["A01"])
-        result = SheetConverter.convert(sheet, fbx, out, mapping="interactive")
+        result = SheetConverter.convert(sheet, "", out, mapping="interactive")  # in cells: no delivery is read
         with open(out, encoding="utf-8", newline="") as fh:
             rows = list(csv.reader(fh))
         written = header.split(",")

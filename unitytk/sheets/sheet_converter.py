@@ -205,7 +205,7 @@ class SheetConverter(_SheetConverterInternal):
 
         Parameters:
             sheet: The old sheet (CSV path or URL); empty where *settings* names it.
-            delivery: Its delivery's FBX or GLB; empty where *settings* names it.
+            delivery: Its delivery's FBX or GLB; empty where *settings* names it, or for a sheet already in cells.
             out: The converted sheet's path (CSV).
             mapping: The old sheet's template (``default``: the tolerant reading).
             settings: The old sheet's settings file (:class:`SheetSettings`): its sheet, delivery
@@ -244,10 +244,15 @@ class SheetConverter(_SheetConverterInternal):
                 ctx=ctx,
                 cells=cells,
             )
+        if cells and sheet and out:
+            from pythontk.core_utils.engines.shots.manifest.mapping import Mapping as SheetMapping
+
+            if SheetMapping.template_for(sheet):  # already in cells: today's words, nothing read against a delivery
+                return cls._migrated(sheet, out, ctx)
         if not (sheet and delivery and out):
             raise ValueError(
                 "name the old sheet, its delivery and where to write: sheet=, delivery=, out= "
-                "(or settings=<sheet settings file> and out=)"
+                "(or settings=<sheet settings file> and out=; a sheet already in cells needs no delivery)"
             )
         return cls._convert(
             sheet,
