@@ -58,6 +58,25 @@ namespace M3trik.Unitytk.Manifests
                 refusal = "the manifest is no longer loaded: load it again by its path (AssetDatabase.LoadAssetAtPath)";
                 return null;
             }
+            SheetPlan.Shape.Payload read = SheetPlanOf(manifest, out refusal);
+            return Edited(manifest, read);
+        }
+
+        /// <summary>
+        /// The plan as the sheet writes it, with none of the cells the manifest writes over it (<see cref="Manifest.cells"/>): what a
+        /// front end says an edited cell's sheet value from. What a build builds is <see cref="Plan(Manifest, out string)"/>.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="refusal">Why it could not be read; null where it was.</param>
+        /// <returns>The plan; null where it cannot be read.</returns>
+        public static SheetPlan.Shape.Payload SheetPlanOf(Manifest manifest, out string refusal)
+        {
+            refusal = null;
+            if (manifest == null)
+            {
+                refusal = "the manifest is no longer loaded: load it again by its path (AssetDatabase.LoadAssetAtPath)";
+                return null;
+            }
             Upgrade(manifest);
             if (manifest.plan == null)
             {
@@ -79,6 +98,45 @@ namespace M3trik.Unitytk.Manifests
             Plans[id] = (imported, read, refusal);
             return read;
         }
+
+        // The plan as this project builds it: each step's name and each object's node a person wrote over the sheet's
+        // (Manifest.cells), on copies of the steps and rows they change (the read plan is shared, cached by its import).
+        static SheetPlan.Shape.Payload Edited(Manifest manifest, SheetPlan.Shape.Payload plan)
+        {
+            if (plan?.steps == null || manifest.cells.Count == 0) return plan;
+            List<Manifest.Cell> built = manifest.cells.FindAll(c => c != null && (c.Field == Manifest.Cell.Name || c.Field == Manifest.Cell.Object));
+            if (built.Count == 0) return plan;
+            SheetPlan.Shape.Payload copy = Shallow(plan);
+            copy.steps = new List<SheetPlan.Shape.PlanStep>(plan.steps);
+            for (int i = 0; i < copy.steps.Count; i++)
+            {
+                SheetPlan.Shape.PlanStep step = copy.steps[i];
+                List<Manifest.Cell> own = built.FindAll(c => step != null && c.step == step.id);
+                if (own.Count == 0) continue;
+                SheetPlan.Shape.PlanStep edited = Shallow(step);
+                foreach (Manifest.Cell cell in own.Where(c => c.Field == Manifest.Cell.Name && c.target.Length == 0)) edited.name = cell.text;
+                var nodes = own.Where(c => c.Field == Manifest.Cell.Object && c.target.Length > 0 && !string.IsNullOrEmpty(c.text))
+                               .GroupBy(c => c.target).ToDictionary(g => g.Key, g => g.Last().text, StringComparer.Ordinal);
+                if (nodes.Count > 0 && step.actions != null)
+                    edited.actions = step.actions.Select(a => a?.targets == null || !a.targets.Exists(nodes.ContainsKey) ? a : Rebound(a, nodes)).ToList();
+                copy.steps[i] = edited;
+            }
+            return copy;
+        }
+
+        // A row whose objects a person re-bound: a copy, each target its node.
+        static SheetPlan.Shape.PlanAction Rebound(SheetPlan.Shape.PlanAction action, IReadOnlyDictionary<string, string> nodes)
+        {
+            SheetPlan.Shape.PlanAction copy = Shallow(action);
+            copy.targets = action.targets.Select(t => nodes.TryGetValue(t, out string to) ? to : t).ToList();
+            return copy;
+        }
+
+        static readonly System.Reflection.MethodInfo MemberwiseClone
+            = typeof(object).GetMethod(nameof(MemberwiseClone), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+        // A shallow copy of a plan's object: its fields shared, a field set on it its own.
+        static T Shallow<T>(T value) where T : class => (T)MemberwiseClone.Invoke(value, null);
 
         /// <summary>
         /// The key of <paramref name="action"/> (pythontk's "a row has a key"): the values of what its block declares
@@ -950,8 +1008,9 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>
         /// Go back to what the sheet says: drop the manifest's edits (<see cref="Manifest.edits"/>, its objects' own
-        /// values, its Notes) of <paramref name="step"/>'s object <paramref name="target"/>, of every object of the
-        /// step where <paramref name="target"/> is null, or every edit where <paramref name="step"/> is null too. The
+        /// values, its cells: an object's node, a step's name and description, Notes) of <paramref name="step"/>'s object
+        /// <paramref name="target"/> (as the plan names it now), of every object of the step where <paramref name="target"/>
+        /// is null, or every edit where <paramref name="step"/> is null too. The
         /// next build builds the rows as the sheet writes them. Which behaviors are off for the whole
         /// manifest is its switch, not an edit: <see cref="SetOff"/>.
         /// </summary>
@@ -965,7 +1024,9 @@ namespace M3trik.Unitytk.Manifests
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
             var gone = manifest.edits.FindAll(e => e != null && (step == null || e.step == step) && (target == null || e.target == target));
             var own = manifest.tunes.FindAll(t => t != null && (step == null || t.step == step) && (target == null || t.target == target));
-            var notes = manifest.notes.FindAll(n => n != null && (step == null || n.step == step) && (target == null || n.target == target));
+            // An object re-bound here is named by its node now: its cell (kept by the sheet's name) goes with its other edits.
+            var notes = manifest.cells.FindAll(n => n != null && (step == null || n.step == step)
+                                                    && (target == null || n.target == target || (n.Field == Manifest.Cell.Object && n.text == target)));
             // Every edit: what was adjusted in the scene goes back to what the build gave it too.
             int adjusted = step == null && target == null ? RevertAdjustments(manifest, null, ctx) : 0;
             int count = gone.Count + own.Count + notes.Count;
@@ -974,7 +1035,7 @@ namespace M3trik.Unitytk.Manifests
             if (ctx != null && !ctx.ShouldChange(manifest, what)) return count;
             foreach (Manifest.Edit edit in gone) manifest.edits.Remove(edit);
             foreach (Manifest.Tune tune in own) manifest.tunes.Remove(tune);
-            foreach (Manifest.Note note in notes) manifest.notes.Remove(note);
+            foreach (Manifest.Cell note in notes) manifest.cells.Remove(note);
             ctx.Edited(manifest);
             return count + adjusted;
         }
@@ -1113,31 +1174,55 @@ namespace M3trik.Unitytk.Manifests
         }
 
         /// <summary>
-        /// Keep <paramref name="text"/> as the Notes of <paramref name="step"/>'s object <paramref name="target"/> (empty:
-        /// the step's own line) over the sheet's: for people, never built, so nothing is assessed again. An edit the
-        /// manifest keeps and lists, as <see cref="Revert"/> drops; the sheet is not changed.
+        /// Keep <paramref name="text"/> as the cell <paramref name="field"/> of <paramref name="step"/>'s object
+        /// <paramref name="target"/> (empty: the step's own line) over the sheet's, as the Shot Manifest's Local Edits do: a
+        /// line's Notes and a step's description (for people, never built), a step's name (its page's heading: built), or an
+        /// object's node (<see cref="Manifest.Cell.Object"/>: a node's path in the delivery; its rows act on it, and its edits,
+        /// own values and Notes go with it). An edit the manifest keeps and lists, as <see cref="Revert"/> drops; the sheet is not
+        /// changed.
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="step">The step's ID.</param>
         /// <param name="target">The object, as the sheet's rows name it; empty: the step's own line.</param>
-        /// <param name="text">The Notes; null: the sheet's again.</param>
+        /// <param name="field">Which cell (<see cref="Manifest.Cell.Fields"/>).</param>
+        /// <param name="text">Its text; null: the sheet's again.</param>
         /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
         /// <returns>Whether the manifest changed (or would, in a dry run).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="manifest"/> is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="step"/> is empty.</exception>
-        public static bool SetNotes(Manifest manifest, string step, string target, string text, OpContext ctx = null)
+        /// <exception cref="ArgumentException"><paramref name="step"/> is empty, <paramref name="field"/> is no cell, or the cell is not the line's (a name or a description is a step's, a node an object's).</exception>
+        public static bool SetCell(Manifest manifest, string step, string target, string field, string text, OpContext ctx = null)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
             if (string.IsNullOrEmpty(step)) throw new ArgumentException("name the step");
+            if (!Manifest.Cell.Fields.Contains(field))
+                throw new ArgumentException($"'{field}' is no cell a line writes: name one of {string.Join(", ", Manifest.Cell.Fields)}");
             target ??= "";
-            if (manifest.NotesOf(step, target) == text) return false;
+            bool ofStep = field == Manifest.Cell.Name || field == Manifest.Cell.Description;
+            if (ofStep && target.Length > 0) throw new ArgumentException($"a {field} is a step's: leave the target empty");
+            if (field == Manifest.Cell.Object && target.Length == 0) throw new ArgumentException("a node is an object's: name the object as the sheet does");
+            if (field == Manifest.Cell.Object && text == target) text = null;  // its own node: the sheet's
+            string was = manifest.CellOf(step, target, field);
+            if (was == text) return false;
             string leaf = target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1);
-            if (ctx != null && !ctx.ShouldChange(manifest, text == null ? $"give '{leaf}' the sheet's Notes again ({step})"
-                                                                         : $"give '{leaf}' Notes of its own ({step})")) return true;
-            manifest.notes.RemoveAll(n => n == null || (n.step == step && n.target == target));
-            if (text != null) manifest.notes.Add(new Manifest.Note { step = step, target = target, text = text });
+            string words = field == Manifest.Cell.Object ? (text == null ? $"act on '{leaf}' again, as the sheet does ({step})" : $"act on '{text}' in place of '{leaf}' ({step})")
+                         : text == null ? $"give '{leaf}' the sheet's {field} again ({step})" : $"give '{leaf}' a {field} of its own ({step})";
+            if (ctx != null && !ctx.ShouldChange(manifest, words)) return true;
+            if (field == Manifest.Cell.Object)
+                Move(manifest, step, was ?? target, text ?? target);  // its edits, own values and Notes go with the node
+            manifest.cells.RemoveAll(n => n == null || (n.step == step && n.target == target && n.Field == field));
+            if (text != null) manifest.cells.Add(new Manifest.Cell { step = step, target = target, field = field, text = text });
             ctx.Edited(manifest);
             return true;
+        }
+
+        // What the manifest keeps for an object of a step under one node's path (its edits, its own values, its Notes) moved to another's.
+        static void Move(Manifest manifest, string step, string from, string to)
+        {
+            if (from == to) return;
+            foreach (Manifest.Edit edit in manifest.edits.Where(e => e != null && e.step == step && e.target == from)) edit.target = to;
+            foreach (Manifest.Tune tune in manifest.tunes.Where(t => t != null && t.step == step && t.target == from)) tune.target = to;
+            foreach (Manifest.Cell cell in manifest.cells.Where(c => c != null && c.step == step && c.target == from && c.Field == Manifest.Cell.Notes))
+                cell.target = to;
         }
 
         /// <summary>

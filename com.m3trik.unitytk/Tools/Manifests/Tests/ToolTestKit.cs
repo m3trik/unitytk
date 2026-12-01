@@ -98,7 +98,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 holder = new GameObject(name);
                 ctx.Created(holder);
             }
-            scene.Hold(holder == null ? null : holder.transform);  // its own component: what its part on the Task line holds
+            scene.Hold(holder == null ? null : holder.transform);  // its own component: what its part in Settings holds
         }
 
         /// <inheritdoc/>

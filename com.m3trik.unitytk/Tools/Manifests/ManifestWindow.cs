@@ -1282,7 +1282,13 @@ namespace M3trik.Unitytk.Tools.Manifests
                 var own = element.Q<Label>("own");
                 own.text = line.description;
                 own.EnableInClassList("manifest-name__own--bold", cut > 0);
-                element.tooltip = line.IsStep ? (line.tooltip.Length > 0 ? line.tooltip : line.description) : line.target.Replace("|", " > ");
+                string cell = line.IsStep ? Manifest.Cell.Name : Manifest.Cell.Object;
+                own.EnableInClassList("manifest-cell--edited", line.CellEdited(cell));  // a name or a node written here
+                parents.EnableInClassList("manifest-cell--edited", line.CellEdited(cell));
+                element.tooltip = line.IsStep
+                    ? string.Join("\n\n", new[] { line.CellEdited(cell) ? ManifestLines.CellTooltip(line, cell, line.description) : line.description, line.about, line.tooltip }
+                                             .Where(s => !string.IsNullOrEmpty(s)).Distinct())
+                    : ManifestLines.CellTooltip(line, cell, line.target.Replace("|", " > "));
                 element.EnableInClassList("manifest-cell--object", !line.IsStep);
             };
             _tree.columns.Add(column);
@@ -2234,48 +2240,131 @@ namespace M3trik.Unitytk.Tools.Manifests
             _settingsButton.EnableInClassList("manifest__settings--on", _settingsOpen);
         }
 
-        // The line's Notes, for people and never built: a field kept as an edit (in the edit colour, the sheet's on a hover,
-        // Sheet's to go back to them), or the sheet's words where no manifest is open.
-        void NotesField(ManifestLines.Line line, VisualElement into = null)
+        // One cell of a line, written here over the sheet's as the Shot Manifest's Local Edits are (a step's name and description,
+        // an object's node, Notes): a field kept as an edit (in the edit colour, the sheet's on a hover, Sheet's to go back to it),
+        // or the sheet's words where no manifest is open. An object's node takes the scene's selection too.
+        void CellField(ManifestLines.Line line, string field, VisualElement into)
         {
+            string label = field == Manifest.Cell.Object ? "Object" : ObjectNames.NicifyVariableName(field);
+            string value = CellValue(line, field);
             if (_manifest == null)
             {
-                if (!string.IsNullOrWhiteSpace(line.notes)) (into ?? _detail).Add(Text($"Notes: {line.notes}"));
+                if (!string.IsNullOrWhiteSpace(value)) into.Add(Text($"{label}: {value}"));
                 return;
             }
+            bool edited = line.CellEdited(field);
+            string help = field == Manifest.Cell.Name ? "The step's name: its line's words and its page's heading. A change is kept here as an edit, built; the sheet is not changed."
+                        : field == Manifest.Cell.Description ? "What happens in the step, for people: never built. A change is kept here as an edit; the sheet is not changed."
+                        : field == Manifest.Cell.Object ? "The node its rows act on, as the sheet names it (its path where its name alone is not enough). Another, typed or the scene's selection, re-binds them: kept here as an edit, built."
+                        : "For people, never built. A change is kept here as an edit; the sheet is not changed.";
             var row = Row();
             row.style.marginTop = 2;
-            var field = new TextField("Notes")
+            var text = new TextField(label)
             {
-                multiline = true, isDelayed = true, value = line.notes,
-                tooltip = line.NotesEdited ? ManifestLines.NotesTooltip(line)
-                                           : "For people, never built. A change is kept here as an edit; the sheet is not changed.",
+                name = "cell-" + field, multiline = field == Manifest.Cell.Notes || field == Manifest.Cell.Description, isDelayed = true, value = value,
+                tooltip = edited ? ManifestLines.CellTooltip(line, field, value) : help,
             };
-            field.style.flexGrow = 1;
-            field.style.flexShrink = 1;
-            field.AddToClassList("manifest-detail__notes");
-            field.EnableInClassList("manifest-detail__notes--edited", line.NotesEdited);
-            field.RegisterValueChangedCallback(e => SetNotes(line, e.newValue));
-            row.Add(field);
-            if (line.NotesEdited)
-                row.Add(new Button(() => SetNotes(line, null)) { text = "Sheet's", tooltip = "Show the sheet's Notes again: drop this edit." });
-            (into ?? _detail).Add(row);
+            text.style.flexGrow = 1;
+            text.style.flexShrink = 1;
+            text.AddToClassList("manifest-detail__notes");
+            text.EnableInClassList("manifest-detail__notes--edited", edited);
+            text.RegisterValueChangedCallback(e => SetCell(line, field, e.newValue));
+            row.Add(text);
+            if (field == Manifest.Cell.Object)
+                row.Add(new Button(() => RebindToSelection(line)) { name = "from-selection", text = "From Selection", tooltip = "Act on the node selected in the scene: kept here as an edit." });
+            if (edited)
+                row.Add(new Button(() => SetCell(line, field, null)) { name = "sheets-" + field, text = "Sheet's", tooltip = $"The sheet's {label.ToLowerInvariant()} again: drop this edit." });
+            into.Add(row);
+        }
+
+        // A cell's value as the line shows it now.
+        static string CellValue(ManifestLines.Line line, string field)
+            => field == Manifest.Cell.Name ? line.description : field == Manifest.Cell.Description ? line.about
+             : field == Manifest.Cell.Object ? line.target : line.notes;
+
+        /// <summary>
+        /// Write <paramref name="text"/> as the cell <paramref name="field"/> of <paramref name="line"/> over the sheet's, as one edit
+        /// (<see cref="ManifestsActions.SetCell"/>): a step's name or description, an object's node (its rows re-bound to it), Notes.
+        /// The sheet's own value, or null, drops the edit. A name or a node is built: assessed again.
+        /// </summary>
+        /// <param name="line">A line of the table.</param>
+        /// <param name="field">The cell (<see cref="Manifest.Cell.Fields"/>).</param>
+        /// <param name="text">Its text; null: the sheet's again.</param>
+        public void SetCell(ManifestLines.Line line, string field, string text)
+        {
+            if (_manifest == null || line == null) return;
+            string now = CellValue(line, field);
+            string sheet = line.sheet.TryGetValue(field, out string was) ? was : now;
+            if (text == sheet) text = null;
+            if (text == null && !line.CellEdited(field)) return;  // the sheet's already
+            if (text != null && text == now) return;
+            string target = field == Manifest.Cell.Object ? ManifestLines.SheetTarget(line) : line.IsStep ? "" : line.target;
+            Run($"Edit the {(field == Manifest.Cell.Object ? "Object" : ObjectNames.NicifyVariableName(field))} of {(line.IsStep ? line.step : line.description)}",
+                run => ManifestsActions.SetCell(_manifest, line.step, target, field, text, run));
+            if (field == Manifest.Cell.Name || field == Manifest.Cell.Object) Assess();
+            else Refresh();
+        }
+
+        // An object's rows re-bound to the node selected in the scene.
+        void RebindToSelection(ManifestLines.Line line)
+        {
+            string path = SelectedPath(out string why);
+            if (path == null) ShowNotification(new GUIContent(why));
+            else SetCell(line, Manifest.Cell.Object, path);
+        }
+
+        // How the sheet would name the node selected in the scene (ManifestScene.PathOf); null, and why, where none is selected
+        // in the delivery or the delivery is not placed.
+        string SelectedPath(out string why)
+        {
+            why = null;
+            ManifestScene scene = _manifest == null ? null : ManifestsActions.SceneOf(_manifest);
+            if (scene == null)
+            {
+                why = "Build first: the delivery is not in the open scene.";
+                return null;
+            }
+            string path = scene.PathOf(Selection.activeTransform);
+            if (path == null) why = "Select a node of the delivery in the scene first.";
+            return path;
         }
 
         /// <summary>
-        /// Keep <paramref name="text"/> as the Notes of <paramref name="line"/> over the sheet's, as one edit
-        /// (<see cref="ManifestsActions.SetNotes"/>); the sheet's own words, or null, drop the edit.
+        /// Give step <paramref name="step"/> an object the sheet does not: <paramref name="node"/> (a node of the delivery), with
+        /// one row of <paramref name="behavior"/>, as one edit (a row added here, <see cref="ManifestsActions.SetAssigned"/>); then
+        /// assess. Its line shows from then on, its row added.
         /// </summary>
-        /// <param name="line">A line of the table.</param>
-        /// <param name="text">Its Notes; null: the sheet's again.</param>
-        public void SetNotes(ManifestLines.Line line, string text)
+        /// <param name="step">The step's ID.</param>
+        /// <param name="node">The node, in the open scene.</param>
+        /// <param name="behavior">Its first behavior (what its node alone can build: <see cref="ManifestsActions.Assignable"/>).</param>
+        /// <returns>Whether it was given (false: no manifest, the delivery not placed, or a node outside it).</returns>
+        public bool AddObject(string step, Transform node, string behavior)
         {
-            if (_manifest == null || line == null) return;
-            if (text == (line.NotesEdited ? line.sheetNotes : line.notes)) text = null;
-            if (text == null && !line.NotesEdited) return;  // the sheet's already
-            Run($"Edit the Notes of {(line.IsStep ? line.step : line.description)}",
-                run => ManifestsActions.SetNotes(_manifest, line.step, line.IsStep ? "" : line.target, text, run));
-            Refresh();
+            ManifestScene scene = _manifest == null ? null : ManifestsActions.SceneOf(_manifest);
+            string path = scene?.PathOf(node);
+            if (path == null) return false;
+            Assign(ObjectLine(step, path), behavior, true);
+            return true;
+        }
+
+        // An object's line in step, as the table shows it or (one the sheet does not give the step) as it will.
+        ManifestLines.Line ObjectLine(string step, string path)
+        {
+            ManifestLines.Line head = _lines.FirstOrDefault(l => l.step == step);
+            return head?.rows.Find(r => r.target == path)
+                   ?? new ManifestLines.Line { step = step, row = head?.rows.Count ?? 0, target = path, description = ManifestLines.Leaf(path) };
+        }
+
+        // Add Object: the node selected in the scene, then the list of what it alone can build (its first behavior).
+        void AddObjectMenu(ManifestLines.Line step, VisualElement under)
+        {
+            string path = SelectedPath(out string why);
+            if (path == null)
+            {
+                ShowNotification(new GUIContent(why));
+                return;
+            }
+            ShowUnder(AddMenu(ObjectLine(step.step, path)), under);
         }
 
         // One issue: its severity's icon, what it says, and Copy where its fix is another's.

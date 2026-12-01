@@ -344,27 +344,31 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
-                Assert.That(ManifestsActions.SetNotes(manifest, "S01", "BOX|LID", "Gold, slow."), Is.True);
-                Assert.That(ManifestsActions.SetNotes(manifest, "S01", "BOX|LID", "Gold, slow."), Is.False, "the same again changes nothing");
-                Assert.That(ManifestsActions.SetNotes(manifest, "S01", "", ""), Is.True, "emptied: an edit too");
+                const string notes = Manifest.Cell.Notes;
+                Assert.That(ManifestsActions.SetCell(manifest, "S01", "BOX|LID", notes, "Gold, slow."), Is.True);
+                Assert.That(ManifestsActions.SetCell(manifest, "S01", "BOX|LID", notes, "Gold, slow."), Is.False, "the same again changes nothing");
+                Assert.That(ManifestsActions.SetCell(manifest, "S01", "", notes, ""), Is.True, "emptied: an edit too");
+                Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetCell(manifest, "S01", "BOX|LID", Manifest.Cell.Name, "Lid"), "a name is a step's");
+                Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetCell(manifest, "S01", "", Manifest.Cell.Object, "BOX"), "a node is an object's");
+                Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetCell(manifest, "S01", "", "colour", "red"), "no such cell");
                 ManifestLines.Line edited = ManifestLines.Of(plan, null, manifest).Single();
                 ManifestLines.Line lid = edited.rows.Single(r => r.description == "LID");
-                Assert.That((lid.notes, lid.sheetNotes, lid.NotesEdited, lid.OwnEdited), Is.EqualTo(("Gold, slow.", "Slow on site.; Gold.", true, true)));
-                Assert.That((edited.notes, edited.sheetNotes, edited.OwnEdited, edited.Quiet), Is.EqualTo(("", "Film the real latch.", true, true)),
+                Assert.That((lid.notes, lid.sheet[notes], lid.NotesEdited, lid.OwnEdited), Is.EqualTo(("Gold, slow.", "Slow on site.; Gold.", true, true)));
+                Assert.That((edited.notes, edited.sheet[notes], edited.OwnEdited, edited.Quiet), Is.EqualTo(("", "Film the real latch.", true, true)),
                             "an edit, never an issue");
                 Assert.That(TooltipFormat.Plain(ManifestLines.NotesTooltip(lid)), Is.EqualTo("Gold, slow.\nSheet: Slow on site.; Gold."));
                 Assert.That(ManifestLines.NotesTooltip(lid), Does.Contain($"<i><color={EditorLook.LevelColor("edit")}>Sheet: "), "the sheet's in the edit look");
 
                 var assessed = Assessed(plan, Row("test_fade", "The lid fades in", 0, "BOX|LID", "BOX|HINGE"));
                 Assert.That(ManifestLines.IssuesReport(plan, assessed, manifest),
-                            Does.Contain("## Notes written here").And.Contain("- **S01** LID: \"Gold, slow.\"").And.Contain("- **S01** the step: \"\""),
+                            Does.Contain("## Cells written here").And.Contain("- **S01** LID notes: \"Gold, slow.\"").And.Contain("- **S01** the step notes: \"\""),
                             "listed for the sheet's owner");
 
                 Assert.That(ManifestsActions.Revert(manifest, "S01", "BOX|LID", new Kernel.OpContext(dryRun: true)), Is.EqualTo(1), "a dry run counts it");
-                Assert.That(manifest.notes.Count, Is.EqualTo(2), "and keeps it");
+                Assert.That(manifest.cells.Count, Is.EqualTo(2), "and keeps it");
                 Assert.That(ManifestsActions.Revert(manifest), Is.EqualTo(2), "Revert All Edits drops every note written here");
-                Assert.That(manifest.notes, Is.Empty);
-                Assert.That(ManifestsActions.SetNotes(manifest, "S01", "BOX|LID", null), Is.False, "the sheet's already");
+                Assert.That(manifest.cells, Is.Empty);
+                Assert.That(ManifestsActions.SetCell(manifest, "S01", "BOX|LID", notes, null), Is.False, "the sheet's already");
             }
             finally
             {

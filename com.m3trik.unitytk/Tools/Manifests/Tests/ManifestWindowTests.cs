@@ -491,16 +491,56 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(notes.visible, Is.False, "hidden until shown");
             Assert.That(_window.Table(), Does.Not.Contain("Notes"), "the table as shown");
 
-            _window.SetNotes(_window.Lines[0].rows[0], "Check the latch.");
-            Assert.That(_manifest.NotesOf("S01", "A"), Is.EqualTo("Check the latch."), "kept by the manifest; the sheet is not changed");
+            _window.SetCell(_window.Lines[0].rows[0], Manifest.Cell.Notes, "Check the latch.");
+            Assert.That(_manifest.CellOf("S01", "A", Manifest.Cell.Notes), Is.EqualTo("Check the latch."), "kept by the manifest; the sheet is not changed");
             ManifestLines.Line part = _window.Lines[0].rows[0];
-            Assert.That((part.notes, part.sheetNotes, part.OwnEdited, part.label), Is.EqualTo(("Check the latch.", "", true, "not built")),
+            Assert.That((part.notes, part.sheet[Manifest.Cell.Notes], part.OwnEdited, part.label), Is.EqualTo(("Check the latch.", "", true, "not built")),
                         "an edit; its state as it was");
 
             notes.visible = true;
             Assert.That(_window.Table(), Does.StartWith("Step\tStatus\tSection\tDescription\tBehaviors\tObjects\tNotes\n").And.Contain("\tCheck the latch.\n"));
-            _window.SetNotes(part, "");
-            Assert.That(_manifest.notes, Is.Empty, "the sheet's own words again: no edit");
+            _window.SetCell(part, Manifest.Cell.Notes, "");
+            Assert.That(_manifest.cells, Is.Empty, "the sheet's own words again: no edit");
+        }
+
+        // The user (2026-12-01): every cell editable as in the Shot Manifest (a step's name, its description, an object's node,
+        // Notes), each an edit in the edit look with the sheet's to go back to; and an object added to a step.
+        [Test]
+        public void A_steps_name_and_description_and_an_objects_node_are_edits_and_Add_Object_gives_a_step_a_node()
+        {
+            _window.Build();
+            _window.SetCell(_window.Lines[0], Manifest.Cell.Name, "Open the box");
+            ManifestLines.Line s01 = _window.Lines[0];
+            Assert.That((s01.description, s01.sheet[Manifest.Cell.Name], s01.OwnEdited), Is.EqualTo(("Open the box", "One", true)), "the step's name, an edit");
+            Assert.That(ManifestsActions.Plan(_manifest, out _).steps[0].name, Is.EqualTo("Open the box"), "built: what a build reads");
+            Assert.That(ManifestsActions.SheetPlanOf(_manifest, out _).steps[0].name, Is.EqualTo("One"), "the sheet's plan as it was");
+            _window.SetCell(s01, Manifest.Cell.Description, "The user opens the box.");
+            s01 = _window.Lines[0];
+            Assert.That((s01.about, s01.sheet[Manifest.Cell.Description]), Is.EqualTo(("The user opens the box.", "")), "its description, an edit");
+            Assert.That(_window.Choose("S01"));
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+            Assert.That(detail.Q<TextField>("cell-name").ClassListContains("manifest-detail__notes--edited"), "in the edit look");
+            Assert.That(detail.Q<Button>("sheets-name"), Is.Not.Null, "with the sheet's to go back to");
+            Assert.That(ManifestLines.IssuesReport(ManifestsActions.Plan(_manifest, out _), _window.Assessed, _manifest),
+                        Does.Contain("- **S01** the step name: \"Open the box\""), "listed in Export");
+            _window.SetCell(_window.Lines[0], Manifest.Cell.Name, null);
+            Assert.That((_window.Lines[0].description, _window.Lines[0].CellEdited(Manifest.Cell.Name)), Is.EqualTo(("One", false)), "the sheet's again");
+
+            // An object re-bound: S02's B acts on A, its Notes with it; Revert goes back to the sheet.
+            _window.SetCell(_window.Lines[1].rows[0], Manifest.Cell.Notes, "Check it.");
+            _window.SetCell(_window.Lines[1].rows[0], Manifest.Cell.Object, "A");
+            ManifestLines.Line b = _window.Lines[1].rows[0];
+            Assert.That((b.target, b.sheet[Manifest.Cell.Object], b.notes), Is.EqualTo(("A", "GROUP|B", "Check it.")), "acts on A; its Notes go with it");
+            Assert.That(ManifestsActions.Plan(_manifest, out _).steps[1].actions[0].targets, Is.EqualTo(new[] { "A" }), "built on A");
+            Assert.That(ManifestsActions.Revert(_manifest, "S02", "A"), Is.EqualTo(2), "its node and its Notes go");
+            _window.Assess();  // the plan read again: the sheet's node
+            Assert.That(_window.Lines[1].rows[0].target, Is.EqualTo("GROUP|B"), "the sheet's node again");
+
+            // Add Object: a node the sheet does not give the step, with its first behavior.
+            Transform a = ManifestsActions.Placed(_manifest.delivery).transform.Find("A");
+            Assert.That(_window.AddObject("S02", a, "test_part"));
+            Assert.That(_window.Lines[1].rows.Select(r => r.target), Is.EqualTo(new[] { "GROUP|B", "A" }), "its line, its row added");
+            Assert.That(_manifest.edits.Single(e => e.add).target, Is.EqualTo("A"), "an edit: a row added here");
         }
 
         [Test]

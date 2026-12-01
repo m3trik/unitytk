@@ -113,7 +113,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             var key = new StringBuilder().Append(_manifest.GetInstanceID()).Append('|').Append(_only);
             foreach (ManifestLines.Line line in chosen)
             {
-                key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|')
+                key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|').Append(line.description)
+                   .Append('|').Append(line.about).Append('|').Append(string.Join(",", line.sheet.Keys)).Append('|')
                    .Append(_manifest.locked.Contains(line.step));
                 ManifestAssessment.Step step = _assessed?.Find(line.step);
                 if (line.IsStep && step != null) key.Append('|').Append(step.notes.Count).Append(step.parts.Count);
@@ -252,10 +253,20 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (lines.Count > 1) return;
             if (_manifest != null)
             {
+                var adds = Row();
                 var add = new Button { name = "add-behavior", text = "Add Behavior", tooltip = "Give this line a behavior the sheet does not: the + list." };
                 add.clicked += () => ShowUnder(AddMenu(line), add);
                 add.AddToClassList("manifest-detail__add");
-                _detail.Add(add);
+                adds.Add(add);
+                if (line.IsStep)
+                {
+                    var obj = new Button { name = "add-object", text = "Add Object",
+                                           tooltip = "Give this step an object the sheet does not: the node selected in the scene, then its first behavior. Kept here as an edit (a row added here)." };
+                    obj.clicked += () => AddObjectMenu(line, obj);
+                    obj.AddToClassList("manifest-detail__add");
+                    adds.Add(obj);
+                }
+                _detail.Add(adds);
             }
             if (!line.IsStep) return;
             ManifestAssessment.Step step = _assessed?.Find(line.step);
@@ -287,6 +298,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             header.AddToClassList("manifest-detail__header");
             if (line.IsStep)
             {
+                CellField(line, Manifest.Cell.Name, header);
+                CellField(line, Manifest.Cell.Description, header);
                 SheetPlan.Shape.PlanStep planned = _plan.steps.FirstOrDefault(s => s.id == line.step);
                 if (planned?.fields != null)
                     foreach (var pair in planned.fields)
@@ -304,8 +317,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 if (step != null)
                     foreach (var (status, text) in ManifestLines.StepIssues(step)) Issue(line, header, status, text);
             }
-            else header.Add(Text(line.target.Replace("|", " > ")));
-            NotesField(line, header);
+            else CellField(line, Manifest.Cell.Object, header);
+            CellField(line, Manifest.Cell.Notes, header);
             _detail.Add(header);
         }
 

@@ -112,31 +112,52 @@ namespace M3trik.Unitytk.Manifests
                  "listed and reverted with the other adjustments.")]
         public List<Value> moved = new List<Value>();
 
-        [Tooltip("Notes kept here over the sheet's, a line of the Manifest window at a time (a step's own, an object's): for people, " +
-                 "never built. Kept, listed and reverted as edits.")]
-        public List<Note> notes = new List<Note>();
+        [Tooltip("The cells this project writes over the sheet's, a line of the Manifest window at a time: a step's name (its page's " +
+                 "heading: built), its description and Notes (for people, never built), an object's node (its rows re-bound to another) " +
+                 "and its Notes. Kept, listed and reverted as edits; the sheet is not changed.")]
+        [FormerlySerializedAs("notes")]
+        public List<Cell> cells = new List<Cell>();
 
-        /// <summary>One line's Notes kept over the sheet's: for people, never built.</summary>
+        /// <summary>One cell of a line written here over the sheet's.</summary>
         [System.Serializable]
-        public sealed class Note
+        public sealed class Cell
         {
+            /// <summary>A line's Notes: for people, never built.</summary>
+            public const string Notes = "notes";
+            /// <summary>A step's name: its line's words and its page's heading.</summary>
+            public const string Name = "name";
+            /// <summary>A step's description: for people, never built.</summary>
+            public const string Description = "description";
+            /// <summary>An object's node: the path its rows act on in place of the sheet's (<see cref="target"/>).</summary>
+            public const string Object = "object";
+
+            /// <summary>The cells a line may write: <see cref="Notes"/>, <see cref="Name"/>, <see cref="Description"/>, <see cref="Object"/>.</summary>
+            public static readonly string[] Fields = { Notes, Name, Description, Object };
+
             [Tooltip("The step's ID.")]
             public string step = "";
 
             [Tooltip("The object, as the sheet's rows name it (a node's path in the delivery); empty: the step's own line.")]
             public string target = "";
 
-            [Tooltip("The Notes, as text; empty: none, over what the sheet says.")]
+            [Tooltip("Which cell: notes, name (a step's), description (a step's) or object (an object's node). Empty: notes.")]
+            public string field = Notes;
+
+            [Tooltip("Its text: the Notes, the name, the description, or the node's path the object's rows act on.")]
             public string text = "";
+
+            /// <summary>Which cell it is: <see cref="field"/>, its Notes where empty (a manifest kept before a line wrote more).</summary>
+            public string Field => string.IsNullOrEmpty(field) ? Notes : field;
         }
 
-        /// <summary>The Notes kept here for <paramref name="target"/> in <paramref name="step"/> over the sheet's; null where none are.</summary>
+        /// <summary>The cell <paramref name="field"/> kept here for <paramref name="target"/> in <paramref name="step"/> over the sheet's; null where none is.</summary>
         /// <param name="step">The step's ID.</param>
         /// <param name="target">The object, as the sheet names it; empty: the step's own line.</param>
-        public string NotesOf(string step, string target)
+        /// <param name="field">Which cell (<see cref="Cell.Fields"/>).</param>
+        public string CellOf(string step, string target, string field)
         {
-            foreach (Note each in notes)
-                if (each != null && each.step == step && each.target == (target ?? "")) return each.text;
+            foreach (Cell each in cells)
+                if (each != null && each.step == step && each.target == (target ?? "") && each.Field == field) return each.text;
             return null;
         }
 
