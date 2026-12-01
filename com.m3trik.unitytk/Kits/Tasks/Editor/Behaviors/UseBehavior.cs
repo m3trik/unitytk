@@ -13,7 +13,8 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// clip when selected, selectable while its step runs; the step awaits the clip's end. A tool the clip
     /// moves is lent to it and comes back to the hand after; one it does not move goes to the part the clip
     /// moves and works there while it plays (a wrench on the bolt it turns out). How it plays is the object's
-    /// settings' (<see cref="TaskSettings.useTrigger"/>): a click, held to play, or a timed press.
+    /// settings' (<see cref="TaskSettings.useTrigger"/>): a click, held to play, or a timed press. A row whose <c>after</c> names a
+    /// take of its step waits for it (<see cref="ClipTrigger.after"/>): one object used twice in a step, in turn.
     /// </summary>
     [TaskBehavior("use", ActsOn = true,
                       About = "Selecting the object, with the row's tool in hand, plays its take: a click, or by its settings held to play, " +
@@ -24,7 +25,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                                          nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                       RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                       Suffix = new[] { nameof(TaskSettings.useTrigger) },
-                      Fields = new[] { "clip", "tool" })]
+                      Fields = new[] { "clip", "tool", PlayBehavior.After })]
     internal sealed class UseBehavior : IManifestBehavior, IManifestBound, ITaskPageContent, IManifestBlock
     {
         /// <inheritdoc/>
@@ -36,6 +37,9 @@ namespace M3trik.Unitytk.Kits.Tasks
             bool near = Blocks.Is(row, "trigger", "near"), held = Blocks.Is(row, "trigger", "hold");
             var use = Blocks.Kit(row, near ? "place" : "");
             string with = row.Field("with");
+            // The take of its step it waits for (its after): one object used twice in a step, in turn, a trigger each.
+            string after = Blocks.Setting(row, "after");
+            if (after.Length > 0 && string.IsNullOrEmpty(use.Field(PlayBehavior.After))) use.fields[PlayBehavior.After] = after;  // a person's own first
             if (!string.IsNullOrEmpty(with) && string.IsNullOrEmpty(use.Field(TaskKit.Fields.Tool))) use.fields[TaskKit.Fields.Tool] = with;  // a person's own first
             if (held)
             {
@@ -81,7 +85,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 Interactions.MakeTarget(node, tool, ctx);
                 Refusals.Say(scene, step, action, path, node, tool, ctx);
                 TaskSettings own = scene.Settings<TaskSettings>(step.id, path, action);
-                Clips.Trigger(node, action.clip, step, scene, tool, own.useTrigger, own, ctx);
+                Clips.Trigger(node, action.clip, step, scene, tool, own.useTrigger, own, ctx, action.Field(PlayBehavior.After));
                 scene.EnableDuring(step.id, node, node.GetComponent<Target>(), ctx);
             }
             Rows.OneTool(action, step, scene, ctx);

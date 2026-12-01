@@ -40,6 +40,33 @@ namespace M3trik.Unitytk.Interaction.Tests
             Object.DestroyImmediate(_root);
         }
 
+        // The maintainer (2026-11-30): one object used twice in a step, in turn (pump a handle: its first take, then the second
+        // after it). Two triggers on one target each played their clip on every selection, both at once.
+        [Test]
+        public void A_trigger_after_another_clip_plays_only_once_that_clip_has_finished_and_the_first_then_stands_down()
+        {
+            var close = new AnimationClip { name = "Close" };
+            close.SetCurve("LID", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0f, 1f, 1f, 0f));
+            _player.clips.Add(new ClipPlayer.Entry { clip = close });
+            ClipTrigger second = _trigger.gameObject.AddComponent<ClipTrigger>();
+            second.player = _player;
+            second.clip = "Close";
+            second.after = "Open";
+
+            Assert.That((_trigger.Ready, second.Ready), Is.EqualTo((true, false)), "in turn: the first only");
+            _trigger.Play(null);
+            second.Play(null);  // one selection calls both
+            Assert.That((_player.IsPlaying("Open"), _player.IsPlaying("Close")), Is.EqualTo((true, false)));
+            _player.Advance(5f);
+            second.Finished("Open");  // what its listener hears, enabled (Edit Mode calls no OnEnable)
+            Assert.That((_trigger.Ready, second.Ready), Is.EqualTo((false, true)), "the first's take done: the second's turn");
+            _trigger.Play(null);
+            second.Play(null);
+            Assert.That((_player.IsPlaying("Open"), _player.IsPlaying("Close")), Is.EqualTo((false, true)), "the second plays, the first never again");
+            second.Finished("Close");
+            Assert.That(second.Ready, "another clip finishing changes nothing");
+        }
+
         [Test]
         public void A_timed_press_held_long_enough_plays_its_clip_on_after_it_is_let_go()
         {

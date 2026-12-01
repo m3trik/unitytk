@@ -80,6 +80,43 @@ namespace M3trik.Unitytk.Manifests
             return read;
         }
 
+        /// <summary>
+        /// The key of <paramref name="action"/> (pythontk's "a row has a key"): the values of what its block declares
+        /// <c>distinct</c> (<see cref="SheetWord.Distinct"/>: a label, a take, a <c>where</c>), each trimmed and in lower case, one
+        /// a line. In a step, a row is its object, its block and its key; empty for a block that declares none, which is one to an
+        /// object in a step. What a person's edits to a row are kept by, so a row written above it in the sheet moves no edit.
+        /// </summary>
+        /// <param name="action">A plan's row (a sheet's, or one added here: <see cref="Added"/>).</param>
+        public static string KeyOf(SheetPlan.Shape.PlanAction action)
+        {
+            SheetWord word = action == null ? null : SheetWords.Of(action.behavior ?? "");
+            if (word == null || word.Distinct.Count == 0) return "";
+            var values = new List<string>(word.Distinct.Count);
+            foreach (var (name, type) in word.Distinct)
+            {
+                object given = null;
+                if (type != "cell" && action.settings != null) action.settings.TryGetValue(name, out given);
+                string value = given != null ? Convert.ToString(given, System.Globalization.CultureInfo.InvariantCulture) : action.Field(name);
+                values.Add(string.Join(" ", (value ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant());
+            }
+            return string.Join("\n", values);
+        }
+
+        /// <summary>Whether <paramref name="behavior"/>'s block declares a key (<see cref="KeyOf"/>): two rows of it may stand on one line.</summary>
+        /// <param name="behavior">A behavior's name.</param>
+        public static bool HasKey(string behavior) => SheetWords.Of(behavior ?? "")?.Distinct.Count > 0;
+
+        // The key of the row at index among step's rows of manifest's plan as read now (KeyOf); null where there is no such row.
+        internal static string KeyAt(Manifest manifest, string step, int index)
+        {
+            if (index < 0) return null;
+            SheetPlan.Shape.Payload plan = Plan(manifest, out _);
+            if (plan?.steps == null) return null;
+            foreach (var each in plan.steps)
+                if (each.id == step) return each.actions != null && index < each.actions.Count ? KeyOf(each.actions[index]) : null;
+            return null;
+        }
+
         // Each plan asset read (by its instance), with the import it was read from: a cache, rebuilt after a domain reload.
         // What a build makes of a plan is a copy (Effective), so the plan read is never changed.
         static readonly Dictionary<int, (Hash128 imported, SheetPlan.Shape.Payload plan, string refusal)> Plans =
@@ -569,7 +606,7 @@ namespace M3trik.Unitytk.Manifests
             if (manifest == null) throw new ArgumentNullException(nameof(manifest), "name the manifest");
             if (!SyncOf(manifest, out string settings, out string folder))
             {
-                ctx.Raise(ReadCode, "the manifest does not say where its sheet's settings file is: set its Sheet in Setup, then read it again");
+                ctx.Raise(ReadCode, "the manifest does not say where its sheet's settings file is: set its Sheet (the Manifest window's Task line), then read it again");
                 return false;
             }
             string plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
@@ -744,6 +781,54 @@ namespace M3trik.Unitytk.Manifests
             return made;
         }
 
+        /// <summary>
+        /// Give the manifest its own value <paramref name="value"/> of the kit's setting <paramref name="name"/> (its settings of
+        /// <paramref name="type"/> made first where it keeps none, <see cref="AddSettings"/>): what the whole task builds by where
+        /// nothing nearer says otherwise; a switch of a part the kit builds once turns it off
+        /// (<see cref="ManifestSharedPartAttribute.Switch"/>).
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="type">A kit's settings type (<see cref="IManifestKit.Settings"/>).</param>
+        /// <param name="name">The setting, a field of <paramref name="type"/>.</param>
+        /// <param name="value">Its value as text, as <see cref="SettingOf"/> gives it (<c>false</c>, <c>Desktop</c>, <c>1.5</c>).</param>
+        /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
+        /// <returns>Whether it changed (or would, in a dry run); false where it holds that value already.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="manifest"/> or <paramref name="type"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="type"/> has no setting <paramref name="name"/>, or <paramref name="value"/> is none of its values.</exception>
+        public static bool SetSetting(Manifest manifest, Type type, string name, string value, OpContext ctx = null)
+        {
+            if (manifest == null) throw new ArgumentNullException(nameof(manifest));
+            if (type == null) throw new ArgumentNullException(nameof(type), "name the kit's settings type");
+            if (!ManifestValues.HasSetting(type, name)) throw new ArgumentException($"{type.Name} has no setting '{name}': name one of its fields", nameof(name));
+            ScriptableObject probe = ScriptableObject.CreateInstance(type);
+            string wanted;
+            try
+            {
+                using (var so = new SerializedObject(probe))
+                {
+                    if (!ManifestValues.Write(so.FindProperty(name), value))
+                        throw new ArgumentException($"'{value}' is no value of {type.Name}.{name}: give one as its settings write it", nameof(value));
+                    wanted = ManifestValues.Read(so.FindProperty(name));  // as the manifest would read it back
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(probe);
+            }
+            if (SettingOf(manifest, type, name).value == wanted) return false;
+            ScriptableObject own = manifest.Settings(type) ?? AddSettings(manifest, type, ctx);
+            if (own == null) return true;  // a dry run's: its settings planned, the value with them
+            if (ctx != null && !ctx.ShouldChange(own, $"set {name} to {wanted}")) return true;
+            using (var so = new SerializedObject(own))
+            {
+                ManifestValues.Write(so.FindProperty(name), value);
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            ctx.Edited(own);
+            if (AssetDatabase.Contains(own)) AssetDatabase.SaveAssetIfDirty(own);  // its settings, a sub-asset of the manifest's file
+            return true;
+        }
+
         /// <summary>Lock or unlock <paramref name="steps"/>: a build leaves a locked step as it is.</summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="steps">Step IDs.</param>
@@ -892,6 +977,139 @@ namespace M3trik.Unitytk.Manifests
             foreach (Manifest.Note note in notes) manifest.notes.Remove(note);
             ctx.Edited(manifest);
             return count + adjusted;
+        }
+
+        /// <summary>
+        /// The edits and own values the manifest keeps that fit no row of its plan as read now: an edit of a button whose label the
+        /// sheet renamed, of an object the sheet no longer gives that behavior, of a step it dropped. No build reads them, so a front
+        /// end lists them, each to drop (<see cref="DropEntry"/>) or move onto a row of its block (<see cref="MoveEntry"/>). A row
+        /// added here is a row of its own, and fits.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <returns>The entries, edits first; none where its plan cannot be read.</returns>
+        public static List<Manifest.Entry> Unfit(Manifest manifest)
+        {
+            var unfit = new List<Manifest.Entry>();
+            SheetPlan.Shape.Payload plan = manifest == null ? null : Plan(manifest, out _);
+            if (plan == null || plan.steps == null) return unfit;
+            foreach (Manifest.Entry each in manifest.edits.Cast<Manifest.Entry>().Concat(manifest.tunes))
+            {
+                // A row added here is a row of its own; a behavior's values for every row (its family's, under no step) are no row's.
+                if (each == null || each is Manifest.Edit edit && edit.add || string.IsNullOrEmpty(each.step)) continue;
+                if (RowsFor(manifest, plan, each, true).Count == 0 && !Added(manifest, each)) unfit.Add(each);
+            }
+            return unfit;
+        }
+
+        /// <summary>
+        /// The rows of <paramref name="entry"/>'s step it may be kept for (<see cref="MoveEntry"/>): each row of its behavior on its
+        /// object (the step's own rows where it names none), by its place among the step's rows; with <paramref name="fitting"/>,
+        /// only those it is kept for now.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="entry">An edit or an object's own values.</param>
+        /// <param name="fitting">Only the rows the entry is kept for now (false: every row of its block on its object).</param>
+        public static List<int> RowsFor(Manifest manifest, Manifest.Entry entry, bool fitting = false)
+            => manifest == null || entry == null ? new List<int>() : RowsFor(manifest, Plan(manifest, out _), entry, fitting);
+
+        static List<int> RowsFor(Manifest manifest, SheetPlan.Shape.Payload plan, Manifest.Entry entry, bool fitting)
+        {
+            var rows = new List<int>();
+            SheetPlan.Shape.PlanStep step = plan?.steps?.Find(s => s.id == entry.step);
+            for (int i = 0; step?.actions != null && i < step.actions.Count; i++)
+            {
+                SheetPlan.Shape.PlanAction action = step.actions[i];
+                if (action == null || !ManifestBehaviors.Same(entry.Keyed, action.behavior)) continue;
+                if (!string.IsNullOrEmpty(entry.target) && (action.targets == null || !action.targets.Contains(entry.target))) continue;
+                // Fitting: the rows Is keeps it for (one kept for a row added here, row -1, is no sheet row's: Added says it fits).
+                if (!fitting || manifest.Is(entry, entry.step, entry.target, action.behavior, i)) rows.Add(i);
+            }
+            return rows;
+        }
+
+        // Whether entry is kept for a row this project added (an own value of it: every row of it, its object, its block).
+        static bool Added(Manifest manifest, Manifest.Entry entry)
+            => entry.row < 0 && manifest.edits.Exists(e => e != null && e.add && e.step == entry.step && e.target == entry.target
+                                                            && ManifestBehaviors.Same(e.Keyed, entry.Keyed));
+
+        /// <summary>
+        /// Keep <paramref name="entry"/> for the row at <paramref name="row"/> among its step's rows from now on, its key the row's:
+        /// an edit that fit no row moved onto one of its block (<see cref="RowsFor"/>).
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="entry">One of its edits or own values.</param>
+        /// <param name="row">The row's place among the step's rows of the plan as read now.</param>
+        /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
+        /// <returns>Whether it changed (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentException"><paramref name="row"/> is no row of the entry's block on its object.</exception>
+        public static bool MoveEntry(Manifest manifest, Manifest.Entry entry, int row, OpContext ctx = null)
+        {
+            if (manifest == null || entry == null) throw new ArgumentNullException(manifest == null ? nameof(manifest) : nameof(entry));
+            if (!RowsFor(manifest, entry).Contains(row))
+                throw new ArgumentException($"row {row} of {entry.step} is no {entry.behavior} row of its object: name one RowsFor lists", nameof(row));
+            string key = KeyAt(manifest, entry.step, row) ?? "";
+            if (entry.row == row && entry.key == key) return false;
+            if (ctx != null && !ctx.ShouldChange(manifest, $"keep an edit of {entry.behavior} in {entry.step} for its row {row + 1}")) return true;
+            entry.row = row;
+            entry.key = key;
+            ctx.Edited(manifest);
+            return true;
+        }
+
+        /// <summary>Drop <paramref name="entry"/>, one of the manifest's edits or own values (one that fits no row: <see cref="Unfit"/>).</summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="entry">One of its edits or own values.</param>
+        /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
+        /// <returns>Whether it went (or would, in a dry run).</returns>
+        public static bool DropEntry(Manifest manifest, Manifest.Entry entry, OpContext ctx = null)
+        {
+            if (manifest == null || entry == null) throw new ArgumentNullException(manifest == null ? nameof(manifest) : nameof(entry));
+            bool kept = entry is Manifest.Edit edit ? manifest.edits.Contains(edit) : entry is Manifest.Tune tune && manifest.tunes.Contains(tune);
+            if (!kept) return false;
+            if (ctx != null && !ctx.ShouldChange(manifest, $"drop an edit of {entry.behavior} in {entry.step}")) return true;
+            if (entry is Manifest.Edit gone) manifest.edits.Remove(gone);
+            else manifest.tunes.Remove((Manifest.Tune)entry);
+            ctx.Edited(manifest);
+            return true;
+        }
+
+        /// <summary>
+        /// Give every row of <paramref name="behavior"/> the value <paramref name="value"/> of its kit's setting <paramref name="name"/>
+        /// (null: the level above's again): its family's own where the setting is one several behaviors share (<see cref="SetShared"/>;
+        /// null takes the task's), else the manifest's own value of the kit's setting, which its behavior alone reads
+        /// (<see cref="SetSetting"/>; null: the kit's default).
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="behavior">A behavior's name.</param>
+        /// <param name="name">One of its settings.</param>
+        /// <param name="value">Its value as text; null: the level above's.</param>
+        /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
+        /// <returns>Whether it changed (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentException"><paramref name="behavior"/> builds by no kit's settings, or <paramref name="value"/> is none of the setting's.</exception>
+        public static bool SetEveryRow(Manifest manifest, string behavior, string name, string value, OpContext ctx = null)
+        {
+            if (manifest == null) throw new ArgumentNullException(nameof(manifest));
+            Type type = ManifestBehaviors.SettingsOf(behavior)
+                        ?? throw new ArgumentException($"'{behavior}' builds by no kit's settings: it has no value for every row", nameof(behavior));
+            bool shared = ManifestBehaviors.SharedSettings(type).TryGetValue(name ?? "", out IReadOnlyList<string> by)
+                          && by.Contains(ManifestBehaviors.FamilyOf(behavior));
+            if (!shared) return SetSetting(manifest, type, name, value ?? SettingOf(null, type, name).value, ctx);
+            if (value == null) return SetShared(manifest, behavior, name, null, ctx);
+            ScriptableObject copy = FamilySettings(manifest, type, behavior);
+            try
+            {
+                using (var so = new SerializedObject(copy))
+                {
+                    if (!ManifestValues.Write(so.FindProperty(name), value))
+                        throw new ArgumentException($"'{value}' is no value of {type.Name}.{name}: give one as its settings write it", nameof(value));
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+                return SetShared(manifest, behavior, name, copy, ctx);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(copy);
+            }
         }
 
         /// <summary>
@@ -1082,6 +1300,24 @@ namespace M3trik.Unitytk.Manifests
         /// <returns>How many will be placed anew (or would, in a dry run).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="manifest"/> or <paramref name="parts"/> is null.</exception>
         public static int PlaceAgain(Manifest manifest, IEnumerable<Component> parts, OpContext ctx = null)
+            => EachKit(manifest, parts, ctx, (kit, scene, part) => kit.PlaceAgain(manifest, scene, part, ctx));
+
+        /// <summary>
+        /// Keep what a search placed on each of <paramref name="parts"/> (a null part: each the search could not place wholly
+        /// clear) where it stands, as a person's own placement (<see cref="IManifestKit.Accept"/>): what its search said of it is
+        /// settled, in this scene and one built anew, until it is reverted or placed again. A move of no distance: kept, listed
+        /// and reverted with the moves.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="parts">Parts of the open scene a row holds (a placed spot); a null one: every one not wholly clear.</param>
+        /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
+        /// <returns>How many it keeps (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="manifest"/> or <paramref name="parts"/> is null.</exception>
+        public static int Accept(Manifest manifest, IEnumerable<Component> parts, OpContext ctx = null)
+            => EachKit(manifest, parts, ctx, (kit, scene, part) => kit.Accept(manifest, scene, part, ctx));
+
+        // Each part handed to each kit of the manifest's plan, in its open scene: how many they did.
+        static int EachKit(Manifest manifest, IEnumerable<Component> parts, OpContext ctx, Func<IManifestKit, ManifestScene, Component, int> each)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
             if (parts == null) throw new ArgumentNullException(nameof(parts), "name the parts (a null one: every part)");
@@ -1095,7 +1331,7 @@ namespace M3trik.Unitytk.Manifests
                 {
                     // A part placed anew (a spot taken off) is gone, and a gone part reads as none: never every part.
                     if (!ReferenceEquals(part, null) && part == null) break;
-                    again += kit.PlaceAgain(manifest, scene, part, ctx);
+                    again += each(kit, scene, part);
                 }
             return again;
         }
@@ -1186,15 +1422,24 @@ namespace M3trik.Unitytk.Manifests
                          Func<Manifest.Tune, string> read, Action<Manifest.Tune, string> write, string value, Func<string, string> action)
         {
             target ??= "";
-            Manifest.Tune tune = manifest.tunes.Find(t => t != null && t.step == step && t.target == target && ManifestBehaviors.Same(t.behavior, behavior) && t.row == row);
+            Manifest.Tune tune = manifest.tunes.Find(t => manifest.Is(t, step, target, behavior, row));
             if ((tune == null ? null : read(tune)) == value) return false;
             if (ctx != null && !ctx.ShouldChange(manifest, action(target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1)))) return true;
-            if (tune == null) manifest.tunes.Add(tune = new Manifest.Tune { step = step, target = target, behavior = behavior, row = row });
+            if (tune == null) manifest.tunes.Add(tune = new Manifest.Tune { step = step, target = target, behavior = behavior, row = row, key = KeyAt(manifest, step, row) ?? "" });
             write(tune, value);
             if (tune.Empty) manifest.tunes.Remove(tune);
             ctx.Edited(manifest);
             return true;
         }
+
+        /// <summary>
+        /// The value of <paramref name="settings"/>'s field <paramref name="name"/> as the manifest keeps values: text (<c>1.5</c>,
+        /// <c>true</c>, <c>Pulse</c>, a color's four numbers), what <see cref="SetSetting"/> and <see cref="SetTune"/> take; null where
+        /// it has no field of that name a manifest can hold.
+        /// </summary>
+        /// <param name="settings">A kit's settings, or a working copy of them (<see cref="OwnSettings"/>).</param>
+        /// <param name="name">A field's name.</param>
+        public static string ValueOf(ScriptableObject settings, string name) => ManifestValues.Read(settings, name);
 
         /// <summary>Where a setting's value comes from, the nearest last (<see cref="SettingOf"/>).</summary>
         public enum SettingLevel
@@ -1291,12 +1536,16 @@ namespace M3trik.Unitytk.Manifests
         // A copy of the kit's settings of type as a row of the sheet builds them before any object's own: the manifest's (else the
         // defaults), behavior's family's own values of the settings it shares over them, then the row's words (row: its place in step;
         // -1: none). The caller destroys it.
-        static ScriptableObject Usual(Manifest manifest, Type type, string step, int row, string behavior = null)
+        static ScriptableObject Usual(Manifest manifest, Type type, string step, int row, string behavior = null, string target = "")
         {
             if (manifest == null || type == null) throw new ArgumentNullException(manifest == null ? nameof(manifest) : nameof(type));
             ScriptableObject usual = FamilySettings(manifest, type, behavior);
             SheetPlan.Shape.PlanAction sheet = Plan(manifest, out _).Row(step, row);
-            if (sheet != null && sheet.settings != null) ManifestValues.WriteAll(usual, ManifestValues.Over(null, step, "", -1, sheet.settings));
+            // An object's: its row's own values over the row's words too (the level under the object's own); a row's: its words alone.
+            bool under = !string.IsNullOrEmpty(target) && !string.IsNullOrEmpty(behavior);
+            List<Manifest.Value> below = under ? ManifestValues.Over(manifest, step, "", row, sheet?.settings, behavior: behavior, family: false)
+                                               : ManifestValues.Over(null, step, "", -1, sheet?.settings);
+            ManifestValues.WriteAll(usual, below);
             return usual;
         }
 
@@ -1386,7 +1635,7 @@ namespace M3trik.Unitytk.Manifests
                                    IEnumerable<string> settings, OpContext ctx = null, int row = -1)
         {
             if (manifest == null || own == null) throw new ArgumentNullException(manifest == null ? nameof(manifest) : nameof(own));
-            ScriptableObject usual = Usual(manifest, own.GetType(), step, row, behavior);
+            ScriptableObject usual = Usual(manifest, own.GetType(), step, row, behavior, target);
             int changed = 0;
             try
             {
@@ -1516,7 +1765,7 @@ namespace M3trik.Unitytk.Manifests
                                 ? action.targets == null || action.targets.Count == 0
                                 : action.targets != null && action.targets.Contains(target));
                         }
-            Manifest.Edit known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.Keyed, behavior) && e.row == row);
+            Manifest.Edit known = manifest.edits.Find(e => manifest.Is(e, step, target, behavior, row));
             // Given back where an edit for every row of it took it away: that edit goes (every row of it again).
             if (known == null && on && sheets && row >= 0)
                 known = manifest.edits.Find(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.Keyed, behavior) && e.row == -1 && !e.add);
@@ -1539,6 +1788,7 @@ namespace M3trik.Unitytk.Manifests
             if (wanted)
             {
                 var edit = new Manifest.Edit { step = step, target = target, behavior = behavior, add = on, row = on && !sheets ? -1 : row };
+                if (edit.row >= 0) edit.key = KeyAt(manifest, step, edit.row) ?? "";
                 if (on && !sheets && settings != null)
                     foreach (var (setting, value) in settings) edit.settings.Add(new Manifest.Value { name = setting, value = value });
                 manifest.edits.Add(edit);
@@ -1809,9 +2059,14 @@ namespace M3trik.Unitytk.Manifests
                     {
                         if (edit == null || !edit.add || edit.step != step.id || manifest.IsOff(edit.behavior)) continue;
                         bool own = string.IsNullOrEmpty(edit.target);
-                        if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.Keyed) && (own ? a.targets == null || a.targets.Count == 0
-                                                                                      : a.targets != null && a.targets.Contains(edit.target)))) continue;
-                        made.actions.Add(Added(manifest, edit));
+                        // One the line holds already, by its key (a block with none: one to a line): a second button of another
+                        // label is a row of its own, a second highlight of one door is not.
+                        SheetPlan.Shape.PlanAction added = Added(manifest, edit);
+                        string key = KeyOf(added);
+                        if (made.actions.Exists(a => ManifestBehaviors.Same(a.behavior, edit.Keyed) && (!HasKey(a.behavior) || KeyOf(a) == key)
+                                                     && (own ? a.targets == null || a.targets.Count == 0
+                                                             : a.targets != null && a.targets.Contains(edit.target)))) continue;
+                        made.actions.Add(added);
                         origin.rows.Add((-1, true, new List<string>(), false));
                     }
                 built.steps.Add(made);
@@ -1961,7 +2216,7 @@ namespace M3trik.Unitytk.Manifests
                 scene.Sources.Clear();
                 scene.Rows.Clear();
             }
-            var assessment = new ManifestAssessment();
+            var assessment = new ManifestAssessment { placed = scene != null };
             if (plan.issues != null) assessment.planIssues.AddRange(plan.issues);
             foreach (var step in plan.steps)
             {
@@ -2225,7 +2480,7 @@ namespace M3trik.Unitytk.Manifests
                 string now = ManifestValues.Read(part, property);
                 if (now == null || !built.TryGetValue(key, out string was) || now == was) continue;
                 if (!SetTune(manifest, step, target, behavior, setting, now, ctx, row) || ctx == null || !ctx.DryRun) continue;
-                var planned = new Manifest.Tune { step = step, target = target, behavior = behavior, row = row };
+                var planned = new Manifest.Tune { step = step, target = target, behavior = behavior, row = row, key = KeyAt(manifest, step, row) ?? "" };
                 planned.Set(setting, now);
                 scene.Planned.Add(planned);
             }

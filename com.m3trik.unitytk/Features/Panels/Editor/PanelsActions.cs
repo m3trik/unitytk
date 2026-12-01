@@ -745,6 +745,23 @@ namespace M3trik.Unitytk.Panels
                         at == null ? "come up in front of the eyes" : $"come up at '{at.name}'");
 
         /// <summary>
+        /// <see cref="SetAt(string, string, Transform, OpContext)"/> at <paramref name="at"/>, a spot a dry run only planned (another
+        /// page's, made by its live run first): the page's change planned as its live run makes it.
+        /// </summary>
+        /// <param name="placard">The placard's object's name.</param>
+        /// <param name="page">The page's name.</param>
+        /// <param name="at">The spot, only planned.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change.</param>
+        /// <returns>Whether it would change anything.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="at"/> is null.</exception>
+        public static bool SetAt(string placard, string page, PlannedObject at, OpContext ctx = null)
+        {
+            if (at == null) throw new ArgumentNullException(nameof(at), "name the planned spot");
+            if (ctx == null || !ctx.DryRun) return false;  // a live run has the spot itself, or none to come up at
+            return EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{at.Name}'");
+        }
+
+        /// <summary>
         /// Have page <paramref name="page"/> of placard <paramref name="placard"/> say
         /// <paramref name="text"/> once <paramref name="choice"/> is chosen or keyed in and the page
         /// stays (a wrong answer's "Try again"); a reply it has to that choice is reworded.

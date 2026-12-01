@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Placement;
+using M3trik.Unitytk.Tools.Manifests;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.PackageManager.UI;
@@ -42,8 +43,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             _task.delivery = AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/cabinet.fbx");
             _settings = ScriptableObject.CreateInstance<TaskSettings>();
             _settings.hideFlags = HideFlags.HideAndDontSave;
-            _settings.debugTools = true;  // the sample's own choices, as its demo recipe sets them: its debug tools, a page a step
-            _settings.pages = PlacardPages.EveryStep;
+            _settings.debugTools = true;  // the sample's own choice, as its demo recipe sets it (its page a step is its plan's)
             _task.settings.Add(_settings);
             _twins = TaskScene.TwinsPath(_task);
             Assert.That(_task.plan != null && _task.delivery != null, "the Tasks sample is imported");
@@ -644,6 +644,129 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             }
         }
 
+        // The maintainer (2026-11-30, revision 7): "no behind the scenes magic that can't be adjusted". A step's page, voice and
+        // going on were built for it with no row behind them, so nothing on its line could be seen, set or turned off, and E01's
+        // placard warning sat on the step with nothing to act on. They are rows its sheet's reader makes, each built by its row
+        // and gone with it; a step left with no way on is said.
+        [Test]
+        public void A_steps_own_rows_build_its_page_and_going_on_and_go_with_them()
+        {
+            SheetPlan.Shape.PlanStep step = ManifestsActions.Plan(_task, out _).steps.Single(s => s.id == "A02");
+            int placard = step.actions.FindIndex(a => a.behavior == "placard"), advance = step.actions.FindIndex(a => a.behavior == "advance");
+            Assume.That(placard >= 0 && advance >= 0 && !step.actions.Exists(a => a.behavior == "button"),
+                        "premise: the sample's A02 has its page and goes on by itself");
+
+            ManifestAssessment built = ManifestsActions.Build(_task, new OpContext());
+            M3trik.Unitytk.Steps.Step Own() => Object.FindObjectsByType<M3trik.Unitytk.Steps.Step>(FindObjectsSortMode.None).Single(s => s.id == "A02");
+            // Its page shows while the step runs (the step switches it on); a part of a row turned off is wired to no step.
+            bool Paged() => Own().activates.OfType<M3trik.Unitytk.Panels.PlacardPage>().Any(p => p != null && p.name == "A02");
+            ManifestAssessment.Row page = built.Find("A02").rows.Single(r => r.behavior == "placard");
+            Assert.That(page.parts.OfType<M3trik.Unitytk.Panels.PlacardPage>().Select(p => p.name), Is.EqualTo(new[] { "A02" }), "its placard row holds its page");
+            Assert.That(Own().autoAdvance, "its advance row: it goes on by itself");
+
+            Assert.That(ManifestsActions.SetAssigned(_task, "A02", "", "placard", false, row: placard), "its page turned off");
+            Assert.That(ManifestsActions.SetAssigned(_task, "A02", "", "advance", false, row: advance), "its going on turned off");
+            built = ManifestsActions.Build(_task, new OpContext());
+            Assert.That(Paged(), Is.False, "no page shows where its row is off");
+            Assert.That(Own().autoAdvance, Is.False, "it waits where its advance is off");
+            Assert.That(built.Find("A02").notes, Has.Some.Contains("nothing moves it on"), "and, offering no choice either, says so on the step");
+
+            ManifestsActions.Revert(_task, "A02", null);
+            built = ManifestsActions.Build(_task, new OpContext());
+            Assert.That(Paged() && Own().autoAdvance, "both back as the sheet says");
+            Assert.That(built.Find("A02").notes, Has.None.Contains("nothing moves it on"));
+        }
+
+        // Revision 7 (2026-11-30), step 3: what the kit builds once (its placard, its rig, its debug tools) had no line in the
+        // Manifest: seen with nothing selected, set in Setup alone. Each stands on the Task line, marked by the build, set there.
+        [Test]
+        public void What_the_task_builds_once_stands_on_its_Task_line_a_chip_each_its_switch_honored()
+        {
+            ManifestAssessment built = ManifestsActions.Build(_task, new OpContext());
+            SheetPlan.Shape.Payload plan = ManifestsActions.Plan(_task, out _);
+            ManifestLines.Line task = ManifestLines.TaskLine(plan, built, _task);
+            Assert.That(task.rows.Select(r => (r.description, r.part.status)), Is.EqualTo(new[]
+            {
+                ("Placard Panel", ManifestStatus.Valid), ("Rig", ManifestStatus.Valid), ("Debug Tools", ManifestStatus.Valid),
+            }), "each built, held by the task: a line each under the Task line");
+            Assert.That(task.tokens.Exists(t => t.part != null), Is.False, "no chip is a part: chips are behaviors");
+            Assert.That(ManifestsActions.Assess(_task).shared.parts.OfType<Camera>().Count(), Is.EqualTo(1), "a rig made before is the task's still");
+
+            Assert.That(ManifestsActions.SetSetting(_task, typeof(TaskSettings), nameof(TaskSettings.debugTools), "false", new OpContext()));
+            try
+            {
+                built = ManifestsActions.Build(_task, new OpContext());
+                ManifestLines.Token debug = ManifestLines.TaskLine(plan, built, _task).rows.Single(r => r.part.behavior == "debug_tools").part;
+                Assert.That((debug.off, debug.Level), Is.EqualTo((true, "off")), "its switch, off: its chip says so");
+                Assert.That(built.shared.parts.OfType<M3trik.Unitytk.Steps.SequenceDebugCommands>(), Is.Empty, "and the build leaves it out");
+            }
+            finally
+            {
+                _settings.debugTools = true;
+            }
+        }
+
+        // Revision 7, step 5 (2026-11-30): a page spot no search could place wholly clear warned at every build, kept or moved, and
+        // nothing cleared it. Its search's report is said on its placard row until a person moves it, accepts it where it stands
+        // (kept as a move is, listed and reverted with the moves), or has it placed again.
+        [Test]
+        public void A_spots_search_report_is_said_on_its_row_until_it_is_accepted_or_moved()
+        {
+            ManifestsActions.Build(_task, new OpContext());
+            PlacedSpot spot = Object.FindObjectsByType<PlacedSpot>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                                    .FirstOrDefault(s => s.name.StartsWith("PLACARD_", System.StringComparison.Ordinal));
+            Assume.That(spot != null, "premise: the sample places a page spot");
+            string step = spot.name.Substring("PLACARD_".Length);
+            spot.report = $"{step}: no spot beside the user is wholly clear for the placard: move {spot.name} in the scene, or accept it where it stands";
+            ManifestAssessment.Row Page(ManifestAssessment assessed) => assessed.Find(step).rows.Single(r => r.behavior == "placard");
+
+            Assert.That(Page(ManifestsActions.Assess(_task)).notes, Has.Some.Contains(spot.name), "said on its placard row");
+            Assert.That(ManifestsActions.Accept(_task, new Component[] { spot }, new OpContext()), Is.EqualTo(1));
+            ManifestAssessment accepted = ManifestsActions.Assess(_task);
+            Assert.That(Page(accepted).notes, Has.None.Contains(spot.name), "accepted: settled");
+            Assert.That(accepted.adjusted.Select(a => a.Text()), Has.Some.Contains("accepted"), "listed with the moves");
+            Assert.That(_task.moved.Select(v => v.name), Has.Some.Contains(step), "kept in the manifest as a move is");
+
+            ManifestsActions.Build(_task, new OpContext());
+            Assert.That(Page(ManifestsActions.Assess(_task)).notes, Has.None.Contains(spot.name), "a build keeps the acceptance");
+            ManifestsActions.RevertAdjustments(_task, spot, new OpContext());
+            Assert.That(Page(ManifestsActions.Assess(_task)).notes, Has.Some.Contains(spot.name), "reverted: said again");
+
+            spot.transform.position += Vector3.up * 0.1f;  // a person moves it
+            Assert.That(Page(ManifestsActions.Assess(_task)).notes, Has.None.Contains(spot.name), "moved: settled");
+        }
+
+        // Hindsight (2026-12-01): retiring "Settings > For Its Row" (revision 7, step 4) left a take's speed, its row's as a whole,
+        // with no editor on its object's line. An object's card shows its row's every value, each kept where it belongs.
+        [Test]
+        public void A_takes_speed_is_set_on_its_objects_card_and_kept_under_its_row()
+        {
+            ManifestWindow window = ManifestWindow.Open();
+            try
+            {
+                window.IssuesOnly = false;
+                window.Manifest = _task;
+                ManifestLines.Line line = window.Lines.SelectMany(l => l.rows).FirstOrDefault(r => r.tokens.Exists(t => t.behavior == "use" && !t.added));
+                Assume.That(line != null, "premise: the sample has a Use row on an object");
+                ManifestLines.Token use = line.tokens.First(t => t.behavior == "use");
+                Assert.That(window.Choose(line.step, line.row));
+                UnityEngine.UIElements.VisualElement detail = UnityEngine.UIElements.UQueryExtensions.Q(window.rootVisualElement, null, "manifest__detail");
+                UnityEngine.UIElements.VisualElement card = UnityEngine.UIElements.UQueryExtensions.Q(detail, "component-use");
+                Assert.That(card, Is.Not.Null, "its component");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(card, "value-" + nameof(TaskSettings.speed)), Is.Not.Null,
+                            "its row's speed is on its object's card");
+
+                window.SetValue(line, use, nameof(TaskSettings.speed), "2");
+                Assert.That(_task.TuneOf(line.step, "", "use", use.source)?.Get(nameof(TaskSettings.speed)), Is.EqualTo("2"), "kept under its row");
+                Assert.That(_task.TuneOf(line.step, line.target, "use", use.source)?.Get(nameof(TaskSettings.speed)), Is.Null, "never under the object");
+            }
+            finally
+            {
+                window.Manifest = null;
+                window.Close();
+            }
+        }
+
         [Test]
         public void A_built_task_says_what_each_row_step_and_the_task_holds()
         {
@@ -660,8 +783,13 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             foreach (ManifestAssessment.Step step in assessed.steps)
             {
                 Assert.That(step.parts.OfType<M3trik.Unitytk.Steps.Step>().Select(s => s.id), Is.EqualTo(new[] { step.id }), "a step holds its own step");
-                Assert.That(step.parts.OfType<M3trik.Unitytk.Panels.PlacardPage>(), Is.Not.Empty, $"{step.id}: and its page");
+                // Revision 7 (2026-11-30): a step's page is its placard row's, a chip a person sees, sets and turns off.
+                Assert.That(step.parts.OfType<M3trik.Unitytk.Panels.PlacardPage>(), Is.Empty, $"{step.id}: its page is its placard row's, not the step's");
             }
+            var placards = assessed.rows.Where(r => r.behavior == "placard").ToList();
+            Assert.That(placards, Is.Not.Empty, "the sample's steps make placard rows");
+            foreach (ManifestAssessment.Row row in placards)
+                Assert.That(row.parts.OfType<M3trik.Unitytk.Panels.PlacardPage>(), Is.Not.Empty, $"{row.step}: a placard row holds its step's page");
             Assert.That(assessed.shared.parts.OfType<M3trik.Unitytk.Steps.Sequence>().Count(), Is.EqualTo(1), "the task holds its sequence");
             Assert.That(assessed.shared.parts.OfType<M3trik.Unitytk.Panels.Placard>().Count(), Is.EqualTo(1), "its placard");
             Assert.That(assessed.shared.parts.OfType<M3trik.Unitytk.Steps.SequenceDebugCommands>().Count(), Is.EqualTo(1), "and its debug tools");
@@ -716,7 +844,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 var manifest = ScriptableObject.CreateInstance<Manifest>();
                 manifest.settings.Add(settings);
                 made.AddRange(new Object[] { root, settings, manifest });
-                var plan = SheetPlan.Read("{\"version\": 4, \"source\": {\"sheet\": \"" + name + ".csv\"}, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                var plan = SheetPlan.Read("{\"version\": 5, \"source\": {\"sheet\": \"" + name + ".csv\"}, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                           "{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"DOOR_GRP\"}}]}]}",
                                           name, out string refusal);
                 Assert.That(refusal, Is.Null);

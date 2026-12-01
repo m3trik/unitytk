@@ -50,17 +50,32 @@ namespace M3trik.Unitytk.Tools.Manifests
         /// <param name="level">A level (<see cref="M3trik.Unitytk.Manifests.ManifestStatus.Levels"/>, or <c>upstream</c>).</param>
         internal static string LevelColor(string level) => level != null && LevelColors.TryGetValue(level, out string color) ? color : "";
 
-        /// <summary>Have <paramref name="root"/> (a window's root) wear the look, once.</summary>
+        /// <summary>
+        /// Have <paramref name="root"/> (a window's root) wear the look, once: its sheet, and a button let go of under the pointer
+        /// keeps no focus (<see cref="LetGo"/>).
+        /// </summary>
         /// <param name="root">The window's root element.</param>
         /// <returns>Whether the look was found (it is added once however often this is called).</returns>
         internal static bool Apply(VisualElement root)
         {
             if (root == null) return false;
+            if (!root.ClassListContains(RootClass)) root.RegisterCallback<PointerUpEvent>(_ => LetGo(root), TrickleDown.TrickleDown);
             root.AddToClassList(RootClass);
             StyleSheet sheet = Sheet;
             if (sheet == null) return false;
             if (!root.styleSheets.Contains(sheet)) root.styleSheets.Add(sheet);
             return true;
+        }
+
+        /// <summary>
+        /// A click's release: the button it pressed lets its focus go. A button takes the keyboard's focus as it is pressed, and
+        /// Unity draws a focused one with a blue ring, which read as Assess still pressed, still running, once its run was done
+        /// (Build lost it to its progress bar). Tab still reaches every button, and its key presses it.
+        /// </summary>
+        /// <param name="root">The window's root element.</param>
+        internal static void LetGo(VisualElement root)
+        {
+            if (root?.focusController?.focusedElement is Button button) button.Blur();
         }
     }
 }

@@ -214,8 +214,11 @@ class DeliveryIndex(_DeliveryIndexInternal):
         issues: Iterable[str] = (),
         worn: Optional[Mapping[str, Iterable[str]]] = None,
         states: Optional[Mapping[str, Iterable[str]]] = None,
+        voiced: Optional[Mapping[str, Iterable[str]]] = None,
     ):
         self.issues: Tuple[str, ...] = tuple(issues)
+        # {step: sound names}: the take cues that are a copy of the step's own narration, as the delivery declares it.
+        self.voiced: Dict[str, Tuple[str, ...]] = {s: tuple(n) for s, n in (voiced or {}).items()}
         self.worn: Dict[str, Tuple[str, ...]] = {p: tuple(m) for p, m in (worn or {}).items()}
         self.states: Dict[str, Tuple[str, ...]] = {
             str(m).rsplit(":", 1)[-1]: tuple(s) for m, s in (states or {}).items()
@@ -304,6 +307,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         descriptions: Dict[str, str] = {}
         steps: Dict[str, str] = {}
         keyed: Dict[str, List[Tuple[str, str]]] = {}
+        heard: Dict[str, List[str]] = {}  # {step: the audio its build keyed into its takes}
         record = ptk.SceneRecords.SHOTS.decode(records.get("animation"))
         # Only the declared version's shots are the file's takes (an older record's are not: the
         # contract has its reader refuse it); one this cannot read states nothing.
@@ -337,6 +341,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
                             keyed.setdefault(legal, []).append(
                                 (entry["name"], entry["behavior"])
                             )
+                            if entry.get("kind") == "audio":
+                                heard.setdefault(legal, []).append(entry["name"])
         moved, jumps, issues = cls._motion(fbx, paths)
         return cls(
             paths,
@@ -351,7 +357,33 @@ class DeliveryIndex(_DeliveryIndexInternal):
             issues=[f"{Path(path).name}: {i}" for i in issues],
             worn=worn,
             states=cls._states(records.get("render_effects")),
+            voiced=cls._voiced(records.get("audio"), steps, heard),
         )
+
+    @staticmethod
+    def _voiced(text: Optional[str], steps: Mapping[str, str], heard: Mapping[str, List[str]]) -> Dict[str, List[str]]:
+        """``{step: sound names}``: the cues of the ``audio`` record *text* (of its declared version) in a step's takes whose
+        sound is audio the step's build keyed (*heard*), names compared ignoring case and punctuation (a host may normalize a
+        track's name); each by the sound's name without its extension, as an engine names the clip it imports."""
+        import pythontk as ptk
+
+        def plain(name: str) -> str:
+            return re.sub(r"[^0-9a-z]", "", str(name).lower())
+
+        record = ptk.SceneRecords.AUDIO.decode(text) if text else None
+        if not isinstance(record, dict) or record.get("version") != ptk.SceneRecords.AUDIO.version:
+            return {}
+        by_take = {str(take).lower(): step for take, step in steps.items()}
+        keyed = {step: {plain(n) for n in names} for step, names in heard.items()}
+        out: Dict[str, List[str]] = {}
+        for cue in record.get("cues") or []:
+            if not isinstance(cue, dict):
+                continue
+            step = by_take.get(str(cue.get("clip") or "").lower())
+            stem = Path(str(cue.get("sound") or "")).stem
+            if step and stem and plain(stem) in keyed.get(step, ()) and stem not in out.get(step, []):
+                out.setdefault(step, []).append(stem)
+        return out
 
     @staticmethod
     def _states(text: Optional[str]) -> Dict[str, Tuple[str, ...]]:
@@ -631,13 +663,15 @@ class DeliveryIndex(_DeliveryIndexInternal):
             "keyed": {},
             "worn": {},
             "states": {},
+            "voiced": {},
         }
         for index in indexes:
             for key, into in joined.items():
-                if (
-                    key == "keyed"
-                ):  # a step two files state keyed pairs for keeps both files' pairs
-                    for step, pairs in index.keyed.items():
+                if key in (
+                    "keyed",
+                    "voiced",
+                ):  # a step two files state entries for keeps both files'
+                    for step, pairs in getattr(index, key).items():
                         into[step] = tuple(
                             dict.fromkeys(into.get(step, ()) + tuple(pairs))
                         )

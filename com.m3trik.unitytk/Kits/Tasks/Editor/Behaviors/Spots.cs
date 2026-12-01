@@ -498,9 +498,33 @@ namespace M3trik.Unitytk.Kits.Tasks
         // Where page (placard's, the page of step) comes up: clear of the scene from where the user
         // stands as step runs, facing what its teleport faces, covering the fewest of what the step
         // shows (keepClear). Set on every build, so it never falls back on the placard's mirroring.
+        // While a list step put up is shown, the pages under it come up at that step's spot (ListSpot).
         internal static void Panel(ManifestScene scene, PlanStep step, string placard, Placard made,
                                    IEnumerable<Transform> keepClear, OpContext ctx)
         {
+            var (holder, under) = scene.Settings<TaskSettings>().placardSpots ? ListSpot(scene, step) : (null, new List<PlanStep>());
+            if (holder != null)
+            {
+                // Its list's page's spot (made as that page was built, or only planned by a dry run): one place while the list
+                // lasts, moved with Edit in Scene there.
+                Transform stands = Standing(scene, holder), shared = stands == null ? null : stands.Find(PlacardName(holder));
+                Transform own = stands == null ? null : stands.Find(PlacardName(step));
+                // Its own spot a person settled (moved, accepted) or an artist made: theirs, and its page stays there.
+                bool kits = own != null && own.TryGetComponent(out PlacedSpot placed) && placed.key == PlacardKey(step);
+                if (own != null && (!kits || Placements.Settled(scene.Tuning(), PlacardKey(step))))
+                {
+                    PanelsActions.SetAt(placard, step.id, own, ctx);
+                    return;
+                }
+                if (shared != null) PanelsActions.SetAt(placard, step.id, shared, ctx);
+                else PanelsActions.SetAt(placard, step.id, new PlannedObject(PlacardName(holder), stands), ctx);
+                // Its own spot a build made before and no person settled: gone, so no helper stands in the scene that moves nothing.
+                if (own != null && (ctx == null || ctx.ShouldDelete(own.gameObject, "take away a page spot its page no longer comes up at")))
+                    ctx.Destroy(own.gameObject);
+                return;
+            }
+            // A list put up here keeps this spot while it lasts: searched clear of what each step under it shows.
+            keepClear = keepClear.Concat(under.SelectMany(s => TaskPage.Shown(s, scene))).ToList();
             Vector3 preferred = made != null ? made.offset : Placard.DefaultOffset;
             if (!Stood(scene, step))
             {
@@ -528,19 +552,22 @@ namespace M3trik.Unitytk.Kits.Tasks
             }
             Vector3 spot = preferred;
             List<Placer.OrientedBox> sweep = Sweep(scene, step);
+            foreach (PlanStep each in under) sweep.AddRange(Sweep(scene, each));
+            string report = "";
             using (At(scene, step, false))
             {
                 var points = new List<Vector3>();
                 foreach (Transform shown in keepClear) if (shown != null) points.Add(SceneBounds.Of(shown).center);
                 Vector2 half = made != null ? made.HalfExtents : Placard.DefaultHalfExtents;
                 if (!Placer.Panel(user.Value.eyes, user.Value.heading, preferred, half, points, out spot, sweep: sweep))
-                    ctx.Raise(TaskKit.SpotCode, $"{step.id}: no spot beside the user is wholly clear for the placard (of the scene, of the " +
-                                                $"eyes' view, of what the step's takes move): it comes up at the least crossed; move {PlacardName(step)} in the scene");
+                    report = $"{step.id}: no spot beside the user is wholly clear for the placard (of the scene, of the eyes' view, of what the " +
+                             $"step's takes move): it comes up at the least crossed; move {PlacardName(step)} in the scene, or accept it where it stands";
             }
             PanelsActions.SetSpot(placard, step.id, spot, ctx);  // in front of the eyes: what it does with no place of its own
             Transform standing = Standing(scene, step);
             if (!scene.Settings<TaskSettings>().placardSpots || standing == null)
             {
+                if (report.Length > 0) ctx.Raise(TaskKit.SpotCode, report);  // no helper of its own to move or accept: said every build
                 NoSpot(made, placard, step, ctx);
                 return;
             }
@@ -563,7 +590,23 @@ namespace M3trik.Unitytk.Kits.Tasks
             Vector3 away = at - user.Value.eyes;
             Pose pose = first != null ? PlacedSpot.ToWorld(standing, new Pose(first.placedPosition, first.placedRotation))
                       : new Pose(at, away.sqrMagnitude < 1e-8f ? user.Value.heading : Quaternion.LookRotation(away, Vector3.up));
-            scene.Hold(Placements.Place(node, key, standing, pose, scene.Tuning(), ctx, basis));
+            scene.Hold(Placements.Place(node, key, standing, pose, scene.Tuning(), ctx, basis, report));
+            Report(first, report, key, scene, ctx);
+        }
+
+        // What a search said of the spot kept under key, as it first placed it (first: the spot kept; null: placed now, with what
+        // this search said): said on the row that holds the spot until a person settles it (moves it, or accepts it where it
+        // stands: Placements.Settled); Place Again has it searched anew. A spot kept from before spots kept what their search said
+        // takes this search's word, recorded once.
+        static void Report(PlacedSpot first, string report, string key, ManifestScene scene, OpContext ctx)
+        {
+            if (first != null && !string.IsNullOrEmpty(first.report)) report = first.report;
+            else if (first != null && report.Length > 0 && (ctx == null || ctx.ShouldChange(first, "keep what its search said")))
+            {
+                first.report = report;
+                ctx.Edited(first);
+            }
+            if (!string.IsNullOrEmpty(report) && !Placements.Settled(scene.Tuning(), key)) ctx.Raise(TaskKit.SpotCode, report);
         }
 
         // Where the picture of step (pip's shot, a display row's) comes up: a place of its own in the scene, as a page's is, on
@@ -613,6 +656,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 }
             Vector3 spot;
             Pose? stacked = null;
+            string report = "";
             using (At(scene, step, false))
             {
                 var points = new List<Vector3>();
@@ -634,8 +678,8 @@ namespace M3trik.Unitytk.Kits.Tasks
                     }
                 }
                 if (!clear && stacked == null)
-                    ctx.Raise(TaskKit.SpotCode, $"{step.id}: no spot beside the user is wholly clear for the picture (of the scene, of the " +
-                                                $"eyes' view, of the pages up with it, of what the step's takes move): it comes up at the least crossed; move {name} in the scene");
+                    report = $"{step.id}: no spot beside the user is wholly clear for the picture (of the scene, of the eyes' view, of the pages " +
+                             $"up with it, of what the step's takes move): it comes up at the least crossed; move {name} in the scene, or accept it where it stands";
             }
             GameObject node = PanelsActions.AddShotSpot(pip, step.id, standing, name, ctx);
             if (node == null)
@@ -651,7 +695,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             Vector3 away = world - user.Value.eyes;
             Pose pose = first != null ? PlacedSpot.ToWorld(standing, new Pose(first.placedPosition, first.placedRotation))
                       : stacked ?? new Pose(world, away.sqrMagnitude < 1e-8f ? user.Value.heading : Quaternion.LookRotation(away, Vector3.up));
-            scene.Hold(Placements.Place(node, key, standing, pose, scene.Tuning(), ctx, basis));
+            scene.Hold(Placements.Place(node, key, standing, pose, scene.Tuning(), ctx, basis, report));
+            Report(first, report, key, scene, ctx);
         }
 
         // The share of its own size a window has at a spot this far from the eyes: as near as it is to how far its offset
@@ -692,7 +737,72 @@ namespace M3trik.Unitytk.Kits.Tasks
         static void NoSpot(Placard made, string placard, PlanStep step, OpContext ctx)
         {
             Transform page = made != null ? made.transform.Find(step.id) : null;
-            if (page != null && page.TryGetComponent(out PlacardPage shown) && shown.at != null) PanelsActions.SetAt(placard, step.id, null, ctx);
+            if (page != null && page.TryGetComponent(out PlacardPage shown) && shown.at != null) PanelsActions.SetAt(placard, step.id, (Transform)null, ctx);
+        }
+
+        // The step whose page spot step's page comes up at (holder: the first step of a list's span still shown at step where the
+        // user stands as at step), else the later steps of the span that come up at step's (under: those standing so).
+        // Where the user stands is told by the teleport that stands them there (a dry run's viewpoint is only planned). A
+        // checklist moved with each page's own spot, and came back to its first (the user, 2026-12-01): it stays put from its
+        // first show.
+        static (PlanStep holder, List<PlanStep> under) ListSpot(ManifestScene scene, PlanStep step)
+        {
+            var under = new List<PlanStep>();
+            List<PlanStep> steps = scene.Plan.steps;
+            int at = steps.FindIndex(s => s.id == step.id);  // by its ID: a manifest's build hands each step its own working copy
+            // Before the task's first teleport a page comes up before the eyes, with no spot of its own to share (Stood).
+            PlanAction stands = at < 0 || !Stood(scene, steps[at]) ? null : StandingTeleport(scene, steps[at]).by;
+            if (stands == null) return (null, under);
+            bool StandsSo(int k) => Stood(scene, steps[k]) && StandingTeleport(scene, steps[k]).by == stands;
+            foreach (var (from, to) in ListSpans(scene))
+            {
+                if (at < from || at > to) continue;
+                // The first step of the list's span where the user stands as at step holds the spot: from there it stays put.
+                int first = from;
+                while (first < at && !StandsSo(first)) first++;
+                if (first < at) return (steps[first], under);
+                for (int k = at + 1; k <= to; k++)
+                    if (StandsSo(k)) under.Add(steps[k]);
+            }
+            return (null, under);
+        }
+
+        // The plan's lists, each as the first and last index of the steps it is shown on: a list block from its step through
+        // its until (Blocks.SpanEnd: ended as a later step starts, or with its own); or, as a build expands it, a checklist row
+        // that shows one, up to the next checklist row (one that takes the list away as its step starts, or another list).
+        static List<(int from, int to)> ListSpans(ManifestScene scene)
+        {
+            var spans = new List<(int from, int to)>();
+            List<PlanStep> steps = scene.Plan.steps;
+            int open = -1;
+            for (int i = 0; i < steps.Count; i++)
+            {
+                bool shows = false, hides = false;
+                foreach (PlanAction row in steps[i].actions ?? new List<PlanAction>())
+                {
+                    IManifestBehavior builds = ManifestBehaviors.Find(row);
+                    if (builds is ListBehavior)
+                    {
+                        var end = Blocks.SpanEnd(row, steps[i], scene.Plan, "until");
+                        int last = end == null ? i : steps.FindIndex(s => s.id == end.Value.step) - (end.Value.another ? 1 : 0);
+                        spans.Add((i, Math.Max(i, last)));
+                    }
+                    else if (builds is ChecklistBehavior)
+                    {
+                        if (ChecklistBehavior.Hides(row, steps[i], scene)) hides = true;
+                        else shows = true;
+                    }
+                }
+                if (open >= 0 && (shows || hides))
+                {
+                    spans.Add((open, i - 1));  // taken away (or replaced) as this step starts
+                    open = -1;
+                }
+                if (shows && hides) spans.Add((i, i));  // shown and taken away in one step
+                else if (shows) open = i;
+            }
+            if (open >= 0) spans.Add((open, steps.Count - 1));
+            return spans;
         }
 
         /// <summary>The key a step's placard spot is kept by (<see cref="PlacedSpot.key"/>, <see cref="Manifest.moved"/>).</summary>

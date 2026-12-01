@@ -21,10 +21,10 @@ namespace M3trik.Unitytk.Tools.Manifests
         [Shortcut(AssessId, typeof(ManifestWindow), KeyCode.F5)]
         static void Assess(ShortcutArguments args) => On(args, window => window.Assess());
 
-        [Shortcut(BuildId, typeof(ManifestWindow), KeyCode.Return, ShortcutModifiers.Action)]
+        [Shortcut(BuildId, typeof(ManifestWindow), KeyCode.F7)]  // Unity refuses Enter for a shortcut: F7, an IDE's build key
         static void Build(ShortcutArguments args) => On(args, window => window.Build());
 
-        [Shortcut(NewSceneId, typeof(ManifestWindow), KeyCode.Return, ShortcutModifiers.Action | ShortcutModifiers.Shift)]
+        [Shortcut(NewSceneId, typeof(ManifestWindow), KeyCode.F7, ShortcutModifiers.Shift)]
         static void NewScene(ShortcutArguments args) => On(args, window => window.AskReset());
 
         [Shortcut(ReadId, typeof(ManifestWindow), KeyCode.R, ShortcutModifiers.Action | ShortcutModifiers.Shift)]

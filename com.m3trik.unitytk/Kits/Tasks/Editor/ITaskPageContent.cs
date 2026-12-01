@@ -8,7 +8,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// beside it (a checklist, a tick, what a part selected without its tool says: <see cref="TaskPage.OnPlacard"/>).
     /// An <see cref="IManifestBehavior"/> implementing it fills the page as it is made (<see cref="TaskPage"/>), a
     /// project's own behavior as the kit's do; what it fills decides whether its step gets a page and the task its
-    /// placard (<see cref="TaskSettings.pages"/>). A label it offers needs no filling:
+    /// placard (the course's <c>pages</c> option, read into its steps' placard rows). A label it offers needs no filling:
     /// <see cref="TaskBehaviorAttribute.Offers"/> says so.
     /// </summary>
     public interface ITaskPageContent

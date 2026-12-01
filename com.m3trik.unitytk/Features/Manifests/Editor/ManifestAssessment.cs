@@ -177,6 +177,12 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>What the plan as a whole could not account for (its own issues).</summary>
         public List<string> planIssues = new List<string>();
 
+        /// <summary>
+        /// Whether the delivery stood in the open scene as it was assessed, so its kits ran and planned what the steps share
+        /// (<see cref="shared"/>). False: nothing is placed yet, and a first build places it and builds every part.
+        /// </summary>
+        public bool placed;
+
         /// <summary>What a person changed in the scene on the parts the build made, each field with what the build gave it
         /// (<see cref="ManifestsActions.Adjustments"/>): kept by every build, put back by a revert.</summary>
         public List<ManifestAdjustment> adjusted = new List<ManifestAdjustment>();

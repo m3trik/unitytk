@@ -43,8 +43,49 @@ namespace M3trik.Unitytk.Interaction
         [Tooltip("Count a timed press in real time, unaffected by the time scale (a paused or slowed scene).")]
         public bool unscaledTime;
 
+        [Tooltip("A clip of its player that plays first (the take a row of its step plays before it): until that clip finishes while " +
+                 "this is enabled, a selection plays nothing; once it has, the trigger that played it on this target stands down, so " +
+                 "one object is used twice in turn. Empty: none.")]
+        public string after = "";
+
         Hand _pressedBy;
         float _pressed = -1f;  // seconds a timed press has been held; below 0: none
+        bool _armed, _spent;  // its after has finished; another trigger here played after this one's clip, so this one stands down
+        bool _played;  // its clip finished while it was enabled: its use done, for its step's run
+
+        /// <summary>Whether a selection plays its clip now: no <see cref="after"/>, or it has finished; and no trigger here waits on it no more.</summary>
+        public bool Ready => !_spent && (string.IsNullOrEmpty(after) || _armed);
+
+        void OnEnable()
+        {
+            _armed = _spent = _played = false;  // each time its step enables it: in turn again
+            if (player != null) player.onFinished.AddListener(Finished);
+        }
+
+        /// <summary>
+        /// Whether its use of <paramref name="tool"/> (its target requires it, or it works with it) is still to come: enabled,
+        /// not played since, and not stood down for another trigger here.
+        /// </summary>
+        /// <param name="tool">A tool.</param>
+        /// <returns>Whether its step still asks for it.</returns>
+        public bool AwaitsUse(Holdable tool)
+            => tool != null && isActiveAndEnabled && !_played && !_spent
+               && (this.tool == tool || (TryGetComponent(out Target target) && target.requires == tool));
+
+        /// <summary>
+        /// A clip of its <see cref="player"/> finished (its <see cref="ClipPlayer.onFinished"/>, which it listens to while enabled):
+        /// the one it plays after (<see cref="after"/>) arms it, and each other trigger on its target that plays that clip stands
+        /// down until enabled again, so a selection plays the next of them and never the last again.
+        /// </summary>
+        /// <param name="finished">The clip's name.</param>
+        public void Finished(string finished)
+        {
+            if (finished == clip) _played = true;
+            if (string.IsNullOrEmpty(after) || finished != after) return;
+            _armed = true;
+            foreach (ClipTrigger other in GetComponents<ClipTrigger>())
+                if (other != this && other.clip == after) other._spent = true;
+        }
 
         /// <summary>How far a timed press is to playing, 0 to 1 (<see cref="pressSeconds"/>); 0 when none is held.</summary>
         public float PressProgress => _pressed < 0f || pressSeconds <= 0f ? 0f : Mathf.Clamp01(_pressed / pressSeconds);
@@ -75,7 +116,7 @@ namespace M3trik.Unitytk.Interaction
         /// <param name="by">The selecting hand (null: none).</param>
         public void Play(Hand by)
         {
-            if (!isActiveAndEnabled || player == null) return;
+            if (!isActiveAndEnabled || player == null || !Ready) return;
             if (tool != null && by != null && by.Holds(tool)) player.Play(clip, tool, WorkPoint);
             else player.Play(clip);
         }
@@ -93,13 +134,17 @@ namespace M3trik.Unitytk.Interaction
 
         void Update() => Tick(unscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
 
-        void OnDisable() => _pressed = -1f;
+        void OnDisable()
+        {
+            _pressed = -1f;
+            if (player != null) player.onFinished.RemoveListener(Finished);
+        }
 
         /// <summary>A press of the target (its <see cref="Target.onPressed"/>): plays the clip on, held; or, a timed press (<see cref="pressSeconds"/>), starts counting. Ignored while disabled.</summary>
         /// <param name="by">The pressing hand (null: none).</param>
         public void Hold(Hand by)
         {
-            if (!isActiveAndEnabled || player == null) return;
+            if (!isActiveAndEnabled || player == null || !Ready) return;
             if (Timed)
             {
                 _pressedBy = by;

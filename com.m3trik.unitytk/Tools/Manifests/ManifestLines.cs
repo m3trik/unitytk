@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using M3trik.Unitytk.Core;
@@ -58,6 +59,11 @@ namespace M3trik.Unitytk.Tools.Manifests
             // The sheet's row it says (null for a row its block made): its chip is said again over the object's own fields.
             internal SheetPlan.Shape.PlanAction sheetRow;
 
+            /// <summary>A once-built part's line (<see cref="Line.part"/>): the part its kit builds once (<see cref="ManifestSharedPartAttribute"/>); null for a row's behavior.</summary>
+            public ManifestSharedPartAttribute part;
+            /// <summary>A once-built part's line: its kit's settings type (<see cref="IManifestKit.Settings"/>), whose fields set it; null where it has none.</summary>
+            public Type settings;
+
             /// <summary>Its severity (<see cref="ManifestStatus.Levels"/>): off before whatever its row says.</summary>
             public string Level => off ? "off" : string.IsNullOrEmpty(status) ? "" : ManifestStatus.Level(status);
 
@@ -69,9 +75,12 @@ namespace M3trik.Unitytk.Tools.Manifests
             public bool Edited => !off && (added || tuned || ManifestStatus.IsEdit(status));
         }
 
-        /// <summary>One line of the table: a step, or one object of a step.</summary>
+        /// <summary>One line of the table: the Task line (<see cref="TaskLine"/>), a step, or one object of a step.</summary>
         public sealed class Line
         {
+            /// <summary>Whether it is the Task line: what the task builds once, and the manifest's own values.</summary>
+            public bool task;
+
             /// <summary>The step's ID.</summary>
             public string step = "";
             /// <summary>The object's place among its step's objects, from 0; -1 for the step's own line.</summary>
@@ -113,11 +122,26 @@ namespace M3trik.Unitytk.Tools.Manifests
             /// <summary>Whether this project keeps Notes of its own for it: an edit, as a behavior's is.</summary>
             public bool NotesEdited => sheetNotes != null;
 
-            /// <summary>Whether it is a step's own line.</summary>
-            public bool IsStep => row < 0;
+            /// <summary>
+            /// A line under the Task line: a part the task builds once (the rig, the placard panel), its state, switch and
+            /// settings (<see cref="Token.part"/>, <see cref="Token.settings"/>); null for any other line. An object, never a chip.
+            /// </summary>
+            public Token part;
 
-            /// <summary>Whether the line itself, its objects aside, holds an edit (<see cref="Token.Edited"/>, <see cref="adjusted"/>, <see cref="NotesEdited"/>): what Rows with Edits selects.</summary>
-            public bool OwnEdited => adjusted || NotesEdited || tokens.Exists(t => t.Edited);
+            /// <summary>Whether it is a step's own line.</summary>
+            public bool IsStep => row < 0 && !task && part == null;
+
+            /// <summary>Whether it is a once-built part's line, under the Task line (<see cref="part"/>).</summary>
+            public bool IsPart => part != null;
+
+            /// <summary>Whether it is the Task line (<see cref="TaskLine"/>).</summary>
+            public bool IsTask => task;
+
+            /// <summary>The Task line: how many of the manifest's edits fit no row of its plan as read now (<see cref="ManifestsActions.Unfit"/>).</summary>
+            public int unfit;
+
+            /// <summary>Whether the line itself, its objects aside, holds an edit (<see cref="Token.Edited"/>, <see cref="adjusted"/>, <see cref="NotesEdited"/>, an edit that fits no row): what Rows with Edits selects.</summary>
+            public bool OwnEdited => adjusted || NotesEdited || unfit > 0 || tokens.Exists(t => t.Edited);
 
             /// <summary>Whether it, or one of its objects, holds an edit (<see cref="OwnEdited"/>).</summary>
             public bool Edited => OwnEdited || rows.Exists(r => r.Edited);
@@ -288,6 +312,125 @@ namespace M3trik.Unitytk.Tools.Manifests
                 lines.Add(head);
             }
             return lines;
+        }
+
+        /// <summary>
+        /// The Task line: a chip each behavior the plan uses (off where the manifest turns it off everywhere, edited where it
+        /// keeps values of its own for every row), and under it a line each part the plan's kits build once
+        /// (<see cref="ManifestSharedPartAttribute"/>: an object, <see cref="Line.part"/>), marked by <paramref name="assessed"/>'s
+        /// shared parts (<see cref="ManifestAssessment.shared"/>): built where a held part is its, off where its switch is, to
+        /// build where what the steps share waits on a build, else unmarked (nothing needs it, or the scene has its own). One
+        /// that the manifest sets otherwise than its kit does carries an edit. Its own state is the shared parts': its notes,
+        /// what a build would change. The table's first line.
+        /// </summary>
+        /// <param name="plan">The sheet's plan; null: an empty line.</param>
+        /// <param name="assessed">Its assessment; null: unmarked.</param>
+        /// <param name="manifest">The manifest, whose settings set each part; null: the kits' defaults.</param>
+        public static Line TaskLine(SheetPlan.Shape.Payload plan, ManifestAssessment assessed, Manifest manifest = null)
+        {
+            var line = new Line { task = true, description = TaskName(plan, manifest) };
+            if (plan == null) return line;
+            ManifestAssessment.Step shared = assessed?.shared;
+            bool waits = shared != null && !shared.made && shared.changes.Count > 0;
+            bool unplaced = assessed != null && !assessed.placed;  // a first build places the delivery and makes every part
+            var names = new List<string>();
+            foreach (string used in Used(plan))
+            {
+                string family = ManifestBehaviors.FamilyOf(used);
+                var chip = new Token
+                {
+                    behavior = used, label = BehaviorLabel(family),
+                    off = manifest != null && ManifestBehaviors.Family(used).Any(b => manifest.off.Contains(b)),
+                    tuned = manifest != null && manifest.tunes.Exists(u => u != null && u.step == "" && ManifestBehaviors.FamilyOf(u.behavior) == family),
+                };
+                chip.offEverywhere = chip.off;
+                chip.tooltip = TooltipFormat.Of(chip.label).Says(string.Join(" ", ManifestBehaviors.Family(used).Select(b => ManifestBehaviors.Mark(b)?.About ?? "").Where(a => a.Length > 0)))
+                                            .Says(chip.off ? "Off for every row of this manifest." : chip.Edited ? EditText("Its own values for every row.") : "");
+                line.tokens.Add(chip);
+                names.Add(chip.label);
+            }
+            foreach (IManifestKit kit in ManifestBehaviors.Kits(plan))
+                foreach (ManifestSharedPartAttribute part in ManifestBehaviors.SharedParts(kit))
+                {
+                    Type type = kit.Settings;
+                    string switched = string.IsNullOrEmpty(part.Switch) || type == null ? null : ManifestsActions.SettingOf(manifest, type, part.Switch).value;
+                    bool off = switched != null && ManifestSharedPartAttribute.IsOff(switched);
+                    bool held = shared != null && part.Part != null && shared.parts.Exists(p => p != null && part.Part.IsInstanceOfType(p));
+                    var token = new Token
+                    {
+                        behavior = part.Name, label = part.Title, part = part, settings = type, off = off,
+                        status = off ? "" : held ? ManifestStatus.Valid : waits || unplaced ? ManifestStatus.Missing : "",
+                    };
+                    var own = new List<string>();
+                    foreach (string name in type == null ? Array.Empty<string>() : part.Settings ?? Array.Empty<string>())
+                    {
+                        var (value, level) = ManifestsActions.SettingOf(manifest, type, name);
+                        if (level == ManifestsActions.SettingLevel.Manifest) own.Add($"{Words(name)} {value}");
+                    }
+                    token.tuned = own.Count > 0 && !off;
+                    string state = off ? "off: its settings turn it off" : held ? "built"
+                                 : unplaced ? "not built: a build places the delivery and makes it where the task needs it"
+                                 : waits ? "to build" : assessed == null ? "not assessed yet" : "none built: nothing needs it, or the scene has its own";
+                    TooltipFormat tip = TooltipFormat.Of(Marked(token.Level, token.label))
+                        .Says(token.Edited ? EditText(state) : TooltipFormat.Hl(state, EditorLook.LevelColor(token.Level)))
+                        .Says(part.About);
+                    if (own.Count > 0) tip.Says(EditText("This manifest's own: " + string.Join("; ", own)));
+                    token.tooltip = tip;
+                    // An object the task builds once: a line of its own under the Task line, its state its status.
+                    line.rows.Add(new Line
+                    {
+                        part = token, row = line.rows.Count, target = part.Name, description = part.Title, status = token.status,
+                        label = off ? "off" : token.status == ManifestStatus.Missing ? ManifestStatus.Label(token.status) : "",
+                        tooltip = token.tooltip,
+                    });
+                }
+            line.behaviors = string.Join(", ", names);
+            // An edit that fits no row is idle: no build reads it (a label the sheet renamed). Said here, where it is listed.
+            line.unfit = manifest == null ? 0 : ManifestsActions.Unfit(manifest).Count;
+            if (shared == null && line.unfit == 0) return line;
+            line.status = shared == null ? ManifestStatus.Valid : shared.Status;
+            if (line.unfit > 0 && ManifestStatus.Level(line.status) == "valid") line.status = ManifestStatus.Warned;
+            line.label = line.unfit > 0 && ManifestStatus.Level(line.status) == "warn"
+                ? $"{Counted.Of(line.unfit, "edit")} {(line.unfit == 1 ? "fits" : "fit")} no row" : ManifestStatus.Label(line.status);
+            var said = new List<string>();
+            if (line.unfit > 0)
+                said.Add(Marked("warn", $"{Counted.Of(line.unfit, "edit")} this project keeps {(line.unfit == 1 ? "fits" : "fit")} no row the sheet writes now: select the Task line to move or revert {(line.unfit == 1 ? "it" : "them")}."));
+            if (shared == null)
+            {
+                line.tooltip = string.Join("\n", said);
+                return line;
+            }
+            line.adjusted = shared.adjusted.Count > 0;
+            if (waits) said.Add(Marked(ManifestStatus.Level(ManifestStatus.Missing), $"Build makes what the steps share ({Counted.Of(shared.changes.Count, "change")})."));
+            foreach (string note in shared.notes) said.Add(Marked(ManifestStatus.Level(ManifestStatus.Warned), note));
+            foreach (ManifestAdjustment each in shared.adjusted) said.Add(EditText($"Adjusted in the scene: {each.Text()}"));
+            line.tooltip = string.Join("\n", said);
+            return line;
+        }
+
+        // The behaviors the plan uses, one a family (a row's block, or the part that builds it), in the registry's order.
+        static IEnumerable<string> Used(SheetPlan.Shape.Payload plan)
+        {
+            var families = new HashSet<string>();
+            foreach (var step in plan?.steps ?? new List<SheetPlan.Shape.PlanStep>())
+                foreach (var action in step.actions ?? new List<SheetPlan.Shape.PlanAction>())
+                    if (action != null && !string.IsNullOrEmpty(action.behavior)) families.Add(ManifestBehaviors.FamilyOf(action.behavior));
+            var seen = new HashSet<string>();
+            foreach (string name in ManifestBehaviors.Names())
+            {
+                string family = ManifestBehaviors.FamilyOf(name);
+                if (families.Contains(family) && seen.Add(family)) yield return name;
+            }
+        }
+
+        /// <summary>The task's name as its line says it: its sheet's file name without its extension, else the manifest's name.</summary>
+        /// <param name="plan">The sheet's plan; null: the manifest's name.</param>
+        /// <param name="manifest">The manifest; null: "Task".</param>
+        public static string TaskName(SheetPlan.Shape.Payload plan, Manifest manifest = null)
+        {
+            string sheet = plan?.source?.sheet;
+            if (!string.IsNullOrEmpty(sheet)) return System.IO.Path.GetFileNameWithoutExtension(sheet);
+            return manifest != null ? manifest.name : "Task";
         }
 
         // The Notes of a step's line and its objects': the step's own (and its rows' that name no object), each object's those
@@ -663,6 +806,15 @@ namespace M3trik.Unitytk.Tools.Manifests
                         text.Append("- **").Append(edit.step).Append("** ").Append(Leaf(edit.target)).Append(": ").Append(BehaviorLabel(edit.behavior))
                             .Append(edit.add ? " added\n" : " left out\n");
             }
+            List<Manifest.Entry> unfit = manifest == null ? new List<Manifest.Entry>() : ManifestsActions.Unfit(manifest);
+            if (unfit.Count > 0)
+            {
+                text.Append("\n## Edits that fit no row\n\n");
+                foreach (Manifest.Entry each in unfit)
+                    text.Append("- **").Append(each.step).Append("** ").Append(string.IsNullOrEmpty(each.target) ? "the step" : Leaf(each.target)).Append(": ")
+                        .Append(BehaviorLabel(each.behavior)).Append(string.IsNullOrEmpty(each.key) ? "" : $" '{each.key.Replace("\n", ", ")}'")
+                        .Append(": the sheet writes no such row now\n");
+            }
             if (manifest != null && manifest.notes.Count > 0)
             {
                 text.Append("\n## Notes written here\n\n");
@@ -686,7 +838,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         public static string Clip(string text, int length)
         {
             if (string.IsNullOrEmpty(text) || length <= 0) return text ?? "";
-            return Regex.Replace(text, "'([^']*)'", m => m.Groups[1].Value.Length <= length ? m.Value
+            // A label ends at a quote a space, an arrow, a comma or the end follows: an apostrophe inside it (don't) does not end it.
+            return Regex.Replace(text, "'(.*?)'(?=\\s|→|,|$)", m => m.Groups[1].Value.Length <= length ? m.Value
                                                             : "'" + m.Groups[1].Value.Substring(0, Math.Max(1, length - 1)).TrimEnd() + "…'");
         }
 

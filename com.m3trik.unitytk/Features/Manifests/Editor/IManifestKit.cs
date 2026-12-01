@@ -82,5 +82,18 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="ctx">The run's context: asked before each change.</param>
         /// <returns>How many it will place anew (or would, in a dry run).</returns>
         int PlaceAgain(Manifest manifest, ManifestScene scene, Component part, OpContext ctx);
+
+        /// <summary>
+        /// Keep what the kit placed by a search on <paramref name="part"/> (null: each one its search could not place wholly
+        /// clear) where it stands, as a person's own placement: a move of no distance, kept, listed and reverted as a move is, so
+        /// what its search said of it is settled (<see cref="ManifestsActions.Accept"/>). A kit that places nothing by a search
+        /// keeps none.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="scene">The delivery it is built into, in the open scene.</param>
+        /// <param name="part">A part of the open scene; null: every part its search said was not wholly clear.</param>
+        /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
+        /// <returns>How many it keeps (or would, in a dry run).</returns>
+        int Accept(Manifest manifest, ManifestScene scene, Component part, OpContext ctx);
     }
 }

@@ -176,6 +176,10 @@ namespace M3trik.Unitytk.Kits.Tasks
                  "(after its Next where the step has one, else once the step is done and heard).")]
         public TeleportWhen teleportWhen = TeleportWhen.Start;
 
+        [Tooltip("A travel after Next whose ring shows in its step is taken by selecting the ring, Next held back; off: Next. " +
+                 "One choice for the task: a ring is often out of sight, and a task reads best one way throughout.")]
+        public bool travelBySelect;
+
         [Header("Effect")]
         [Tooltip("How fast a row's take plays: 1 as animated, 2 twice as fast (the sheet's speed). Set on its Clip Player " +
                  "entry, kept as the row's.")]
@@ -256,10 +260,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         public float voiceTail = 0.3f;
 
         [Header("Pages")]
-        [Tooltip("Which steps get a placard page. Needed: those with something to show (text, buttons, a key pad, a " +
-                 "reply). Every Step: all of them.")]
-        public PlacardPages pages = PlacardPages.Needed;
-
         [Tooltip("The keys of a number pad, one a character.")]
         public string numberKeys = "0123456789";
 

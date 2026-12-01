@@ -234,6 +234,36 @@ namespace M3trik.Unitytk.Interaction
         }
 
         /// <summary>
+        /// Take away the <see cref="Target"/> on <paramref name="node"/> (what a selection there did goes with it), and the
+        /// inputs that select it (each component that requires it): a row that made it no longer selects it (a travel's ring
+        /// the task no longer takes by selection). None there, or one a clip still plays from (a <see cref="ClipTrigger"/>):
+        /// nothing.
+        /// </summary>
+        /// <param name="node">A scene object.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool RemoveTarget(GameObject node, OpContext ctx = null)
+        {
+            Target target = node == null ? null : node.GetComponent<Target>();
+            if (target == null || node.GetComponent<ClipTrigger>() != null) return false;
+            var inputs = new List<Component>();
+            foreach (Component each in node.GetComponents<Component>())
+                if (each != null && each != target && RequiresTarget(each.GetType())) inputs.Add(each);
+            if (ctx != null && !ctx.ShouldDelete(target, $"take '{node.name}' out of what a person selects")) return true;
+            foreach (Component input in inputs) ctx.Destroy(input);  // first: they require it
+            ctx.Destroy(target);
+            return true;
+        }
+
+        // Whether a component of type requires a Target beside it ([RequireComponent]): an input that selects it.
+        static bool RequiresTarget(Type type)
+        {
+            foreach (RequireComponent required in type.GetCustomAttributes(typeof(RequireComponent), true))
+                if (required.m_Type0 == typeof(Target) || required.m_Type1 == typeof(Target) || required.m_Type2 == typeof(Target)) return true;
+            return false;
+        }
+
+        /// <summary>
         /// Make <paramref name="node"/> a <see cref="Target"/>, requiring
         /// <paramref name="requires"/> in the selecting hand where one is named (one named
         /// that is no holdable, nor planned to be, is raised as <see cref="NotHoldableCode"/>
@@ -551,8 +581,8 @@ namespace M3trik.Unitytk.Interaction
 
         /// <summary>
         /// Say whether <paramref name="tool"/>, a holdable <paramref name="clip"/> moves or works with, goes back where it
-        /// rests as the clip ends (<see cref="ClipPlayer.Entry.returns"/>: the clip is its last use in a step that returns
-        /// it), from the clip's last pose, or back to the hand as any tool does. The clip must be the player's (or planned
+        /// rests as the clip ends (<see cref="ClipPlayer.Entry.returns"/>: the clip is a use of it in a step that returns it, and
+        /// the last of them to end sends it home), from the clip's last pose, or back to the hand as any tool does. The clip must be the player's (or planned
         /// to be). One that is so already gets nothing.
         /// </summary>
         /// <param name="root">The delivery's instance (its <see cref="ClipPlayer"/>).</param>
@@ -632,10 +662,12 @@ namespace M3trik.Unitytk.Interaction
         /// (<see cref="ClipTrigger.reverseOnRelease"/>); false: stop it where it stands.</param>
         /// <param name="startEnabled">Make it switched on (a selection plays its clip from the scene's start); false: off, for something to enable.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <param name="after">A clip the player plays that must finish first (<see cref="ClipTrigger.after"/>: one object used in
+        /// turn); null or empty: none.</param>
         /// <returns>The trigger; null in a dry run that would make one, or where a part is missing (raised).</returns>
         public static ClipTrigger AddClipTrigger(GameObject target, GameObject player, string clip, GameObject tool = null,
                                                  bool whileHeld = false, float pressSeconds = 0f, bool reverseOnRelease = false,
-                                                 bool startEnabled = false, OpContext ctx = null)
+                                                 bool startEnabled = false, OpContext ctx = null, string after = null)
         {
             InScene(target);
             InScene(player);
@@ -652,6 +684,7 @@ namespace M3trik.Unitytk.Interaction
             {
                 SetPress(trigger, pressSeconds, ctx);
                 SetReverseOnRelease(trigger, reverseOnRelease, ctx);
+                SetAfter(trigger, after, ctx);
                 // The tool that works for it, as asked now: one made before its row named a tool takes it.
                 ClipPlayer.Entry played = clips == null ? null : clips.Find(clip);
                 Holdable works = tool == null ? null : tool.GetComponent<Holdable>();
@@ -676,6 +709,7 @@ namespace M3trik.Unitytk.Interaction
             string what = whileHeld ? $"play '{clip}' while pressed" + (reverseOnRelease ? ", back to its start as it is let go" : "")
                         : pressSeconds > 0f ? $"play '{clip}' once a press has been held {pressSeconds:0.#} s"
                         : $"play '{clip}' when selected";
+            if (!string.IsNullOrEmpty(after)) what += $", once '{after}' has played";
             bool create = ctx == null || ctx.ShouldCreate(key, what);
             bool wire = ctx == null || ctx.ShouldChange(Asked(selected, target), what);
             if (!create || !wire) return null;
@@ -686,6 +720,7 @@ namespace M3trik.Unitytk.Interaction
             trigger.whileHeld = whileHeld;
             trigger.pressSeconds = pressSeconds;
             trigger.reverseOnRelease = reverseOnRelease;
+            trigger.after = after ?? "";
             ClipPlayer.Entry entry = clips.Find(clip);
             Holdable holdable = tool == null ? null : tool.GetComponent<Holdable>();
             if (holdable != null && !entry.lends.Contains(holdable))
@@ -757,6 +792,28 @@ namespace M3trik.Unitytk.Interaction
             if (selected != null) Wire(selected, trigger);
             ctx.Edited(trigger);
             if (selected != null) ctx.Edited(selected);
+            return true;
+        }
+
+        /// <summary>
+        /// Have <paramref name="trigger"/> wait for <paramref name="after"/>, a clip its player plays, to finish before a selection
+        /// plays its own (<see cref="ClipTrigger.after"/>: one object used twice in a step, in turn); null or empty: wait for none.
+        /// One so already gets nothing.
+        /// </summary>
+        /// <param name="trigger">A trigger there (one only planned is made so: <see cref="AddClipTrigger"/>'s <c>after</c>).</param>
+        /// <param name="after">The clip that plays first; null or empty: none.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="trigger"/> is null.</exception>
+        public static bool SetAfter(ClipTrigger trigger, string after, OpContext ctx = null)
+        {
+            if (trigger == null) throw new ArgumentNullException(nameof(trigger), "name the trigger (one a dry run only planned: give AddClipTrigger its after)");
+            after ??= "";
+            if ((trigger.after ?? "") == after) return false;
+            string what = after.Length > 0 ? $"play its clip once '{after}' has played" : "play its clip whatever played before";
+            if (ctx != null && !ctx.ShouldChange(trigger, what)) return true;
+            trigger.after = after;
+            ctx.Edited(trigger);
             return true;
         }
 

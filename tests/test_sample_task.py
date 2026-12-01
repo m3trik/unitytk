@@ -51,10 +51,13 @@ class SampleTaskTestCase(UnityTkTestCase):
 
     def test_the_plan_is_what_the_reader_makes_of_the_sheet_and_the_delivery(self):
         fresh = Path(self.create_temp_dir()) / "cabinet.plan.json"
+        # Read as its generator reads it (m3trik/scripts/unity_samples/tasks.py): the sample's own choice is a page on
+        # every step, the course's pages option (the kit's setting for it retired 2026-11-30).
         SheetPlan.from_sheet(
             str(FOLDER / "cabinet.csv"),
             str(FOLDER / "cabinet.fbx"),
             mapping="interactive",
+            options={"pages": "every"},
         ).write(fresh)
         self.assertEqual(
             fresh.read_bytes(),

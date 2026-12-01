@@ -30,6 +30,15 @@ namespace M3trik.Unitytk.Placement
                  "a build keeps its first placement while this stays, and places it anew where it changes. Where things stand is no part of it.")]
         public string basis = "";
 
+        /// <summary>
+        /// What its search said as it placed it: empty where the spot it found is wholly clear; else why not (what it crosses),
+        /// which a build says on the row that holds it until a person moves it, accepts it where it stands, or has it placed
+        /// again (kept with the adjustments: <c>Placements.Settled</c>, in the editor).
+        /// </summary>
+        // The build's own record, never a person's to set (hidden, so no inspector offers it and no build keeps an edit of it).
+        [HideInInspector]
+        public string report = "";
+
         /// <summary>Its pose relative to <see cref="relativeTo"/> now (its turn and offset in the part's axes, not scaled).</summary>
         public Pose Relative => ToRelative(relativeTo, new Pose(transform.position, transform.rotation));
 

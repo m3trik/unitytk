@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         const string PrefabPath = "Assets/ManifestWindowTests delivery.prefab";
 
         const string Json =
-            "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+            "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
             "{\"id\": \"S01\", \"name\": \"One\", \"section\": \"A\", \"section_title\": \"Access\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}," +
             "{\"id\": \"S02\", \"name\": \"Two\", \"actions\": [" +
@@ -94,6 +94,275 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             }
         }
 
+        // The user (2026-11-30): "I am seeing real time shadows in the scene (on what should be baked lighted objects) and baked
+        // lighting is broken overall". Unity had opened the template's SampleScene again at its start; the window, showing the
+        // course's manifest, built the course there, beside that scene's realtime light. A manifest with a scene builds in it.
+        [Test]
+        public void Build_opens_the_manifests_own_scene_where_another_is_open()
+        {
+            const string Own = "Assets/ManifestWindowTests own.unity";
+            try
+            {
+                EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), Own);
+                _manifest.scene = Own;
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);  // another scene open, as the template's was
+                Assert.That(ManifestsActions.MakesItsScene(_manifest), Is.False, "premise: its scene exists");
+                _window.Build();
+                Assert.That(UnityEngine.SceneManagement.SceneManager.GetActiveScene().path, Is.EqualTo(Own), "built in its own scene");
+                Assert.That(ManifestsActions.Placed(_manifest.delivery).transform.Find("A").GetComponent<BoxCollider>(), Is.Not.Null);
+            }
+            finally
+            {
+                _manifest.scene = "";
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(Own);
+            }
+        }
+
+        // The user (2026-11-30): "behavior settings text fields seem to require an enter press to take effect, make sure their
+        // values are set when they lose focus (or on value changed)". Revision 7: the settings windows are retired; a behavior's
+        // values are its component's, below the table, a value set at the line's level barred.
+        [Test]
+        public void A_row_field_typed_is_kept_without_Enter_and_its_bar_follows_what_is_kept()
+        {
+            Assert.That(_window.Choose("S01", 0), "the object's line");
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+            TextField Field() => detail.Q("component-test_part").Q<TextField>("row-value");
+            void Leave(TextField field)
+            {
+                using (FocusOutEvent left = FocusOutEvent.GetPooled(field, null, FocusChangeDirection.unspecified, field.focusController))
+                    field.SendEvent(left);
+            }
+            TextField value = Field();
+            Assert.That(value.isDelayed, Is.False, "each keystroke is its value: no Enter needed");
+            Assert.That(value.ClassListContains("manifest-value--own"), Is.False, "nothing of its own yet");
+            value.value = "7";
+            Assert.That(_manifest.TuneOf("S01", "A", "test_part", 0), Is.Null, "kept once a person pauses, not at each keystroke");
+            Leave(value);
+            Assert.That(_manifest.TuneOf("S01", "A", "test_part", 0)?.Field("value"), Is.EqualTo("7"), "kept as it loses the focus");
+            Assert.That(Field().ClassListContains("manifest-value--own"), "set at this line's level: barred");
+
+            value = Field();
+            value.value = "";  // the sheet's again
+            Leave(value);
+            Assert.That(_manifest.TuneOf("S01", "A", "test_part", 0), Is.Null, "the sheet's value again: nothing of its own");
+            Assert.That(Field().ClassListContains("manifest-value--own"), Is.False, "and no bar");
+        }
+
+        // Revision 7 (2026-11-30): one chain, kit -> task -> every row -> the row -> the object. A value set on an object is its
+        // own (barred); Apply to Its Row gives it to the row, which every object of it builds by; Apply to Every Row to the
+        // behavior; Revert takes the level below. Several lines selected show the components they share, set together.
+        [Test]
+        public void A_value_stands_at_its_lines_level_and_moves_up_the_chain_and_several_lines_are_set_together()
+        {
+            _manifest.plan = new TextAsset(Json.Replace("\"targets\": [\"A\"]", "\"targets\": [\"A\", \"GROUP|B\"]")) { hideFlags = HideFlags.HideAndDontSave };
+            _window.Manifest = _manifest;
+            System.Type kit = typeof(TestSettings);
+            ManifestLines.Line A() => _window.Lines[0].rows.Single(r => r.target == "A");
+            ManifestLines.Line B() => _window.Lines[0].rows.Single(r => r.target == "GROUP|B");
+            (ManifestLines.Line, ManifestLines.Token) Pair(ManifestLines.Line line) => (line, line.tokens.Single(t => t.behavior == "test_part"));
+            string Box(string target) => ManifestsActions.SettingOf(_manifest, kit, nameof(TestSettings.box), "S01", target, 0, "test_part").value;
+
+            // Hindsight (2026-12-01): "its row" is a level apart from "this object" only where the row names several objects.
+            Assert.That(_window.SplitsRow(A(), Pair(A()).Item2), "a row of two objects: the split is offered");
+            ManifestLines.Line lone = _window.Lines[1].rows[0];
+            Assert.That(_window.SplitsRow(lone, lone.tokens[0]), Is.False, "a row of one object: the two are one level, no split");
+
+            _window.SetTune("S01", "A", "test_part", nameof(TestSettings.box), "2,2,2", 0);
+            Assert.That(_window.Choose("S01", A().row));
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+            Assert.That(detail.Q("component-test_part").Q("value-box").ClassListContains("manifest-value--own"), "the object's own: barred");
+            Assert.That((Box("A"), Box("GROUP|B")), Is.EqualTo(("2,2,2", "1,1,1")), "its own alone");
+
+            _window.ApplyToRow(new List<(ManifestLines.Line, ManifestLines.Token)> { Pair(A()) }, nameof(TestSettings.box));
+            Assert.That(_manifest.TuneOf("S01", "", "test_part", 0)?.Get(nameof(TestSettings.box)), Is.EqualTo("2,2,2"), "the row's now");
+            Assert.That(_manifest.TuneOf("S01", "A", "test_part", 0), Is.Null, "the object's own goes");
+            Assert.That(Box("GROUP|B"), Is.EqualTo("2,2,2"), "every object of the row builds by the row's own");
+
+            _window.ApplyToEveryRow(new List<(ManifestLines.Line, ManifestLines.Token)> { Pair(A()) }, nameof(TestSettings.box));
+            Assert.That(_manifest.Settings<TestSettings>().box, Is.EqualTo(new Vector3(2, 2, 2)), "every row's: the manifest's own settings");
+            Assert.That(_manifest.TuneOf("S01", "", "test_part", 0), Is.Null, "the row's own goes");
+
+            _window.SetTune("S01", "A", "test_part", nameof(TestSettings.box), "3,3,3", 0);
+            _window.ChooseLines(new[] { A(), B() });
+            VisualElement shared = detail.Q("component-test_part");
+            Assert.That(detail.Query("component-test_part").ToList(), Has.Count.EqualTo(1), "one component the two lines share");
+            Assert.That(shared.Q<UnityEditor.UIElements.PropertyField>("value-box").label, Does.Contain("differs"), "a value they differ on says so");
+            _window.RevertValue(new List<(ManifestLines.Line, ManifestLines.Token)> { Pair(A()), Pair(B()) }, nameof(TestSettings.box));
+            Assert.That((Box("A"), Box("GROUP|B")), Is.EqualTo(("2,2,2", "2,2,2")), "Revert: both by every row's again");
+        }
+
+        // Hindsight (2026-12-01): an object's line joins the Notes of every row acting on it ("; "); each row's own show on its
+        // card, one to one with the sheet.
+        [Test]
+        public void A_rows_own_Notes_show_on_its_card()
+        {
+            _manifest.plan = new TextAsset(Json.Replace("\"text\": \"Part B\"", "\"text\": \"Part B\", \"notes\": \"Check the latch first\""))
+            { hideFlags = HideFlags.HideAndDontSave };
+            _window.Manifest = _manifest;
+            Assert.That(_window.Choose("S02", 0), "the object's line");
+            Label notes = _window.rootVisualElement.Q(className: "manifest__detail").Q("component-test_part").Q<Label>("row-notes");
+            Assert.That(notes?.text, Is.EqualTo("Notes: Check the latch first"));
+        }
+
+        // Revision 7 (2026-11-30): a chip's click selects its line and opens its component; a row a step makes (its page, voice,
+        // going on), built and unedited, is quiet: no color, its component closed until needed.
+        [Test]
+        public void A_chips_click_opens_its_component_and_every_built_chip_takes_its_states_color()
+        {
+            ManifestLines.Line part = _window.Lines[0].rows[0];
+            _window.Focus(part, part.tokens.Single());
+            Assert.That(_window.Chosen().Single().target, Is.EqualTo("A"), "its line selected");
+            VisualElement component = _window.rootVisualElement.Q(className: "manifest__detail").Q("component-test_part");
+            Assert.That(component.ClassListContains("manifest-behavior--focus") && component.Q("body").resolvedStyle.display != DisplayStyle.None || component.Q("body").style.display == DisplayStyle.Flex,
+                        "its component, open");
+
+            var made = new ManifestLines.Token { behavior = "voice", status = ManifestStatus.Valid };
+            Assert.That(ManifestWindow.Chips(new ManifestLines.Line { tokens = { made } }).Single().level, Is.EqualTo("valid"),
+                        "a voice row built as it reads: green, as every built chip (the user, 2026-12-01: one predictable rule)");
+            made.tuned = true;
+            Assert.That(ManifestWindow.Chips(new ManifestLines.Line { tokens = { made } }).Single().level, Is.EqualTo("valid"), "edited: it takes its state's color");
+            made.tuned = false;
+            made.status = ManifestStatus.Warned;
+            Assert.That(ManifestWindow.Chips(new ManifestLines.Line { tokens = { made } }).Single().level, Is.EqualTo("warn"), "warned: its state's color");
+        }
+
+        // The user (2026-12-01): a chip's click wants that one behavior, so the detail shows it alone under its line's header;
+        // Show All, or choosing a line, brings back every component.
+        [Test]
+        public void A_chips_click_shows_its_one_component_and_choosing_the_line_shows_them_all()
+        {
+            _manifest.plan = new TextAsset(Json.Replace("{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}",
+                                                        "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
+                                                        "{\"behavior\": \"test_press\", \"text\": \"Pressing A plays it\", \"targets\": [\"A\"]}"))
+            { hideFlags = HideFlags.HideAndDontSave };
+            _window.Manifest = _manifest;
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+            ManifestLines.Line part = _window.Lines[0].rows[0];
+            Assert.That(part.tokens, Has.Count.EqualTo(2), "two behaviors on one object");
+
+            _window.Focus(part, part.tokens[1]);
+            Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(1), "the chip's one component");
+            Assert.That(detail.Q("line-header"), Is.Not.Null, "under its line's header");
+            Button all = detail.Q<Button>("show-all");
+            Assert.That(all?.text, Is.EqualTo("Show All 2 Behaviors"));
+            Assert.That(detail.Q<Button>("add-behavior"), Is.Null, "the line's own tools wait for Show All");
+
+            using (NavigationSubmitEvent click = NavigationSubmitEvent.GetPooled())  // a button's submit: its click
+            {
+                click.target = all;
+                all.SendEvent(click);
+            }
+            Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(2), "Show All: every component");
+
+            _window.Focus(part, part.tokens[0]);
+            Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(1));
+            Assert.That(_window.Choose("S02", 0) && _window.Choose("S01", 0), "another line chosen, then this one");
+            Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(2), "a line chosen: every component");
+        }
+
+        // The user (2026-12-01): "C10, three answer chips for a single answer behavior? ... consolidated where all the specifics
+        // are handled in the behaviors settings". A behavior is one chip on its line and one component, its rows the entries.
+        [Test]
+        public void A_behaviors_rows_on_one_line_are_one_chip_and_one_component_an_entry_each()
+        {
+            _manifest.plan = new TextAsset(Json.Replace("{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}",
+                                                        "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
+                                                        "{\"behavior\": \"test_part\", \"text\": \"Part A again\", \"targets\": [\"A\"]}"))
+            { hideFlags = HideFlags.HideAndDontSave };
+            _window.Manifest = _manifest;
+            ManifestLines.Line part = _window.Lines[0].rows[0];
+            Assert.That(part.tokens, Has.Count.EqualTo(2), "two rows: each kept, keyed and edited as its own");
+            Assert.That(ManifestWindow.Groups(part.tokens).Select(g => g.Count), Is.EqualTo(new[] { 2 }), "one behavior: one chip");
+            Assert.That(ManifestWindow.GroupText(ManifestWindow.Groups(part.tokens)[0], ManifestWindow.TypeOnly), Does.EndWith("×2"),
+                        "Type Only: the behavior, and how many rows");
+
+            _window.Focus(part, part.tokens[1]);
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+            VisualElement card = detail.Q("behavior-test_part");
+            Assert.That(card, Is.Not.Null, "one component");
+            Assert.That(card.Q("entries").Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(2), "an entry each row");
+            Assert.That(detail.Q<Button>("show-all"), Is.Null, "its only behavior: nothing more to show");
+        }
+
+        [Test]
+        public void A_behavior_hidden_in_the_table_shows_its_chip_only_where_it_needs_a_look()
+        {
+            const string key = "unitytk.Manifest.shown.test_part";
+            bool had = EditorPrefs.HasKey(key), was = EditorPrefs.GetBool(key);
+            try
+            {
+                EditorPrefs.DeleteKey(key);
+                Assert.That(ManifestWindow.ShowsInTable("test_part"), "shown unless its kit hides it");
+                Assert.That(SheetWords.Of("advance").Hidden, "Advance: its word hides it until needed");
+                Assert.That(!ManifestWindow.ShowsInTable("advance") || EditorPrefs.HasKey("unitytk.Manifest.shown.advance"),
+                            "hidden, unless a person showed it");
+
+                _window.ShowInTable("test_part", false);
+                var quiet = new ManifestLines.Token { behavior = "test_part", status = ManifestStatus.Valid };
+                Assert.That(ManifestWindow.InTable(quiet), Is.False, "hidden");
+                Assert.That(ManifestWindow.InTable(new ManifestLines.Token { behavior = "test_part", status = ManifestStatus.Warned }), "a warning: shown");
+                Assert.That(ManifestWindow.InTable(new ManifestLines.Token { behavior = "test_part", status = ManifestStatus.Valid, off = true }), "off here: shown");
+                var edited = new ManifestLines.Token { behavior = "test_part", status = ManifestStatus.Valid, tuned = true };
+                bool showed = ManifestWindow.EditedShows;
+                try
+                {
+                    ManifestWindow.EditedShows = true;
+                    Assert.That(ManifestWindow.InTable(edited), "edited: shown (Show Edited Hidden Behaviors, on by default)");
+                    ManifestWindow.EditedShows = false;
+                    Assert.That(ManifestWindow.InTable(edited), Is.False, "the option off: hidden though edited");
+                }
+                finally
+                {
+                    ManifestWindow.EditedShows = showed;
+                }
+                Assert.That(_window.Choose(null), "the Task line");
+                VisualElement eye = _window.rootVisualElement.Q(className: "manifest__detail").Q("every-test_part")?.Q("shown");
+                Assert.That(eye != null && eye.ClassListContains("manifest-eye--hidden"), "its card's eye says so");
+                _window.ShowInTable("test_part", true);
+                Assert.That(ManifestWindow.InTable(quiet), "shown again");
+            }
+            finally
+            {
+                if (had) EditorPrefs.SetBool(key, was);
+                else EditorPrefs.DeleteKey(key);
+            }
+        }
+
+        // Revision 7 (2026-11-30): an edit kept for a row the sheet no longer writes (a label renamed) was silently idle. It is
+        // listed on the Task line, with Move To (a row of its block on its line) and Revert, and the Task line warns.
+        [Test]
+        public void An_edit_that_fits_no_row_is_listed_on_the_Task_line_to_move_or_revert()
+        {
+            // Kept for the sheet's third row of the step, which it no longer writes (a word's row would go by its key, a label renamed).
+            _manifest.tunes.Add(new Manifest.Tune { step = "S01", target = "A", behavior = "test_part", row = 2,
+                                                    fields = { new Manifest.Value { name = "value", value = "7" } } });
+            _manifest.tunes.Add(new Manifest.Tune { step = "S09", target = "A", behavior = "test_part", row = 0,
+                                                    values = { new Manifest.Value { name = "box", value = "2,2,2" } } });
+            _window.Manifest = _manifest;
+            List<Manifest.Entry> unfit = ManifestsActions.Unfit(_manifest);
+            Assert.That(unfit.Select(e => e.step), Is.EqualTo(new[] { "S01", "S09" }), "a row the sheet no longer writes, and a step it dropped");
+            Assert.That((_window.Task.unfit, _window.Task.label), Is.EqualTo((2, "2 edits fit no row")), "the Task line says so");
+            _manifest.tunes.Add(new Manifest.Tune { step = "", target = "", behavior = "test_part", values = { new Manifest.Value { name = "box", value = "2,2,2" } } });
+            Assert.That(ManifestsActions.Unfit(_manifest), Has.Count.EqualTo(2), "a behavior's values for every row are no row's: never unfit");
+            _manifest.tunes.RemoveAt(_manifest.tunes.Count - 1);
+            // The user (2026-12-01): E02's values for a row once added here stayed after the add went, listed nowhere.
+            _manifest.tunes.Add(new Manifest.Tune { step = "S01", target = "A", behavior = "test_part", row = -1,
+                                                    fields = { new Manifest.Value { name = "value", value = "9" } } });
+            Assert.That(ManifestsActions.Unfit(_manifest), Has.Count.EqualTo(3), "kept for a row added here that is gone: unfit");
+            _manifest.tunes.RemoveAt(_manifest.tunes.Count - 1);
+            Assert.That(_window.Choose(null));
+            VisualElement listed = _window.rootVisualElement.Q(className: "manifest__detail").Q("unfit");
+            Assert.That(listed.Query<Button>().ToList().Select(b => b.text), Is.EqualTo(new[] { "Move To \u25be", "Revert", "Revert" }),
+                        "the first can move onto its block's row on its line; the dropped step's can only go");
+
+            _window.MoveEntry(unfit[0], 0);
+            Assert.That(_manifest.TuneOf("S01", "A", "test_part", 0)?.Field("value"), Is.EqualTo("7"), "kept for the row now");
+            _window.DropEntry(unfit[1]);
+            Assert.That(ManifestsActions.Unfit(_manifest), Is.Empty);
+            Assert.That(_window.Task.unfit, Is.EqualTo(0));
+        }
+
         [Test]
         public void It_shows_each_step_and_row_with_its_status_and_builds_what_is_to_build()
         {
@@ -120,6 +389,51 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             _window.IssuesOnly = true;
             Assert.That(_window.Lines.Select(l => l.step), Is.EqualTo(new[] { "S02" }), "the Issues view hides what has nothing to say");
             Assert.That(_window.Table(), Does.StartWith("Step\tStatus").And.Contain("\tunknown behavior\t"));
+        }
+
+        // Revision 7 (2026-11-30), step 3: the manifest's own values had two homes beside the table (Setup, the toolbar's; the
+        // overview with nothing selected) and what the task builds once had no line. The Task line heads the table: a chip each
+        // part built once, and selected, the manifest's files, each part's settings, the task's values and each behavior's switch.
+        [Test]
+        public void The_Task_line_heads_the_table_and_holds_the_manifests_own_values()
+        {
+            _manifest.plan = new TextAsset(Json.Replace("\"test_part\", \"text\": \"Part A\"", "\"test_press\", \"text\": \"Pressing A plays it\""))
+            { hideFlags = HideFlags.HideAndDontSave };
+            _window.Manifest = _manifest;
+            ManifestLines.Line task = _window.Task;
+            Assert.That((task.IsTask, task.description), Is.EqualTo((true, "test")), "the table's first line: the task, named by its sheet");
+            Assert.That(task.rows.Select(r => (r.description, r.part.status)), Is.EqualTo(new[] { ("Holder", ManifestStatus.Missing) }),
+                        "what its kit builds once: a line under it, to build");
+            Assert.That(task.tokens.Select(t => t.behavior), Does.Contain("test_press"), "its chips: the behaviors the plan uses");
+            Assert.That(_window.rootVisualElement.Query<UnityEditor.UIElements.ToolbarButton>().ToList().Select(b => b.text), Has.None.EqualTo("Setup"),
+                        "Setup goes: its values are the Task line's");
+
+            _window.Build();
+            task = _window.Task;
+            ManifestLines.Line holder = task.rows.Single();
+            Assert.That(holder.part.status, Is.EqualTo(ManifestStatus.Valid));
+            Assert.That(_window.Parts(holder).Single().name, Is.EqualTo(ToolTestKit.Holder), "its line holds what it built");
+
+            Assert.That(_window.Choose(null), "the Task line is selected");
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+            Assert.That(detail.Q("task-plan"), Is.Not.Null, "its header: the manifest's own files");
+            Assert.That(detail.Q("task-scene"), Is.Not.Null);
+            Assert.That(detail.Q("part-holder"), Is.Null, "its parts are lines of their own");
+            _window.ChooseLines(new[] { holder });
+            VisualElement card = detail.Q("part-holder");
+            Assert.That(card, Is.Not.Null, "the part's line, selected: its card");
+            Toggle on = card.Q<Toggle>("switch");
+            Assert.That(on.value, "its switch, a tick: on");
+            _window.Refresh();
+            Assert.That(detail.Q("part-holder"), Is.SameAs(card),
+                        "a refresh that changes nothing it shows leaves it as it is: a field being typed in keeps its focus, as Setup's did");
+
+            on.value = false;  // as a person unticks it
+            Assert.That(_manifest.Settings<ToolTestSettings>().holder, Is.False, "kept in the manifest's own settings");
+            Assert.That(_window.Task.rows.Single().part.off, "and its line says so");
+            Assert.That(_window.TaskMenu(_window.Task), Is.Not.Null, "the Task line's right-click menu: its parts are its lines' (the review: it threw)");
+            Assert.That(_window.Choose(null));
+            Assert.That(detail.Q<Foldout>("task-behaviors").Query<Toggle>().ToList(), Is.Not.Empty, "each behavior the plan uses, with its switch");
         }
 
         [Test]
@@ -425,7 +739,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // read as a build with errors.
             Object.DestroyImmediate(_manifest.plan);
             _manifest.plan = new TextAsset(
-                "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+                "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
                 "{\"id\": \"S01\", \"name\": \"One\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"], \"fields\": {\"value\": \"note\"}}]}]}")
             { hideFlags = HideFlags.HideAndDontSave };

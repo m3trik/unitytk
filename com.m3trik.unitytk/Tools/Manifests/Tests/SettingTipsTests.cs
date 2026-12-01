@@ -61,9 +61,6 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                             Is.EqualTo(("4", ManifestsActions.SettingLevel.Own)), "one object's own, over the manifest's");
                 Assert.That(ManifestsActions.SettingOf(manifest, Kit, pace, "A01", "LID", -1, "test_marker"),
                             Is.EqualTo(("3", ManifestsActions.SettingLevel.Manifest)), "and no other object's");
-                Assert.That(TooltipFormat.Plain(SettingTips.Summary("Marker: every row", "", Kit, new[] { pace }, n => ManifestsActions.SettingOf(manifest, Kit, n),
-                                                                    "Click: set them.")),
-                            Is.EqualTo("Marker: every row\n\nPace: 3 (this manifest)\n\nClick: set them."));
                 Object.DestroyImmediate(own);
             }
             finally

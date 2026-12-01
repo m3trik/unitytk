@@ -274,6 +274,11 @@
             ],
             "description": "Tune its pipeline assets (`tune_pipeline`) or leave them as its template made them; `None` tunes the owned project and leaves a keyed one's as they are. Its renderers keep the template's settings either way: what a delivery needs of them, the package's own checks name (`LightmapsActions .Validate`), as they do in a person's project.",
             "default": null
+          },
+          "tests": {
+            "type": "boolean",
+            "description": "List the package under `testables`, so its tests compile and run there (the owned project's and the end-to-end suite's); `False` takes it out: a person's play project, whose behavior menus would otherwise offer the tests' own behaviors beside the kit's.",
+            "default": true
           }
         },
         "additionalProperties": false

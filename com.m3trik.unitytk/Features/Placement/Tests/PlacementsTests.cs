@@ -189,6 +189,33 @@ namespace M3trik.Unitytk.Placement.Tests
             Assert.That(kept.spots, Is.Empty);
         }
 
+        // Revision 7, step 5 (2026-11-30): E01's and A02's page spots said "no spot ... wholly clear" at every build, kept or moved,
+        // so no person could clear it. The search's report is kept on the spot as placed; a person settles it by moving the spot or
+        // accepting it where it stands, an acceptance kept as a move is (a move of no distance), in this scene and one built anew.
+        [Test]
+        public void A_spot_keeps_its_searchs_report_and_an_acceptance_is_kept_as_a_move_is()
+        {
+            GameObject node = Node("PLACARD_E01");
+            PlacedSpot spot = Placements.Place(node, "page/E01", Part, Spot, null, new OpContext(), "E01", "E01: no spot beside the user is wholly clear");
+            Assert.That(spot.report, Does.Contain("wholly clear"), "kept as placed");
+            Placements.Place(node, "page/E01", Part, Spot, null, new OpContext(), "E01", null);
+            Assert.That(spot.report, Does.Contain("wholly clear"), "a build that keeps the spot keeps what its search said");
+            var kept = new Placements.Tuning();
+            Assert.That(Placements.Settled(kept, "page/E01"), Is.False, "nobody settled it yet");
+
+            Assert.That(Placements.Accept(kept, spot), Is.True);
+            Assert.That((kept.spots.Single().accepted, Placements.Settled(kept, "page/E01")), Is.EqualTo((true, true)));
+            Assert.That(Placements.Accept(kept, spot), Is.False, "kept already");
+            Assert.That(Placements.Capture(kept, null), Is.False, "standing where its search put it, an acceptance stays");
+            Assert.That(Placements.TryRead("page/E01", Placements.Write(kept.spots[0]), out Placements.Tuned read) && read.accepted,
+                        "written and read back with it (so a scene built anew keeps it)");
+            Assert.That(Placements.Write(new Placements.Tuned { key = "k" }), Does.Not.Contain("accepted"), "a move's text stays as it was");
+
+            node.transform.position += Vector3.right * 0.5f;  // then a person moves it: a move, settled still
+            Assert.That(Placements.Capture(kept, null), Is.True);
+            Assert.That((kept.spots.Single().accepted, Placements.Settled(kept, "page/E01")), Is.EqualTo((false, true)));
+        }
+
         [Test]
         public void A_spot_keeps_its_first_placement_following_its_part_until_it_is_placed_again()
         {

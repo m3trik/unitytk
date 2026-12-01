@@ -18,16 +18,64 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     public class ManifestLinesTests
     {
         const string Json =
-            "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [\"no step plays the take Z99\"], \"steps\": [" +
+            "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [\"no step plays the take Z99\"], \"steps\": [" +
             "{\"id\": \"S01\", \"actions\": [" +
             "{\"behavior\": \"test_fade\", \"text\": \"The lid fades in\", \"targets\": [\"BOX|LID\", \"BOX|HINGE\"]}," +
             "{\"behavior\": \"unread\", \"text\": \"Something else\", \"issues\": [\"row 2 (Step Contents): no phrase reads it: write an Action\"]}]}]}";
+
+        // Revision 7 (2026-11-30), step 3: what a kit builds once for the whole task (a panel, a rig, a debug panel) was built
+        // with no line: seen only as "what the steps share" with nothing selected, and set in Setup alone. The user
+        // (2026-12-01): "the rig ... doesn't really feel like a behavior": each is an object, a line under the Task line, marked
+        // by the build; the Task line's chips are the behaviors the plan uses.
+        [Test]
+        public void The_Task_line_has_a_line_each_part_its_kits_build_once_marked_by_the_build_and_its_switch()
+        {
+            const string rows = "{\"version\": 5, \"source\": {\"sheet\": \"course v2.csv\"}, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                                "{\"behavior\": \"test_press\", \"text\": \"Pressing the button plays its take\", \"targets\": [\"BOX|BUTTON\"]}]}]}";
+            SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
+            ManifestLines.Line task = ManifestLines.TaskLine(plan, null);
+            Assert.That((task.IsTask, task.IsStep, task.description), Is.EqualTo((true, false, "course v2")), "the task, named by its sheet");
+            Assert.That(task.rows.Select(r => (r.IsPart, r.IsStep, r.description, r.part.behavior, r.part.status, r.part.off)),
+                        Is.EqualTo(new[] { (true, false, "Holder", "holder", "", false) }), "its kit's part, a line, unmarked before an assessment");
+            Assert.That(task.tokens.Select(t => t.behavior), Is.EqualTo(new[] { "test_press" }), "its chips: the behaviors the plan uses");
+
+            Assert.That(ManifestLines.TaskLine(plan, new ManifestAssessment()).rows.Single().part.status, Is.EqualTo(ManifestStatus.Missing),
+                        "nothing placed yet: a first build makes it");
+            var assessed = new ManifestAssessment { placed = true };
+            assessed.shared.changes.Add(new Change { kind = "create", target = "Tool Test Holder" });
+            Assert.That(ManifestLines.TaskLine(plan, assessed).rows.Single().status, Is.EqualTo(ManifestStatus.Missing), "to build: its line says so");
+            var holder = new GameObject("Tool Test Holder");
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                assessed.shared.changes.Clear();
+                assessed.shared.parts.Add(holder.transform);
+                task = ManifestLines.TaskLine(plan, assessed, manifest);
+                Assert.That((task.rows.Single().part.status, task.status, task.label), Is.EqualTo((ManifestStatus.Valid, ManifestStatus.Valid, "")), "built: a held part of its kind");
+                Assert.That(task.rows.Single().part.Edited, Is.False, "the kit's own values: no edit");
+
+                Assert.That(ManifestsActions.SetSetting(manifest, typeof(ToolTestSettings), nameof(ToolTestSettings.holder), "false"));
+                ManifestLines.Line offLine = ManifestLines.TaskLine(plan, assessed, manifest).rows.Single();
+                ManifestLines.Token off = offLine.part;
+                Assert.That((off.off, off.Level, offLine.label), Is.EqualTo((true, "off", "off")), "its switch turns it off, and its line says so");
+                Assert.That(ManifestsActions.SetSetting(manifest, typeof(ToolTestSettings), nameof(ToolTestSettings.holder), "false"), Is.False,
+                            "set already: no change");
+                Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetSetting(manifest, typeof(ToolTestSettings), "nothing", "1"));
+                Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetSetting(manifest, typeof(ToolTestSettings), nameof(ToolTestSettings.pace), "fast"));
+            }
+            finally
+            {
+                foreach (ScriptableObject own in manifest.settings) Object.DestroyImmediate(own);
+                Object.DestroyImmediate(manifest);
+                Object.DestroyImmediate(holder);
+            }
+        }
 
         [Test]
         public void Two_rows_of_one_behavior_say_what_tells_them_apart_and_every_field_the_sheet_gives()
         {
             const string choices =
-                "{\"version\": 4, \"steps\": [{\"id\": \"B03\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"B03\", \"actions\": [" +
                 "{\"behavior\": \"test_choice\", \"text\": \"Selecting YES goes to B03.5\", \"to\": \"B03_5\", \"fields\": {\"label\": \"YES\"}}," +
                 "{\"behavior\": \"test_choice\", \"text\": \"Selecting NO goes to B04\", \"to\": \"B04\", \"fields\": {\"label\": \"NO\"}}," +
                 "{\"behavior\": \"no_builder\", \"text\": \"A row no builder has\", \"fields\": {\"side_of\": \"LID\"}}]}]}";
@@ -45,7 +93,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         {
             // The user: consolidate, and keep chips readable with a suffix when a behavior is set a certain way.
             const string rows =
-                "{\"version\": 4, \"steps\": [{\"id\": \"C01\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"C01\", \"actions\": [" +
                 "{\"behavior\": \"test_marker\", \"text\": \"Destination circle fades in\"}," +
                 "{\"behavior\": \"test_marker\", \"text\": \"Destination circle fades away\", \"settings\": {\"show\": \"Hide\"}}," +
                 "{\"behavior\": \"test_press\", \"text\": \"Pressing and holding the button plays its take\", \"targets\": [\"BOX|BUTTON\"], \"clip\": \"C01\", " +
@@ -77,7 +125,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void A_row_given_a_take_of_its_own_names_that_take_on_its_chip()
         {
             const string rows =
-                "{\"version\": 4, \"steps\": [{\"id\": \"D09\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"D09\", \"actions\": [" +
                 "{\"behavior\": \"play\", \"text\": \"D09 plays by itself\", \"clip\": \"D09\", \"chip\": \"Play D09\"}]}]}";
             SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
             Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null).Single()).Single().label, Is.EqualTo("Play D09"), "premise: the sheet's take");
@@ -279,7 +327,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // Revision 4.2 (2026-11-27): Notes are a column for people, never built: a step's line holds its own (and its rows'
             // that name no object), an object's those of the rows acting on it; one written here is an edit like any other.
             const string noted =
-                "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"notes\": \"Film the real latch.\", \"actions\": [" +
+                "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"notes\": \"Film the real latch.\", \"actions\": [" +
                 "{\"behavior\": \"test_fade\", \"text\": \"The lid fades in\", \"targets\": [\"BOX|LID\", \"BOX|HINGE\"], \"notes\": \"Slow on site.\"}," +
                 "{\"behavior\": \"test_glow\", \"text\": \"The lid glows\", \"targets\": [\"BOX|LID\"], \"notes\": \"Gold.\"}," +
                 "{\"behavior\": \"test_pick\", \"text\": \"Pick the hinge\", \"targets\": [\"BOX|HINGE\"]}]}]}";
@@ -332,7 +380,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // (ManifestActions.chip: its block, the child its settings make, its Label and To), which says it whole; an old
             // sentence sheet's row, built by a part of its block, says its block and then the part.
             const string rows =
-                "{\"version\": 4, \"steps\": [{\"id\": \"C10\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"C10\", \"actions\": [" +
                 "{\"behavior\": \"button\", \"chip\": \"Button at start 'Wait' → next\", \"text\": \"Wait\", \"fields\": {\"label\": \"Wait\", \"to\": \"next\"}, \"settings\": {\"when\": \"start\"}}," +
                 "{\"behavior\": \"answer\", \"chip\": \"Answer '*' → C10\", \"text\": \"Any other\", \"to\": \"C10\", \"fields\": {\"label\": \"*\"}}," +
                 "{\"behavior\": \"use\", \"chip\": \"Use rewinds\", \"text\": \"Hold it\", \"targets\": [\"BOX|LID\"], \"settings\": {\"trigger\": \"hold\", \"release\": \"rewind\"}}," +
@@ -351,7 +399,13 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                         Is.EqualTo("Button 'The terminal…' ?"), "a long label cut, an ellipsis closing it");
             Assert.That(ManifestLines.Clip("Button 'YES' → D04", ManifestWindow.DefaultChipLabel), Is.EqualTo("Button 'YES' → D04"), "a short one whole");
             Assert.That(ManifestLines.Clip("Button 'The terminal board lights' ?", 0), Is.EqualTo("Button 'The terminal board lights' ?"), "Full: whole");
-            Assert.That(ManifestWindow.ChipLabelLengths.Select(l => l.length), Is.EqualTo(new[] { 10, 14, 24, 0 }));
+            Assert.That(ManifestWindow.ChipLabelLengths.Select(l => l.length), Is.EqualTo(new[] { ManifestWindow.TypeOnly, 10, 14, 24, 0 }));
+            // The user (2026-12-01): chips ran past their borders. Type Only says the behavior alone; drawn, arrows close up.
+            Assert.That(ManifestWindow.Chips(step, ManifestWindow.TypeOnly).First().label, Is.EqualTo("Button"));
+            Assert.That(ManifestWindow.Shorthand("Button 'YES' → D04"), Is.EqualTo("Button 'YES'→D04"));
+            Assert.That(ManifestLines.Clip("Button 'Press it and don't wait' → B05", 10), Is.EqualTo("Button 'Press it…' → B05"), "an apostrophe ends no label");
+            Assert.That(ManifestWindow.Shorthand("Picture image C:/course/images/front.png 'Front'"), Is.EqualTo("Picture image front.png 'Front'"), "a path: its file's name");
+            Assert.That(ManifestWindow.Shorthand("Button 'On/Off' → D04"), Is.EqualTo("Button 'On/Off'→D04"), "a label with a slash is no path");
             Assert.That(ManifestWindow.Chips(step, 3).First().label, Is.EqualTo("Button at start 'Wa…' → next"), "the window's length, on every chip");
         }
 
@@ -368,7 +422,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 Assert.That(SheetWords.Chip(word, Of(settings), Of(cells)), Is.EqualTo(chip), $"{word} {string.Join("; ", settings)}");
 
             // A ghost's shell, as + adds it (a ready-made child: its block with the child's settings).
-            var plan = SheetPlan.Read("{\"version\": 4, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"actions\": []}]}", "test", out _);
+            var plan = SheetPlan.Read("{\"version\": 5, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"actions\": []}]}", "test", out _);
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
@@ -412,7 +466,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(new[] { "point", "picture", "use", "show" }.Select(b => SheetWords.Of(b)?.Group),
                         Is.EqualTo(new[] { "Hints", "Placard", "Interact", "Scene" }));
             Assert.That(SheetWords.Groups, Is.EqualTo(new[] { "Placard", "Interact", "Hints", "Scene" }));
-            Assert.That(SheetWords.NoWord, Does.Contain("advance"), "an old sheet's, built and never offered");
+            Assert.That(SheetWords.NoWord, Does.Contain("pause"), "an old sheet's, built and never offered");
+            Assert.That(SheetWords.Of("advance")?.Made, Is.Not.Empty, "advance is a word now: a row its step makes, never written in Action");
             Assert.That(SheetWords.NoWord, Does.Not.Contain("note"), "a note is no action: the Notes of the row beside it");
             Assert.That(ManifestLines.BehaviorLabel("test_press"), Is.EqualTo("Test Press"), "a builder no word folds keeps its own name");
         }

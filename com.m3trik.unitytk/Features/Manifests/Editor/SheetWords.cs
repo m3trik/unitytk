@@ -32,8 +32,10 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>
         /// A row as a chip says it (pythontk's <c>ManifestActions.chip</c>): its block, the take it plays where its Clip names
         /// one (a word that plays none, whose Clip only times its row, names none: <see cref="SheetWord.Take"/>), then each
-        /// child its settings make, in the block's order and between commas, then its label and where it goes
-        /// (<c>Use A01_1</c>, <c>Use A07 hold</c>, <c>Ghost opacity, framed</c>, <c>Button 'YES' → B05</c>).
+        /// child its settings make, in the block's order and between commas, then the values of its key no cell says
+        /// (<see cref="SheetWord.Distinct"/>: an object by its name, another by its setting's name and value; a child only a
+        /// key's setting makes is said by that value), then its label and where it goes (<c>Use A01_1</c>, <c>Use A07 hold</c>,
+        /// <c>Ghost opacity, framed</c>, <c>Point VALVE_BACK</c>, <c>Use B02_2 after B02_1</c>, <c>Button 'YES' → B05</c>).
         /// </summary>
         /// <param name="word">The row's block.</param>
         /// <param name="settings">The row's settings, by the sheet's names.</param>
@@ -42,13 +44,34 @@ namespace M3trik.Unitytk.Manifests
         {
             var parts = new List<string>();
             if (!string.IsNullOrEmpty(word)) parts.Add(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(word.Replace('_', ' ')));
-            Dictionary<string, string> filled = Texts(cells);
-            if (filled.TryGetValue("clip", out string clip) && clip.Length > 0 && Of(word ?? "")?.Take == true) parts.Add(clip);
-            var named = ChildrenOf(word, settings, cells).FindAll(c => c.Settings.Count > 0 && !string.IsNullOrEmpty(c.Name)).ConvertAll(c => c.Name);
+            Dictionary<string, string> filled = Texts(cells), given = Texts(settings);
+            SheetWord declared = Of(word ?? "");
+            if (filled.TryGetValue("clip", out string clip) && clip.Length > 0 && declared?.Take == true) parts.Add(clip);
+            var keyed = new List<string>();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (name, type) in declared?.Distinct ?? Array.Empty<(string, string)>())
+            {
+                if (type == "cell" || !given.TryGetValue(name, out string value) || value.Length == 0) continue;  // a cell says itself
+                keys.Add(name);
+                keyed.Add(type == "object" ? value : $"{name} {value}");
+            }
+            var named = ChildrenOf(word, settings, cells)
+                        .FindAll(c => c.Settings.Count > 0 && !string.IsNullOrEmpty(c.Name) && !SaidByKey(c, keys)).ConvertAll(c => c.Name);
             if (named.Count > 0) parts.Add(string.Join(", ", named));
+            parts.AddRange(keyed);
             if (filled.TryGetValue("label", out string label) && label.Length > 0) parts.Add($"'{label}'");
             if (filled.TryGetValue("to", out string to) && to.Length > 0) parts.Add("→ " + to);
             return string.Join(" ", parts);
+        }
+
+        // Whether child is made only by key settings the row gives, each left the row's (point's "placed": where=): its
+        // key's value says it.
+        static bool SaidByKey(SheetChild child, HashSet<string> keys)
+        {
+            if (keys.Count == 0 || child.Settings.Count == 0) return false;
+            foreach (var (key, value) in child.Settings)
+                if (!keys.Contains(key) || !string.IsNullOrEmpty(value)) return false;
+            return true;
         }
 
         // Each value as text, trimmed; a null left out.

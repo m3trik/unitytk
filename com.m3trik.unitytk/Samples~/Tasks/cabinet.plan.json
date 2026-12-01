@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "source": {
     "sheet": "cabinet.csv",
     "delivery": "cabinet.fbx",
@@ -19,7 +19,50 @@
         "voice": "Welcome to the cabinet service task."
       },
       "notes": "The cabinet stands in front of you with its tools on the table.",
-      "actions": []
+      "actions": [
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "advance",
+          "part": "",
+          "chip": "Advance",
+          "text": "The step goes on by itself once done and heard",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        }
+      ]
     },
     {
       "id": "IN_02",
@@ -47,6 +90,34 @@
           "upstream": [],
           "warnings": [],
           "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -63,7 +134,7 @@
         {
           "behavior": "travel",
           "part": "",
-          "chip": "Travel",
+          "chip": "Travel VIEW_FRONT",
           "text": "The user is brought to VIEW_FRONT",
           "targets": [
             "CABINET"
@@ -191,6 +262,48 @@
           "upstream": [],
           "warnings": [],
           "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "advance",
+          "part": "",
+          "chip": "Advance",
+          "text": "The step goes on by itself once done and heard",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -237,6 +350,50 @@
           "upstream": [],
           "warnings": [],
           "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {
+            "placard": "Select the door to open it"
+          },
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "advance",
+          "part": "",
+          "chip": "Advance",
+          "text": "The step goes on by itself once done and heard",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -253,7 +410,7 @@
         {
           "behavior": "travel",
           "part": "",
-          "chip": "Travel",
+          "chip": "Travel VIEW_BACK",
           "text": "The user is brought to VIEW_BACK",
           "targets": [
             "CABINET"
@@ -396,6 +553,48 @@
           "upstream": [],
           "warnings": [],
           "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "advance",
+          "part": "",
+          "chip": "Advance",
+          "text": "The step goes on by itself once done and heard",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -417,6 +616,48 @@
           "targets": [
             "CABINET|BUTTON_GRP"
           ],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "advance",
+          "part": "",
+          "chip": "Advance",
+          "text": "The step goes on by itself once done and heard",
+          "targets": [],
           "restart": false,
           "fields": {},
           "issues": [],
@@ -473,6 +714,36 @@
           "upstream": [],
           "warnings": [],
           "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {
+            "placard": "Did the lamp light?"
+          },
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -503,6 +774,34 @@
           "upstream": [],
           "warnings": [],
           "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
         }
       ]
     },
@@ -527,6 +826,34 @@
             "label": "Exit",
             "to": "exit"
           },
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "placard",
+          "part": "",
+          "chip": "Placard",
+          "text": "The placard shows the step's page",
+          "targets": [],
+          "restart": false,
+          "fields": {},
+          "issues": [],
+          "settings": {},
+          "upstream": [],
+          "warnings": [],
+          "notes": ""
+        },
+        {
+          "behavior": "voice",
+          "part": "",
+          "chip": "Voice",
+          "text": "The step's narration plays",
+          "targets": [],
+          "restart": false,
+          "fields": {},
           "issues": [],
           "settings": {},
           "upstream": [],

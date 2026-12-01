@@ -31,6 +31,10 @@ namespace M3trik.Unitytk.Tools.Manifests
         readonly Dictionary<VisualElement, Action> _picks = new Dictionary<VisualElement, Action>();
         VisualElement _overlay, _box;
         ToolbarSearchField _search;
+        // Whether a press began inside it since it opened: an entry is picked by a release that follows one. The release of the
+        // click that opened it is none (it opens on a press), and where it opened over its opener (no room below) that release
+        // ticked whatever entry it landed on, every time (the + menu's last).
+        bool _pressed;
 
         /// <summary>Whether it holds no entry yet (a title is none).</summary>
         public bool Empty => !_entries.Exists(e => e.ClassListContains("window-menu__item"));
@@ -60,7 +64,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 _picks[row] = Pick;
                 row.RegisterCallback<PointerUpEvent>(e =>
                 {
-                    if (e.button == 0) Pick();
+                    if (e.button == 0 && _pressed) Pick();
                 });
             }
             _entries.Add(row);
@@ -90,7 +94,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 _picks[row] = Pick;
                 row.RegisterCallback<PointerUpEvent>(e =>
                 {
-                    if (e.button == 0) Pick();
+                    if (e.button == 0 && _pressed) Pick();
                 });
             }
             _entries.Add(row);
@@ -204,19 +208,33 @@ namespace M3trik.Unitytk.Tools.Manifests
         /// <summary>Show it in <paramref name="window"/> (the window's root), its top left at <paramref name="at"/> (panel coordinates), kept inside.</summary>
         /// <param name="window">The window's root, wearing <see cref="EditorLook"/>.</param>
         /// <param name="at">Where its top left goes, in panel coordinates (an element's <c>worldBound</c>, a pointer's position).</param>
-        public void Show(VisualElement window, Vector2 at)
+        public void Show(VisualElement window, Vector2 at) => Show(window, at, at.y);
+
+        /// <summary>
+        /// Show it in <paramref name="window"/> (the window's root) under <paramref name="opener"/>, its top left at the opener's bottom
+        /// left; where there is no room below, above it, its bottom at the opener's top, so it never covers what opened it.
+        /// </summary>
+        /// <param name="window">The window's root, wearing <see cref="EditorLook"/>.</param>
+        /// <param name="opener">What opened it, in panel coordinates (its <c>worldBound</c>).</param>
+        public void Show(VisualElement window, Rect opener) => Show(window, new Vector2(opener.xMin, opener.yMax), opener.yMin);
+
+        // Its top left at at, or its bottom at above where it does not fit below (panel coordinates).
+        void Show(VisualElement window, Vector2 at, float above)
         {
             if (window == null || _entries.Count == 0) return;
             if (_entries[_entries.Count - 1].ClassListContains("window-menu__separator")) _entries.RemoveAt(_entries.Count - 1);
+            _pressed = false;
             _overlay = new VisualElement { focusable = true };
             _overlay.AddToClassList("window-menu__overlay");
             _box = new VisualElement();
             _box.AddToClassList("window-menu");
+            _box.RegisterCallback<PointerDownEvent>(_ => _pressed = true, TrickleDown.TrickleDown);
             if (_search != null) _box.Add(_search);
             foreach (VisualElement entry in _entries) _box.Add(entry);
             _overlay.Add(_box);
             window.Add(_overlay);
             Vector2 local = window.WorldToLocal(at);
+            float top = window.WorldToLocal(new Vector2(at.x, above)).y;
             _box.style.left = local.x;
             _box.style.top = local.y;
             // Inside the window: moved back once its size is known.
@@ -224,7 +242,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 Rect room = window.contentRect;
                 float x = Mathf.Clamp(local.x, 0f, Mathf.Max(0f, room.width - _box.layout.width - 2f));
-                float y = local.y + _box.layout.height > room.height ? Mathf.Max(0f, local.y - _box.layout.height) : local.y;
+                float y = local.y + _box.layout.height > room.height ? Mathf.Max(0f, top - _box.layout.height) : local.y;
                 _box.style.left = x;
                 _box.style.top = y;
             });

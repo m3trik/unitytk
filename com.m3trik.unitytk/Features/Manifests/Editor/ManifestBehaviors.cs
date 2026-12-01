@@ -258,6 +258,15 @@ namespace M3trik.Unitytk.Manifests
             return named == null || named.Length == 0 ? null : KitOf(behavior)?.Settings;
         }
 
+        /// <summary>
+        /// What <paramref name="kit"/> builds once for the whole task, as its class declares it
+        /// (<see cref="ManifestSharedPartAttribute"/>), in the order declared; none where it declares none.
+        /// </summary>
+        /// <param name="kit">A kit.</param>
+        public static IReadOnlyList<ManifestSharedPartAttribute> SharedParts(IManifestKit kit)
+            => kit == null ? Array.Empty<ManifestSharedPartAttribute>()
+                           : (ManifestSharedPartAttribute[])Attribute.GetCustomAttributes(kit.GetType(), typeof(ManifestSharedPartAttribute), false);
+
         // The kit compiled in assembly (the first by type name); null where it holds none.
         internal static IManifestKit KitIn(Assembly assembly)
         {

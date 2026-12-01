@@ -1,6 +1,6 @@
 {
   "name": "com.m3trik.unitytk",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "displayName": "unitytk",
   "description": "Unity import automation for DCC deliveries and a production toolset, used alike by people (menus) and agents (code run in an editor the tooling keeps): render effects (fades, highlights, visibility, animated emission and indicator lights), materials, looks, animation audio, shots, externally baked lightmaps, shadow planes, LOD groups and grabbable articulated rigs, driven by the data_export carrier's records; and the parts a step-by-step task is built of (interaction, steps, panels, viewpoints, indicators and placement), the Manifest window that builds one from a sheet, and the Tasks kit.",
   "unity": "6000.3",

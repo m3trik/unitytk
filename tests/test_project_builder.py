@@ -488,6 +488,21 @@ class TestProjectBuilder(UnityTkTestCase):
             ProjectBuilder.build(tuned=False)
             self.assertIn(b"m_MSAA: 2", msaa(owned), "left alone where asked")
 
+    def test_a_project_built_without_tests_offers_none_of_the_tests_behaviors(self):
+        """The user (2026-11-30): the + menu offered "Test Tick" in their play
+        project, which listed the package under ``testables`` as every built
+        project did, so its tests' own behaviors compiled there. ``tests=False``
+        takes the package out of it; the default keeps it for the projects that
+        run its tests. Added: 2026-11-30"""
+        with patch.object(UnityCli, "create_project", side_effect=_made_by_cli), patch.object(ProjectBuilder, "import_samples"):
+            keyed = ProjectBuilder.build(key="play")
+            self.assertEqual(self._manifest(keyed)["testables"], ["com.m3trik.unitytk"], "the default: its tests compile there")
+            ProjectBuilder.build(key="play", tests=False)
+            self.assertNotIn("testables", self._manifest(keyed), "taken out; the list empty, it goes")
+            self.assertIn("com.m3trik.unitytk", self._manifest(keyed)["dependencies"], "the package itself stays")
+        kept = ProjectBuilder.linked({"testables": ["com.other"]}, ProjectBuilder.package_dir(), tests=False)
+        self.assertEqual(kept["testables"], ["com.other"], "another package's tests are the project's own")
+
     def test_the_tuning_is_its_parameters(self):
         """Each tuned setting is a parameter, today's values its defaults.
         Added: 2026-11-24"""

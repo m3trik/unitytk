@@ -39,5 +39,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         [Tooltip("How fast the task goes.")]
         [Min(0f)]
         public float pace = 1f;
+
+        [Tooltip("The kit's holder is made (its part built once). Off: none.")]
+        public bool holder = true;
     }
 }

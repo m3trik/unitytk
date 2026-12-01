@@ -41,6 +41,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>A step's sound the scene does not hold (its plan names a file not staged beside the plan).</summary>
         public const string SoundCode = "unity.task.sound";
 
+        /// <summary>A step nothing moves on: its <c>advance</c> row is off and no row of it offers a choice.</summary>
+        public const string WayOnCode = "unity.task.way_on";
+
         /// <summary>The plan's extension for the kit (<see cref="Extension"/>) holds data the kit does not read.</summary>
         public const string ExtensionCode = "unity.task.extension";
 
@@ -97,7 +100,8 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             internal const string Tool = "tool", Facing = "facing", Side = "side", SideOf = "side_of", Arrows = "arrows",
                 From = "from", Faces = "faces", Label = "label", Value = "value", Voice = "voice", Placard = "placard", Sound = "sound",
-                Helpers = "helpers", Image = "image", Video = "video";
+                Helpers = "helpers", Image = "image", Video = "video",
+                Delivered = "delivered";  // a voice row's: the copies of its line the delivery's takes carry (the sheet reader's)
         }
 
         /// <summary>
@@ -299,7 +303,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         // in a take (the Shot Manifest keys a step's narration onto its first take, its media copy named
         // by the take) is left to the step, so it plays once, as the step starts: every step's that plays
         // it, a step this run leaves as it stands (locked, or another than those it builds) by the cue it
-        // has, matched to the takes' cues by name or by bytes (AnimationAudioActions.Leave).
+        // has, matched to the takes' cues by name; and the copies the delivery declares its takes carry of each step's
+        // line (each voice row's delivered, as its sheet's reader read the delivery), a row turned off too: off, its step is
+        // silent (AnimationAudioActions.Leave).
         internal static void BuildVoices(SheetPlan.Shape.Payload plan, ManifestScene scene, OpContext ctx)
         {
             string owner = VoiceName(scene);
@@ -308,28 +314,75 @@ namespace M3trik.Unitytk.Kits.Tasks
             {
                 string file = step.Field(Fields.Sound);
                 if (string.IsNullOrEmpty(file)) continue;
+                bool rowed = MadeRows(step, scene);
+                // A step whose voice is a row of its own: built by its row (VoiceBehavior), and none where it is off.
+                if (rowed && (step.actions == null || !step.actions.Exists(a => ManifestBehaviors.Find(a) is VoiceBehavior))) continue;
                 if (!scene.Builds(step.id))
                 {
                     AudioClip kept = CuedSound(owner, step.id);
                     if (kept != null) voiced.Add(kept);
                     continue;
                 }
+                if (rowed)
+                {
+                    AudioClip built = scene.Asset<AudioClip>(file);
+                    if (built != null) voiced.Add(built);
+                    continue;
+                }
                 using (scene.For(step.id))
                 {
-                    AudioClip sound = scene.Asset<AudioClip>(file);
-                    if (sound == null)
-                    {
-                        ctx.Raise(SoundCode, $"{step.id}: no sound at '{file}': stage it beside the plan", "warning");
-                        continue;
-                    }
-                    voiced.Add(sound);
-                    AnimationAudio.SoundCue cue = AnimationAudio.AnimationAudioActions.AddSoundCue(owner, step.id, sound, ctx: ctx);
-                    if (cue != null) scene.EnableDuring(step.id, cue.gameObject, cue, ctx);
-                    else scene.EnableDuring<AnimationAudio.SoundCue>(step.id, PlannedCue(owner, step.id), ctx);
+                    AudioClip sound = BuildVoice(step, scene, ctx);
+                    if (sound != null) voiced.Add(sound);
                 }
             }
+            var delivered = new List<string>();
+            SheetPlan.Shape.Payload read = scene.Manifest != null ? ManifestsActions.Plan(scene.Manifest, out _) ?? plan : plan;  // off rows too
+            foreach (var step in read.steps)
+                foreach (var action in step.actions ?? new List<SheetPlan.Shape.PlanAction>())
+                    if (ManifestBehaviors.Find(action) is VoiceBehavior) delivered.AddRange(action.FieldList(Fields.Delivered) ?? new List<string>());
             foreach (GameObject root in scene.Roots)
-                if (root != null) AnimationAudio.AnimationAudioActions.Leave(root, voiced, scene.Clips, ctx);
+                if (root != null) AnimationAudio.AnimationAudioActions.Leave(root, voiced, scene.Clips, delivered, ctx);
+        }
+
+        /// <summary>
+        /// Whether <paramref name="step"/>'s page, voice and going on are rows of its own: its sheet's reader made them
+        /// (<see cref="SheetWord.Made"/>: a sheet in cells), so each is built by its row and goes with it. Else (a sheet of
+        /// sentences) the kit builds them for the step. Read from the plan as the sheet's reader wrote it, so a step whose
+        /// own rows a person turned off in the manifest still counts.
+        /// </summary>
+        /// <param name="step">A step of the plan built.</param>
+        /// <param name="scene">The delivery it is built into (its manifest, whose plan is the sheet's as read).</param>
+        internal static bool MadeRows(SheetPlan.Shape.PlanStep step, ManifestScene scene)
+        {
+            SheetPlan.Shape.Payload read = scene != null && scene.Manifest != null ? ManifestsActions.Plan(scene.Manifest, out _) : null;
+            SheetPlan.Shape.PlanStep asRead = read?.steps?.Find(s => s.id == step.id) ?? step;
+            return asRead.actions != null
+                   && asRead.actions.Exists(a => !string.IsNullOrEmpty(a.chip) && !string.IsNullOrEmpty(SheetWords.Of(a.behavior ?? "")?.Made));
+        }
+
+        /// <summary>
+        /// Build <paramref name="step"/>'s voice: its sound's cue under the task's Voice object, on while the step runs; a
+        /// sound the scene does not hold is raised (<see cref="SoundCode"/>) and nothing is built.
+        /// </summary>
+        /// <param name="step">The step.</param>
+        /// <param name="scene">The delivery it is built into.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Its sound; null where it names none or the scene lacks it.</returns>
+        internal static AudioClip BuildVoice(SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
+        {
+            string file = step.Field(Fields.Sound);
+            if (string.IsNullOrEmpty(file)) return null;
+            AudioClip sound = scene.Asset<AudioClip>(file);
+            if (sound == null)
+            {
+                ctx.Raise(SoundCode, $"{step.id}: no sound at '{file}': stage it beside the plan", "warning");
+                return null;
+            }
+            string owner = VoiceName(scene);
+            AnimationAudio.SoundCue cue = AnimationAudio.AnimationAudioActions.AddSoundCue(owner, step.id, sound, ctx: ctx);
+            if (cue != null) scene.EnableDuring(step.id, cue.gameObject, cue, ctx);
+            else scene.EnableDuring<AnimationAudio.SoundCue>(step.id, PlannedCue(owner, step.id), ctx);
+            return sound;
         }
 
         // The sound step id's cue under owner plays (an earlier build's); null where it has none.
@@ -475,9 +528,10 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (own != null)
             {
                 // Where it stands is a person's to keep (it starts before the first viewpoint only as it is made): no rig
-                // is handed on, so nothing moves it.
+                // is handed on, so nothing moves it. The task holds it still (the Manifest's Task line lists it).
                 ViewpointsActions.AddTraveler(own.gameObject, settings.eyeHeight, ctx);
                 Interaction.Interactions.EquipUser(own, settings.handInView, settings.nearClip, ctx);
+                scene.Hold(own);
                 return null;
             }
             Camera eyes = ViewpointsActions.AddEyes(home, ViewpointsActions.EyesName, ctx);
@@ -494,6 +548,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             state.Rig = new PlannedObject(eyes.name, eyes.transform.parent);
             ViewpointsActions.AddTraveler(eyes.gameObject, settings.eyeHeight, ctx);
             Interaction.Interactions.EquipUser(eyes, settings.handInView, settings.nearClip, ctx);
+            scene.Hold(eyes);
             return eyes;
         }
 

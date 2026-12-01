@@ -33,6 +33,15 @@
     --unitytk-box-line: rgb(110, 110, 110);
 }
 
+/* A button that cannot be pressed now: flat, its words faded, no fill (Unity's own fades the whole raised button to half,
+   which read as neither on nor off). One that can keeps Unity's raised fill. */
+.unitytk .unity-button:disabled {
+    opacity: 1;
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(255, 255, 255, 0.07);
+    color: rgb(112, 112, 112);
+}
+
 /* A toolbar button that opens a menu: its arrow says so. */
 .unitytk-menu-button {
     padding-right: 4px;

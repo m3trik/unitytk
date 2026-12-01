@@ -75,6 +75,12 @@ namespace M3trik.Unitytk.Placement
 
             /// <summary>Its turn relative to the part's.</summary>
             public Quaternion rotation = Quaternion.identity;
+
+            /// <summary>
+            /// Kept where its search put it, which a person accepted (<see cref="Accept"/>): a move of no distance, kept and
+            /// reverted as a move is, so what its search said of it (<see cref="PlacedSpot.report"/>) is settled.
+            /// </summary>
+            public bool accepted;
         }
 
         /// <summary>
@@ -98,9 +104,11 @@ namespace M3trik.Unitytk.Placement
         /// <returns>The spot; null in a dry run that plans it.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="key"/> is empty.</exception>
+        /// <param name="report">What the search said as it found <paramref name="pose"/> (<see cref="PlacedSpot.report"/>): kept with a
+        /// spot placed now, a spot kept as first placed keeping its own (null: none said).</param>
         public static PlacedSpot Place(GameObject node, string key, Transform relativeTo, Pose pose, Tuning tuning = null, OpContext ctx = null,
-                                       string basis = null)
-            => Place(node, key, relativeTo, pose, tuning, ctx, false, basis);
+                                       string basis = null, string report = null)
+            => Place(node, key, relativeTo, pose, tuning, ctx, false, basis, report);
 
         /// <summary>
         /// Mark <paramref name="node"/>, a helper someone made (a viewpoint, an arrow or a camera an artist set up, which
@@ -130,11 +138,12 @@ namespace M3trik.Unitytk.Placement
                                   : new Pose(source.localPosition, source.localRotation))
                 : spot != null && spot.key == key ? PlacedSpot.ToWorld(spot.relativeTo, new Pose(spot.placedPosition, spot.placedRotation))
                 : new Pose(t.position, t.rotation);
-            return Place(node, key, parent, made, tuning, ctx, true, null);
+            return Place(node, key, parent, made, tuning, ctx, true, null, null);
         }
 
         // Place; given: node is a helper someone made, which is left where it stands as it is first marked.
-        static PlacedSpot Place(GameObject node, string key, Transform relativeTo, Pose pose, Tuning tuning, OpContext ctx, bool given, string basis)
+        static PlacedSpot Place(GameObject node, string key, Transform relativeTo, Pose pose, Tuning tuning, OpContext ctx, bool given, string basis,
+                                string report)
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name what is placed");
             Keyed(key);
@@ -162,7 +171,7 @@ namespace M3trik.Unitytk.Placement
                     if (!create) return null;
                 }
                 spot = ctx.AddComponent<PlacedSpot>(node);
-                Fill(spot, key, relativeTo, placed, basis);
+                Fill(spot, key, relativeTo, placed, basis, report);
                 ctx.Edited(spot);
                 if (!move) return spot;
                 t.SetPositionAndRotation(at.position, at.rotation);
@@ -193,7 +202,7 @@ namespace M3trik.Unitytk.Placement
                          && tuning != null && tuning.TryGet(key, out _))
                     ctx.Raise(SearchChangedCode, $"the sheet places '{node.name}' by other words since it was adjusted here: the adjustment " +
                                                  "still wins (Revert it to take the new placement)");
-                Fill(spot, key, relativeTo, placed, basis);
+                Fill(spot, key, relativeTo, placed, basis, report);
                 ctx.Edited(spot);
             }
             if (there) return spot;
@@ -261,9 +270,10 @@ namespace M3trik.Unitytk.Placement
             if (string.IsNullOrEmpty(key)) throw new ArgumentException("name the spot: its key keeps its adjustment", nameof(key));
         }
 
-        static void Fill(PlacedSpot spot, string key, Transform relativeTo, Pose placed, string basis)
+        static void Fill(PlacedSpot spot, string key, Transform relativeTo, Pose placed, string basis, string report)
         {
             if (basis != null) spot.basis = basis;
+            if (report != null) spot.report = report;
             spot.key = key;
             spot.relativeTo = relativeTo;
             spot.placedPosition = placed.position;
@@ -346,6 +356,7 @@ namespace M3trik.Unitytk.Placement
                 Tuned was = tuning.spots.Find(t => t.key == spot.key);
                 if (was != null && spot.Adjusted && was.relativeTo == (spot.relativeTo == null ? "" : spot.relativeTo.name)
                     && (was.position - now.position).sqrMagnitude < 1e-8f && PlacedSpot.Same(was.rotation, now.rotation)) continue;
+                if (was != null && was.accepted && !spot.Adjusted) continue;  // accepted where its search put it: kept as a move is
                 tuning.spots.RemoveAll(t => t.key == spot.key);
                 if (!spot.Adjusted) continue;
                 tuning.spots.Add(new Tuned
@@ -371,7 +382,7 @@ namespace M3trik.Unitytk.Placement
         public static string Write(Tuned tuned)
         {
             if (tuned == null) throw new ArgumentNullException(nameof(tuned), "name the kept spot");
-            return Json.Write(new Dictionary<string, object>
+            var kept = new Dictionary<string, object>
             {
                 ["relativeTo"] = tuned.relativeTo ?? "",
                 ["position"] = new List<object> { Number(tuned.position.x), Number(tuned.position.y), Number(tuned.position.z) },
@@ -379,8 +390,41 @@ namespace M3trik.Unitytk.Placement
                 {
                     Number(tuned.rotation.x), Number(tuned.rotation.y), Number(tuned.rotation.z), Number(tuned.rotation.w),
                 },
-            });
+            };
+            if (tuned.accepted) kept["accepted"] = true;  // written only where set: a move's text stays as it was
+            return Json.Write(kept);
         }
+
+        /// <summary>
+        /// Keep <paramref name="spot"/> where its search put it, as a person's own placement (<see cref="Tuned.accepted"/>): a
+        /// move of no distance, kept by <see cref="Capture"/>, listed and reverted as a move is, so what its search said of it is
+        /// settled (<see cref="Settled"/>) in this scene and in one built anew.
+        /// </summary>
+        /// <param name="tuning">The adjustments kept, updated in place.</param>
+        /// <param name="spot">A placed spot.</param>
+        /// <returns>Whether it changed <paramref name="tuning"/>: false where the spot is kept already (moved, or accepted).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="tuning"/> or <paramref name="spot"/> is null.</exception>
+        public static bool Accept(Tuning tuning, PlacedSpot spot)
+        {
+            if (tuning == null || spot == null) throw new ArgumentNullException(tuning == null ? nameof(tuning) : nameof(spot), "name the adjustments and the spot");
+            if (string.IsNullOrEmpty(spot.key) || tuning.TryGet(spot.key, out _)) return false;
+            Pose now = spot.Relative;
+            tuning.spots.Add(new Tuned
+            {
+                key = spot.key, relativeTo = spot.relativeTo == null ? "" : spot.relativeTo.name, position = now.position, rotation = now.rotation,
+                accepted = true,
+            });
+            tuning.spots.Sort((a, b) => string.CompareOrdinal(a.key, b.key));
+            return true;
+        }
+
+        /// <summary>
+        /// Whether a person settled the spot kept under <paramref name="key"/>: moved it, or accepted it where its search put it
+        /// (<see cref="Accept"/>). What its search said of it (<see cref="PlacedSpot.report"/>) needs saying only where not.
+        /// </summary>
+        /// <param name="tuning">The adjustments kept (null: none).</param>
+        /// <param name="key">A spot's key.</param>
+        public static bool Settled(Tuning tuning, string key) => tuning != null && !string.IsNullOrEmpty(key) && tuning.TryGet(key, out _);
 
         /// <summary>The spot kept under <paramref name="key"/> as <paramref name="text"/> (<see cref="Write"/>).</summary>
         /// <param name="key">Its key.</param>
@@ -408,6 +452,7 @@ namespace M3trik.Unitytk.Placement
                 relativeTo = Field(map, "relativeTo") as string ?? "",
                 position = new Vector3(Float(p[0]), Float(p[1]), Float(p[2])),
                 rotation = new Quaternion(Float(r[0]), Float(r[1]), Float(r[2]), Float(r[3])),
+                accepted = Field(map, "accepted") is bool accepted && accepted,
             };
             return true;
         }

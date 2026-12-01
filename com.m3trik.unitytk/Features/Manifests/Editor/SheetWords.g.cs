@@ -57,8 +57,25 @@ namespace M3trik.Unitytk.Manifests
         public readonly IReadOnlyList<(string setting, string value)> Defaults;
         /// <summary>Its children (<see cref="SheetChild"/>), in its file's order.</summary>
         public readonly IReadOnlyList<SheetChild> Children;
+        /// <summary>
+        /// Its key (pythontk's <c>distinct</c>): what tells a row of it from its line's other rows of it in a step, each with
+        /// what it is (<c>cell</c> for a cell, else the setting's type: <c>object</c>, <c>clip</c>). Empty: one row of it to an
+        /// object in a step (one to a step, where it names no object).
+        /// </summary>
+        public readonly IReadOnlyList<(string name, string type)> Distinct;
+        /// <summary>
+        /// Where its step makes its rows (pythontk's <c>made</c>: <c>placard</c>, <c>voice</c>, <c>advance</c>), what a sheet
+        /// writes instead (its step's cell); empty for a word a sheet writes in Action.
+        /// </summary>
+        public readonly string Made;
+        /// <summary>
+        /// Whether the manifests' tables leave its chips out until one needs a look (pythontk's <c>hidden</c>: a row nearly
+        /// every step has whose chip says nothing a person checks, the step going on by itself); a person shows it again.
+        /// </summary>
+        public readonly bool Hidden;
 
-        internal SheetWord(string name, string group, string says, string doneBy, bool take, (string, string)[] defaults, SheetChild[] children)
+        internal SheetWord(string name, string group, string says, string doneBy, bool take, (string, string)[] defaults, SheetChild[] children,
+                           (string, string)[] distinct, string made, bool hidden)
         {
             Name = name;
             Group = group;
@@ -67,6 +84,9 @@ namespace M3trik.Unitytk.Manifests
             Take = take;
             Defaults = defaults;
             Children = children;
+            Distinct = distinct;
+            Made = made;
+            Hidden = hidden;
         }
 
         /// <summary>The default it declares for <paramref name="setting"/>; null where it declares none.</summary>
@@ -90,36 +110,39 @@ namespace M3trik.Unitytk.Manifests
             ["Placard"] = "what the placard offers and shows",
             ["Interact"] = "what the user does to the scene, and the hand",
             ["Hints"] = "marks an object; gone when its span ends",
-            ["Scene"] = "the scene changes by itself",
+            ["Scene"] = "the scene changes, and the task goes on, by itself",
         };
 
         /// <summary>Every word, in the template's order.</summary>
         public static readonly IReadOnlyList<SheetWord> All = new[]
         {
-            new SheetWord("button", "Placard", "Selecting '{label}' goes to step {to}", "", false, new (string, string)[] { ("when", "end"), ("wrong", "retry") }, new SheetChild[] { new SheetChild("next", "Next", new (string, string)[] {  }, new (string, string)[] { ("to", "next") }), new SheetChild("go to", "Go to a step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }), new SheetChild("restart", "Restart", new (string, string)[] {  }, new (string, string)[] { ("to", "restart") }), new SheetChild("exit", "Exit", new (string, string)[] {  }, new (string, string)[] { ("to", "exit") }), new SheetChild("wrong", "A wrong answer", new (string, string)[] {  }, new (string, string)[] { ("to", "retry") }), new SheetChild("at start", "Shown as the step starts", new (string, string)[] { ("when", "start") }, new (string, string)[] {  }) }),
-            new SheetWord("answer", "Placard", "Entering '{label}' goes to step {to}", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("value", "One value", new (string, string)[] {  }, new (string, string)[] { ("label", "") }), new SheetChild("any other", "Any other value", new (string, string)[] {  }, new (string, string)[] { ("label", "*") }) }),
-            new SheetWord("picture", "Placard", "A picture shows[ {target}][ the image {image}][ the video {video}][, captioned '{label}'][, until {until}]", "", false, new (string, string)[] { ("until", "step") }, new SheetChild[] { new SheetChild("image", "An image", new (string, string)[] { ("image", "") }, new (string, string)[] {  }), new SheetChild("video", "A video", new (string, string)[] { ("video", "") }, new (string, string)[] {  }), new SheetChild("camera", "From a camera an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }),
-            new SheetWord("list", "Placard", "A list is shown[: {label}][, until {until}]", "check", false, new (string, string)[] { ("until", "done") }, new SheetChild[] { new SheetChild("lasting", "Up until a named step", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }),
-            new SheetWord("check", "Placard", "'{label}' is checked off the list", "", false, new (string, string)[] {  }, new SheetChild[] {  }),
-            new SheetWord("select", "Interact", "Selecting {target} goes on[ to step {to}]", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("to a step", "To a named step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }) }),
-            new SheetWord("grab", "Interact", "Selecting {target} puts it in hand", "", false, new (string, string)[] {  }, new SheetChild[] {  }),
-            new SheetWord("return", "Interact", "{target} goes back where it rests", "", false, new (string, string)[] {  }, new SheetChild[] {  }),
-            new SheetWord("use", "Interact", "Selecting {target}[ with {with} in hand] plays {clip}", "", true, new (string, string)[] { ("release", "stop"), ("trigger", "select") }, new SheetChild[] { new SheetChild("click", "Click", new (string, string)[] { ("trigger", "select") }, new (string, string)[] {  }), new SheetChild("hold", "Press and hold", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] {  }), new SheetChild("timed hold", "Held for a time", new (string, string)[] { ("trigger", "hold"), ("hold", "") }, new (string, string)[] {  }), new SheetChild("near", "Place a part in its slot", new (string, string)[] { ("trigger", "near") }, new (string, string)[] {  }), new SheetChild("with a tool", "With a tool in hand", new (string, string)[] {  }, new (string, string)[] { ("with", "") }), new SheetChild("rewinds", "Held, rewinding when let go", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] {  }) }),
-            new SheetWord("highlight", "Hints", "{target} is highlighted", "", false, new (string, string)[] { ("mark", "full"), ("pulses", "-1"), ("style", "pulse") }, new SheetChild[] { new SheetChild("glow", "Glow", new (string, string)[] { ("mark", "full") }, new (string, string)[] {  }), new SheetChild("ring", "A ring around it", new (string, string)[] { ("mark", "ring") }, new (string, string)[] {  }), new SheetChild("outline", "An outline", new (string, string)[] { ("mark", "border") }, new (string, string)[] {  }), new SheetChild("pulsing", "Pulsing", new (string, string)[] { ("style", "pulse") }, new (string, string)[] {  }), new SheetChild("steady", "Steady", new (string, string)[] { ("style", "steady") }, new (string, string)[] {  }), new SheetChild("pulses", "A set number of pulses", new (string, string)[] { ("pulses", "") }, new (string, string)[] {  }) }),
-            new SheetWord("point", "Hints", "{target} is pointed out", "", false, new (string, string)[] { ("shape", "flat") }, new SheetChild[] { new SheetChild("flat", "Flat arrow", new (string, string)[] { ("shape", "flat") }, new (string, string)[] {  }), new SheetChild("solid", "Solid arrow", new (string, string)[] { ("shape", "solid") }, new (string, string)[] {  }), new SheetChild("placed", "At a spot an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }),
-            new SheetWord("ghost", "Hints", "{target} is ghosted[ until {until}]", "", false, new (string, string)[] { ("falloff", "0.5"), ("inside", "on") }, new SheetChild[] { new SheetChild("opacity", "At the opacity the row gives", new (string, string)[] { ("opacity", "") }, new (string, string)[] {  }), new SheetChild("framed", "Clear in the middle, framed at its rim", new (string, string)[] { ("edge", "") }, new (string, string)[] {  }), new SheetChild("shell", "Outer shell only", new (string, string)[] { ("inside", "off") }, new (string, string)[] {  }), new SheetChild("lasting", "Across steps", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }),
-            new SheetWord("show", "Scene", "{target} appears", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }),
-            new SheetWord("hide", "Scene", "{target} disappears", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }),
-            new SheetWord("set", "Scene", "{target} turns {state}[, flashing every {flash} s]", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("flashing", "Flashing", new (string, string)[] { ("flash", "") }, new (string, string)[] {  }) }),
-            new SheetWord("play", "Scene", "{clip} plays by itself[ after {after}]", "", true, new (string, string)[] {  }, new SheetChild[] { new SheetChild("after", "After another clip", new (string, string)[] { ("after", "") }, new (string, string)[] {  }), new SheetChild("speed", "Faster or slower", new (string, string)[] { ("speed", "") }, new (string, string)[] {  }) }),
-            new SheetWord("travel", "Scene", "The user is brought to {where}[, its ring shown until {ring}]", "", false, new (string, string)[] { ("when", "start") }, new SheetChild[] { new SheetChild("after next", "After Next", new (string, string)[] { ("when", "end") }, new (string, string)[] {  }), new SheetChild("ring", "With a ring where they will stand", new (string, string)[] { ("ring", "") }, new (string, string)[] {  }) }),
+            new SheetWord("button", "Placard", "Selecting '{label}' goes to step {to}", "", false, new (string, string)[] { ("when", "end"), ("wrong", "retry") }, new SheetChild[] { new SheetChild("next", "Next", new (string, string)[] {  }, new (string, string)[] { ("to", "next") }), new SheetChild("go to", "Go to a step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }), new SheetChild("restart", "Restart", new (string, string)[] {  }, new (string, string)[] { ("to", "restart") }), new SheetChild("exit", "Exit", new (string, string)[] {  }, new (string, string)[] { ("to", "exit") }), new SheetChild("wrong", "A wrong answer", new (string, string)[] {  }, new (string, string)[] { ("to", "retry") }), new SheetChild("at start", "Shown as the step starts", new (string, string)[] { ("when", "start") }, new (string, string)[] {  }) }, new (string, string)[] { ("label", "cell") }, "", false),
+            new SheetWord("answer", "Placard", "Entering '{label}' goes to step {to}", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("value", "One value", new (string, string)[] {  }, new (string, string)[] { ("label", "") }), new SheetChild("any other", "Any other value", new (string, string)[] {  }, new (string, string)[] { ("label", "*") }) }, new (string, string)[] { ("label", "cell") }, "", false),
+            new SheetWord("picture", "Placard", "A picture shows[ {target}][ the image {image}][ the video {video}][, captioned '{label}'][, until {until}]", "", false, new (string, string)[] { ("until", "step") }, new SheetChild[] { new SheetChild("image", "An image", new (string, string)[] { ("image", "") }, new (string, string)[] {  }), new SheetChild("video", "A video", new (string, string)[] { ("video", "") }, new (string, string)[] {  }), new SheetChild("camera", "From a camera an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }, new (string, string)[] { ("where", "object"), ("image", "text"), ("video", "text") }, "", false),
+            new SheetWord("list", "Placard", "A list is shown[: {label}][, until {until}]", "check", false, new (string, string)[] { ("until", "done") }, new SheetChild[] { new SheetChild("lasting", "Up until a named step", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("check", "Placard", "'{label}' is checked off the list", "", false, new (string, string)[] {  }, new SheetChild[] {  }, new (string, string)[] { ("label", "cell") }, "", false),
+            new SheetWord("select", "Interact", "Selecting {target} goes on[ to step {to}]", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("to a step", "To a named step", new (string, string)[] {  }, new (string, string)[] { ("to", "") }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("grab", "Interact", "Selecting {target} puts it in hand", "", false, new (string, string)[] {  }, new SheetChild[] {  }, new (string, string)[] {  }, "", false),
+            new SheetWord("return", "Interact", "{target} goes back where it rests", "", false, new (string, string)[] {  }, new SheetChild[] {  }, new (string, string)[] {  }, "", false),
+            new SheetWord("use", "Interact", "Selecting {target}[ with {with} in hand] plays {clip}[, once {after} has played]", "", true, new (string, string)[] { ("release", "stop"), ("trigger", "select") }, new SheetChild[] { new SheetChild("click", "Click", new (string, string)[] { ("trigger", "select") }, new (string, string)[] {  }), new SheetChild("hold", "Press and hold", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] {  }), new SheetChild("timed hold", "Held for a time", new (string, string)[] { ("trigger", "hold"), ("hold", "") }, new (string, string)[] {  }), new SheetChild("near", "Place a part in its slot", new (string, string)[] { ("trigger", "near") }, new (string, string)[] {  }), new SheetChild("with a tool", "With a tool in hand", new (string, string)[] {  }, new (string, string)[] { ("with", "") }), new SheetChild("rewinds", "Held, rewinding when let go", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] {  }), new SheetChild("after", "After another take of its step", new (string, string)[] { ("after", "") }, new (string, string)[] {  }) }, new (string, string)[] { ("after", "clip") }, "", false),
+            new SheetWord("highlight", "Hints", "{target} is highlighted", "", false, new (string, string)[] { ("mark", "full"), ("pulses", "-1"), ("style", "pulse") }, new SheetChild[] { new SheetChild("glow", "Glow", new (string, string)[] { ("mark", "full") }, new (string, string)[] {  }), new SheetChild("ring", "A ring around it", new (string, string)[] { ("mark", "ring") }, new (string, string)[] {  }), new SheetChild("outline", "An outline", new (string, string)[] { ("mark", "border") }, new (string, string)[] {  }), new SheetChild("pulsing", "Pulsing", new (string, string)[] { ("style", "pulse") }, new (string, string)[] {  }), new SheetChild("steady", "Steady", new (string, string)[] { ("style", "steady") }, new (string, string)[] {  }), new SheetChild("pulses", "A set number of pulses", new (string, string)[] { ("pulses", "") }, new (string, string)[] {  }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("point", "Hints", "{target} is pointed out", "", false, new (string, string)[] { ("shape", "flat") }, new SheetChild[] { new SheetChild("flat", "Flat arrow", new (string, string)[] { ("shape", "flat") }, new (string, string)[] {  }), new SheetChild("solid", "Solid arrow", new (string, string)[] { ("shape", "solid") }, new (string, string)[] {  }), new SheetChild("placed", "At a spot an artist placed", new (string, string)[] { ("where", "") }, new (string, string)[] {  }) }, new (string, string)[] { ("where", "object") }, "", false),
+            new SheetWord("ghost", "Hints", "{target} is ghosted[ until {until}]", "", false, new (string, string)[] { ("falloff", "0.5"), ("inside", "on") }, new SheetChild[] { new SheetChild("opacity", "At the opacity the row gives", new (string, string)[] { ("opacity", "") }, new (string, string)[] {  }), new SheetChild("framed", "Clear in the middle, framed at its rim", new (string, string)[] { ("edge", "") }, new (string, string)[] {  }), new SheetChild("shell", "Outer shell only", new (string, string)[] { ("inside", "off") }, new (string, string)[] {  }), new SheetChild("lasting", "Across steps", new (string, string)[] { ("until", "") }, new (string, string)[] {  }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("show", "Scene", "{target} appears", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("hide", "Scene", "{target} disappears", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("at once", "At once", new (string, string)[] { ("fade", "0") }, new (string, string)[] {  }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("set", "Scene", "{target} turns {state}[, flashing every {flash} s]", "", false, new (string, string)[] {  }, new SheetChild[] { new SheetChild("flashing", "Flashing", new (string, string)[] { ("flash", "") }, new (string, string)[] {  }) }, new (string, string)[] {  }, "", false),
+            new SheetWord("play", "Scene", "{clip} plays by itself[ after {after}]", "", true, new (string, string)[] {  }, new SheetChild[] { new SheetChild("after", "After another clip", new (string, string)[] { ("after", "") }, new (string, string)[] {  }), new SheetChild("speed", "Faster or slower", new (string, string)[] { ("speed", "") }, new (string, string)[] {  }) }, new (string, string)[] { ("clip", "cell") }, "", false),
+            new SheetWord("travel", "Scene", "The user is brought to {where}[, its ring shown until {ring}]", "", false, new (string, string)[] { ("when", "start") }, new SheetChild[] { new SheetChild("after next", "After Next", new (string, string)[] { ("when", "end") }, new (string, string)[] {  }), new SheetChild("ring", "With a ring where they will stand", new (string, string)[] { ("ring", "") }, new (string, string)[] {  }) }, new (string, string)[] { ("where", "object") }, "", false),
+            new SheetWord("placard", "Placard", "The placard shows the step's page", "", false, new (string, string)[] {  }, new SheetChild[] {  }, new (string, string)[] {  }, "write its words in the step's Placard cell", false),
+            new SheetWord("voice", "Scene", "The step's narration plays", "", false, new (string, string)[] {  }, new SheetChild[] {  }, new (string, string)[] {  }, "write its words in the step's Voice cell, its file in Audio", false),
+            new SheetWord("advance", "Scene", "The step goes on by itself once done and heard[ to {to}]", "", false, new (string, string)[] {  }, new SheetChild[] {  }, new (string, string)[] {  }, "a step that offers no choice goes on by itself; for one that waits, add a button", true),
         };
 
         /// <summary>
         /// The kit's builders an old sentence sheet's clauses name that no word is (a page's text, a step that goes on
         /// by itself, a block's own parts): built where an old sheet names them, never offered for a row.
         /// </summary>
-        public static readonly IReadOnlyCollection<string> NoWord = new HashSet<string> { "advance", "arrow", "buttons", "checklist", "display", "exit", "fade_in", "fade_out", "goto", "hold", "marker", "number_pad", "pause", "placard", "place", "quiz", "take", "teleport", "turn_on" };
+        public static readonly IReadOnlyCollection<string> NoWord = new HashSet<string> { "arrow", "buttons", "checklist", "display", "exit", "fade_in", "fade_out", "goto", "hold", "marker", "number_pad", "pause", "place", "quiz", "take", "teleport", "turn_on" };
 
         /// <summary>
         /// What pythontk's chip (<c>ManifestActions.chip</c>) says of a row of each word that has children: each child, each two
@@ -140,13 +163,13 @@ namespace M3trik.Unitytk.Manifests
             ("button", new (string, string)[] { ("when", "start") }, new (string, string)[] { ("to", "retry") }, "Button at start → retry"),
             ("answer", new (string, string)[] {  }, new (string, string)[] { ("label", "YES") }, "Answer 'YES'"),
             ("answer", new (string, string)[] {  }, new (string, string)[] { ("label", "*") }, "Answer '*'"),
-            ("picture", new (string, string)[] { ("image", "2") }, new (string, string)[] {  }, "Picture image"),
-            ("picture", new (string, string)[] { ("video", "2") }, new (string, string)[] {  }, "Picture video"),
-            ("picture", new (string, string)[] { ("where", "2") }, new (string, string)[] {  }, "Picture camera"),
-            ("picture", new (string, string)[] { ("image", "2"), ("video", "2") }, new (string, string)[] {  }, "Picture image, video"),
-            ("picture", new (string, string)[] { ("image", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture image, camera"),
-            ("picture", new (string, string)[] { ("video", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture video, camera"),
-            ("picture", new (string, string)[] { ("image", "2"), ("video", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture image, video, camera"),
+            ("picture", new (string, string)[] { ("image", "2") }, new (string, string)[] {  }, "Picture image 2"),
+            ("picture", new (string, string)[] { ("video", "2") }, new (string, string)[] {  }, "Picture video 2"),
+            ("picture", new (string, string)[] { ("where", "2") }, new (string, string)[] {  }, "Picture 2"),
+            ("picture", new (string, string)[] { ("image", "2"), ("video", "2") }, new (string, string)[] {  }, "Picture image 2 video 2"),
+            ("picture", new (string, string)[] { ("image", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture 2 image 2"),
+            ("picture", new (string, string)[] { ("video", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture 2 video 2"),
+            ("picture", new (string, string)[] { ("image", "2"), ("video", "2"), ("where", "2") }, new (string, string)[] {  }, "Picture 2 image 2 video 2"),
             ("list", new (string, string)[] { ("until", "2") }, new (string, string)[] {  }, "List lasting"),
             ("select", new (string, string)[] {  }, new (string, string)[] { ("to", "B05") }, "Select → B05"),
             ("use", new (string, string)[] { ("trigger", "select") }, new (string, string)[] {  }, "Use click"),
@@ -155,12 +178,20 @@ namespace M3trik.Unitytk.Manifests
             ("use", new (string, string)[] { ("trigger", "near") }, new (string, string)[] {  }, "Use near"),
             ("use", new (string, string)[] {  }, new (string, string)[] { ("with", "2") }, "Use"),
             ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] {  }, "Use rewinds"),
+            ("use", new (string, string)[] { ("after", "2") }, new (string, string)[] {  }, "Use after 2"),
             ("use", new (string, string)[] { ("trigger", "select") }, new (string, string)[] { ("with", "2") }, "Use click"),
+            ("use", new (string, string)[] { ("trigger", "select"), ("after", "2") }, new (string, string)[] {  }, "Use click after 2"),
             ("use", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] { ("with", "2") }, "Use hold"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("after", "2") }, new (string, string)[] {  }, "Use hold after 2"),
             ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2") }, new (string, string)[] { ("with", "2") }, "Use timed hold"),
             ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2"), ("release", "rewind") }, new (string, string)[] {  }, "Use timed hold, rewinds"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("hold", "2"), ("after", "2") }, new (string, string)[] {  }, "Use timed hold after 2"),
             ("use", new (string, string)[] { ("trigger", "near") }, new (string, string)[] { ("with", "2") }, "Use near"),
+            ("use", new (string, string)[] { ("trigger", "near"), ("after", "2") }, new (string, string)[] {  }, "Use near after 2"),
             ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] { ("with", "2") }, "Use rewinds"),
+            ("use", new (string, string)[] { ("after", "2") }, new (string, string)[] { ("with", "2") }, "Use after 2"),
+            ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind"), ("after", "2") }, new (string, string)[] {  }, "Use rewinds after 2"),
+            ("use", new (string, string)[] { ("trigger", "select"), ("after", "2") }, new (string, string)[] { ("with", "2") }, "Use click after 2"),
             ("use", new (string, string)[] {  }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1"),
             ("use", new (string, string)[] { ("trigger", "select") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 click"),
             ("use", new (string, string)[] { ("trigger", "hold") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 hold"),
@@ -168,6 +199,7 @@ namespace M3trik.Unitytk.Manifests
             ("use", new (string, string)[] { ("trigger", "near") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 near"),
             ("use", new (string, string)[] {  }, new (string, string)[] { ("with", "2"), ("clip", "A01_1") }, "Use A01_1"),
             ("use", new (string, string)[] { ("trigger", "hold"), ("release", "rewind") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 rewinds"),
+            ("use", new (string, string)[] { ("after", "2") }, new (string, string)[] { ("clip", "A01_1") }, "Use A01_1 after 2"),
             ("highlight", new (string, string)[] { ("mark", "full") }, new (string, string)[] {  }, "Highlight glow"),
             ("highlight", new (string, string)[] { ("mark", "ring") }, new (string, string)[] {  }, "Highlight ring"),
             ("highlight", new (string, string)[] { ("mark", "border") }, new (string, string)[] {  }, "Highlight outline"),
@@ -195,9 +227,9 @@ namespace M3trik.Unitytk.Manifests
             ("highlight", new (string, string)[] { ("pulses", "2") }, new (string, string)[] { ("clip", "A01_1") }, "Highlight pulses"),
             ("point", new (string, string)[] { ("shape", "flat") }, new (string, string)[] {  }, "Point flat"),
             ("point", new (string, string)[] { ("shape", "solid") }, new (string, string)[] {  }, "Point solid"),
-            ("point", new (string, string)[] { ("where", "2") }, new (string, string)[] {  }, "Point placed"),
-            ("point", new (string, string)[] { ("shape", "flat"), ("where", "2") }, new (string, string)[] {  }, "Point flat, placed"),
-            ("point", new (string, string)[] { ("shape", "solid"), ("where", "2") }, new (string, string)[] {  }, "Point solid, placed"),
+            ("point", new (string, string)[] { ("where", "2") }, new (string, string)[] {  }, "Point 2"),
+            ("point", new (string, string)[] { ("shape", "flat"), ("where", "2") }, new (string, string)[] {  }, "Point flat 2"),
+            ("point", new (string, string)[] { ("shape", "solid"), ("where", "2") }, new (string, string)[] {  }, "Point solid 2"),
             ("ghost", new (string, string)[] { ("opacity", "2") }, new (string, string)[] {  }, "Ghost opacity"),
             ("ghost", new (string, string)[] { ("edge", "2") }, new (string, string)[] {  }, "Ghost framed"),
             ("ghost", new (string, string)[] { ("inside", "off") }, new (string, string)[] {  }, "Ghost shell"),

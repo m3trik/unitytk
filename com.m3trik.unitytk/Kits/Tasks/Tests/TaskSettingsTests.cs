@@ -15,6 +15,25 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
     /// </summary>
     public class TaskSettingsTests
     {
+        // The review (2026-12-01): a plan whose only pages are placard rows with no Placard text (a page on every step, its voice
+        // line) got no placard, each page refused. A placard row is a page: the task gets its placard.
+        [Test]
+        public void A_placard_row_with_no_text_still_makes_the_tasks_placard()
+        {
+            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Look around.\"}, \"actions\": [" +
+                                      "{\"behavior\": \"placard\", \"chip\": \"Placard\", \"text\": \"The placard shows the step's page\"}]}]}", "task", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var root = new GameObject("delivery");
+            try
+            {
+                Assert.That(TaskPage.PlacardNeeded(plan, new ManifestScene(root, new AnimationClip[0])));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         GameObject _root;
         Manifest _manifest;
 
@@ -41,7 +60,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
         static SheetPlan.Shape.Payload Plan(string steps)
         {
-            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [" + steps + "]}", "test plan", out string refusal);
+            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [" + steps + "]}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             return plan;
         }
@@ -54,8 +73,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             var defaults = ScriptableObject.CreateInstance<TaskSettings>();
             // Its debug panel by default (the user, 2026-11-28: "bring it back"): a release build leaves it out by itself.
-            Assert.That((defaults.debugTools, defaults.rig, defaults.anchorPattern, defaults.pages),
-                        Is.EqualTo((true, TaskRig.Desktop, "", PlacardPages.Needed)));
+            Assert.That((defaults.debugTools, defaults.rig, defaults.anchorPattern), Is.EqualTo((true, TaskRig.Desktop, "")));
             Object.DestroyImmediate(defaults);
 
             // A headset's rig, which the scene declares by its travelling (a Traveler on its origin): its camera a child of it.
@@ -170,7 +188,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
-        public void A_step_gets_a_page_where_it_has_something_to_show_or_the_task_asks_for_every_step()
+        public void A_step_gets_a_page_where_it_has_something_to_show_or_its_placard_row_says_so()
         {
             string steps = Highlight + "," +
                            "{\"id\": \"A02\", \"fields\": {\"voice\": \"Now open it.\", \"placard\": \"Open the door\"}, \"actions\": []}";
@@ -179,12 +197,15 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(placard.Find("A02").GetComponent<Panels.PlacardPage>().text, Is.EqualTo("Open the door"), "its placard text");
             Assert.That(placard.Find("A01"), Is.Null, "a voice line alone shows no page");
 
+            // A page on every step is its sheet's (the course's pages option): a placard row the reader made on each step, one with
+            // no Placard text showing the step's voice line.
             var every = ScriptableObject.CreateInstance<TaskSettings>();
-            every.pages = PlacardPages.EveryStep;
             every.names.placard = "Board";
             try
             {
-                var plan = Plan(steps);
+                const string Page = "{\"behavior\": \"placard\", \"chip\": \"Placard\", \"text\": \"Its page\"}";
+                var plan = Plan(steps.Replace("\"actions\": []", "\"actions\": [" + Page + "]").Replace("\"actions\": [{\"behavior\": \"highlight\"",
+                                                                                                    "\"actions\": [" + Page + ", {\"behavior\": \"highlight\""));
                 ManifestsActions.Build(plan, new ManifestScene(_root, new AnimationClip[0]).Use(every), new OpContext());
                 Transform board = GameObject.Find(TaskKit.PlacardName(plan, every)).transform;
                 Assert.That(board.name, Is.EqualTo("Board"), "named as the task says");
