@@ -1827,7 +1827,9 @@ class DeliveredVoiceTestCase(UnityTkTestCase):
     def test_a_steps_keyed_audio_names_its_take_cues_and_no_other(self):
         from unitytk.sheets.delivery_index import DeliveryIndex
 
-        cue = lambda clip, sound: {"clip": clip, "sound": sound, "time": 0.0, "offset": 0.0, "stop": 1.0}
+        def cue(clip, sound):
+            return {"clip": clip, "sound": sound, "time": 0.0, "offset": 0.0, "stop": 1.0}
+
         text = self._record([cue("B12", "b12_selectthesolenoid.wav"), cue("B12", "click.wav"),
                              cue("A01_1", "A01-Grab The Keys.wav"), cue("C01", "c01_line.wav")])
         voiced = DeliveryIndex._voiced(
