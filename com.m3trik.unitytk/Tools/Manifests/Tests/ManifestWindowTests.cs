@@ -417,6 +417,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(holder.part.status, Is.EqualTo(ManifestStatus.Valid));
             Assert.That(_window.Parts(holder).Single().name, Is.EqualTo(ToolTestKit.Holder), "it holds what it built");
 
+            Assert.That(_window.Choose("S01"), "a line chosen first: choosing it again after Settings shows it (the review)");
             Assert.That(_window.Choose(null) && _window.SettingsOpen, "Settings opens");
             VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
             Assert.That(detail.Q("task-plan"), Is.Not.Null, "its header: the manifest's own files");
@@ -535,12 +536,57 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(ManifestsActions.Revert(_manifest, "S02", "A"), Is.EqualTo(2), "its node and its Notes go");
             _window.Assess();  // the plan read again: the sheet's node
             Assert.That(_window.Lines[1].rows[0].target, Is.EqualTo("GROUP|B"), "the sheet's node again");
+            // The review: an emptied node is the sheet's, never a move of the object's edits onto its step; a step needs a name.
+            Assert.That(ManifestsActions.SetCell(_manifest, "S02", "GROUP|B", Manifest.Cell.Object, "  "), Is.False, "nothing to change");
+            Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetCell(_manifest, "S02", "", Manifest.Cell.Name, " "));
+            _window.SetCell(_window.Lines[0], Manifest.Cell.Name, "");
+            Assert.That(_window.Lines[0].description, Is.EqualTo("One"), "emptied in the window: the sheet's");
 
             // Add Object: a node the sheet does not give the step, with its first behavior.
             Transform a = ManifestsActions.Placed(_manifest.delivery).transform.Find("A");
             Assert.That(_window.AddObject("S02", a, "test_part"));
             Assert.That(_window.Lines[1].rows.Select(r => r.target), Is.EqualTo(new[] { "GROUP|B", "A" }), "its line, its row added");
             Assert.That(_manifest.edits.Single(e => e.add).target, Is.EqualTo("A"), "an edit: a row added here");
+        }
+
+        // The review (2026-12-01): Manifest.notes became cells; a manifest saved before keeps its Notes.
+        [Test]
+        public void A_manifest_saved_before_its_Notes_were_cells_reads_them_as_cells()
+        {
+            const string path = "Assets/ManifestWindowTests old manifest.asset";
+            File.WriteAllLines(path, new[]
+            {
+                "%YAML 1.1",
+                "%TAG !u! tag:unity3d.com,2011:",
+                "--- !u!114 &11400000",
+                "MonoBehaviour:",
+                "  m_ObjectHideFlags: 0",
+                "  m_CorrespondingSourceObject: {fileID: 0}",
+                "  m_PrefabInstance: {fileID: 0}",
+                "  m_PrefabAsset: {fileID: 0}",
+                "  m_GameObject: {fileID: 0}",
+                "  m_Enabled: 1",
+                "  m_EditorHideFlags: 0",
+                "  m_Script: {fileID: 11500000, guid: 7903f23f877e4b9419519c34c0d90d45, type: 3}",
+                "  m_Name: old manifest",
+                "  m_EditorClassIdentifier: ",
+                "  notes:",
+                "  - step: S01",
+                "    target: A",
+                "    text: Check the latch.",
+            });
+            AssetDatabase.ImportAsset(path);
+            try
+            {
+                var old = AssetDatabase.LoadAssetAtPath<Manifest>(path);
+                Assert.That(old, Is.Not.Null);
+                Assert.That(old.CellOf("S01", "A", Manifest.Cell.Notes), Is.EqualTo("Check the latch."), "its Notes, a cell");
+                Assert.That(old.cells.Single().Field, Is.EqualTo(Manifest.Cell.Notes));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
         }
 
         [Test]

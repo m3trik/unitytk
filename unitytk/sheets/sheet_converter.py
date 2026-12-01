@@ -293,16 +293,18 @@ class SheetConverter(_SheetConverterInternal):
                                          if former[row["Action"].strip().lower()] else "a note: its words are Notes")}
             for n, row in enumerate(body, 2) if (row.get("Action") or "").strip().lower() in former
         ]
-        rows = ptk.ManifestActions.migrate(body)
-        if "Notes" not in header and any(r.get("Notes") for r in rows):
-            header = header + ["Notes"]
         template = SheetMapping.load_mapping(SheetMapping.template_for(sheet) or DEFAULT_TEMPLATE)
         if ReadingSpec.column_of(template, "description", header) is None:
             at = header.index("Step Name") + 1 if "Step Name" in header else 1
             header = header[:at] + ["Description"] + header[at:]
-            for row in rows:  # a step's own row: its Step filled, no action; its Notes were its description
+            # A step's own row (its Step filled, no action): its Notes were its description. Moved before the note rows fold
+            # into Notes, so a production note never becomes a description.
+            for row in body:
                 if (row.get("Step") or "").strip() and not (row.get("Action") or "").strip() and not (row.get("Target") or "").strip():
                     row["Description"], row["Notes"] = row.get("Notes", ""), ""
+        rows = ptk.ManifestActions.migrate(body)
+        if "Notes" not in header and any(r.get("Notes") for r in rows):
+            header = header + ["Notes"]
         path = Path(out)
         if ctx is None or ctx.should_write(str(path), "write the sheet in today's words"):
             path.parent.mkdir(parents=True, exist_ok=True)

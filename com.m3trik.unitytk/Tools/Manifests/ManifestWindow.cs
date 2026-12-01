@@ -1443,6 +1443,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 var menu = new WindowMenu();
                 foreach (ManifestLines.Token token in group) ChipMenu(line, token, menu, settings: false);
                 menu.Item("Settings\u2026", () => Focus(line, group[0]), tooltip: "Its component, below the table: an entry each row.");
+                menu.Item("Every Row\u2026", () => OpenSettings(true, group[0].behavior), tooltip: "Its card in Settings: its switch, its eye and its values for every row.");
                 ShowUnder(menu, chip);
                 e.StopPropagation();
             });
@@ -1503,6 +1504,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
             if (settings)
                 menu.Item("Settings\u2026", () => Focus(line, token), tooltip: "Its component, below the table: its values at this line's level, its row's fields.");
+                menu.Item("Every Row\u2026", () => OpenSettings(true, token.behavior), tooltip: "Its card in Settings: its switch, its eye and its values for every row.");
             // What the sheet's row gives it, a field a line: read here, changed in the sheet.
             foreach (string field in token.fields.Split('\n'))
             {
@@ -2227,6 +2229,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             _settingsOpen = open && _plan != null;
             _focusEvery = _settingsOpen ? behavior ?? "" : "";
+            if (_settingsOpen) _tree?.SetSelectionByIdWithoutNotify(new List<int>());  // so choosing any line, the last too, shows it again
             _detailShown = "";
             ShowSettingsButton();
             ShowDetail();
@@ -2293,6 +2296,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         public void SetCell(ManifestLines.Line line, string field, string text)
         {
             if (_manifest == null || line == null) return;
+            if ((field == Manifest.Cell.Name || field == Manifest.Cell.Object) && text != null && text.Trim().Length == 0)
+                text = null;  // a step needs a name and an object a node: emptied, the sheet's again
             string now = CellValue(line, field);
             string sheet = line.sheet.TryGetValue(field, out string was) ? was : now;
             if (text == sheet) text = null;

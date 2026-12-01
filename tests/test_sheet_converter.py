@@ -349,6 +349,8 @@ class CellColumnsTestCase(UnityTkTestCase):
                 ",,,,,take,KEY_GRP,,,,,,,",
                 ",,,,,note,,,,,,,,Film the real key.",
                 ",,,,,use,LATCH_GRP,KEY_GRP,A01,,,,,",
+                "A02,Close,Close it.,,,,,,,,,,,",
+                ",,,,,note,,,,,,,,Only a note.",
             ]) + "\n")
         result = SheetConverter.convert(sheet, "", out, mapping="interactive")  # in cells: no delivery is read
         with open(out, encoding="utf-8", newline="") as fh:
@@ -356,9 +358,12 @@ class CellColumnsTestCase(UnityTkTestCase):
         written = header.split(",")
         self.assertEqual(rows[0], written[:2] + ["Description"] + written[2:], "a Description column, after Step Name")
         self.assertEqual((rows[1][2], rows[1][14]), ("The unit faces the user.", ""), "a step row's Notes: its Description")
+        a02 = next(r for r in rows if r[0] == "A02")
+        self.assertEqual((a02[2], a02[14]), ("", "Only a note."), "a note row folds into Notes, never the Description (the review)")
         self.assertEqual([(r[6], r[7], r[14]) for r in rows[1:] if r[6]],
                          [("travel", "CABINET", ""), ("grab", "KEY_GRP", "Film the real key."), ("use", "LATCH_GRP", "")],
                          "each old word renamed, the note row's words the Notes of the row above it")
         self.assertEqual([(i["row"], i["why"]) for i in result["left"]],
-                         [(3, "'teleport' is now 'travel'"), (4, "'take' is now 'grab'"), (5, "'note' is now a note: its words are Notes")])
-        self.assertEqual((result["steps"], result["moved"]), (1, 0))
+                         [(3, "'teleport' is now 'travel'"), (4, "'take' is now 'grab'"), (5, "'note' is now a note: its words are Notes"),
+                          (8, "'note' is now a note: its words are Notes")])
+        self.assertEqual((result["steps"], result["moved"]), (2, 0))

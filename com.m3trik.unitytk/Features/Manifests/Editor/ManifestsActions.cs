@@ -106,14 +106,14 @@ namespace M3trik.Unitytk.Manifests
             if (plan?.steps == null || manifest.cells.Count == 0) return plan;
             List<Manifest.Cell> built = manifest.cells.FindAll(c => c != null && (c.Field == Manifest.Cell.Name || c.Field == Manifest.Cell.Object));
             if (built.Count == 0) return plan;
-            SheetPlan.Shape.Payload copy = Shallow(plan);
+            SheetPlan.Shape.Payload copy = Copy(plan);
             copy.steps = new List<SheetPlan.Shape.PlanStep>(plan.steps);
             for (int i = 0; i < copy.steps.Count; i++)
             {
                 SheetPlan.Shape.PlanStep step = copy.steps[i];
                 List<Manifest.Cell> own = built.FindAll(c => step != null && c.step == step.id);
                 if (own.Count == 0) continue;
-                SheetPlan.Shape.PlanStep edited = Shallow(step);
+                SheetPlan.Shape.PlanStep edited = Copy(step);
                 foreach (Manifest.Cell cell in own.Where(c => c.Field == Manifest.Cell.Name && c.target.Length == 0)) edited.name = cell.text;
                 var nodes = own.Where(c => c.Field == Manifest.Cell.Object && c.target.Length > 0 && !string.IsNullOrEmpty(c.text))
                                .GroupBy(c => c.target).ToDictionary(g => g.Key, g => g.Last().text, StringComparer.Ordinal);
@@ -127,16 +127,10 @@ namespace M3trik.Unitytk.Manifests
         // A row whose objects a person re-bound: a copy, each target its node.
         static SheetPlan.Shape.PlanAction Rebound(SheetPlan.Shape.PlanAction action, IReadOnlyDictionary<string, string> nodes)
         {
-            SheetPlan.Shape.PlanAction copy = Shallow(action);
+            SheetPlan.Shape.PlanAction copy = Copy(action);
             copy.targets = action.targets.Select(t => nodes.TryGetValue(t, out string to) ? to : t).ToList();
             return copy;
         }
-
-        static readonly System.Reflection.MethodInfo MemberwiseClone
-            = typeof(object).GetMethod(nameof(MemberwiseClone), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
-        // A shallow copy of a plan's object: its fields shared, a field set on it its own.
-        static T Shallow<T>(T value) where T : class => (T)MemberwiseClone.Invoke(value, null);
 
         /// <summary>
         /// The key of <paramref name="action"/> (pythontk's "a row has a key"): the values of what its block declares
@@ -1016,7 +1010,7 @@ namespace M3trik.Unitytk.Manifests
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="step">The step's ID; null: every step.</param>
-        /// <param name="target">The object, as the sheet's rows name it; null: every object of the step.</param>
+        /// <param name="target">The object, as the plan names it now (its node, where this project re-bound it); null: every object of the step.</param>
         /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
         /// <returns>How many edits went (or would, in a dry run).</returns>
         public static int Revert(Manifest manifest, string step = null, string target = null, OpContext ctx = null)
@@ -1200,7 +1194,9 @@ namespace M3trik.Unitytk.Manifests
             bool ofStep = field == Manifest.Cell.Name || field == Manifest.Cell.Description;
             if (ofStep && target.Length > 0) throw new ArgumentException($"a {field} is a step's: leave the target empty");
             if (field == Manifest.Cell.Object && target.Length == 0) throw new ArgumentException("a node is an object's: name the object as the sheet does");
-            if (field == Manifest.Cell.Object && text == target) text = null;  // its own node: the sheet's
+            if (field == Manifest.Cell.Object && (string.IsNullOrWhiteSpace(text) || text == target)) text = null;  // no node, or its own: the sheet's
+            if (field == Manifest.Cell.Name && text != null && text.Trim().Length == 0)
+                throw new ArgumentException("a step needs a name: write one, or null for the sheet's");
             string was = manifest.CellOf(step, target, field);
             if (was == text) return false;
             string leaf = target.Length == 0 ? step : target.Substring(target.LastIndexOf('|') + 1);
