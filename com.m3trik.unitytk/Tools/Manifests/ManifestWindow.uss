@@ -21,6 +21,8 @@
 .manifest__pick--stale .unity-object-field__input { border-color: var(--unitytk-warn-line); }
 .manifest__pick--stale .unity-object-field-display__label { color: var(--unitytk-warn); }
 .manifest__reread { color: var(--unitytk-warn); -unity-font-style: bold; }
+/* Settings, lit while its panel shows in the detail. */
+.manifest__settings--on { background-color: rgba(255, 255, 255, 0.12); -unity-font-style: bold; }
 
 /* The view row's menus share the row up to the search field (the Shot Manifest's combo boxes): name left, arrow right. */
 .manifest__view-menu {
@@ -61,12 +63,6 @@
 .manifest-row--step {
     border-top-width: 1px;
     border-top-color: rgba(0, 0, 0, 0.18);
-}
-
-/* The Task line, the table's first: what the whole task builds once, set off from the steps under it by a rule. */
-.manifest-row--task {
-    border-bottom-width: 2px;
-    border-bottom-color: rgba(0, 0, 0, 0.35);
 }
 
 /* The Step and Behaviors columns stand a little darker, the eye's two anchors across a row. */
@@ -336,7 +332,6 @@
 .manifest-detail__add { align-self: flex-start; margin-top: 6px; }
 .manifest-eye { width: 16px; height: 16px; margin: 0 4px 0 2px; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; }
 .manifest-eye--hidden { opacity: 0.5; }
-.manifest-chip--hidden { opacity: 0.55; }
 .manifest-entries { margin-left: 6px; padding-left: 4px; border-left-width: 1px; border-left-color: rgba(255, 255, 255, 0.12); }
 
 /* A value set at this line's level, over the levels below it: the edit color's bar, as Unity bars a prefab override. */

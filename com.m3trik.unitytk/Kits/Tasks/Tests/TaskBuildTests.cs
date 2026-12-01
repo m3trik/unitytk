@@ -678,17 +678,19 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         // Revision 7 (2026-11-30), step 3: what the kit builds once (its placard, its rig, its debug tools) had no line in the
-        // Manifest: seen with nothing selected, set in Setup alone. Each stands on the Task line, marked by the build, set there.
+        // Manifest: seen with nothing selected, set in Setup alone. The user (2026-12-01): no Task line; everything built comes
+        // from a row or a setting. The rig and the debug tools are task settings in Settings; the placard panel is the Placard
+        // behavior's, its component listing what it built.
         [Test]
-        public void What_the_task_builds_once_stands_on_its_Task_line_a_chip_each_its_switch_honored()
+        public void What_the_task_builds_once_is_listed_in_Settings_or_its_behavior_its_switch_honored()
         {
             ManifestAssessment built = ManifestsActions.Build(_task, new OpContext());
             SheetPlan.Shape.Payload plan = ManifestsActions.Plan(_task, out _);
-            ManifestLines.Line task = ManifestLines.TaskLine(plan, built, _task);
-            Assert.That(task.rows.Select(r => (r.description, r.part.status)), Is.EqualTo(new[]
+            ManifestLines.Line task = ManifestLines.SettingsLine(plan, built, _task);
+            Assert.That(task.rows.Select(r => (r.description, r.part.status, r.part.part.Behavior)), Is.EqualTo(new[]
             {
-                ("Placard Panel", ManifestStatus.Valid), ("Rig", ManifestStatus.Valid), ("Debug Tools", ManifestStatus.Valid),
-            }), "each built, held by the task: a line each under the Task line");
+                ("Placard Panel", ManifestStatus.Valid, "placard"), ("Rig", ManifestStatus.Valid, ""), ("Debug Tools", ManifestStatus.Valid, ""),
+            }), "each built, held by the task: the panel the Placard behavior's, the others task settings");
             Assert.That(task.tokens.Exists(t => t.part != null), Is.False, "no chip is a part: chips are behaviors");
             Assert.That(ManifestsActions.Assess(_task).shared.parts.OfType<Camera>().Count(), Is.EqualTo(1), "a rig made before is the task's still");
 
@@ -696,7 +698,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             try
             {
                 built = ManifestsActions.Build(_task, new OpContext());
-                ManifestLines.Token debug = ManifestLines.TaskLine(plan, built, _task).rows.Single(r => r.part.behavior == "debug_tools").part;
+                ManifestLines.Token debug = ManifestLines.SettingsLine(plan, built, _task).rows.Single(r => r.part.behavior == "debug_tools").part;
                 Assert.That((debug.off, debug.Level), Is.EqualTo((true, "off")), "its switch, off: its chip says so");
                 Assert.That(built.shared.parts.OfType<M3trik.Unitytk.Steps.SequenceDebugCommands>(), Is.Empty, "and the build leaves it out");
             }
@@ -734,6 +736,40 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
             spot.transform.position += Vector3.up * 0.1f;  // a person moves it
             Assert.That(Page(ManifestsActions.Assess(_task)).notes, Has.None.Contains(spot.name), "moved: settled");
+        }
+
+        // The user (2026-12-01): no Task line. The table is the sheet alone; Settings lists the rig and the debug tools as task
+        // settings and each behavior's card; the placard panel is a card in the Placard behavior, with Select, in Settings and on
+        // a step's placard component.
+        [Test]
+        public void The_placard_panel_is_the_Placard_behaviors_and_the_rig_a_task_setting()
+        {
+            ManifestsActions.Build(_task, new OpContext());
+            ManifestWindow window = ManifestWindow.Open();
+            try
+            {
+                window.IssuesOnly = false;
+                window.Manifest = _task;
+                Assert.That(window.Lines.All(l => l.IsStep && !l.IsTask), "the table is the sheet's steps alone");
+                UnityEngine.UIElements.VisualElement detail = UnityEngine.UIElements.UQueryExtensions.Q(window.rootVisualElement, null, "manifest__detail");
+                Assert.That(window.Choose(null) && window.SettingsOpen, "Settings opens");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(detail, "part-rig"), Is.Not.Null, "the rig: a task setting");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(detail, "part-debug_tools"), Is.Not.Null);
+                UnityEngine.UIElements.VisualElement every = UnityEngine.UIElements.UQueryExtensions.Q(detail, "every-placard");
+                Assert.That(every, Is.Not.Null, "the Placard behavior's card");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(every, "part-placard_panel"), Is.Not.Null, "the panel: in its behavior's card");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Button>(UnityEngine.UIElements.UQueryExtensions.Q(every, "part-placard_panel"), "select"), Is.Not.Null, "with Select");
+
+                ManifestLines.Line paged = window.Lines.First(l => l.tokens.Exists(t => t.behavior == "placard" && !t.off));
+                Assert.That(window.Choose(paged.step) && !window.SettingsOpen, "a line chosen: Settings closes");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(detail, "part-placard_panel"), Is.Not.Null, "a step's placard component lists the panel");
+                Assert.That(UnityEngine.UIElements.UQueryExtensions.Q(detail, "part-rig"), Is.Null, "and no task setting");
+            }
+            finally
+            {
+                window.Manifest = null;
+                window.Close();
+            }
         }
 
         // Hindsight (2026-12-01): retiring "Settings > For Its Row" (revision 7, step 4) left a take's speed, its row's as a whole,

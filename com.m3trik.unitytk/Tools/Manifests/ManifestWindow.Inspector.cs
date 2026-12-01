@@ -38,8 +38,10 @@ namespace M3trik.Unitytk.Tools.Manifests
         bool _focusing;
         // A refresh is rebuilding the table: its selection events are its own.
         bool _refreshing;
-        // The behavior whose Task line card a chip's click asked for: marked and scrolled to as it shows.
+        // The behavior whose Settings card was asked for: marked and scrolled to as it shows.
         string _focusEvery = "";
+        // The detail shows the Settings panel (SettingsOpen), whatever the table's selection.
+        bool _settingsOpen;
         // Components a person closed or opened, by their key, kept across refreshes (a row its step makes starts closed).
         readonly Dictionary<string, bool> _open = new Dictionary<string, bool>();
 
@@ -49,6 +51,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         void ShowDetail()
         {
             if (_detail == null) return;
+            if (_plan == null) _settingsOpen = false;
             List<ManifestLines.Line> chosen = _plan == null ? new List<ManifestLines.Line>() : Chosen();
             // A detail binds fields: made again only where what it shows changed, so a field being typed in keeps its focus
             // through the assessments its edits start; a state that changed is said again in place.
@@ -61,22 +64,17 @@ namespace M3trik.Unitytk.Tools.Manifests
             _detailShown = shown;
             ClearDetail();
             if (_plan == null) return;
+            if (_settingsOpen && _task != null)
+            {
+                SettingsDetail(_task);
+                return;
+            }
             if (chosen.Count == 0)
             {
                 Overview();
                 return;
             }
-            if (chosen[0].IsTask)
-            {
-                TaskDetail(chosen[0], chosen.Count - 1);
-                return;
-            }
-            if (chosen[0].IsPart)
-            {
-                PartDetail(chosen[0]);
-                return;
-            }
-            LineDetail(chosen.Where(l => !l.IsTask).ToList());
+            LineDetail(chosen);
         }
 
         // The detail emptied: what its components changed and did not keep yet is kept first (once this refresh is done), and
@@ -110,18 +108,11 @@ namespace M3trik.Unitytk.Tools.Manifests
         // step's lock and the Notes. A value set, a state that changed with it (to update), changes none of it.
         string DetailKey(List<ManifestLines.Line> chosen)
         {
+            if (_settingsOpen && _task != null) return SettingsShown(_task);
             if (chosen.Count == 0 || _manifest == null) return "";
-            if (chosen[0].IsTask) return TaskShown(chosen[0], chosen.Count);
-            if (chosen[0].IsPart)
-            {
-                ManifestLines.Token part = chosen[0].part;
-                return $"part|{_manifest.GetInstanceID()}|{chosen[0].target}|{part.status}|{part.off}|{part.tuned}|" +
-                       string.Join(",", _manifest.settings.Select(s => s == null ? 0 : s.GetInstanceID()));
-            }
             var key = new StringBuilder().Append(_manifest.GetInstanceID()).Append('|').Append(_only);
             foreach (ManifestLines.Line line in chosen)
             {
-                if (line.IsTask) continue;
                 key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|')
                    .Append(_manifest.locked.Contains(line.step));
                 ManifestAssessment.Step step = _assessed?.Find(line.step);
@@ -164,17 +155,18 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// Select <paramref name="line"/> and show its component of <paramref name="token"/> alone, open, under the line's header
-        /// (a chip's click: that behavior is the one wanted); a part the task builds once opens the Task line. Choosing a line
-        /// (a click on it, the keys) shows its every component again.
+        /// (a chip's click: that behavior is the one wanted). Choosing a line (a click on it, the keys) shows its every component
+        /// again.
         /// </summary>
         /// <param name="line">A line of the table.</param>
         /// <param name="token">One of its behaviors.</param>
         public void Focus(ManifestLines.Line line, ManifestLines.Token token)
         {
             if (_tree == null || line == null) return;
-            _focus = token == null || token.part != null ? "" : ComponentKey(line, token);
-            _only = line.IsTask ? "" : _focus;
-            _focusEvery = line.IsTask && token != null ? token.behavior : "";  // a used behavior's chip: its card on the Task line
+            _focus = token == null ? "" : ComponentKey(line, token);
+            _only = _focus;
+            _settingsOpen = false;  // a line's component: the line again
+            ShowSettingsButton();
             if (_focus.Length > 0) _open[_focus] = true;
             _detailShown = "";  // made again: the component opened and scrolled to
             if (_ids.TryGetValue(line, out int id))
@@ -198,6 +190,11 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (_refreshing) return;  // a refresh's own rebuild: it shows the detail itself
             if (!_focusing) _only = "";
+            if (_settingsOpen && Chosen().Count > 0)  // a line chosen: that line again, Settings closed
+            {
+                _settingsOpen = false;
+                ShowSettingsButton();
+            }
             ShowDetail();
         }
 
@@ -216,8 +213,6 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (_tree == null) return;
             List<ManifestLines.Line> chosen = lines.Where(l => l != null && _ids.ContainsKey(l)).ToList();
-            // A part's line sits under the Task line: shown first, as a click finds it (a hidden one leaves the selection).
-            if (_task != null && _ids.ContainsKey(_task) && chosen.Exists(l => l.IsPart)) _tree.ExpandItem(_ids[_task]);
             _tree.SetSelectionById(chosen.Select(l => _ids[l]).ToList());
         }
 
@@ -235,8 +230,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             var behaviors = new List<List<List<(ManifestLines.Line line, ManifestLines.Token token)>>>();
             foreach (var pairs in components)
             {
-                var same = lines.Count == 1 && pairs[0].token.part == null
-                    ? behaviors.Find(b => b[0][0].token.part == null && b[0][0].token.behavior == pairs[0].token.behavior) : null;
+                var same = lines.Count == 1 ? behaviors.Find(b => b[0][0].token.behavior == pairs[0].token.behavior) : null;
                 if (same == null) behaviors.Add(same = new List<List<(ManifestLines.Line, ManifestLines.Token)>>());
                 same.Add(pairs);
             }
@@ -379,6 +373,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             entries.AddToClassList("manifest-entries");
             card.Add(entries);
             foreach (var row in rows) Component(row, entries);
+            BehaviorParts(card, first.behavior);
             _detail.Add(card);
         }
 
@@ -403,7 +398,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             top.Add(fold);
             bool upstream = token.status == ManifestStatus.Upstream;
             var on = new Toggle { name = "on", value = pairs.All(p => !p.token.off) };
-            on.tooltip = token.offEverywhere ? "Off for every row: Turn On Everywhere, or the Task line's Behaviors."
+            on.tooltip = token.offEverywhere ? "Off for every row: Turn On Everywhere, or its switch in Settings."
                        : upstream ? "The delivery's own build made it on this object: left to it."
                        : "On: built here. Off: left out here, an edit the manifest keeps (the sheet is not changed).";
             on.SetEnabled(_manifest != null && !upstream && !token.offEverywhere);
@@ -422,7 +417,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 var menu = new Button { name = "menu", text = "⋮", tooltip = "Its menu: its fix, off here or everywhere, what it built, what the sheet gives it." };
                 menu.AddToClassList("manifest-behavior__menu");
-                menu.clicked += () => ShowUnder(token.part != null ? PartMenu(token) : ChipMenu(line, token), menu);
+                menu.clicked += () => ShowUnder(ChipMenu(line, token), menu);
                 top.Add(menu);
             }
             card.Add(top);
@@ -476,6 +471,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 bars.AddRange(RowFields(body, line, token));
                 foreach (Object part in Parts(line, token)) PartRow(body, part);
+                if (into == null) BehaviorParts(body, token.behavior);  // its once-built part (the placard panel); an entry's is its behavior's
             }
             var would = new VisualElement { name = "would" };
             body.Add(would);
@@ -516,7 +512,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // Whether a row's component starts folded: a row its step makes (its page, its voice, its going on), built as it reads
         // and unedited, has nothing to look at. Its chip takes its state's color as every chip does (ChipLevel).
         static bool QuietChip(ManifestLines.Token token)
-            => token.part == null && !token.off && !token.Edited && token.Level == "valid" && !string.IsNullOrEmpty(SheetWords.Of(token.behavior ?? "")?.Made);
+            => !token.off && !token.Edited && token.Level == "valid" && !string.IsNullOrEmpty(SheetWords.Of(token.behavior ?? "")?.Made);
 
         // Turn a behavior on or off on each of the lines, one undo; then assess.
         void SetOn(List<(ManifestLines.Line line, ManifestLines.Token token)> pairs, bool on)
@@ -593,7 +589,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // Whether a line's row names several objects: only then is "its row" a level apart from "this object". Where it names one,
         // the two are one level (133 of the course's 133 rows that name an object), and no split is offered.
         internal bool SplitsRow(ManifestLines.Line line, ManifestLines.Token token)
-            => line != null && token != null && !line.IsStep && !line.IsTask && token.sheetRow?.targets != null && token.sheetRow.targets.Count > 1;
+            => line != null && token != null && !line.IsStep && token.sheetRow?.targets != null && token.sheetRow.targets.Count > 1;
 
         // The target a line's own value of a setting is kept under: its row (an empty target) for a step's own row and for a
         // setting that is its row's as a whole (a take's window and speed: one clip player entry whatever objects the row names);
@@ -615,7 +611,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             var bars = new List<Action>();
             var (line, token) = pairs[0];
             Type type = ManifestBehaviors.SettingsOf(token.behavior);
-            if (_manifest == null || type == null || token.status == ManifestStatus.Upstream || token.part != null) return bars;
+            if (_manifest == null || type == null || token.status == ManifestStatus.Upstream) return bars;
             string[] offered = pairs.Select(p => Offered(p.line, p.token).Concat(p.line.IsStep ? Array.Empty<string>() : Offered(p.line, p.token, wholeRow: true))
                                                 .Distinct().ToArray())
                                     .Aggregate((a, b) => a.Intersect(b).ToArray());
@@ -865,7 +861,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return bars;
         }
 
-        // -- the Task line's levels: the task's values, every row's ------------------------------------------
+        // -- the Settings panel's levels: the task's values, every row's --------------------------------------
 
         // A value of the task's, bound in place to the manifest's own kit settings: barred where the manifest sets it otherwise than
         // the kit's default, its menu's Revert taking the default again.
@@ -887,7 +883,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             }));
         }
 
-        // Each behavior the plan uses, as a component of the Task line: its switch for the whole manifest, what it does, and its
+        // Each behavior the plan uses, as a card in Settings: its switch for the whole manifest, its eye, what it does, the part it
+        // builds once (the placard panel: its look its values), and its
         // values for every row (a working copy of the task's with the behavior's own over them): a value changed is kept for every
         // row once a person pauses, barred where the behavior's own (one it shares with others, unlinked from the task's; one only
         // it reads, set otherwise than the kit's default), its menu's Revert taking the level below.
@@ -918,6 +915,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 // A family's settings are its member's that has them (Fade · out's, Fade · in having none).
                 string settled = ManifestBehaviors.Family(behavior).FirstOrDefault(HasKitSettings);
                 if (settled != null) EveryRowValues(card, settled);
+                BehaviorParts(card, behavior);
                 behaviors.Add(card);
                 if (_focusEvery.Length > 0 && ManifestBehaviors.FamilyOf(_focusEvery) == ManifestBehaviors.FamilyOf(behavior))
                 {

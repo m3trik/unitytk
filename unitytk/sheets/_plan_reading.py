@@ -206,6 +206,7 @@ class _ReadingPass:
         return PlanStep(
             id=step.step_id,
             name=columns.get("step_name", "") or step.name,
+            description=getattr(step, "description", "") or "",
             section=step.section,
             section_title=step.section_title,
             fields=self._step_fields(step),

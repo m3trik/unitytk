@@ -25,37 +25,37 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 
         // Revision 7 (2026-11-30), step 3: what a kit builds once for the whole task (a panel, a rig, a debug panel) was built
         // with no line: seen only as "what the steps share" with nothing selected, and set in Setup alone. The user
-        // (2026-12-01): "the rig ... doesn't really feel like a behavior": each is an object, a line under the Task line, marked
-        // by the build; the Task line's chips are the behaviors the plan uses.
+        // (2026-12-01): "the rig ... doesn't really feel like a behavior": each is a part the Settings model lists, marked by the
+        // build; its tokens are the behaviors the plan uses. No line of the table: the table is the sheet.
         [Test]
-        public void The_Task_line_has_a_line_each_part_its_kits_build_once_marked_by_the_build_and_its_switch()
+        public void The_Settings_model_has_a_line_each_part_its_kits_build_once_marked_by_the_build_and_its_switch()
         {
             const string rows = "{\"version\": 5, \"source\": {\"sheet\": \"course v2.csv\"}, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                                 "{\"behavior\": \"test_press\", \"text\": \"Pressing the button plays its take\", \"targets\": [\"BOX|BUTTON\"]}]}]}";
             SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
-            ManifestLines.Line task = ManifestLines.TaskLine(plan, null);
+            ManifestLines.Line task = ManifestLines.SettingsLine(plan, null);
             Assert.That((task.IsTask, task.IsStep, task.description), Is.EqualTo((true, false, "course v2")), "the task, named by its sheet");
             Assert.That(task.rows.Select(r => (r.IsPart, r.IsStep, r.description, r.part.behavior, r.part.status, r.part.off)),
                         Is.EqualTo(new[] { (true, false, "Holder", "holder", "", false) }), "its kit's part, a line, unmarked before an assessment");
             Assert.That(task.tokens.Select(t => t.behavior), Is.EqualTo(new[] { "test_press" }), "its chips: the behaviors the plan uses");
 
-            Assert.That(ManifestLines.TaskLine(plan, new ManifestAssessment()).rows.Single().part.status, Is.EqualTo(ManifestStatus.Missing),
+            Assert.That(ManifestLines.SettingsLine(plan, new ManifestAssessment()).rows.Single().part.status, Is.EqualTo(ManifestStatus.Missing),
                         "nothing placed yet: a first build makes it");
             var assessed = new ManifestAssessment { placed = true };
             assessed.shared.changes.Add(new Change { kind = "create", target = "Tool Test Holder" });
-            Assert.That(ManifestLines.TaskLine(plan, assessed).rows.Single().status, Is.EqualTo(ManifestStatus.Missing), "to build: its line says so");
+            Assert.That(ManifestLines.SettingsLine(plan, assessed).rows.Single().status, Is.EqualTo(ManifestStatus.Missing), "to build: its line says so");
             var holder = new GameObject("Tool Test Holder");
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
                 assessed.shared.changes.Clear();
                 assessed.shared.parts.Add(holder.transform);
-                task = ManifestLines.TaskLine(plan, assessed, manifest);
+                task = ManifestLines.SettingsLine(plan, assessed, manifest);
                 Assert.That((task.rows.Single().part.status, task.status, task.label), Is.EqualTo((ManifestStatus.Valid, ManifestStatus.Valid, "")), "built: a held part of its kind");
                 Assert.That(task.rows.Single().part.Edited, Is.False, "the kit's own values: no edit");
 
                 Assert.That(ManifestsActions.SetSetting(manifest, typeof(ToolTestSettings), nameof(ToolTestSettings.holder), "false"));
-                ManifestLines.Line offLine = ManifestLines.TaskLine(plan, assessed, manifest).rows.Single();
+                ManifestLines.Line offLine = ManifestLines.SettingsLine(plan, assessed, manifest).rows.Single();
                 ManifestLines.Token off = offLine.part;
                 Assert.That((off.off, off.Level, offLine.label), Is.EqualTo((true, "off", "off")), "its switch turns it off, and its line says so");
                 Assert.That(ManifestsActions.SetSetting(manifest, typeof(ToolTestSettings), nameof(ToolTestSettings.holder), "false"), Is.False,

@@ -75,10 +75,10 @@ namespace M3trik.Unitytk.Tools.Manifests
             public bool Edited => !off && (added || tuned || ManifestStatus.IsEdit(status));
         }
 
-        /// <summary>One line of the table: the Task line (<see cref="TaskLine"/>), a step, or one object of a step.</summary>
+        /// <summary>One line of the table (a step, or one object of a step), or the Settings panel's model (<see cref="SettingsLine"/>).</summary>
         public sealed class Line
         {
-            /// <summary>Whether it is the Task line: what the task builds once, and the manifest's own values.</summary>
+            /// <summary>Whether it is the Settings panel's model: what the task builds once, and the manifest's own values.</summary>
             public bool task;
 
             /// <summary>The step's ID.</summary>
@@ -123,21 +123,21 @@ namespace M3trik.Unitytk.Tools.Manifests
             public bool NotesEdited => sheetNotes != null;
 
             /// <summary>
-            /// A line under the Task line: a part the task builds once (the rig, the placard panel), its state, switch and
-            /// settings (<see cref="Token.part"/>, <see cref="Token.settings"/>); null for any other line. An object, never a chip.
+            /// A part the task builds once, under the Settings model (the rig; the placard panel, its behavior's): its state,
+            /// switch and settings (<see cref="Token.part"/>, <see cref="Token.settings"/>); null for any other line. Never a chip.
             /// </summary>
             public Token part;
 
             /// <summary>Whether it is a step's own line.</summary>
             public bool IsStep => row < 0 && !task && part == null;
 
-            /// <summary>Whether it is a once-built part's line, under the Task line (<see cref="part"/>).</summary>
+            /// <summary>Whether it is a once-built part, under the Settings model (<see cref="part"/>).</summary>
             public bool IsPart => part != null;
 
-            /// <summary>Whether it is the Task line (<see cref="TaskLine"/>).</summary>
+            /// <summary>Whether it is the Settings panel's model (<see cref="SettingsLine"/>).</summary>
             public bool IsTask => task;
 
-            /// <summary>The Task line: how many of the manifest's edits fit no row of its plan as read now (<see cref="ManifestsActions.Unfit"/>).</summary>
+            /// <summary>The Settings model: how many of the manifest's edits fit no row of its plan as read now (<see cref="ManifestsActions.Unfit"/>).</summary>
             public int unfit;
 
             /// <summary>Whether the line itself, its objects aside, holds an edit (<see cref="Token.Edited"/>, <see cref="adjusted"/>, <see cref="NotesEdited"/>, an edit that fits no row): what Rows with Edits selects.</summary>
@@ -315,18 +315,18 @@ namespace M3trik.Unitytk.Tools.Manifests
         }
 
         /// <summary>
-        /// The Task line: a chip each behavior the plan uses (off where the manifest turns it off everywhere, edited where it
-        /// keeps values of its own for every row), and under it a line each part the plan's kits build once
-        /// (<see cref="ManifestSharedPartAttribute"/>: an object, <see cref="Line.part"/>), marked by <paramref name="assessed"/>'s
+        /// The Settings panel's model (no line of the table): a token each behavior the plan uses (off where the manifest turns
+        /// it off everywhere, edited where it keeps values of its own for every row), and under it a line each part the plan's
+        /// kits build once (<see cref="ManifestSharedPartAttribute"/>: <see cref="Line.part"/>), marked by <paramref name="assessed"/>'s
         /// shared parts (<see cref="ManifestAssessment.shared"/>): built where a held part is its, off where its switch is, to
         /// build where what the steps share waits on a build, else unmarked (nothing needs it, or the scene has its own). One
         /// that the manifest sets otherwise than its kit does carries an edit. Its own state is the shared parts': its notes,
-        /// what a build would change. The table's first line.
+        /// what a build would change.
         /// </summary>
         /// <param name="plan">The sheet's plan; null: an empty line.</param>
         /// <param name="assessed">Its assessment; null: unmarked.</param>
         /// <param name="manifest">The manifest, whose settings set each part; null: the kits' defaults.</param>
-        public static Line TaskLine(SheetPlan.Shape.Payload plan, ManifestAssessment assessed, Manifest manifest = null)
+        public static Line SettingsLine(SheetPlan.Shape.Payload plan, ManifestAssessment assessed, Manifest manifest = null)
         {
             var line = new Line { task = true, description = TaskName(plan, manifest) };
             if (plan == null) return line;
@@ -376,7 +376,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                         .Says(part.About);
                     if (own.Count > 0) tip.Says(EditText("This manifest's own: " + string.Join("; ", own)));
                     token.tooltip = tip;
-                    // An object the task builds once: a line of its own under the Task line, its state its status.
+                    // A part the task builds once: a line of its own under the Settings model, its state its status.
                     line.rows.Add(new Line
                     {
                         part = token, row = line.rows.Count, target = part.Name, description = part.Title, status = token.status,
@@ -394,7 +394,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 ? $"{Counted.Of(line.unfit, "edit")} {(line.unfit == 1 ? "fits" : "fit")} no row" : ManifestStatus.Label(line.status);
             var said = new List<string>();
             if (line.unfit > 0)
-                said.Add(Marked("warn", $"{Counted.Of(line.unfit, "edit")} this project keeps {(line.unfit == 1 ? "fits" : "fit")} no row the sheet writes now: select the Task line to move or revert {(line.unfit == 1 ? "it" : "them")}."));
+                said.Add(Marked("warn", $"{Counted.Of(line.unfit, "edit")} this project keeps {(line.unfit == 1 ? "fits" : "fit")} no row the sheet writes now: open Settings to move or revert {(line.unfit == 1 ? "it" : "them")}."));
             if (shared == null)
             {
                 line.tooltip = string.Join("\n", said);

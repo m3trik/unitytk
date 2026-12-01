@@ -316,7 +316,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 {
                     ManifestWindow.EditedShows = showed;
                 }
-                Assert.That(_window.Choose(null), "the Task line");
+                Assert.That(_window.Choose(null), "Settings");
                 VisualElement eye = _window.rootVisualElement.Q(className: "manifest__detail").Q("every-test_part")?.Q("shown");
                 Assert.That(eye != null && eye.ClassListContains("manifest-eye--hidden"), "its card's eye says so");
                 _window.ShowInTable("test_part", true);
@@ -330,9 +330,9 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         // Revision 7 (2026-11-30): an edit kept for a row the sheet no longer writes (a label renamed) was silently idle. It is
-        // listed on the Task line, with Move To (a row of its block on its line) and Revert, and the Task line warns.
+        // listed in Settings, with Move To (a row of its block on its line) and Revert, and Settings warns.
         [Test]
-        public void An_edit_that_fits_no_row_is_listed_on_the_Task_line_to_move_or_revert()
+        public void An_edit_that_fits_no_row_is_listed_in_Settings_to_move_or_revert()
         {
             // Kept for the sheet's third row of the step, which it no longer writes (a word's row would go by its key, a label renamed).
             _manifest.tunes.Add(new Manifest.Tune { step = "S01", target = "A", behavior = "test_part", row = 2,
@@ -342,7 +342,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             _window.Manifest = _manifest;
             List<Manifest.Entry> unfit = ManifestsActions.Unfit(_manifest);
             Assert.That(unfit.Select(e => e.step), Is.EqualTo(new[] { "S01", "S09" }), "a row the sheet no longer writes, and a step it dropped");
-            Assert.That((_window.Task.unfit, _window.Task.label), Is.EqualTo((2, "2 edits fit no row")), "the Task line says so");
+            Assert.That((_window.Settings.unfit, _window.Settings.label), Is.EqualTo((2, "2 edits fit no row")), "Settings says so");
             _manifest.tunes.Add(new Manifest.Tune { step = "", target = "", behavior = "test_part", values = { new Manifest.Value { name = "box", value = "2,2,2" } } });
             Assert.That(ManifestsActions.Unfit(_manifest), Has.Count.EqualTo(2), "a behavior's values for every row are no row's: never unfit");
             _manifest.tunes.RemoveAt(_manifest.tunes.Count - 1);
@@ -360,7 +360,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(_manifest.TuneOf("S01", "A", "test_part", 0)?.Field("value"), Is.EqualTo("7"), "kept for the row now");
             _window.DropEntry(unfit[1]);
             Assert.That(ManifestsActions.Unfit(_manifest), Is.Empty);
-            Assert.That(_window.Task.unfit, Is.EqualTo(0));
+            Assert.That(_window.Settings.unfit, Is.EqualTo(0));
         }
 
         [Test]
@@ -392,36 +392,38 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         // Revision 7 (2026-11-30), step 3: the manifest's own values had two homes beside the table (Setup, the toolbar's; the
-        // overview with nothing selected) and what the task builds once had no line. The Task line heads the table: a chip each
-        // part built once, and selected, the manifest's files, each part's settings, the task's values and each behavior's switch.
+        // overview with nothing selected) and what the task builds once had no line. Then a Task line headed the table; the user
+        // (2026-12-01): no Task line, the table is the sheet alone. Settings (the toolbar's) holds the manifest's files, each part's
+        // card, the task's values and each behavior's switch; choosing a line shows that line again.
         [Test]
-        public void The_Task_line_heads_the_table_and_holds_the_manifests_own_values()
+        public void The_table_is_the_sheet_and_Settings_holds_the_manifests_own_values()
         {
             _manifest.plan = new TextAsset(Json.Replace("\"test_part\", \"text\": \"Part A\"", "\"test_press\", \"text\": \"Pressing A plays it\""))
             { hideFlags = HideFlags.HideAndDontSave };
             _window.Manifest = _manifest;
-            ManifestLines.Line task = _window.Task;
-            Assert.That((task.IsTask, task.description), Is.EqualTo((true, "test")), "the table's first line: the task, named by its sheet");
+            Assert.That(_window.Lines.All(l => l.IsStep && !l.IsTask), "the table's lines: the sheet's steps alone");
+            ManifestLines.Line task = _window.Settings;
+            Assert.That((task.IsTask, task.description), Is.EqualTo((true, "test")), "Settings: the task, named by its sheet");
             Assert.That(task.rows.Select(r => (r.description, r.part.status)), Is.EqualTo(new[] { ("Holder", ManifestStatus.Missing) }),
-                        "what its kit builds once: a line under it, to build");
-            Assert.That(task.tokens.Select(t => t.behavior), Does.Contain("test_press"), "its chips: the behaviors the plan uses");
-            Assert.That(_window.rootVisualElement.Query<UnityEditor.UIElements.ToolbarButton>().ToList().Select(b => b.text), Has.None.EqualTo("Setup"),
-                        "Setup goes: its values are the Task line's");
+                        "what its kit builds once, to build");
+            Assert.That(task.tokens.Select(t => t.behavior), Does.Contain("test_press"), "the behaviors the plan uses");
+            var buttons = _window.rootVisualElement.Query<UnityEditor.UIElements.ToolbarButton>().ToList().Select(b => b.text).ToList();
+            Assert.That(buttons, Has.None.EqualTo("Setup"), "Setup goes: its values are Settings'");
+            Assert.That(buttons, Has.Some.EqualTo("Settings"), "the toolbar's Settings");
 
             _window.Build();
-            task = _window.Task;
+            task = _window.Settings;
             ManifestLines.Line holder = task.rows.Single();
             Assert.That(holder.part.status, Is.EqualTo(ManifestStatus.Valid));
-            Assert.That(_window.Parts(holder).Single().name, Is.EqualTo(ToolTestKit.Holder), "its line holds what it built");
+            Assert.That(_window.Parts(holder).Single().name, Is.EqualTo(ToolTestKit.Holder), "it holds what it built");
 
-            Assert.That(_window.Choose(null), "the Task line is selected");
+            Assert.That(_window.Choose(null) && _window.SettingsOpen, "Settings opens");
             VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
             Assert.That(detail.Q("task-plan"), Is.Not.Null, "its header: the manifest's own files");
             Assert.That(detail.Q("task-scene"), Is.Not.Null);
-            Assert.That(detail.Q("part-holder"), Is.Null, "its parts are lines of their own");
-            _window.ChooseLines(new[] { holder });
             VisualElement card = detail.Q("part-holder");
-            Assert.That(card, Is.Not.Null, "the part's line, selected: its card");
+            Assert.That(card, Is.Not.Null, "a task setting's card");
+            Assert.That(card.Q<Button>("select"), Is.Not.Null, "with Select");
             Toggle on = card.Q<Toggle>("switch");
             Assert.That(on.value, "its switch, a tick: on");
             _window.Refresh();
@@ -430,10 +432,10 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 
             on.value = false;  // as a person unticks it
             Assert.That(_manifest.Settings<ToolTestSettings>().holder, Is.False, "kept in the manifest's own settings");
-            Assert.That(_window.Task.rows.Single().part.off, "and its line says so");
-            Assert.That(_window.TaskMenu(_window.Task), Is.Not.Null, "the Task line's right-click menu: its parts are its lines' (the review: it threw)");
-            Assert.That(_window.Choose(null));
+            Assert.That(_window.Settings.rows.Single().part.off, "and its card says so");
             Assert.That(detail.Q<Foldout>("task-behaviors").Query<Toggle>().ToList(), Is.Not.Empty, "each behavior the plan uses, with its switch");
+            Assert.That(_window.Choose("S01") && !_window.SettingsOpen, "a line chosen: that line, Settings closed");
+            Assert.That(detail.Q("part-holder"), Is.Null);
         }
 
         [Test]

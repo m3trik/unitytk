@@ -933,7 +933,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 var none = new OpContext();
                 Assert.That(ManifestsActions.ReadAgain(manifest, none), Is.False);
                 Assert.That(none.Issues.Single().code, Is.EqualTo(ManifestsActions.ReadCode));
-                Assert.That(none.Issues.Single().message, Does.Contain("Task line"), "where its Sheet is set (Setup's, until 2026-11-30)");
+                Assert.That(none.Issues.Single().message, Does.Contain("Settings"), "where its Sheet is set (Setup's, until 2026-11-30; the Task line's, until 2026-12-01)");
 
                 // One that does: a dry run plans the read, and runs nothing.
                 string settings = Path.Combine(folder, "test.json");

@@ -3,7 +3,7 @@
   "source": {
     "sheet": "cabinet.csv",
     "delivery": "cabinet.fbx",
-    "sheet_digest": "bf64ff195721f3cdefafcb2ff60531d287a9d630c42fe5a6a2b61a0d23be3d48",
+    "sheet_digest": "0a8f5ecf0416478ea0511375fdbfd882bc56044c6e6117919152cffedb080dee",
     "settings": "",
     "settings_digest": "",
     "clauses": "",
@@ -13,12 +13,13 @@
     {
       "id": "IN_01",
       "name": "Welcome",
+      "description": "The cabinet stands in front of you with its tools on the table.",
       "section": "INTRO",
       "section_title": "",
       "fields": {
         "voice": "Welcome to the cabinet service task."
       },
-      "notes": "The cabinet stands in front of you with its tools on the table.",
+      "notes": "",
       "actions": [
         {
           "behavior": "placard",
@@ -67,6 +68,7 @@
     {
       "id": "IN_02",
       "name": "Begin",
+      "description": "Selecting 'Begin' goes on",
       "section": "INTRO",
       "section_title": "",
       "fields": {
@@ -124,6 +126,7 @@
     {
       "id": "A01",
       "name": "Unlock the latches",
+      "description": "The user is brought to VIEW_FRONT; CABINET_LATCHES_GRP is highlighted; KEY_GRP is pointed out; Selecting KEY_GRP puts it in hand; Selecting LATCH_UPPER_GRP with KEY_GRP in hand plays A01_1; Selecting LATCH_LOWER_GRP with KEY_GRP in hand plays A01_2; KEY_GRP goes back where it rests",
       "section": "A",
       "section_title": "Open the cabinet",
       "fields": {
@@ -310,6 +313,7 @@
     {
       "id": "A02",
       "name": "Open the door",
+      "description": "DOOR_GRP is highlighted; Selecting DOOR_GRP plays A02",
       "section": "A",
       "section_title": "Open the cabinet",
       "fields": {
@@ -400,6 +404,7 @@
     {
       "id": "B01",
       "name": "Remove the bolt",
+      "description": "The user is brought to VIEW_BACK; BOLT_GRP is highlighted; WRENCH_GRP is pointed out; Selecting WRENCH_GRP puts it in hand; Selecting BOLT_GRP with WRENCH_GRP in hand plays B01_1; B01_2 plays by itself after B01_1; BOLT_GRP disappears; WRENCH_GRP goes back where it rests",
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {
@@ -601,6 +606,7 @@
     {
       "id": "B02",
       "name": "Test the lamp",
+      "description": "Selecting BUTTON_GRP goes on",
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {
@@ -671,6 +677,7 @@
     {
       "id": "B03",
       "name": "Did it light?",
+      "description": "Selecting 'YES' goes to step B04; Selecting 'NO' goes to step B03A",
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {
@@ -750,6 +757,7 @@
     {
       "id": "B03A",
       "name": "Wrong answer",
+      "description": "Selecting 'Try Again' goes to step B03",
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {
@@ -808,6 +816,7 @@
     {
       "id": "B04",
       "name": "Done",
+      "description": "Selecting 'Exit' ends the task",
       "section": "B",
       "section_title": "Replace the bolt",
       "fields": {

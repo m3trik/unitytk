@@ -79,10 +79,10 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         [Test]
-        public void The_Task_line_shows_a_kits_task_wide_fields_alone()
+        public void Settings_shows_a_kits_task_wide_fields_alone()
         {
             // Before (2026-11-27) Setup showed the whole kit settings, so every behavior's own field had two editors. Its home is
-            // the Task line's inspector now (2026-11-30), whose parts built once set theirs on their own cards (the holder's).
+            // the Settings panel now (2026-12-01), whose parts built once set theirs on their own cards (the holder's).
             var settings = ScriptableObject.CreateInstance<ToolTestSettings>();
             try
             {

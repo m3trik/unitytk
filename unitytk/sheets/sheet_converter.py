@@ -18,9 +18,9 @@ the target template first names it, and a step ID is written as the target templ
 reads it back.
 
 By default the result is the format's cells (the reading's ``cell_columns``, written by
-``_CellWriting``): a step's own row, then a row per action with its word, its names, its take and
-its settings, each row's old wording kept in its Notes (which nothing reads), a row no phrase reads
-keeping its words and taking no word. This is the one place a sentence becomes cells: a person
+``_CellWriting``): a step's own row, its old Step Contents its Description, then a row per action with
+its word, its names, its take and its settings, a row no phrase reads keeping its words in its Notes and
+taking no word. This is the one place a sentence becomes cells: a person
 reviews its guesses once, and no later read guesses again. It never invents a value the old sheet
 does not say (a state, a viewpoint): that row is listed for a person instead.
 """
@@ -200,7 +200,8 @@ class SheetConverter(_SheetConverterInternal):
     ) -> Dict[str, Any]:
         """Rewrite *sheet* in the format *to* at *out*, from what its tolerant reading against *delivery*
         bound. A sheet already in cells is written in today's words instead (:meth:`_migrated`): each word it once
-        wrote renamed, each note row folded into Notes; nothing is read against the delivery.
+        wrote renamed, each note row folded into Notes, a step row's Notes its Description where it has no such
+        column; nothing is read against the delivery.
 
         Parameters:
             sheet: The old sheet (CSV path or URL); empty where *settings* names it.
@@ -263,14 +264,18 @@ class SheetConverter(_SheetConverterInternal):
     @staticmethod
     def _migrated(sheet: str, out: str, ctx: Optional["ptk.OpContext"] = None) -> Dict[str, Any]:
         """*sheet*, already written in cells, in today's words at *out* (``ptk.ManifestActions.migrate``: each word a
-        sheet once wrote renamed, each ``note`` row folded into the Notes of an action row of its step); every other
-        cell as it was. ``left`` lists each row a word was renamed on, for the person to read again.
+        sheet once wrote renamed, each ``note`` row folded into the Notes of an action row of its step). A sheet with
+        no Description column (one written while Notes was read as it) gains one after its Step Name, each step row's
+        Notes moved into it; every other cell as it was. ``left`` lists each row a word was renamed on, for the person
+        to read again.
 
         Parameters:
             sheet: The sheet (CSV path or URL).
             out: Where to write it (CSV).
             ctx: Asked before the file is written: a dry run writes nothing.
         """
+        from pythontk.core_utils.engines.shots.manifest.mapping import Mapping as SheetMapping
+
         text = (ptk.RemoteFile.read_bytes(sheet) if ptk.RemoteFile.is_url(sheet) else Path(sheet).read_bytes()).decode("utf-8-sig")
         table = list(csv.reader(io.StringIO(text)))
         if not table:
@@ -286,6 +291,13 @@ class SheetConverter(_SheetConverterInternal):
         rows = ptk.ManifestActions.migrate(body)
         if "Notes" not in header and any(r.get("Notes") for r in rows):
             header = header + ["Notes"]
+        template = SheetMapping.load_mapping(SheetMapping.template_for(sheet) or DEFAULT_TEMPLATE)
+        if ReadingSpec.column_of(template, "description", header) is None:
+            at = header.index("Step Name") + 1 if "Step Name" in header else 1
+            header = header[:at] + ["Description"] + header[at:]
+            for row in rows:  # a step's own row: its Step filled, no action; its Notes were its description
+                if (row.get("Step") or "").strip() and not (row.get("Action") or "").strip() and not (row.get("Target") or "").strip():
+                    row["Description"], row["Notes"] = row.get("Notes", ""), ""
         path = Path(out)
         if ctx is None or ctx.should_write(str(path), "write the sheet in today's words"):
             path.parent.mkdir(parents=True, exist_ok=True)

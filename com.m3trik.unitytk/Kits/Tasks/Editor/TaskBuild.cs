@@ -22,10 +22,11 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// ones a script hands the scene), and, for a manifest's build, the twins its fades and highlights draw with
     /// (<see cref="TaskScene.TwinsPath"/>), so a player keeps their shader variants and nothing is made as it plays.
     /// A person's adjustments to the spots it places are kept in its manifest (<see cref="Manifest.moved"/>), with its other adjustments.
-    /// What it builds once a person sees and sets stands on the Manifest's Task line (<see cref="ManifestSharedPartAttribute"/>):
-    /// the placard, the rig and the debug tools; the sequence, with nothing to set, is listed there as built.
+    /// What it builds once a person sees and sets is listed in the Manifest (<see cref="ManifestSharedPartAttribute"/>): the
+    /// placard panel in the Placard behavior, the rig and the debug tools in its Settings, where the sequence, with nothing to
+    /// set, is listed as built.
     /// </summary>
-    [ManifestSharedPart("placard_panel", typeof(Placard), Label = "Placard Panel",
+    [ManifestSharedPart("placard_panel", typeof(Placard), Label = "Placard Panel", Behavior = "placard",
                         Settings = new[] { nameof(TaskSettings.placardSpots), nameof(TaskSettings.numberKeys) },
                         About = "The panel the steps' pages show on, beside the user: made once, where a step has a page.")]
     [ManifestSharedPart("rig", typeof(Camera), Switch = nameof(TaskSettings.rig),

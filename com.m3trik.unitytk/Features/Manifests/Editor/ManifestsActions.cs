@@ -606,7 +606,7 @@ namespace M3trik.Unitytk.Manifests
             if (manifest == null) throw new ArgumentNullException(nameof(manifest), "name the manifest");
             if (!SyncOf(manifest, out string settings, out string folder))
             {
-                ctx.Raise(ReadCode, "the manifest does not say where its sheet's settings file is: set its Sheet (the Manifest window's Task line), then read it again");
+                ctx.Raise(ReadCode, "the manifest does not say where its sheet's settings file is: set its Sheet (the Manifest window's Settings), then read it again");
                 return false;
             }
             string plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";

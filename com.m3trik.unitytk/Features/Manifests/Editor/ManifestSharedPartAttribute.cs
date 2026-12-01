@@ -5,9 +5,10 @@ namespace M3trik.Unitytk.Manifests
 {
     /// <summary>
     /// Declares one part a kit builds once for the whole task, outside any step (<see cref="ManifestAssessment.shared"/>):
-    /// a panel the steps' pages show on, the user's rig, a debug panel. The Manifest window stands each on its Task line
-    /// as a chip a person sees, selects and sets (<see cref="Settings"/>; <see cref="Switch"/> turns it off), so what a
-    /// build makes once is as visible and adjustable as what a row makes. Put on the kit's class (its
+    /// a panel the steps' pages show on, the user's rig, a debug panel. The Manifest window lists each where a person sees,
+    /// selects and sets it (<see cref="Settings"/>; <see cref="Switch"/> turns it off): a task setting in its Settings panel,
+    /// a part that serves a behavior's rows in that behavior (<see cref="Behavior"/>), so what a build makes once is as
+    /// visible and adjustable as what a row makes. Put on the kit's class (its
     /// <see cref="IManifestKit"/>), once a part; read through <see cref="ManifestBehaviors.SharedParts(IManifestKit)"/>.
     /// What the kit holds once with nothing to see or set (the sequence its steps run in) needs none: it is listed as built.
     /// </summary>
@@ -35,6 +36,12 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>What it is, in a sentence: what the manifest says of it wherever it is listed.</summary>
         public string About { get; set; } = "";
+
+        /// <summary>
+        /// The behavior whose rows it serves (a block's name: <c>placard</c> for the panel its pages show on): listed in that
+        /// behavior's component with what it built, its settings that behavior's values for every row. Empty: a task setting.
+        /// </summary>
+        public string Behavior { get; set; } = "";
 
         /// <summary>The fields of its kit's settings (<see cref="IManifestKit.Settings"/>) that set it, by name. Null: none.</summary>
         public string[] Settings { get; set; }

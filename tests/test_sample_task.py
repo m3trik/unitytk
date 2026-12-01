@@ -34,10 +34,10 @@ class SampleTaskTestCase(UnityTkTestCase):
         plan = SheetPlan.load(FOLDER / "cabinet.plan.json")
         self.assertEqual(list(plan.actions("unread")), [])
         self.assertEqual(list(plan.actions("note")), [], "a note is no action (revision 4.2)")
+        self.assertEqual([s.id for s in plan.steps if s.notes], [], "no production notes")
         self.assertEqual(
-            [(s.id, s.notes) for s in plan.steps if s.notes],
-            [("IN_01", "The cabinet stands in front of you with its tools on the table.")],
-            "the intro's prose: its step's Notes",
+            plan.steps[0].description, "The cabinet stands in front of you with its tools on the table.",
+            "the intro's prose: its step's Description",
         )
         self.assertEqual([a.notes for a in plan.actions() if a.notes], [])
         self.assertEqual(plan.issues, [])

@@ -528,7 +528,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (own != null)
             {
                 // Where it stands is a person's to keep (it starts before the first viewpoint only as it is made): no rig
-                // is handed on, so nothing moves it. The task holds it still (the Manifest's Task line lists it).
+                // is handed on, so nothing moves it. The task holds it still (the Manifest's Settings list it).
                 ViewpointsActions.AddTraveler(own.gameObject, settings.eyeHeight, ctx);
                 Interaction.Interactions.EquipUser(own, settings.handInView, settings.nearClip, ctx);
                 scene.Hold(own);
