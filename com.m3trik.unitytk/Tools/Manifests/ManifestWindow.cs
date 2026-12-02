@@ -2270,7 +2270,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             string help = field == Manifest.Cell.Name ? "The step's name: its line's words and its page's heading. A change is kept here as an edit, built; the sheet is not changed."
                         : field == Manifest.Cell.Description ? "What happens in the step, for people: never built. A change is kept here as an edit; the sheet is not changed."
                         : field == Manifest.Cell.Object ? "The node its rows act on, as the sheet names it (its path where its name alone is not enough). Another, typed or the scene's selection, re-binds them: kept here as an edit, built."
-                        : field == Manifest.Cell.Placard ? "The words its page shows. A change is kept here as an edit, built; the sheet is not changed."
+                        : field == Manifest.Cell.Placard ? "The words its page shows. A change is kept here as an edit, built into its page; the sheet is not changed."
                         : "For people, never built. A change is kept here as an edit; the sheet is not changed.";
             var row = Row();
             row.style.marginTop = 2;
@@ -2334,6 +2334,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             cell.RegisterCallback<PointerDownEvent>(e =>
             {
                 if (e.button != 0 || e.clickCount != 2 || _manifest == null || !(cell.userData is ManifestLines.Line line)) return;
+                if (_cellEdit != null && cell.Contains(e.target as VisualElement)) return;  // a double-click inside the open editor: its own
                 EditInPlace(cell, line, field(line));
                 e.StopPropagation();
             });
@@ -2375,6 +2376,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 e.StopPropagation();
             }, TrickleDown.TrickleDown);
             edit.RegisterCallback<FocusOutEvent>(_ => End(true));
+            edit.RegisterCallback<DetachFromPanelEvent>(_ => End(false));  // its cell rebuilt (an assessment): nothing half-typed is kept
             edit.schedule.Execute(() =>
             {
                 edit.Focus();

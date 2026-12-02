@@ -115,6 +115,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|').Append(line.description)
                    .Append('|').Append(line.about).Append('|').Append(string.Join(",", line.sheet.Keys)).Append('|')
+                   .Append(string.Join("\u001f", line.fields.Select(f => f.Key + "=" + f.Value))).Append('|')
                    .Append(_manifest.locked.Contains(line.step));
                 ManifestAssessment.Step step = _assessed?.Find(line.step);
                 if (line.IsStep && step != null) key.Append('|').Append(step.notes.Count).Append(step.parts.Count);
@@ -322,7 +323,8 @@ namespace M3trik.Unitytk.Tools.Manifests
                 CellField(line, Manifest.Cell.Name, header);
                 CellField(line, Manifest.Cell.Description, header);
                 GridText(header, "Voice", Field(line, "voice"), "The sheet's narration: its sound is rendered from these words, so it is changed in the sheet (then Read the Sheet Again).");
-                CellField(line, Manifest.Cell.Placard, header);
+                if (line.tokens.Exists(t => t.behavior == Manifest.Cell.Placard && !t.off)) CellField(line, Manifest.Cell.Placard, header);
+                else GridText(header, "Placard", Field(line, Manifest.Cell.Placard), "The step shows no page here (no placard row: nothing it shows, no list up over it), so its words build nothing.");
                 GridText(header, "Sound", Field(line, "sound"), "The file the sheet's narration was rendered to, staged with the plan.");
                 foreach (var pair in line.fields)  // what else the sheet gives the step (a hint): its words
                     if (pair.Key != "voice" && pair.Key != Manifest.Cell.Placard && pair.Key != "sound")
@@ -359,6 +361,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (string.IsNullOrWhiteSpace(value)) return;
             var row = Row();
+            row.style.alignItems = Align.FlexStart;  // a wrapped value: its label at its top
             row.AddToClassList("manifest-grid");
             row.tooltip = why;
             var name = new Label(label);

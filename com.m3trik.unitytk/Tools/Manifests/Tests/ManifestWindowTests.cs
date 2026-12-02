@@ -551,7 +551,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(ManifestsActions.Plan(_manifest, out _).steps[0].fields[Manifest.Cell.Placard], Is.EqualTo("Open the box."), "built");
             Assert.That((_window.Lines[0].fields[Manifest.Cell.Placard], _window.Lines[0].sheet[Manifest.Cell.Placard]), Is.EqualTo(("Open the box.", "")));
             Assert.That(_window.Choose("S01"));
-            Assert.That(detail.Q<TextField>("cell-placard").ClassListContains("manifest-detail__notes--edited"), "in the edit look");
+            Assert.That(detail.Q<TextField>("cell-placard"), Is.Null, "a step that shows no page: its words are text, building nothing (the review)");
 
             // In place: a double-click's field keeps its change on Enter, as the header's field does; Escape drops it.
             var (cell, end) = _window.EditInPlace(new VisualElement(), _window.Lines[0], Manifest.Cell.Notes);

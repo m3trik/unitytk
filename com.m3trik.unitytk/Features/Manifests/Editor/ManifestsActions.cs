@@ -117,13 +117,26 @@ namespace M3trik.Unitytk.Manifests
                 SheetPlan.Shape.PlanStep edited = Copy(step);
                 foreach (Manifest.Cell cell in own.Where(c => c.Field == Manifest.Cell.Name && c.target.Length == 0)) edited.name = cell.text;
                 foreach (Manifest.Cell cell in own.Where(c => c.Field == Manifest.Cell.Placard && c.target.Length == 0))
+                {
                     edited.fields = new Dictionary<string, object>(step.fields ?? new Dictionary<string, object>()) { [Manifest.Cell.Placard] = cell.text };
+                    // The page's words are its placard row's (the reader copies the step's into it): that row, a copy, says them too.
+                    edited.actions = (edited.actions ?? new List<SheetPlan.Shape.PlanAction>())
+                        .Select(a => a == null || a.behavior != Manifest.Cell.Placard ? a : Worded(a, cell.text)).ToList();
+                }
                 var nodes = own.Where(c => c.Field == Manifest.Cell.Object && c.target.Length > 0 && !string.IsNullOrEmpty(c.text))
                                .GroupBy(c => c.target).ToDictionary(g => g.Key, g => g.Last().text, StringComparer.Ordinal);
                 if (nodes.Count > 0 && step.actions != null)
                     edited.actions = step.actions.Select(a => a?.targets == null || !a.targets.Exists(nodes.ContainsKey) ? a : Rebound(a, nodes)).ToList();
                 copy.steps[i] = edited;
             }
+            return copy;
+        }
+
+        // A placard row with the page's words a person wrote: a copy.
+        static SheetPlan.Shape.PlanAction Worded(SheetPlan.Shape.PlanAction action, string text)
+        {
+            SheetPlan.Shape.PlanAction copy = Copy(action);
+            copy.fields = new Dictionary<string, object>(action.fields ?? new Dictionary<string, object>()) { [Manifest.Cell.Placard] = text };
             return copy;
         }
 

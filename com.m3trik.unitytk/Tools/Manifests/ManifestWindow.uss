@@ -341,7 +341,7 @@
     padding-left: 2px;
 }
 /* Its words in the edit color too: one color for every edit, a chip's edge, a cell's words, a field's. */
-.manifest-value--own .unity-base-field__input, .manifest-value--own .unity-text-element { -unity-font-style: italic; color: var(--unitytk-edit); }
+.manifest-value--own .unity-base-field__input, .manifest-value--own .unity-base-field__input .unity-text-element { -unity-font-style: italic; color: var(--unitytk-edit); }
 
 /* A line's header as a property grid: a muted label column of one width, a wrapping value column. */
 .manifest-grid { margin-top: 1px; }
