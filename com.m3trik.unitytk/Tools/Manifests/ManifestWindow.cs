@@ -1096,7 +1096,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             menu.Toggle("Options/Long Names", LongNames, on => LongNames = on,
                         "Show each object's whole path: its parents faded, its own name bold.");
             var lengths = ChipLabelLengths.ToList();
-            menu.Choice("Options/Chip Labels", lengths.Select(l => l.name).ToList(), Math.Max(0, lengths.FindIndex(l => l.length == ChipLabelLength)),
+            int labels = lengths.FindIndex(l => l.length == ChipLabelLength);
+            menu.Choice("Options/Chip Labels", lengths.Select(l => l.name).ToList(), labels >= 0 ? labels : lengths.FindIndex(l => l.name == "Medium"),
                         i => ChipLabelLength = lengths[i].length,
                         "How much of its row a chip says: Type Only, the behavior alone; Short, Medium and Long cut a quoted label at 10, 14 " +
                         "and 24 characters; Full, every word. The whole is in its tooltip.");
@@ -2313,7 +2314,8 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         // A cell's value as the line shows it now.
         static string CellValue(ManifestLines.Line line, string field)
-            => field == Manifest.Cell.Name ? line.description : field == Manifest.Cell.Description ? line.about
+            => field == Manifest.Cell.Name ? (line.IsStep && line.description == line.step ? "" : line.description)
+             : field == Manifest.Cell.Description ? line.about
              : field == Manifest.Cell.Object ? line.target : line.notes;
 
         /// <summary>

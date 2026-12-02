@@ -510,6 +510,15 @@ namespace M3trik.Unitytk.Tools.Manifests
                 sheet.tooltip = "The row as the sheet writes it.";
                 body.Add(sheet);
             }
+            if (!several && token.sheetRow?.fields != null && !string.IsNullOrEmpty(SheetWords.Of(token.behavior ?? "")?.Made))
+            {
+                // A row its step makes says the step's values it plays (the Voice row: its words, its file); what a person may set
+                // of it is its fields, below.
+                ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(token.behavior);
+                foreach (var pair in token.sheetRow.fields)
+                    if (pair.Value is string said && said.Length > 0 && (mark?.Fields == null || Array.IndexOf(mark.Fields, pair.Key) < 0))
+                        GridText(body, mark != null ? mark.FieldLabel(pair.Key) : ObjectNames.NicifyVariableName(pair.Key), said, "From the sheet: its step's own.");
+            }
             if (!several && !string.IsNullOrWhiteSpace(token.sheetRow?.notes))
             {
                 var notes = Text($"Notes: {token.sheetRow.notes}");

@@ -103,7 +103,8 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// Add a choice of one among <paramref name="options"/> on one line: its name, and a dropdown of the options (Unity's
-        /// <see cref="DropdownField"/>); a pick calls <paramref name="changed"/> and the menu stays open.
+        /// <see cref="DropdownField"/>); a pick calls <paramref name="changed"/> and leaves the menu open (it closes as any entry does,
+        /// the pointer leaving it).
         /// </summary>
         /// <param name="path">Its name; <c>Section/Name</c> lists it under the section's heading.</param>
         /// <param name="options">The options' words, in order.</param>

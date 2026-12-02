@@ -1,4 +1,5 @@
 using M3trik.Unitytk.Manifests;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using M3trik.Unitytk.Kernel;
@@ -793,6 +794,35 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             finally
             {
                 ManifestsActions.SetRowField(_task, paged.id, "", "placard", TaskKit.Fields.Placard, null);
+            }
+        }
+
+        // The review (2026-12-01): a page's words written on its placard row set the page, and its step's dwell read the
+        // sheet's words still.
+        [Test]
+        public void A_steps_dwell_reads_its_placard_rows_words()
+        {
+            var settings = ScriptableObject.CreateInstance<TaskSettings>();
+            try
+            {
+                settings.wordsPerSecond = 2f;
+                settings.minimumDwell = 1f;
+                string forty = string.Join(" ", Enumerable.Repeat("word", 40));
+                var step = new SheetPlan.Shape.PlanStep
+                {
+                    id = "S01", fields = new Dictionary<string, object> { [TaskKit.Fields.Placard] = "Two words" },
+                    actions = new List<SheetPlan.Shape.PlanAction>
+                    {
+                        new SheetPlan.Shape.PlanAction { behavior = "placard", fields = new Dictionary<string, object> { [TaskKit.Fields.Placard] = forty } },
+                    },
+                };
+                Assert.That(TaskKit.DwellOf(step, settings), Is.EqualTo(20f), "its row's forty words at two a second");
+                step.actions.Clear();
+                Assert.That(TaskKit.DwellOf(step, settings), Is.EqualTo(1f), "no row: the step's two words, at least the minimum");
+            }
+            finally
+            {
+                Object.DestroyImmediate(settings);
             }
         }
 
