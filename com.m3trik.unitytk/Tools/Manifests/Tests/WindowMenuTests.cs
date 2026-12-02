@@ -43,6 +43,29 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(root.Q(className: "window-menu__overlay"), Is.Null);
         }
 
+        // The user (2026-12-01): a choice of one in a menu takes one line, a dropdown, not a line per option.
+        [Test]
+        public void A_choice_of_one_is_a_dropdown_on_one_line_and_its_pick_is_said()
+        {
+            var host = EditorWindow.GetWindow<Host>();
+            VisualElement root = host.rootVisualElement;
+            EditorLook.Apply(root);
+            var menu = new WindowMenu();
+            int picked = -1;
+            menu.Choice("Options/Chip Labels", new[] { "Type Only", "Short", "Medium" }, 2, i => picked = i, "How much a chip says.");
+            menu.Show(root, Vector2.zero);
+            VisualElement overlay = root.Q(className: "window-menu__overlay");
+            var rows = overlay.Query(className: "window-menu__item").ToList();
+            Assert.That(rows, Has.Count.EqualTo(1), "one line");
+            DropdownField field = rows[0].Q<DropdownField>("choice");
+            Assert.That((field.value, field.choices.Count), Is.EqualTo(("Medium", 3)), "the option chosen now, among them all");
+            field.value = "Short";  // as a pick sets it
+            Assert.That(picked, Is.EqualTo(1), "its pick is said by its place");
+            Assert.That(root.Q(className: "window-menu__overlay"), Is.Not.Null, "the menu stays open");
+            menu.Close();
+            host.Close();
+        }
+
         [Test]
         public void A_search_shows_the_entries_whose_words_or_tooltip_hold_what_is_typed_under_their_headings()
         {

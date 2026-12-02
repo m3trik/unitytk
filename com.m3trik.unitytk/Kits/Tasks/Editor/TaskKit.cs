@@ -132,7 +132,9 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings), "name the task's settings (ManifestScene.Settings<TaskSettings>())");
             string voice = step.Field(Fields.Voice);
-            string said = string.IsNullOrWhiteSpace(voice) ? step.Field(Fields.Placard) : voice;
+            // The page's words are its placard row's (a person's, over the step's Placard cell), else the step's.
+            string page = step.actions?.Find(a => a != null && a.behavior == Fields.Placard)?.Field(Fields.Placard);
+            string said = string.IsNullOrWhiteSpace(voice) ? (string.IsNullOrWhiteSpace(page) ? step.Field(Fields.Placard) : page) : voice;
             int words = string.IsNullOrWhiteSpace(said) ? 0 : said.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
             return Mathf.Max(settings.minimumDwell, words / Mathf.Max(settings.wordsPerSecond, 0.1f));
         }

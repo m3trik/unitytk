@@ -123,6 +123,11 @@
     --unity-image-tint-color: var(--unitytk-text-bright);
 }
 
+/* A choice on one line: its name, then its dropdown at the right. */
+.window-menu__choice { padding-top: 1px; padding-bottom: 1px; }
+.window-menu__choice > .window-menu__text { flex-grow: 1; }
+.window-menu__dropdown { min-width: 150px; margin: 0 0 0 8px; }
+
 .window-menu__hint {
     margin: 0 0 0 18px;
     padding: 0;

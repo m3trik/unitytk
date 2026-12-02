@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -97,6 +98,33 @@ namespace M3trik.Unitytk.Tools.Manifests
                     if (e.button == 0 && _pressed) Pick();
                 });
             }
+            _entries.Add(row);
+        }
+
+        /// <summary>
+        /// Add a choice of one among <paramref name="options"/> on one line: its name, and a dropdown of the options (Unity's
+        /// <see cref="DropdownField"/>); a pick calls <paramref name="changed"/> and leaves the menu open (it closes as any entry does,
+        /// the pointer leaving it).
+        /// </summary>
+        /// <param name="path">Its name; <c>Section/Name</c> lists it under the section's heading.</param>
+        /// <param name="options">The options' words, in order.</param>
+        /// <param name="index">The option chosen now.</param>
+        /// <param name="changed">Called with the picked option's place.</param>
+        /// <param name="tooltip">What a hover says.</param>
+        public void Choice(string path, IReadOnlyList<string> options, int index, Action<int> changed, string tooltip = "")
+        {
+            VisualElement row = Row(path, tooltip, changed != null);
+            row.AddToClassList("window-menu__choice");
+            row.Add(Text(path));
+            var field = new DropdownField(options.ToList(), Mathf.Clamp(index, 0, Math.Max(0, options.Count - 1))) { name = "choice", tooltip = tooltip ?? "" };
+            field.AddToClassList("window-menu__dropdown");
+            field.SetEnabled(changed != null);
+            field.RegisterValueChangedCallback(e =>
+            {
+                int picked = options.ToList().IndexOf(e.newValue);
+                if (picked >= 0) changed?.Invoke(picked);
+            });
+            row.Add(field);
             _entries.Add(row);
         }
 

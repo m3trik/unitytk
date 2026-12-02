@@ -123,7 +123,8 @@ class _ReadingPass:
         """Each step's own rows (its ``made``: ``placard``, ``voice``, ``advance``, pythontk's
         ``ManifestActions.step_rows``) after the rows its sheet writes, each with its chip and its
         sentence: the kit builds them as any row, and the window shows each as a chip. A step's
-        ``voice`` row carries the take cues the delivery declares a copy of its narration
+        ``voice`` row carries its narration's words and file (``voice``, ``sound``) and the take cues the delivery
+        declares a copy of its narration
         (``fields["delivered"]``, :attr:`DeliveryIndex.voiced`): the step's row plays it, those are left."""
         from pythontk.core_utils.engines.shots.manifest.manifest_actions import ManifestActions
         from unitytk.sheets.sheet_plan import PlanAction
@@ -143,6 +144,10 @@ class _ReadingPass:
                     action.fields["placard"] = row["placard"]
                 if row.get("to"):
                     action.to = row["to"]
+                if word == "voice":  # its words and its file: the step's narration is its row's to show
+                    for name in ("voice", "sound"):
+                        if (plan_step.fields or {}).get(name):
+                            action.fields[name] = plan_step.fields[name]
                 delivered = (voiced or {}).get(plan_step.id)
                 if word == "voice" and delivered:
                     action.fields["delivered"] = list(delivered)

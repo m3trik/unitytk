@@ -994,6 +994,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             StepColumn();
             StatusColumn();
             Column("Section", 140, l => l.section, quiet: true);
+            NameColumn();
             DescriptionColumn();
             BehaviorsColumn();
             Column("Objects", 80, l => l.acts, quiet: true);
@@ -1094,23 +1095,17 @@ namespace M3trik.Unitytk.Tools.Manifests
                         "A behavior hidden in the table still shows its chip where it holds an edit.");
             menu.Toggle("Options/Long Names", LongNames, on => LongNames = on,
                         "Show each object's whole path: its parents faded, its own name bold.");
-            foreach (var (name, length) in ChipLabelLengths)
-            {
-                int chosen = length;
-                menu.Item($"Chip Labels/{name}", () => ChipLabelLength = chosen, on: ChipLabelLength == chosen,
-                          tooltip: length > 0 ? $"A chip's label shows its first {length} characters; the whole is in its tooltip." : "A chip's label shows whole.",
-                          hint: length > 0 ? $"{length}" : "");
-            }
-            foreach (var (label, value, tip) in new[]
-            {
-                ("Ask", SheetChanged.Ask, "Build asks whether to read the sheet again first."),
-                ("Build the Updated Sheet", SheetChanged.BuildUpdated, "Build reads the sheet again first, then builds what it says now."),
-                ("Build the Loaded Sheet", SheetChanged.BuildLoaded, "Build builds the plan as it was read; Read the Sheet Again updates it."),
-            })
-            {
-                SheetChanged choice = value;
-                menu.Item($"When the Sheet Changed/{label}", () => WhenSheetChanged = choice, on: WhenSheetChanged == choice, tooltip: tip);
-            }
+            var lengths = ChipLabelLengths.ToList();
+            int labels = lengths.FindIndex(l => l.length == ChipLabelLength);
+            menu.Choice("Options/Chip Labels", lengths.Select(l => l.name).ToList(), labels >= 0 ? labels : lengths.FindIndex(l => l.name == "Medium"),
+                        i => ChipLabelLength = lengths[i].length,
+                        "How much of its row a chip says: Type Only, the behavior alone; Short, Medium and Long cut a quoted label at 10, 14 " +
+                        "and 24 characters; Full, every word. The whole is in its tooltip.");
+            var changed = new[] { ("Ask", SheetChanged.Ask), ("Build the Updated Sheet", SheetChanged.BuildUpdated), ("Build the Loaded Sheet", SheetChanged.BuildLoaded) };
+            menu.Choice("Options/When the Sheet Changed", changed.Select(c => c.Item1).ToList(), Math.Max(0, Array.FindIndex(changed, c => c.Item2 == WhenSheetChanged)),
+                        i => WhenSheetChanged = changed[i].Item2,
+                        "What Build does when the sheet changed since its plan was read: Ask; Build the Updated Sheet (read it again first); " +
+                        "Build the Loaded Sheet (the plan as read; Read the Sheet Again updates it).");
             return menu;
         }
 
@@ -1264,11 +1259,35 @@ namespace M3trik.Unitytk.Tools.Manifests
             _tree.columns.Add(column);
         }
 
-        // The Description column: a step's name; under it each object's own name, set in, or (Long Names) its whole path
-        // read by its end: its parents faded and cut from the start where the column is narrow, its own name bold.
+        // The Description column: a step's description (its sheet's Description, or this project's own), on one line, the whole on
+        // a hover; an object's line holds none. A double-click edits it in place.
         void DescriptionColumn()
         {
-            var column = new Column { name = "description", title = "Description", width = 240, stretchable = true };
+            var column = new Column { name = "description", title = "Description", width = 260, stretchable = true };
+            column.makeCell = () =>
+            {
+                Label cell = Cell();
+                InPlace(cell, line => line.IsStep ? Manifest.Cell.Description : null);
+                return cell;
+            };
+            column.bindCell = (element, index) =>
+            {
+                ManifestLines.Line line = _tree.GetItemDataForIndex<ManifestLines.Line>(index);
+                var label = (Label)element;
+                label.userData = line;
+                label.text = line.IsStep ? line.about.Replace('\n', ' ') : "";
+                label.tooltip = line.IsStep ? ManifestLines.CellTooltip(line, Manifest.Cell.Description, line.about) : "";
+                label.EnableInClassList("manifest-cell--edited", line.CellEdited(Manifest.Cell.Description));
+            };
+            _tree.columns.Add(column);
+        }
+
+        // The Name column: a step's name (none where its sheet gives it none: its ID is the Step column's); under it each object's
+        // own name, set in, or (Long Names) its whole path read by its end: its parents faded and cut from the start where the
+        // column is narrow, its own name bold. A double-click edits it in place (an object's: the node its rows act on).
+        void NameColumn()
+        {
+            var column = new Column { name = "name", title = "Name", width = 180, stretchable = true };
             column.makeCell = () =>
             {
                 var cell = Row();
@@ -1290,14 +1309,14 @@ namespace M3trik.Unitytk.Tools.Manifests
                 parents.text = cut > 0 ? line.target.Substring(0, cut + 1) : "";
                 parents.style.display = cut > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 var own = element.Q<Label>("own");
-                own.text = line.description;
+                own.text = line.IsStep && line.description == line.step ? "" : line.description;
                 own.EnableInClassList("manifest-name__own--bold", cut > 0);
                 element.userData = line;  // what a double-click edits in place
                 string cell = line.IsStep ? Manifest.Cell.Name : Manifest.Cell.Object;
                 own.EnableInClassList("manifest-cell--edited", line.CellEdited(cell));  // a name or a node written here
                 parents.EnableInClassList("manifest-cell--edited", line.CellEdited(cell));
                 element.tooltip = line.IsStep
-                    ? string.Join("\n\n", new[] { line.CellEdited(cell) ? ManifestLines.CellTooltip(line, cell, line.description) : line.description, line.about, line.tooltip }
+                    ? string.Join("\n\n", new[] { line.CellEdited(cell) ? ManifestLines.CellTooltip(line, cell, line.description) : line.description, line.tooltip }
                                              .Where(s => !string.IsNullOrEmpty(s)).Distinct())
                     : ManifestLines.CellTooltip(line, cell, line.target.Replace("|", " > "));
                 element.EnableInClassList("manifest-cell--object", !line.IsStep);
@@ -2270,13 +2289,12 @@ namespace M3trik.Unitytk.Tools.Manifests
             string help = field == Manifest.Cell.Name ? "The step's name: its line's words and its page's heading. A change is kept here as an edit, built; the sheet is not changed."
                         : field == Manifest.Cell.Description ? "What happens in the step, for people: never built. A change is kept here as an edit; the sheet is not changed."
                         : field == Manifest.Cell.Object ? "The node its rows act on, as the sheet names it (its path where its name alone is not enough). Another, typed or the scene's selection, re-binds them: kept here as an edit, built."
-                        : field == Manifest.Cell.Placard ? "The words its page shows. A change is kept here as an edit, built into its page; the sheet is not changed."
                         : "For people, never built. A change is kept here as an edit; the sheet is not changed.";
             var row = Row();
             row.style.marginTop = 2;
             var text = new TextField(label)
             {
-                name = "cell-" + field, multiline = field == Manifest.Cell.Notes || field == Manifest.Cell.Description || field == Manifest.Cell.Placard,
+                name = "cell-" + field, multiline = field == Manifest.Cell.Notes || field == Manifest.Cell.Description,
                 isDelayed = true, value = value,
                 tooltip = edited ? ManifestLines.CellTooltip(line, field, value) : help,
             };
@@ -2296,9 +2314,9 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         // A cell's value as the line shows it now.
         static string CellValue(ManifestLines.Line line, string field)
-            => field == Manifest.Cell.Name ? line.description : field == Manifest.Cell.Description ? line.about
-             : field == Manifest.Cell.Object ? line.target
-             : field == Manifest.Cell.Placard ? (line.fields.TryGetValue(Manifest.Cell.Placard, out string page) ? page : "") : line.notes;
+            => field == Manifest.Cell.Name ? (line.IsStep && line.description == line.step ? "" : line.description)
+             : field == Manifest.Cell.Description ? line.about
+             : field == Manifest.Cell.Object ? line.target : line.notes;
 
         /// <summary>
         /// Write <paramref name="text"/> as the cell <paramref name="field"/> of <paramref name="line"/> over the sheet's, as one edit
@@ -2321,7 +2339,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             string target = field == Manifest.Cell.Object ? ManifestLines.SheetTarget(line) : line.IsStep ? "" : line.target;
             Run($"Edit the {(field == Manifest.Cell.Object ? "Object" : ObjectNames.NicifyVariableName(field))} of {(line.IsStep ? line.step : line.description)}",
                 run => ManifestsActions.SetCell(_manifest, line.step, target, field, text, run));
-            if (field == Manifest.Cell.Name || field == Manifest.Cell.Object || field == Manifest.Cell.Placard) Assess();  // built
+            if (field == Manifest.Cell.Name || field == Manifest.Cell.Object) Assess();  // built
             else Refresh();
         }
 
@@ -2335,7 +2353,9 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 if (e.button != 0 || e.clickCount != 2 || _manifest == null || !(cell.userData is ManifestLines.Line line)) return;
                 if (_cellEdit != null && cell.Contains(e.target as VisualElement)) return;  // a double-click inside the open editor: its own
-                EditInPlace(cell, line, field(line));
+                string which = field(line);
+                if (which == null) return;  // nothing of this line to edit here (an object's description)
+                EditInPlace(cell, line, which);
                 e.StopPropagation();
             });
         }
@@ -2689,12 +2709,14 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             bool notes = _tree != null && _tree.columns["notes"] is Column column && column.visible;
             string Notes(ManifestLines.Line line) => notes ? "\t" + line.notes.Replace('\n', ' ').Replace('\t', ' ') : "";
-            var text = new StringBuilder("Step\tStatus\tSection\tDescription\tBehaviors\tObjects" + (notes ? "\tNotes" : "") + "\n");
+            var text = new StringBuilder("Step\tStatus\tSection\tName\tDescription\tBehaviors\tObjects" + (notes ? "\tNotes" : "") + "\n");
             foreach (ManifestLines.Line step in _shown)
             {
-                text.Append(string.Join("\t", step.step, step.label, step.section, step.description, step.behaviors, step.acts)).Append(Notes(step)).Append('\n');
+                string name = step.description == step.step ? "" : step.description;
+                text.Append(string.Join("\t", step.step, step.label, step.section, name, step.about.Replace('\n', ' ').Replace('\t', ' '), step.behaviors, step.acts))
+                    .Append(Notes(step)).Append('\n');
                 foreach (ManifestLines.Line row in step.rows)
-                    text.Append(string.Join("\t", "", row.label, "", row.description, row.behaviors, "")).Append(Notes(row)).Append('\n');
+                    text.Append(string.Join("\t", "", row.label, "", row.description, "", row.behaviors, "")).Append(Notes(row)).Append('\n');
             }
             return text.ToString();
         }

@@ -42,7 +42,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Welcome to the cabinet service task."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -114,7 +116,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Select 'Begin' to start."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -287,7 +291,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Unlock both latches with the key."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -378,7 +384,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Now open the door."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -580,7 +588,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Remove the bolt with the wrench."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -651,7 +661,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Press the button."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -745,7 +757,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Did the lamp light?"
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -804,7 +818,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "That is not right. Try again."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],
@@ -862,7 +878,9 @@
           "text": "The step's narration plays",
           "targets": [],
           "restart": false,
-          "fields": {},
+          "fields": {
+            "voice": "Well done."
+          },
           "issues": [],
           "settings": {},
           "upstream": [],

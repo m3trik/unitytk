@@ -115,7 +115,6 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|').Append(line.description)
                    .Append('|').Append(line.about).Append('|').Append(string.Join(",", line.sheet.Keys)).Append('|')
-                   .Append(string.Join("\u001f", line.fields.Select(f => f.Key + "=" + f.Value))).Append('|')
                    .Append(_manifest.locked.Contains(line.step));
                 ManifestAssessment.Step step = _assessed?.Find(line.step);
                 if (line.IsStep && step != null) key.Append('|').Append(step.notes.Count).Append(step.parts.Count);
@@ -296,9 +295,9 @@ namespace M3trik.Unitytk.Tools.Manifests
             _detail.Add(top);
         }
 
-        // A line's header, above its components: its cells as a property grid (a label column and a value column, one order),
-        // each this stage may change a field kept as an edit, each it must not text saying why; a step's lock and issues; an
-        // object's Select.
+        // A line's header, above its components: its own cells as a property grid (a label column and a value column, one order:
+        // a step's Step, Name, Description, Locked, Notes; an object's Object, Step, Notes), each it may change a field kept as an
+        // edit; a step's issues; an object's Select. What its behaviors say (its voice, its page, where it goes) is theirs.
         void LineHeader(ManifestLines.Line line, List<ManifestLines.Line> lines)
         {
             string head = (line.IsStep ? $"{line.step}  •  {line.description}" : $"{line.description}  •  {line.step}")
@@ -322,16 +321,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 GridText(header, "Step", line.step, "The step's ID, as the sheet writes it.");
                 CellField(line, Manifest.Cell.Name, header);
                 CellField(line, Manifest.Cell.Description, header);
-                GridText(header, "Voice", Field(line, "voice"), "The sheet's narration: its sound is rendered from these words, so it is changed in the sheet (then Read the Sheet Again).");
-                if (line.tokens.Exists(t => t.behavior == Manifest.Cell.Placard && !t.off)) CellField(line, Manifest.Cell.Placard, header);
-                else GridText(header, "Placard", Field(line, Manifest.Cell.Placard), "The step shows no page here (no placard row: nothing it shows, no list up over it), so its words build nothing.");
-                GridText(header, "Sound", Field(line, "sound"), "The file the sheet's narration was rendered to, staged with the plan.");
-                foreach (var pair in line.fields)  // what else the sheet gives the step (a hint): its words
-                    if (pair.Key != "voice" && pair.Key != Manifest.Cell.Placard && pair.Key != "sound")
-                        GridText(header, ObjectNames.NicifyVariableName(pair.Key), pair.Value, "From the sheet.");
-                // Where it goes once done: each of its own rows that says (its Advance, a button's To).
-                string goes = string.Join("; ", line.tokens.Where(t => !t.off && !string.IsNullOrEmpty(t.sheetRow?.to)).Select(t => $"{t.label} → {t.sheetRow.to}"));
-                GridText(header, "Goes to", goes, "Where its rows send it once done: its Advance, a button's To (the rows' own).");
+                // Its voice, sound, page and where it goes are its behaviors' (Voice, Placard, Advance): their components say them.
                 if (_manifest != null)
                 {
                     var locked = new Toggle("Locked") { name = "locked", value = _manifest.locked.Contains(line.step), tooltip = "Locked: Build leaves the step as it is." };
@@ -351,9 +341,6 @@ namespace M3trik.Unitytk.Tools.Manifests
                 foreach (var (status, text) in ManifestLines.StepIssues(assessed)) Issue(line, header, status, text);
             _detail.Add(header);
         }
-
-        // A step's own value (its narration, its sound...) as its line carries it; empty for none.
-        static string Field(ManifestLines.Line line, string name) => line.fields.TryGetValue(name, out string value) ? value : "";
 
         // One row of the header's grid this stage does not change: its label and its words, wrapping, why on a hover. None for an
         // empty value.
@@ -522,6 +509,15 @@ namespace M3trik.Unitytk.Tools.Manifests
                 var sheet = Text(token.text);
                 sheet.tooltip = "The row as the sheet writes it.";
                 body.Add(sheet);
+            }
+            if (!several && token.sheetRow?.fields != null && !string.IsNullOrEmpty(SheetWords.Of(token.behavior ?? "")?.Made))
+            {
+                // A row its step makes says the step's values it plays (the Voice row: its words, its file); what a person may set
+                // of it is its fields, below.
+                ManifestBehaviorAttribute mark = ManifestBehaviors.Mark(token.behavior);
+                foreach (var pair in token.sheetRow.fields)
+                    if (pair.Value is string said && said.Length > 0 && (mark?.Fields == null || Array.IndexOf(mark.Fields, pair.Key) < 0))
+                        GridText(body, mark != null ? mark.FieldLabel(pair.Key) : ObjectNames.NicifyVariableName(pair.Key), said, "From the sheet: its step's own.");
             }
             if (!several && !string.IsNullOrWhiteSpace(token.sheetRow?.notes))
             {
