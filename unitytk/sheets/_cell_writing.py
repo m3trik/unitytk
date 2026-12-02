@@ -35,7 +35,7 @@ _ENDS = ("pause", "goto", "exit", "quiz")
 _FIELDS = {
     "step": "step_id", "name": "step_name", "voice": "audio", "placard": "placard_text", "audio": "audio_file",
     "action": "action", "target": "assets", "with": "with", "clip": "clip", "members": "members", "label": "label",
-    "to": "to", "settings": "settings", "notes": "description",
+    "to": "to", "settings": "settings", "description": "description", "notes": "notes",
 }
 
 
@@ -127,8 +127,9 @@ class _CellWriting:
             page = fields.get("placard", "") or next(
                 ((a.fields or {}).get("label", "") for a in step.actions if a.behavior == "placard"), ""
             )
-            head = dict(step=self.ids[step.id], name=step.name, voice=fields.get("voice", ""),
-                        placard=page, audio=self.audio.get(step.id, ""), notes="; ".join(filter(None, kept)))
+            head = dict(step=self.ids[step.id], name=step.name, description=step.description or "",
+                        voice=fields.get("voice", ""), placard=page, audio=self.audio.get(step.id, ""),
+                        notes="; ".join(filter(None, kept)))
             parts.append(head)
             parts.extend(made)  # written once every step is read: a later row may still say until when on these
         for behavior, on in shown.items():
@@ -170,8 +171,8 @@ class _CellWriting:
     def _action(self, at: int, step, action, ended: bool, shown) -> Optional[Dict[str, str]]:
         """One action's cells, or None where a cell sheet needs no row for it (or it ends a span)."""
         behavior, fields, settings = action.behavior, action.fields or {}, dict(action.settings or {})
-        # Its Notes: the old wording, which nothing reads, and the note rows beside it.
-        cells = {"notes": "; ".join(filter(None, [action.text or "", action.notes or ""])), "target": self._names(action.targets or ())}
+        # Its Notes: the note rows beside it (the old wording is its step's Description).
+        cells = {"notes": action.notes or "", "target": self._names(action.targets or ())}
         said: List[str] = []
         if action.chip:  # a row in cells, as written: written back as it is
             return self._as_written(action)

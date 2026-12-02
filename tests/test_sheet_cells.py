@@ -27,6 +27,8 @@ from unitytk.sheets import SheetPlan
 
 FOLDER = Path(__file__).resolve().parent.parent / "com.m3trik.unitytk" / "Samples~" / "Tasks"
 HEADER = "Step,Step Name,Voice,Placard,Audio,Action,Target,With,Clip,Members,Label,To,Settings,Notes"
+#: The cell format's header as the converter writes it: HEADER, a step's Description after its name.
+WRITTEN = "Step,Step Name,Description,Voice,Placard,Audio,Action,Target,With,Clip,Members,Label,To,Settings,Notes"
 
 #: The Tasks sample's task as it was written before the cell format: a sheet of sentences, its names a node's
 #: object name (the tolerant reading's).
@@ -75,7 +77,16 @@ def _as_written(row: str) -> list:
     return [cells[:5] + [""] * 9, [""] * 5 + cells[5:]]
 
 
-def _plan(*rows: str, delivery=None, mapping: str = "interactive") -> SheetPlan:
+def _made(action) -> bool:
+    """Whether *action* is a row its step makes (``placard``, ``voice``, ``advance``: the word's ``made``)."""
+    from pythontk.core_utils.engines.shots.manifest.manifest_actions import ManifestActions
+
+    return bool((ManifestActions.built_in().get(action.behavior) or {}).get("made"))
+
+
+def _plan(*rows: str, delivery=None, mapping: str = "interactive", made: bool = False) -> SheetPlan:
+    """The plan of *rows* (each as :func:`_as_written` writes it): the rows the sheet writes, and with *made* the rows each
+    step makes of its own cells and rows after them."""
     fd, path = tempfile.mkstemp(suffix=".csv")
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
@@ -84,9 +95,13 @@ def _plan(*rows: str, delivery=None, mapping: str = "interactive") -> SheetPlan:
             writer.writerows(_as_written(row))
     try:
         given = delivery if delivery is not None and not isinstance(delivery, (str, os.PathLike)) else None
-        return SheetPlan.from_sheet(path, given or str(delivery or FOLDER / "cabinet.fbx"), mapping=mapping)
+        plan = SheetPlan.from_sheet(path, given or str(delivery or FOLDER / "cabinet.fbx"), mapping=mapping)
     finally:
         os.remove(path)
+    if not made:
+        for step in plan.steps:
+            step.actions = [a for a in step.actions if not _made(a)]
+    return plan
 
 
 def _shape(action, without=()):
@@ -111,7 +126,9 @@ def _said(action, *fields):
 
 class SampleInCellsTestCase(UnityTkTestCase):
     def test_the_sample_reads_clean_to_its_committed_plan_each_row_as_written(self):
-        again = SheetPlan.from_sheet(str(FOLDER / "cabinet.csv"), str(FOLDER / "cabinet.fbx"), mapping="interactive")
+        # Read as its recipe reads it: the sample's own choice, a page on every step (the course's pages option).
+        again = SheetPlan.from_sheet(str(FOLDER / "cabinet.csv"), str(FOLDER / "cabinet.fbx"), mapping="interactive",
+                                     options={"pages": "every"})
         committed = SheetPlan.load(FOLDER / "cabinet.plan.json")
         self.assertEqual(again.issues, [])
         self.assertEqual([a.issues + a.warnings for s in again.steps for a in s.actions if a.issues or a.warnings], [])
@@ -120,15 +137,19 @@ class SampleInCellsTestCase(UnityTkTestCase):
         self.assertEqual([s.id for s in again.steps], ["IN_01", "IN_02", "A01", "A02", "B01", "B02", "B03", "B03A", "B04"])
         steps = {s.id: s for s in again.steps}
         # Each row its block, in the order the sheet writes it: what stands at its step's start is its block's to say.
-        self.assertEqual([a.behavior for a in steps["A01"].actions],
+        self.assertEqual([a.behavior for a in steps["A01"].actions if not _made(a)],
                          ["travel", "highlight", "point", "grab", "use", "use", "return"])
         travel = steps["A01"].actions[0]
         self.assertEqual((_leaf(travel.fields["where"]), travel.settings, [_leaf(t) for t in travel.targets]),
                          ("VIEW_FRONT", {"where": "VIEW_FRONT"}, ["CABINET"]), "its where bound to its node, its Settings as written")
         play = next(a for a in steps["B01"].actions if a.behavior == "play")
         self.assertEqual((play.settings, [_leaf(m) for m in play.fields["members"]]), ({"after": "B01_1"}, ["LID_GRP"]))
-        self.assertEqual([a.chip for a in steps["B03"].actions], ["Button 'YES' \u2192 B04", "Button 'NO' \u2192 B03A"])
-        self.assertEqual(steps["IN_01"].notes, "The cabinet stands in front of you with its tools on the table.")
+        # Then the rows its step makes of its own cells and rows (revision 7): a step offering a choice shows a page, and waits.
+        self.assertEqual([a.chip for a in steps["B03"].actions], ["Button 'YES' \u2192 B04", "Button 'NO' \u2192 B03A", "Placard", "Voice"])
+        self.assertEqual([a.behavior for a in steps["A01"].actions if _made(a)], ["placard", "voice", "advance"],
+                         "a page on every step; a step offering no choice goes on")
+        self.assertEqual((steps["IN_01"].description, steps["IN_01"].notes),
+                         ("The cabinet stands in front of you with its tools on the table.", ""), "its Description, no Notes")
 
     def test_rows_stand_where_the_sheet_writes_them_and_a_chained_take_says_which_by_its_after(self):
         plan = _plan(
@@ -161,7 +182,8 @@ class ConvertedToCellsTestCase(UnityTkTestCase):
             handle.write("\n".join(SENTENCES) + "\n")
         result, rows, out = self._converted(sheet, str(FOLDER / "cabinet.fbx"))
         self.assertEqual(result["left"], [], "nothing for a person to decide")
-        self.assertEqual(rows[0], HEADER.split(","))
+        self.assertEqual(rows[0], WRITTEN.split(","))
+        rows = [r[:2] + r[3:] for r in rows]  # its Description aside, the columns as HEADER's
         self.assertEqual([r for r in rows[1:] if r[0] and any(r[5:11])], [], "a step's row holds no action")
         # A step the old format numbered with a dot is spelled as every tool spells it, and its jumps with it.
         self.assertIn("B03A", [r[0] for r in rows])
@@ -169,7 +191,8 @@ class ConvertedToCellsTestCase(UnityTkTestCase):
         # What a sentence said by its place, the cells say: the take a lid's plays after; a note beside what the step does
         # anyway (it goes on) is its step's Notes, never lost.
         named = {r[0]: r for r in rows if r[0]}
-        self.assertEqual(named["IN_01"][13], "The cabinet stands in front of you with its tools on the table.")
+        self.assertEqual(named["IN_01"][13], "The cabinet stands in front of you with its tools on the table.",
+                         "a note row beside what the step does anyway: its step's Notes")
         self.assertIn(("play", "after=B01_1"), [(r[5], r[12]) for r in rows])
 
         def by_step(table):
@@ -184,7 +207,7 @@ class ConvertedToCellsTestCase(UnityTkTestCase):
             return out
 
         with open(FOLDER / "cabinet.csv", encoding="utf-8", newline="") as handle:
-            sample = list(csv.reader(handle))
+            sample = [r[:2] + r[3:] for r in csv.reader(handle)]
         self.assertEqual(by_step(rows), by_step(sample), "the converted sheet is the sample's, row for row")
         cells = SheetPlan.from_sheet(out, str(FOLDER / "cabinet.fbx"), mapping="interactive")
         self.assertEqual(cells.issues, [])
@@ -201,6 +224,9 @@ class ConvertedToCellsTestCase(UnityTkTestCase):
                 "A02,Go on,PiP screen fades away,,,,,,Good.,\n"
             )
         result, rows, _ = self._converted(sheet, str(FOLDER / "cabinet.fbx"))
+        self.assertEqual(rows[1][:3], ["A01", "Look", "PiP screen shows the door The button turns on Wave at the cabinet"],
+                         "the old Step Contents: its Description")
+        rows = [r[:2] + r[3:] for r in rows]  # its Description aside, the columns as HEADER's
         by_action = {r[5]: r for r in rows[1:] if r[5]}
         self.assertEqual(by_action["picture"][12], "until=A02", "the picture's own row says until when")
         self.assertEqual([r[5] for r in rows[1:] if r[5]], ["picture", "highlight"], "the hide row is no row")
@@ -256,7 +282,7 @@ class WordsTestCase(UnityTkTestCase):
         self.assertEqual([_said(a, "with", "where") for a in actions], [
             ("use", "Use A01_1 hold", {"trigger": "hold"}, "", ""),  # its chip says the take it plays
             ("use", "Use A01_2 near", {"trigger": "near"}, "KEY_GRP", ""),
-            ("travel", "Travel ring", {"where": "VIEW_FRONT", "ring": "step"}, "", "VIEW_FRONT"),
+            ("travel", "Travel ring VIEW_FRONT", {"where": "VIEW_FRONT", "ring": "step"}, "", "VIEW_FRONT"),
             ("picture", "Picture", {"until": "A02"}, "", ""),
             ("set", "Set", {"state": "amber"}, "", ""),
         ])
@@ -303,7 +329,7 @@ class WordsTestCase(UnityTkTestCase):
         self.assertEqual((actions[2].settings, actions[2].warnings), ({"style": "steady"}, []))
         # A picture's own camera, named as where it is taken from, is handed on as a node (2026-11-26: it was a named gap).
         (shown,) = self._one("A01,Open,Open it.,,,picture,DOOR_GRP,,,,,,where=VIEW_FRONT,")
-        self.assertEqual((_leaf(shown.fields.get("where")), shown.chip, shown.warnings, shown.issues), ("VIEW_FRONT", "Picture camera", [], []))
+        self.assertEqual((_leaf(shown.fields.get("where")), shown.chip, shown.warnings, shown.issues), ("VIEW_FRONT", "Picture VIEW_FRONT", [], []))
 
     def test_a_name_two_nodes_share_is_told_apart_by_the_end_of_its_path(self):
         # The real task (2026-11-26): the installed solenoid's lights group shares its name with the spare's, and only

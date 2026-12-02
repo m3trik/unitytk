@@ -45,12 +45,12 @@ namespace M3trik.Unitytk.Kits.Tasks
         // does not move it), on while step runs: a target later steps use again plays their clips then.
         // How it plays (a click, held, a timed press; played back as let go) is the object's settings' (own).
         internal static void Trigger(GameObject node, string clip, SheetPlan.Shape.PlanStep step, ManifestScene scene,
-                                     GameObject tool, UseTrigger how, TaskSettings own, OpContext ctx)
+                                     GameObject tool, UseTrigger how, TaskSettings own, OpContext ctx, string after = null)
         {
             bool held = how == UseTrigger.HoldToPlay;
             ClipTrigger trigger = Interactions.AddClipTrigger(node, scene.Root, clip, tool, held,
                                                               pressSeconds: how == UseTrigger.TimedPress ? own.hold : 0f,
-                                                              reverseOnRelease: held && own.releaseRewinds, ctx: ctx);
+                                                              reverseOnRelease: held && own.releaseRewinds, ctx: ctx, after: after);
             if (tool != null) Spots.Work(scene, step, node, clip, tool, trigger, ctx);
             scene.EnableDuring(step.id, node, trigger, ctx);
         }

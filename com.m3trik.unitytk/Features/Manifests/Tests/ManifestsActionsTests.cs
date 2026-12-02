@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         const string PlanPath = "Assets/ManifestsActionsTests.plan.json";
 
         const string Json =
-            "{\"version\": 4, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+            "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
             "{\"id\": \"S01\", \"name\": \"One\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_part\", \"text\": \"Part B\", \"targets\": [\"B\"], \"fields\": {\"value\": \"trigger\"}}]}," +
@@ -64,6 +64,45 @@ namespace M3trik.Unitytk.Manifests.Tests
         }
 
         BoxCollider Part(string name) => _root.transform.Find(name).GetComponent<BoxCollider>();
+
+        // The maintainer (2026-11-30), adopting a Fable run's proposal, "a row has a key": an edit was kept by its row's place
+        // among its step's rows, so a row written above it in the sheet moved a button's edit onto its neighbor. It is kept by
+        // the row's key (a button's label), wherever the sheet moves the row.
+        [Test]
+        public void An_edit_stays_on_its_row_where_the_sheet_writes_a_row_above_it()
+        {
+            static string Plan(params string[] labels) =>
+                "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\"}, \"steps\": [{\"id\": \"S01\", \"name\": \"Ask\", \"actions\": [" +
+                string.Join(",", labels.Select(l => "{\"behavior\": \"button\", \"text\": \"" + l + "\", \"fields\": {\"label\": \"" + l + "\", \"to\": \"next\"}}")) +
+                "]}]}";
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            var before = new TextAsset(Plan("Yes", "No"));
+            var after = new TextAsset(Plan("Maybe", "Yes", "No"));
+            try
+            {
+                manifest.plan = before;
+                Assert.That(ManifestsActions.KeyOf(ManifestsActions.Plan(manifest, out _).steps[0].actions[1]), Is.EqualTo("no"), "a button's key is its label");
+                Assert.That(ManifestsActions.SetAssigned(manifest, "S01", "", "button", false, row: 1), "the No button left out");
+                Assert.That(manifest.edits.Single().key, Is.EqualTo("no"), "kept by its key");
+                manifest.plan = after;  // a Maybe written above: No is now the third
+                Assert.That(manifest.EditOf("S01", "", "button", 2), Is.Not.Null, "the edit stays on No");
+                Assert.That(manifest.EditOf("S01", "", "button", 1), Is.Null, "and never moves onto Yes, now where No was");
+
+                // Its own values too, as a build reads them (the review, 2026-12-01: matched by place there, a neighbor took them).
+                manifest.plan = before;
+                manifest.tunes.Add(new Manifest.Tune { step = "S01", target = "", behavior = "button", row = 1, key = "no",
+                                                       values = { new Manifest.Value { name = "reply", value = "Sure?" } } });
+                manifest.plan = after;
+                Assert.That(ManifestValues.Over(manifest, "S01", "", 2, null, behavior: "button").Select(v => v.value), Has.Member("Sure?"), "No's, at its new place");
+                Assert.That(ManifestValues.Over(manifest, "S01", "", 1, null, behavior: "button").Select(v => v.value), Has.No.Member("Sure?"), "never Yes's");
+            }
+            finally
+            {
+                Object.DestroyImmediate(before);
+                Object.DestroyImmediate(after);
+                Object.DestroyImmediate(manifest);
+            }
+        }
 
         [Test]
         public void An_assessment_says_where_each_row_stands_and_changes_nothing()
@@ -364,7 +403,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         {
             // A marker shown then hidden in one step: one behavior, two rows on one line; an edit or a value is one row's.
             const string twice =
-                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"trigger\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -395,7 +434,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void Given_back_for_every_row_a_behavior_taken_away_from_one_row_comes_back()
         {
             const string twice =
-                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"two\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -894,7 +933,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 var none = new OpContext();
                 Assert.That(ManifestsActions.ReadAgain(manifest, none), Is.False);
                 Assert.That(none.Issues.Single().code, Is.EqualTo(ManifestsActions.ReadCode));
-                Assert.That(none.Issues.Single().message, Does.Contain("Setup"));
+                Assert.That(none.Issues.Single().message, Does.Contain("Settings"), "where its Sheet is set (Setup's, until 2026-11-30; the Task line's, until 2026-12-01)");
 
                 // One that does: a dry run plans the read, and runs nothing.
                 string settings = Path.Combine(folder, "test.json");
@@ -1214,7 +1253,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 return scene.Source("S01");
             }
             string row(string extra) =>
-                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
                 extra + "}]}]}";
             string plain = Source(row(""));
             Assert.That(Source(row(", \"to\": \"S02\"")), Is.Not.EqualTo(plain), "the step it goes to");
@@ -1228,7 +1267,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void An_assessment_finds_only_the_fields_a_behavior_says_name_nodes_or_takes()
         {
             const string rows =
-                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Its tool is a word\", \"targets\": [\"A\"], \"fields\": {\"tool\": \"no node\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Its anchor is a node\", \"targets\": [\"A\"], \"fields\": {\"anchor\": \"NOPE\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"It plays a take\", \"targets\": [\"A\"], \"clip\": \"Z99\"}]}]}";
@@ -1243,7 +1282,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void A_setting_no_field_of_its_kit_holds_is_said_and_never_shares_a_name_with_a_rows_field()
         {
             const string rows =
-                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"], \"settings\": {\"sise\": 2}}]}]}";
             var build = new OpContext();
             ManifestAssessment built = ManifestsActions.Build(SheetPlan.Read(rows, "test", out _), _scene, build);

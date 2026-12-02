@@ -234,6 +234,40 @@ namespace M3trik.Unitytk.Interaction.Tests
             Assert.That(hand.Holds(tool), "a clip that does not return it gives it back to the hand, as before");
         }
 
+        // The user (2026-12-01): the keys opened the lower lock first, and went to the table with the upper lock still to do (the
+        // sheet's last use sent them home). Every use returns it; the last of them to end, in whatever order, sends it home.
+        [Test]
+        public void A_tool_goes_home_as_the_last_of_its_uses_ends_in_whatever_order_they_are_done()
+        {
+            var hand = new GameObject("hand").AddComponent<Hand>();
+            hand.transform.SetParent(_root.transform);
+            var tool = Child("TOOL").gameObject.AddComponent<Holdable>();
+            tool.transform.localPosition = new Vector3(0f, 5f, 0f);
+            tool.CaptureHome();
+            tool.enabled = false;
+            ClipTrigger Use(string clip, string target)
+            {
+                Transform at = Child(target);
+                at.gameObject.AddComponent<Target>().requires = tool;
+                ClipTrigger trigger = at.gameObject.AddComponent<ClipTrigger>();
+                (trigger.player, trigger.clip) = (_player, clip);
+                _player.Find(clip).returns.Add(tool);
+                return trigger;
+            }
+            ClipTrigger upper = Use("Open", "UPPER"), lower = Use("Lift", "LOWER");
+
+            hand.Take(tool);
+            _player.Play("Lift", tool, _door);  // the sheet's second use, done first
+            _player.Advance(5f);
+            lower.Finished("Lift");  // what its listener hears, enabled (Edit Mode calls no OnEnable)
+            Assert.That(hand.Holds(tool), "the upper lock still to do: back to the hand");
+            Assert.That((upper.AwaitsUse(tool), lower.AwaitsUse(tool)), Is.EqualTo((true, false)));
+
+            _player.Play("Open", tool, _door);
+            _player.Advance(5f);
+            Assert.That(hand.Holds(tool), Is.False, "the last of its uses done: home");
+        }
+
         // A lent holdable switched off never moved on (its LateUpdate is a frame's own), so the clip waited at its first
         // pose for good, and its end, which a step waits on, never came.
         [Test]

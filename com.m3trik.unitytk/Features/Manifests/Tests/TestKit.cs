@@ -74,5 +74,8 @@ namespace M3trik.Unitytk.Manifests.Tests
         public int Revert(Manifest manifest, ManifestScene scene, UnityEngine.Component part, OpContext ctx) => 0;
 
         public int PlaceAgain(Manifest manifest, ManifestScene scene, UnityEngine.Component part, OpContext ctx) => 0;
+
+        /// <inheritdoc/>
+        public int Accept(Manifest manifest, ManifestScene scene, UnityEngine.Component part, OpContext ctx) => 0;
     }
 }

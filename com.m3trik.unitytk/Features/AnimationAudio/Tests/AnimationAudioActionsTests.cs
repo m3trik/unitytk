@@ -199,14 +199,15 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
         // -- Leave ------------------------------------------------------------------------
 
         [Test]
-        public void A_sound_played_elsewhere_is_left_out_under_any_name_its_delivery_gives_its_bytes()
+        public void A_sound_played_elsewhere_is_left_out_under_any_name_the_delivery_declares_for_its_copy()
         {
             // User 2026-11-27: the narration echoed. A delivery copies a step's line into its media under the name its take
-            // gives it (a01_grabthekeys.wav) while the task plays the staged file (grab_the_keys_<hash>.wav): left out by
-            // name alone, the copy played over the step's own line.
+            // gives it (a01_grabthekeys.wav) while the task plays the staged file (grab_the_keys_<hash>.wav). User 2026-12-01:
+            // B12 echoed again, its line reworded since it was keyed (another name, other bytes). The delivery declares its
+            // copy; the plan carries the name (a voice row's delivered), and that is left.
             AssetDatabase.CreateFolder("Assets", "UnitytkAnimationAudioActionsTests");
             Wav.Write(Folder + "/grab_the_keys_0a1b.wav", 1f);
-            File.Copy(Folder + "/grab_the_keys_0a1b.wav", Folder + "/a01_grabthekeys.wav");
+            Wav.Write(Folder + "/a01_grabthekeys.wav", 0.7f);  // the line as first worded: other bytes
             Wav.Write(Folder + "/door.wav", 0.5f);
             foreach (string name in new[] { "grab_the_keys_0a1b", "a01_grabthekeys", "door" })
                 AssetDatabase.ImportAsset($"{Folder}/{name}.wav", ImportAssetOptions.ForceSynchronousImport);
@@ -221,13 +222,17 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             var player = delivery.GetComponent<AnimationAudioPlayer>();
             AudioClip[] line = { Sound("grab_the_keys_0a1b") };
 
+            string[] declared = { "A01_GrabTheKeys" };  // as the delivery declares it: case is no matter
+
             var dry = new OpContext(dryRun: true);
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, dry), Is.True);
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, declared, dry), Is.True);
             Assert.That(player.leave, Is.Empty, "a dry run changes nothing");
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, new OpContext()), Is.True);
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, declared, new OpContext()), Is.True);
             Assert.That(player.leave, Is.EqualTo(new[] { "a01_grabthekeys", "grab_the_keys_0a1b" }),
-                        "the delivery's copy by its bytes, the line by its name; the door's own sound still plays");
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, new OpContext(dryRun: true)), Is.False, "a second run plans nothing");
+                        "the delivery's declared copy, the line by its name; the door's own sound still plays");
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, declared, new OpContext(dryRun: true)), Is.False, "a second run plans nothing");
+            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, null, new OpContext()), Is.True);
+            Assert.That(player.leave, Is.EqualTo(new[] { "grab_the_keys_0a1b" }), "nothing declared: the copy plays as delivered");
         }
 
         // -- AddPlayer --------------------------------------------------------------------

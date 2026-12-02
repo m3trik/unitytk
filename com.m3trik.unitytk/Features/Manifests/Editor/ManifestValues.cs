@@ -171,10 +171,22 @@ namespace M3trik.Unitytk.Manifests
                     values.Add(new Manifest.Value { name = pair.Key, value = System.Convert.ToString(pair.Value, Invariant) });
             if (manifest == null) return values;
             IEnumerable<Manifest.Tune> tunes = planned == null ? manifest.tunes : manifest.tunes.Concat(planned);
-            foreach (int row in place >= 0 ? new[] { -1, place } : new[] { -1 })
+            // One chain: the row's own values (kept under an empty target) reach each of its objects, under the object's own. Of one
+            // behavior alone: the step's own rows of other behaviors are kept under an empty target too.
+            string[] levels = string.IsNullOrEmpty(target) || behavior == null ? new[] { target ?? "" } : new[] { "", target };
+            // A row's own values are kept by its key (Manifest.Is), so a row the sheet writes above it never takes them; its
+            // values for every row of it on the object (row -1) are any row's.
+            foreach (string at in levels)
+            {
                 foreach (Manifest.Tune tune in tunes)
-                    if (tune != null && tune.step == (step ?? "") && tune.target == (target ?? "") && tune.row == row && (behavior == null || ManifestBehaviors.Same(tune.behavior, behavior)))
+                    if (tune != null && tune.step == (step ?? "") && tune.target == at && tune.row == -1 && (behavior == null || ManifestBehaviors.Same(tune.behavior, behavior)))
                         values.AddRange(tune.values);
+                if (place < 0) continue;
+                foreach (Manifest.Tune tune in tunes)
+                    if (tune != null && tune.row >= 0 && tune.step == (step ?? "") && tune.target == at
+                        && (behavior == null ? tune.row == place : manifest.Is(tune, step ?? "", at, behavior, place)))
+                        values.AddRange(tune.values);
+            }
             return values;
         }
 

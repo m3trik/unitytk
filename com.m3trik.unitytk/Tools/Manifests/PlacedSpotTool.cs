@@ -27,7 +27,25 @@ namespace M3trik.Unitytk.Tools.Manifests
                          .Hint("Off, another tool or another selection keeps the move; Ctrl+Z undoes a drag.")));
 
         /// <inheritdoc/>
-        public override void OnActivated() => Stage(target as PlacedSpot);
+        public override void OnActivated()
+        {
+            Stage(target as PlacedSpot);
+            if (!EditorApplication.isPlayingOrWillChangePlaymode) ShowSceneView(target as PlacedSpot);  // never over a Game view it plays in
+        }
+
+        // The Scene view brought forward (a tab behind the Game view, or one opened where none is), saying what is on, and turned
+        // to the spot where it is out of sight: the handle works there alone, and a person looking at the Game view saw nothing.
+        internal static void ShowSceneView(PlacedSpot spot)
+        {
+            if (spot == null) return;
+            SceneView view = SceneView.lastActiveSceneView;
+            if (view == null) view = EditorWindow.GetWindow<SceneView>();
+            view.ShowTab();
+            view.Focus();
+            Vector3 seen = view.camera == null ? new Vector3(0.5f, 0.5f, 1f) : view.camera.WorldToViewportPoint(spot.transform.position);
+            if (seen.z <= 0f || seen.x < 0f || seen.x > 1f || seen.y < 0f || seen.y > 1f) view.LookAt(spot.transform.position);
+            view.ShowNotification(new GUIContent($"Edit in Scene: {spot.name}\nMove it with the handle."), 2.0);
+        }
 
         /// <inheritdoc/>
         public override void OnWillBeDeactivated()

@@ -17,6 +17,7 @@
   "cell_columns": [
     "Step",
     "Step Name",
+    "Description",
     "Voice",
     "Audio",
     "Action",

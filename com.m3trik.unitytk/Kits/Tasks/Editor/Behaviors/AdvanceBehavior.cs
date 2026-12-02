@@ -15,8 +15,14 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// </summary>
     [TaskBehavior("advance", NamesObjects = false, GoesOn = true,
                       About = "The step goes on by itself once done and heard or read: every step that offers no choice does; turned off, it waits.")]
-    internal sealed class AdvanceBehavior : IManifestBehavior
+    internal sealed class AdvanceBehavior : IManifestBehavior, IManifestBlock
     {
+        /// <inheritdoc/>
+        public IEnumerable<ManifestRow> Expand(SheetPlan.Shape.PlanAction row, SheetPlan.Shape.PlanStep step, SheetPlan.Shape.Payload plan)
+        {
+            yield return new ManifestRow(step.id, Blocks.Kit(row, ""));  // a row its step makes: built as its reader wrote it
+        }
+
         /// <inheritdoc/>
         public IEnumerable<string> Check(SheetPlan.Shape.PlanAction action, ManifestScene scene)
         {

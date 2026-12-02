@@ -118,6 +118,36 @@ class _ReadingPass:
             clip_of,
         )
 
+    @staticmethod
+    def _add_made(plan_steps, steps, actions, voiced=None) -> None:
+        """Each step's own rows (its ``made``: ``placard``, ``voice``, ``advance``, pythontk's
+        ``ManifestActions.step_rows``) after the rows its sheet writes, each with its chip and its
+        sentence: the kit builds them as any row, and the window shows each as a chip. A step's
+        ``voice`` row carries the take cues the delivery declares a copy of its narration
+        (``fields["delivered"]``, :attr:`DeliveryIndex.voiced`): the step's row plays it, those are left."""
+        from pythontk.core_utils.engines.shots.manifest.manifest_actions import ManifestActions
+        from unitytk.sheets.sheet_plan import PlanAction
+
+        for plan_step, step in zip(plan_steps, steps):
+            for row in getattr(step, "made", None) or ():
+                word = row["word"]
+                declared = actions.get(word) or {}
+                cells = {"to": row["to"]} if row.get("to") else {}
+                action = PlanAction(
+                    behavior=word,
+                    chip=ManifestActions.chip(word, declared, {}, cells),
+                    text=ManifestActions.sentence(dict(row, **cells), actions),
+                    settings={},
+                )
+                if row.get("placard"):
+                    action.fields["placard"] = row["placard"]
+                if row.get("to"):
+                    action.to = row["to"]
+                delivered = (voiced or {}).get(plan_step.id)
+                if word == "voice" and delivered:
+                    action.fields["delivered"] = list(delivered)
+                plan_step.actions.append(action)
+
     def _bind(
         self, phrase: str, clause: Clause, row_of, context
     ) -> Tuple[List[str], List]:
@@ -176,6 +206,7 @@ class _ReadingPass:
         return PlanStep(
             id=step.step_id,
             name=columns.get("step_name", "") or step.name,
+            description=getattr(step, "description", "") or "",
             section=step.section,
             section_title=step.section_title,
             fields=self._step_fields(step),
@@ -611,6 +642,7 @@ class _SheetPlanInternal:
             {ptk.StrUtils.to_legal_name(r.upper()) for r in retired},
         )
         plan_steps = [reader.step(step) for step in steps]
+        _ReadingPass._add_made(plan_steps, steps, ((template or {}).get("columns") or {}).get("actions") or {}, index.voiced)
         plan_issues = list(index.issues) + [
             f"no step plays the take {t}: play it from its row, or have the artist remove it"
             for t in index.takes

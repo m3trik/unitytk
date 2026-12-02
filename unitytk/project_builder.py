@@ -322,17 +322,23 @@ class ProjectBuilder(_ProjectBuilderInternal):
         return (base / version / pipeline / (f"{cls.NAME}-{key}" if key else cls.NAME)).resolve()
 
     @classmethod
-    def linked(cls, manifest: Dict[str, Any], package: Path) -> Dict[str, Any]:
+    def linked(cls, manifest: Dict[str, Any], package: Path, tests: bool = True) -> Dict[str, Any]:
         """*manifest*, copied, naming *package* (``file:``) under
-        :attr:`PACKAGE` and in ``testables``, with :attr:`DOOR_PACKAGES`."""
+        :attr:`PACKAGE`, with :attr:`DOOR_PACKAGES`, and in ``testables``
+        where *tests* (else taken out of it: an empty list goes)."""
         out = json.loads(json.dumps(manifest))
         deps = out.setdefault("dependencies", {})
         deps[cls.PACKAGE] = cls.package_line(package)
         for name, version in cls.DOOR_PACKAGES.items():
             deps.setdefault(name, version)
         testables = out.setdefault("testables", [])
-        if cls.PACKAGE not in testables:
+        if tests and cls.PACKAGE not in testables:
             testables.append(cls.PACKAGE)
+        elif not tests:
+            while cls.PACKAGE in testables:
+                testables.remove(cls.PACKAGE)
+            if not testables:
+                del out["testables"]
         return out
 
     @classmethod
@@ -345,6 +351,7 @@ class ProjectBuilder(_ProjectBuilderInternal):
         replacements: Optional[Dict[str, Any]] = None,
         muted: Optional[bool] = None,
         tuned: Optional[bool] = None,
+        tests: bool = True,
     ) -> str:
         """Build the owned project for *editor* (the newest when ``None``) and
         *pipeline*, or refresh it: made once by Unity's CLI from the editor's
@@ -372,6 +379,11 @@ class ProjectBuilder(_ProjectBuilderInternal):
                 keep the template's settings either way: what a delivery needs
                 of them, the package's own checks name (``LightmapsActions
                 .Validate``), as they do in a person's project.
+            tests: List the package under ``testables``, so its tests compile
+                and run there (the owned project's and the end-to-end suite's);
+                ``False`` takes it out: a person's play project, whose
+                behavior menus would otherwise offer the tests' own behaviors
+                beside the kit's.
 
         Returns:
             The project's folder.
@@ -420,7 +432,7 @@ class ProjectBuilder(_ProjectBuilderInternal):
                 cls._make(folder, version, pipeline, action, ctx)
             cls.refuse_open(str(folder), cls.RELEASE_WAIT)
             current = cls.manifest(folder)
-            wanted = cls.linked(current, package)
+            wanted = cls.linked(current, package, tests)
             if wanted != current and (
                 ctx is None or ctx.should_write(cls.manifest_path(str(folder)), "link this checkout's package")
             ):

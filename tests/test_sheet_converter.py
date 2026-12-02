@@ -49,7 +49,7 @@ class SheetConverterTestCase(UnityTkTestCase):
         row = next(
             r
             for r in self.rows
-            if len(r) > 2 and r[self.head.index("Step Contents")] == text
+            if len(r) > 2 and r[self.head.index("Description")] == text
         )
         return dict(zip(self.head, row))
 
@@ -62,7 +62,7 @@ class SheetConverterTestCase(UnityTkTestCase):
             [
                 "Step",
                 "Step Name",
-                "Step Contents",
+                "Description",
                 "Asset Names",
                 "Action",
                 "Animation Clip Names",
@@ -177,7 +177,7 @@ class SheetConverterTestCase(UnityTkTestCase):
             [
                 "Step",
                 "Step Name",
-                "Step Contents",
+                "Description",
                 "Asset Names",
                 "Animation Clip Names",
                 "Voice Support",
@@ -275,7 +275,9 @@ class ConvertedSpansTestCase(UnityTkTestCase):
         shown = [(r["Action"], r["Settings"]) for r in made if r["Action"] in ("picture", "list")]
         self.assertEqual(shown, [("picture", "until=A02"), ("list", "until=A03"), ("picture", "until=A03"), ("picture", "")],
                          "replaced as the next shows, taken away by a row: said; to the end: left")
-        self.assertEqual(made[0]["Notes"], "PiP screen shows the door; film the real door", "a note row's words: Notes")
+        self.assertEqual(made[0]["Notes"], "film the real door", "a note row's words: Notes")
+        a01 = dict(zip(head, next(r for r in rows if r[0] == "A01")))
+        self.assertTrue(a01["Description"].startswith("PiP screen shows the door"), "the old Step Contents: its Description")
         self.assertNotIn("note", [r["Action"] for r in made])
         self.assertIn(("A04", "it stayed on show to the task's end, and a picture now goes as its step ends: say until when "
                               "(Settings until=<a step's ID>), or leave it so"),
@@ -342,20 +344,26 @@ class CellColumnsTestCase(UnityTkTestCase):
         with open(sheet, "w", encoding="utf-8", newline="") as fh:
             fh.write("\n".join([
                 header,
-                "A01,Open,Open it.,,,,,,,,,,,",
+                "A01,Open,Open it.,,,,,,,,,,,The unit faces the user.",
                 ",,,,,teleport,CABINET,,,,,,where=VIEW_FRONT,",
                 ",,,,,take,KEY_GRP,,,,,,,",
                 ",,,,,note,,,,,,,,Film the real key.",
                 ",,,,,use,LATCH_GRP,KEY_GRP,A01,,,,,",
+                "A02,Close,Close it.,,,,,,,,,,,",
+                ",,,,,note,,,,,,,,Only a note.",
             ]) + "\n")
-        fbx = write_delivery(os.path.join(folder, "task.fbx"), takes=["A01"])
-        result = SheetConverter.convert(sheet, fbx, out, mapping="interactive")
+        result = SheetConverter.convert(sheet, "", out, mapping="interactive")  # in cells: no delivery is read
         with open(out, encoding="utf-8", newline="") as fh:
             rows = list(csv.reader(fh))
-        self.assertEqual(rows[0], header.split(","))
-        self.assertEqual([(r[5], r[6], r[13]) for r in rows[1:] if r[5]],
+        written = header.split(",")
+        self.assertEqual(rows[0], written[:2] + ["Description"] + written[2:], "a Description column, after Step Name")
+        self.assertEqual((rows[1][2], rows[1][14]), ("The unit faces the user.", ""), "a step row's Notes: its Description")
+        a02 = next(r for r in rows if r[0] == "A02")
+        self.assertEqual((a02[2], a02[14]), ("", "Only a note."), "a note row folds into Notes, never the Description (the review)")
+        self.assertEqual([(r[6], r[7], r[14]) for r in rows[1:] if r[6]],
                          [("travel", "CABINET", ""), ("grab", "KEY_GRP", "Film the real key."), ("use", "LATCH_GRP", "")],
                          "each old word renamed, the note row's words the Notes of the row above it")
         self.assertEqual([(i["row"], i["why"]) for i in result["left"]],
-                         [(3, "'teleport' is now 'travel'"), (4, "'take' is now 'grab'"), (5, "'note' is now a note: its words are Notes")])
-        self.assertEqual((result["steps"], result["moved"]), (1, 0))
+                         [(3, "'teleport' is now 'travel'"), (4, "'take' is now 'grab'"), (5, "'note' is now a note: its words are Notes"),
+                          (8, "'note' is now a note: its words are Notes")])
+        self.assertEqual((result["steps"], result["moved"]), (2, 0))

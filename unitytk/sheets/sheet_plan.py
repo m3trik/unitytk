@@ -270,6 +270,14 @@ class PlanStep(SchemaSpec):
         example="A01",
     )
     name: str = _field(help="The step's name.", example="Open the door", default="")
+    description: str = _field(
+        help=(
+            "The step's description, as the Shot Manifest's shot has it: its Description cells, else its "
+            "rows said back. For people, never read or built."
+        ),
+        example="The user unlocks both latches and opens the door.",
+        default="",
+    )
     section: str = _field(help="The section the step sits in.", example="A", default="")
     section_title: str = _field(
         help="The section's title.", example="Access", default=""
@@ -322,11 +330,12 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
     TYPED = True
 
     #: The plan's schema version: the one this writes and the kit reads. 4: a row in cells is
-    #: carried as written, its block and its chip (revision 5 of the build sheet).
-    VERSION: ClassVar[int] = 4
+    #: carried as written, its block and its chip (revision 5 of the build sheet). 5: each step
+    #: carries the rows it makes of its own cells and rows (``placard``, ``voice``, ``advance``).
+    VERSION: ClassVar[int] = 5
 
     version: int = _field(
-        help="The plan's schema version (SheetPlan.VERSION): 4.",
+        help="The plan's schema version (SheetPlan.VERSION): 5.",
         required=True,
         example=2,
     )

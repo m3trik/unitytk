@@ -1,5 +1,6 @@
 using System.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -72,6 +73,92 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             menu.Find("");
             Assert.That(menu.Showing().Count, Is.EqualTo(3));
             menu.Close();
+        }
+
+        // The user (2026-11-30): "pressing the + button to add a behavior, automatically checks the 'test tick' checkbox on the
+        // menu that pops up each time". It opens on a press; with no room below it stood over the +, and the release of that
+        // same click ticked whatever entry it landed on.
+        [Test]
+        public void Only_a_release_that_follows_a_press_in_it_picks_an_entry()
+        {
+            var host = EditorWindow.GetWindow<Host>();
+            try
+            {
+                VisualElement root = host.rootVisualElement;
+                EditorLook.Apply(root);
+                var menu = new WindowMenu();
+                bool ticked = false, ran = false;
+                menu.Toggle("Add/Tick", false, on => ticked = on);
+                menu.Item("Build", () => ran = true);
+                menu.Show(root, Vector2.zero);
+                var items = root.Query(className: "window-menu__item").ToList();
+
+                Send(items[0], EventType.MouseUp);
+                Send(items[1], EventType.MouseUp);
+                Assert.That(ticked || ran, Is.False, "the release of the click that opened it picks nothing");
+                Send(items[0], EventType.MouseDown);
+                Send(items[0], EventType.MouseUp);
+                Assert.That(ticked, "a click on an entry ticks it");
+                Send(items[1], EventType.MouseDown);
+                Send(items[1], EventType.MouseUp);
+                Assert.That(ran, "and runs one");
+
+                menu.Show(root, new Rect(0f, 0f, 10f, 10f));
+                Send(root.Q(className: "window-menu__item"), EventType.MouseUp);
+                Assert.That(ticked, "opened again, it waits for a press of its own again");
+                menu.Close();
+            }
+            finally
+            {
+                host.Close();
+            }
+        }
+
+        // The user (2026-11-30): "the unity manifest's assess button stays in its visual pressed state making it appear that the
+        // task is running, when it is not". A pressed button keeps the keyboard's focus, which Unity draws as a blue ring.
+        [Test]
+        public void A_button_let_go_of_keeps_no_focus()
+        {
+            var host = EditorWindow.GetWindow<Host>();
+            try
+            {
+                VisualElement root = host.rootVisualElement;
+                EditorLook.Apply(root);
+                EditorLook.Apply(root);  // worn twice, one callback
+                int clicks = 0;
+                var button = new Button(() => clicks++) { text = "Assess" };
+                var field = new TextField();
+                root.Add(button);
+                root.Add(field);
+                button.Focus();
+                Assert.That(root.focusController.focusedElement, Is.EqualTo(button), "premise: pressed, it has the focus");
+                Send(button, EventType.MouseUp);
+                Assert.That(root.focusController.focusedElement, Is.Not.EqualTo(button), "let go of, it lets the focus go");
+                field.Focus();
+                Focusable typing = root.focusController.focusedElement;
+                Send(field, EventType.MouseUp);
+                Assert.That(root.focusController.focusedElement, Is.EqualTo(typing), "a field clicked into keeps it");
+            }
+            finally
+            {
+                host.Close();
+            }
+        }
+
+        // A pointer press or release on element, as the event system sends one.
+        static void Send(VisualElement element, EventType type)
+        {
+            var source = new Event { type = type, button = 0, mousePosition = element.worldBound.center };
+            using (EventBase sent = type == EventType.MouseDown ? (EventBase)PointerDownEvent.GetPooled(source) : PointerUpEvent.GetPooled(source))
+            {
+                sent.target = element;
+                element.SendEvent(sent);
+            }
+        }
+
+        // A window to show a menu in: a panel of its own, as the manifest windows have.
+        sealed class Host : EditorWindow
+        {
         }
     }
 }

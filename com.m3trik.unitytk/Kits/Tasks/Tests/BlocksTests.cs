@@ -23,7 +23,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         // A plan of steps, each its ID and its rows.
         static SheetPlan.Shape.Payload Plan(params (string id, string[] rows)[] steps)
         {
-            string json = "{\"version\": 4, \"steps\": [" +
+            string json = "{\"version\": 5, \"steps\": [" +
                           string.Join(", ", steps.Select(s => $"{{\"id\": \"{s.id}\", \"actions\": [{string.Join(", ", s.rows)}]}}")) + "]}";
             SheetPlan.Shape.Payload plan = SheetPlan.Read(json, "blocks", out string refusal);
             Assert.That(refusal, Is.Null, json);
@@ -129,6 +129,23 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             {
                 "Settings hold=2: a use row with trigger=select takes no hold, so it does nothing here: write trigger=hold for a press held, or remove it",
             }), "a click with seconds: which press was meant is never guessed");
+        }
+
+        // The maintainer (2026-11-30): one object used twice in a step, in turn: a use row's after names the take of its step it
+        // waits for, which its trigger then waits on (ClipTrigger.after).
+        [Test]
+        public void A_use_after_a_take_of_its_step_waits_for_it()
+        {
+            var plan = Plan(("B02", new[]
+            {
+                Row("use", "'targets': ['PUMP|HANDLE'], 'clip': 'B02_1'"),
+                Row("use", "'targets': ['PUMP|HANDLE'], 'clip': 'B02_2', 'settings': {'after': 'B02_1'}"),
+            }));
+            Assert.That(Built(plan, "after"), Is.EqualTo(new[]
+            {
+                "B02 use/ [PUMP|HANDLE]",
+                "B02 use/ [PUMP|HANDLE] after:B02_1",
+            }), "the take it waits for rides in its field, as a play row's does, never a setting of the kit's");
         }
 
         [Test]

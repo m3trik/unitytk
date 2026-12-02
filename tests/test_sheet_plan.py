@@ -605,7 +605,8 @@ class UpstreamTestCase(UnityTkTestCase):
             fh.write("Step,Step Name,Voice,Action,Target,Settings\nA01,Open,Open it.,,,\n,,,highlight,DOOR_GRP,\n"
                      ",,,take,KEY_GRP,\n")
         index = DeliveryIndex([p for p, _ in NODES], [], "d.fbx", keyed={"A01": [("DOOR_GRP", "highlight")]})
-        highlight, take = SheetPlan.from_sheet(sheet, index, mapping="interactive").steps[0].actions
+        # The rows the sheet writes; its step makes its voice and its going on after them.
+        highlight, take = SheetPlan.from_sheet(sheet, index, mapping="interactive").steps[0].actions[:2]
         self.assertEqual((highlight.upstream, take.upstream), (["CABINET|DOOR_GRP"], []))
 
 
@@ -1811,6 +1812,48 @@ class RolesTestCase(UnityTkTestCase):
                 {"behavior": "x", "detect": ["^x$"], "roles": ["juggles"]}
             ).ok
         )
+
+
+class DeliveredVoiceTestCase(UnityTkTestCase):
+    """The user (2026-12-01): B12's narration echoed, its line reworded since its take was keyed (another name, other
+    bytes). A delivery declares the audio each step's build keyed into its takes; the reader joins those names to the
+    take cues and carries them on the step's voice row, which Unity leaves."""
+
+    def _record(self, cues):
+        return ptk.SceneRecords.AUDIO.encode(
+            {"version": ptk.SceneRecords.AUDIO.version, "cues": cues, "media": {}}
+        )
+
+    def test_a_steps_keyed_audio_names_its_take_cues_and_no_other(self):
+        from unitytk.sheets.delivery_index import DeliveryIndex
+
+        def cue(clip, sound):
+            return {"clip": clip, "sound": sound, "time": 0.0, "offset": 0.0, "stop": 1.0}
+
+        text = self._record([cue("B12", "b12_selectthesolenoid.wav"), cue("B12", "click.wav"),
+                             cue("A01_1", "A01-Grab The Keys.wav"), cue("C01", "c01_line.wav")])
+        voiced = DeliveryIndex._voiced(
+            text,
+            {"B12": "B12", "A01_1": "A01", "C01": "C01"},
+            {"B12": ["B12_SelectTheSolenoid"], "A01": ["a01_grabthekeys"]},
+        )
+        self.assertEqual(voiced, {"B12": ["b12_selectthesolenoid"], "A01": ["A01-Grab The Keys"]},
+                         "the keyed voice by any case or punctuation; an effect cue, and a step that keyed none, name nothing")
+        self.assertEqual(DeliveryIndex._voiced(None, {}, {}), {}, "no audio record: nothing")
+
+    def test_the_voice_row_carries_what_its_step_delivered(self):
+        from unitytk.sheets._plan_reading import _ReadingPass
+        from unitytk.sheets.sheet_plan import PlanStep
+
+        plan_steps = [PlanStep(id="B12"), PlanStep(id="B13")]
+        steps = [unittest.mock.Mock(made=[{"word": "voice"}, {"word": "advance"}]),
+                 unittest.mock.Mock(made=[{"word": "voice"}])]
+        actions = ptk.ManifestActions.built_in()
+        _ReadingPass._add_made(plan_steps, steps, actions, {"B12": ("b12_selectthesolenoid",)})
+        voice = next(a for a in plan_steps[0].actions if a.behavior == "voice")
+        self.assertEqual(voice.fields.get("delivered"), ["b12_selectthesolenoid"])
+        self.assertNotIn("delivered", next(a for a in plan_steps[0].actions if a.behavior == "advance").fields)
+        self.assertNotIn("delivered", plan_steps[1].actions[0].fields, "a step that delivered none carries none")
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             // User 2026-11-27: "ghost like any behavior needs to have settings defining default behavior that can be changed
             // to fit most needs". How see-through and how fast are the row's own where it says, the recipe's otherwise.
-            string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            string json = "{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                 "{\"behavior\": \"ghost\", \"text\": \"DOOR_GRP is ghosted\", \"targets\": [\"CABINET|DOOR_GRP\"], \"settings\": {\"opacity\": 0.6, \"fade\": 0.2}}," +
                 "{\"behavior\": \"ghost\", \"text\": \"LID is ghosted\", \"targets\": [\"CABINET|LID\"]}]}]}";
             var plan = SheetPlan.Read(json, "test plan", out string refusal);
@@ -67,7 +67,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             // The user, 2026-11-28: "an optional effect where it ghosts from the center, and we can adjust the center
             // transparency and the falloff, so the edges of the door remain somewhat opaque ... optionally maybe we can
             // turn off the inner geo".
-            string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            string json = "{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                 "{\"behavior\": \"ghost\", \"text\": \"DOOR_GRP is ghosted\", \"targets\": [\"CABINET|DOOR_GRP\"], " +
                 "\"settings\": {\"opacity\": \"0.2\", \"ghostEdge\": \"0.8\", \"ghostFalloff\": \"0.6\", \"ghostInside\": \"off\"}}]}]}";
             var plan = SheetPlan.Read(json, "test plan", out string refusal);
@@ -96,7 +96,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         public void A_ghosted_part_goes_see_through_for_its_span_and_comes_back_shown()
         {
             // Added 2026-11-27: the door made see-through while the filter behind it is highlighted, to explain the step.
-            string json = "{\"version\": 4, \"steps\": [" +
+            string json = "{\"version\": 5, \"steps\": [" +
                 "{\"id\": \"A01\", \"actions\": [" +
                 "{\"behavior\": \"ghost\", \"text\": \"DOOR_GRP is ghosted\", \"targets\": [\"CABINET|DOOR_GRP\"]}," +
                 "{\"behavior\": \"ghost\", \"text\": \"LID is ghosted until A02\", \"targets\": [\"CABINET|LID\"], \"fields\": {\"until\": \"A02\"}}," +
@@ -134,7 +134,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void A_span_naming_no_step_is_said()
         {
-            string json = "{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            string json = "{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                 "{\"behavior\": \"ghost\", \"text\": \"DOOR_GRP is ghosted until Z99\", \"targets\": [\"CABINET|DOOR_GRP\"], \"fields\": {\"until\": \"Z99\"}}]}]}";
             var plan = SheetPlan.Read(json, "test plan", out string refusal);
             Assert.That(refusal, Is.Null);

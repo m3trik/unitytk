@@ -69,17 +69,16 @@ namespace M3trik.Unitytk.Samples.Tasks
 
         /// <summary>
         /// The sample's own choices, over the kit's defaults (which assume no task): its debug tools, for trying it in the
-        /// editor, and a page on the placard for every step, its voice line where it has no placard text.
+        /// editor. Its page on the placard for every step is its plan's (read with the <c>pages</c> option: a placard row each).
         /// </summary>
         /// <param name="settings">The task's settings (its manifest's).</param>
         /// <param name="ctx">The run's context: asked before the settings are changed.</param>
         /// <returns>Whether it changed them (or would, in a dry run).</returns>
         public static bool Choose(TaskSettings settings, OpContext ctx = null)
         {
-            if (settings == null || settings.debugTools && settings.pages == PlacardPages.EveryStep) return false;
-            if (ctx != null && !ctx.ShouldChange(settings, "the sample's own choices: its debug tools, a page for every step")) return true;
+            if (settings == null || settings.debugTools) return false;
+            if (ctx != null && !ctx.ShouldChange(settings, "the sample's own choices: its debug tools")) return true;
             settings.debugTools = true;
-            settings.pages = PlacardPages.EveryStep;
             ctx.Edited(settings);
             return true;
         }

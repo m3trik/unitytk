@@ -70,7 +70,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             var place = new GameObject("ARROW_NUT").transform;
             place.SetParent(_root.transform);
             place.SetPositionAndRotation(new Vector3(0, 1.6f, -0.2f), Quaternion.LookRotation(Vector3.down));
-            string Plan(string fields) => "{\"version\": 4, \"steps\": [{\"id\": \"B11\", \"actions\": [{\"behavior\": \"arrow\", " +
+            string Plan(string fields) => "{\"version\": 5, \"steps\": [{\"id\": \"B11\", \"actions\": [{\"behavior\": \"arrow\", " +
                                           "\"text\": \"Arrow points at the nut\", \"targets\": [\"NUT\"]" + fields + "}]}, " +
                                           "{\"id\": \"C02\", \"actions\": [{\"behavior\": \"arrow\", \"text\": \"Arrow points at the nut\", " +
                                           "\"targets\": [\"NUT\"]" + fields + "}]}]}";
@@ -120,7 +120,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             latch.transform.SetParent(_root.transform);
             latch.transform.SetPositionAndRotation(new Vector3(0, 1f, 0), Quaternion.identity);
             latch.transform.localScale = Vector3.one * 0.05f;
-            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                       "{\"behavior\": \"arrow\", \"text\": \"Arrow points at the latch\", \"targets\": [\"LATCH\"]}]}]}",
                                       "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -163,7 +163,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 latch.transform.SetPositionAndRotation(new Vector3(0, y, 0), Quaternion.identity);
                 latch.transform.localScale = Vector3.one * 0.05f;
             }
-            var plan = SheetPlan.Read("{\"version\": 4, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                       "{\"behavior\": \"arrow\", \"text\": \"Arrows point at both latches\", \"targets\": [\"LATCHES_GRP\"]}]}]}",
                                       "test plan", out string refusal);
             Assert.That(refusal, Is.Null);

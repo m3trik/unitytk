@@ -10,8 +10,8 @@ namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
     /// What a step's page on the task's placard says and offers, as its rows fill it: its text (a row's quote,
-    /// else the sheet's placard column; on a page made for its buttons alone, or every page where the task asks for
-    /// one each, <see cref="TaskSettings.pages"/>, its voice line), a button per label a row offers
+    /// else the sheet's placard column; on a page made for its buttons alone, or a step's that its sheet gives a page on every step (the course's
+    /// <c>pages</c> option), its voice line), a button per label a row offers
     /// (<see cref="TaskBehaviorAttribute.Offers"/>), what choosing a label says where it does not go on, and
     /// whether it shows the task's number keys. A row's behavior fills it through <see cref="ITaskPageContent"/>.
     /// </summary>
@@ -84,14 +84,14 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (!string.IsNullOrEmpty(label)) _replies[label] = reply;
         }
 
-        // Whether the task gets a placard: a page for every step asked for, or a step with a page of its own or a
-        // row putting something else on the placard.
+        // Whether the task gets a placard: a step with a placard row (its page, made by the reader; one with no Placard text
+        // shows its voice line), or with a page of its own or a row putting something else on the placard.
         internal static bool PlacardNeeded(SheetPlan.Shape.Payload plan, ManifestScene scene)
         {
             if (plan == null || plan.steps == null || plan.steps.Count == 0) return false;
-            if (scene.Settings<TaskSettings>().pages == PlacardPages.EveryStep) return true;
             foreach (var step in plan.steps)
             {
+                if (step.actions != null && step.actions.Exists(a => ManifestBehaviors.Find(a) is PlacardBehavior)) return true;
                 TaskPage page = Of(step, scene);
                 if (page.Shows || page.OnPlacard) return true;
             }
@@ -104,8 +104,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         internal static void BuildAll(SheetPlan.Shape.Payload plan, string placard, ManifestScene scene, OpContext ctx)
         {
             if (!PlacardNeeded(plan, scene)) return;
-            TaskSettings settings = scene.Settings<TaskSettings>();
-            bool every = settings.pages == PlacardPages.EveryStep;
             Placard shownOn = SceneRoots.Find<Placard>(placard);
             bool up = false;  // a list stays up on the placard, in the plan's order (Stays)
             foreach (var step in plan.steps)
@@ -113,27 +111,46 @@ namespace M3trik.Unitytk.Kits.Tasks
                 TaskPage filled = Of(step, scene);
                 if (filled.Stays.HasValue) up = filled.Stays.Value;
                 if (!scene.Builds(step.id)) continue;
+                if (TaskKit.MadeRows(step, scene)) continue;  // its placard row builds its page (PlacardBehavior), or none where it is off
                 // Nothing of its own to show, and nothing up over it: no page. Up over it, the placard shows: a page says
                 // what the step is there, rather than the last page's place and size with no heading.
-                if (!every && !filled.Shows && !up) continue;
+                if (!filled.Shows && !up) continue;
                 using System.IDisposable own = scene.For(step.id);  // the page is its step's
-                string title = string.IsNullOrEmpty(step.name) ? step.id : step.name;
-                string text = string.IsNullOrEmpty(filled.Text) ? step.Field(TaskKit.Fields.Voice) : filled.Text;
-                PlacardPage page = PanelsActions.AddPage(placard, step.id, title, text, filled._choices, ctx: ctx);
-                if (filled.Keys) PanelsActions.SetKeys(placard, step.id, settings.numberKeys, ctx);
-                HoldNextBack(step, title, placard, scene, ctx);
-                foreach (Transform shown in Shown(step, scene)) PanelsActions.KeepClear(placard, step.id, shown, ctx);
-                Spots.Panel(scene, step, placard, shownOn, Shown(step, scene), ctx);
-                foreach (var reply in filled._replies) PanelsActions.AddReply(placard, step.id, reply.Key, reply.Value, ctx);
-                if (filled._right.Count > 0 && filled._replies.Count > 0) PanelsActions.SetRight(placard, step.id, filled._right, filled.Reveals, ctx);
-                if (page != null) scene.EnableDuring(step.id, page.gameObject, page, ctx);
-                else scene.EnableDuring<PlacardPage>(step.id, PanelsActions.PlannedPage(placard, step.id), ctx);
+                BuildPage(step, filled, placard, shownOn, scene, ctx);
             }
             PanelsActions.SetUpInput(ctx);
         }
 
+        /// <summary>
+        /// Build <paramref name="step"/>'s page on the task's placard as <paramref name="filled"/> fills it: its heading and
+        /// text (its placard text, else its voice line), its choices and keys, Next held back where the step asks the user to
+        /// act, kept clear of what the step shows, at its own spot, with the replies and right answers of its choices.
+        /// </summary>
+        /// <param name="step">The step.</param>
+        /// <param name="filled">Its page as its rows fill it (<see cref="Of"/>).</param>
+        /// <param name="placard">The task's placard's name.</param>
+        /// <param name="shownOn">The placard (null in a dry run that plans it).</param>
+        /// <param name="scene">The delivery it is built into.</param>
+        /// <param name="ctx">The run's context.</param>
+        internal static void BuildPage(SheetPlan.Shape.PlanStep step, TaskPage filled, string placard, Placard shownOn, ManifestScene scene,
+                                       OpContext ctx)
+        {
+            TaskSettings settings = scene.Settings<TaskSettings>();
+            string title = string.IsNullOrEmpty(step.name) ? step.id : step.name;
+            string text = string.IsNullOrEmpty(filled.Text) ? step.Field(TaskKit.Fields.Voice) : filled.Text;
+            PlacardPage page = PanelsActions.AddPage(placard, step.id, title, text, filled._choices, ctx: ctx);
+            if (filled.Keys) PanelsActions.SetKeys(placard, step.id, settings.numberKeys, ctx);
+            HoldNextBack(step, title, placard, scene, ctx);
+            foreach (Transform shown in Shown(step, scene)) PanelsActions.KeepClear(placard, step.id, shown, ctx);
+            Spots.Panel(scene, step, placard, shownOn, Shown(step, scene), ctx);
+            foreach (var reply in filled._replies) PanelsActions.AddReply(placard, step.id, reply.Key, reply.Value, ctx);
+            if (filled._right.Count > 0 && filled._replies.Count > 0) PanelsActions.SetRight(placard, step.id, filled._right, filled.Reveals, ctx);
+            if (page != null) scene.EnableDuring(step.id, page.gameObject, page, ctx);
+            else scene.EnableDuring<PlacardPage>(step.id, PanelsActions.PlannedPage(placard, step.id), ctx);
+        }
+
         // Step's page as its rows fill it.
-        static TaskPage Of(SheetPlan.Shape.PlanStep step, ManifestScene scene)
+        internal static TaskPage Of(SheetPlan.Shape.PlanStep step, ManifestScene scene)
         {
             var page = new TaskPage(step.Field(TaskKit.Fields.Placard));
             if (step.actions == null) return page;

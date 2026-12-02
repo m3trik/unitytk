@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// The Tasks kit's part of every build of a plan that holds a task's rows
     /// (<see cref="IManifestKit"/>): before any row, the sequence the steps run in and a step per
     /// plan step (<c>Task (&lt;task&gt;)</c>), the task's placard where a step shows a page on it
-    /// (<see cref="TaskSettings.pages"/>), what the hand holds made holdable, the delivery's authoring
+    /// (the course's <c>pages</c> option, read into its steps' placard rows), what the hand holds made holdable, the delivery's authoring
     /// anchors hidden, the viewpoints the kit places and, where the scene has no rig of its own, the user's
     /// (<see cref="TaskKit.MakeRig"/>); after the rows, the placard's page per step and each step's
     /// sound, a rig just made stood before the first viewpoint, the debug tools where the settings ask
@@ -22,7 +22,22 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// ones a script hands the scene), and, for a manifest's build, the twins its fades and highlights draw with
     /// (<see cref="TaskScene.TwinsPath"/>), so a player keeps their shader variants and nothing is made as it plays.
     /// A person's adjustments to the spots it places are kept in its manifest (<see cref="Manifest.moved"/>), with its other adjustments.
+    /// What it builds once a person sees and sets is listed in the Manifest (<see cref="ManifestSharedPartAttribute"/>): the
+    /// placard panel in the Placard behavior, the rig and the debug tools in its Settings, where the sequence, with nothing to
+    /// set, is listed as built.
     /// </summary>
+    [ManifestSharedPart("placard_panel", typeof(Placard), Label = "Placard Panel", Behavior = "placard",
+                        Settings = new[] { nameof(TaskSettings.placardSpots), nameof(TaskSettings.numberKeys) },
+                        About = "The panel the steps' pages show on, beside the user: made once, where a step has a page.")]
+    [ManifestSharedPart("rig", typeof(Camera), Switch = nameof(TaskSettings.rig),
+                        Settings = new[] { nameof(TaskSettings.rig), nameof(TaskSettings.eyeHeight), nameof(TaskSettings.handInView),
+                                           nameof(TaskSettings.nearClip), nameof(TaskSettings.startBack) },
+                        About = "The user's eyes and hand where the scene has no rig of its own: a camera the viewpoints move, a hand in " +
+                                "view, started behind the first viewpoint.")]
+    [ManifestSharedPart("debug_tools", typeof(SequenceDebugCommands), Switch = nameof(TaskSettings.debugTools),
+                        Settings = new[] { nameof(TaskSettings.debugTools) },
+                        About = "A debug panel beside the eyes (the step, Skip, Back, Restart, Autopilot) for trying the task; a release " +
+                                "build leaves it out by itself.")]
     public sealed class TaskBuild : IManifestKit, IManifestAdjust
     {
         /// <inheritdoc/>
@@ -143,11 +158,25 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             Manifest manifest = scene.Manifest;
             List<string> goesOn = TaskBehaviors.With(t => t.GoesOn).ToList();
-            if (manifest != null && goesOn.Any(manifest.IsOff)) return;
+            bool offEverywhere = manifest != null && goesOn.Any(manifest.IsOff);
             foreach (var step in plan.steps)
             {
-                if (!scene.Builds(step.id) || !GoesOn(step, scene)) continue;
-                if (manifest != null && goesOn.Any(b => manifest.EditOf(step.id, "", b) is Manifest.Edit edit && !edit.add)) continue;
+                if (!scene.Builds(step.id)) continue;
+                // A step whose own rows its sheet's reader made goes on where its advance row is (gone where a person turned it
+                // off); one that has none and offers no choice would wait for good, so the build says so on the step.
+                if (TaskKit.MadeRows(step, scene))
+                {
+                    bool advances = step.actions != null && step.actions.Exists(a => TaskBehaviors.Traits(a).GoesOn);
+                    if (!advances)
+                    {
+                        if (!Chooses(step, scene))
+                            using (scene.For(step.id))
+                                ctx.Raise(TaskKit.WayOnCode, $"{step.id}: nothing moves it on: turn its Advance on, or add a button", "warning");
+                        continue;
+                    }
+                }
+                else if (offEverywhere || !GoesOn(step, scene)
+                         || manifest != null && goesOn.Any(b => manifest.EditOf(step.id, "", b) is Manifest.Edit edit && !edit.add)) continue;
                 using (scene.For(step.id))
                 {
                     StepsActions.SetAutoAdvance(scene.Sequence(), step.id, true, ctx);
@@ -160,17 +189,21 @@ namespace M3trik.Unitytk.Kits.Tasks
         // only starts it: once started, it goes on by itself).
         static bool GoesOn(SheetPlan.Shape.PlanStep step, ManifestScene scene)
         {
-            if (step.actions == null) return true;
-            bool chooses = false;
+            if (step.actions != null && step.actions.Exists(a => TaskBehaviors.Traits(a).GoesOn)) return true;
+            return !Chooses(step, scene);
+        }
+
+        // Whether a row of step has the user choose once it has started (a gate at its start only starts it).
+        static bool Chooses(SheetPlan.Shape.PlanStep step, ManifestScene scene)
+        {
+            if (step.actions == null) return false;
             foreach (var action in step.actions)
             {
-                TaskBehaviorAttribute traits = TaskBehaviors.Traits(action);
-                if (traits.GoesOn) return true;
                 IStepGate gate = TaskBehaviors.Gate(action);
                 if (gate != null && gate.AtStart(action, step, scene)) continue;
-                chooses |= traits.Chooses;
+                if (TaskBehaviors.Traits(action).Chooses) return true;
             }
-            return !chooses;
+            return false;
         }
 
         /// <inheritdoc/>
@@ -231,6 +264,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             var kept = new List<ManifestAdjustment>();
             foreach (PlacedSpot spot in Moved(manifest, scene))
                 kept.Add(ManifestAdjustment.Of(spot, "place", Said(spot.Relative), Said(new UnityEngine.Pose(spot.placedPosition, spot.placedRotation))));
+            foreach (PlacedSpot spot in Accepted(manifest, scene))
+                kept.Add(ManifestAdjustment.Of(spot, "accepted", "where its search put it", "to look at"));
             return kept;
         }
 
@@ -240,8 +275,53 @@ namespace M3trik.Unitytk.Kits.Tasks
             int gone = 0;
             foreach (PlacedSpot spot in Moved(manifest, scene))
                 if ((part == null || part == spot) && Placements.Restore(spot, ctx)) gone++;
+            // An acceptance goes as a move does: what the search said of the spot is said again.
+            var accepted = Accepted(manifest, scene).Where(spot => part == null || part == spot).Select(spot => spot.key).ToList();
+            gone += accepted.Count;  // counted as a dry run plans it, as Accept counts
+            if (accepted.Count > 0 && (ctx == null || ctx.ShouldChange(manifest, $"drop the acceptance of {accepted.Count} placed helper{(accepted.Count == 1 ? "" : "s")}")))
+            {
+                manifest.moved.RemoveAll(v => accepted.Contains(v.name));
+                ctx.Edited(manifest);
+                scene?.State<TaskState>().Tuning?.spots.RemoveAll(t => accepted.Contains(t.key));
+            }
             if (gone > 0) Keep(manifest, scene, ctx);  // its manifest drops them at once: the scene stands as built
             return gone;
+        }
+
+        /// <inheritdoc/>
+        public int Accept(Manifest manifest, ManifestScene scene, Component part, OpContext ctx)
+        {
+            if (scene == null) return 0;
+            Placements.Tuning kept = TaskScene.Kept(manifest, out List<Manifest.Value> unread);
+            int accepted = 0;
+            foreach (GameObject root in Roots(manifest, scene))
+                foreach (PlacedSpot spot in root.GetComponentsInChildren<PlacedSpot>(true))
+                {
+                    bool asked = part == null ? !string.IsNullOrEmpty(spot.report) : spot == part || spot.gameObject == part.gameObject;
+                    if (asked && Placements.Accept(kept, spot)) accepted++;
+                }
+            if (accepted == 0) return 0;
+            if (ctx != null && !ctx.ShouldChange(manifest, $"keep {accepted} placed helper{(accepted == 1 ? "" : "s")} where its search put {(accepted == 1 ? "it" : "them")}"))
+                return accepted;
+            manifest.moved.Clear();
+            foreach (Placements.Tuned tuned in kept.spots)
+                manifest.moved.Add(new Manifest.Value { name = tuned.key, value = Placements.Write(tuned) });
+            manifest.moved.AddRange(unread);
+            ctx.Edited(manifest);
+            scene.State<TaskState>().Tuning = kept;
+            return accepted;
+        }
+
+        // The task's spots a person accepted where their search put them (kept as a move of no distance).
+        static List<PlacedSpot> Accepted(Manifest manifest, ManifestScene scene)
+        {
+            var accepted = new List<PlacedSpot>();
+            if (scene == null) return accepted;
+            Placements.Tuning kept = TaskScene.Kept(manifest, out _);
+            foreach (GameObject root in Roots(manifest, scene))
+                foreach (PlacedSpot spot in root.GetComponentsInChildren<PlacedSpot>(true))
+                    if (!spot.Adjusted && kept.TryGet(spot.key, out Placements.Tuned tuned) && tuned.accepted && !accepted.Contains(spot)) accepted.Add(spot);
+            return accepted;
         }
 
         /// <inheritdoc/>

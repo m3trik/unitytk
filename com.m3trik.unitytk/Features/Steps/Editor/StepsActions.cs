@@ -164,6 +164,35 @@ namespace M3trik.Unitytk.Steps
         public static bool Await(string sequence, string id, string signal, OpContext ctx = null)
             => Edit(sequence, id, ctx, s => s != null && s.awaits.Contains(signal), s => s.awaits.Add(signal), $"await '{signal}'");
 
+        /// <summary>Have step <paramref name="id"/> no longer await <paramref name="signal"/> (one a row that is gone asked for); one it does not await gets nothing.</summary>
+        /// <param name="sequence">The sequence's name.</param>
+        /// <param name="id">The step's ID.</param>
+        /// <param name="signal">The signal.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool Unawait(string sequence, string id, string signal, OpContext ctx = null)
+            => Edit(sequence, id, ctx, s => s == null || !s.awaits.Contains(signal), s => s.awaits.Remove(signal), $"await '{signal}' no more");
+
+        /// <summary>Have step <paramref name="id"/> no longer switch <paramref name="part"/> on while it runs (one a row that is gone made); one it does not gets nothing.</summary>
+        /// <param name="sequence">The sequence's name.</param>
+        /// <param name="id">The step's ID.</param>
+        /// <param name="part">The part.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool Unactivate(string sequence, string id, Behaviour part, OpContext ctx = null)
+            => part == null ? false : Edit(sequence, id, ctx, s => s == null || !s.activates.Contains(part), s => s.activates.Remove(part),
+                                           $"switch '{part.name}' on no more");
+
+        /// <summary>Have step <paramref name="id"/> no longer offer the choice labelled <paramref name="label"/> (one a row that is gone made); one it does not offer gets nothing.</summary>
+        /// <param name="sequence">The sequence's name.</param>
+        /// <param name="id">The step's ID.</param>
+        /// <param name="label">The choice's label.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool RemoveChoice(string sequence, string id, string label, OpContext ctx = null)
+            => Edit(sequence, id, ctx, s => s == null || s.Choice(label) == null, s => s.choices.RemoveAll(c => c != null && c.label == label),
+                    $"offer '{label}' no more");
+
         /// <summary>Have step <paramref name="id"/> go on by itself once complete (<paramref name="on"/>), or wait for a choice.</summary>
         /// <param name="sequence">The sequence's name.</param>
         /// <param name="id">The step's ID.</param>
@@ -546,6 +575,22 @@ namespace M3trik.Unitytk.Steps
         }
 
         const string ChooseAction = "choose each label it carries";
+
+        /// <summary>
+        /// Wire <paramref name="when"/>, an event that carries nothing (a target as it is selected), to take the choice
+        /// <paramref name="label"/> in <paramref name="sequence"/>'s current step (<see cref="Sequence.Pick"/>); a wiring that is
+        /// there gets nothing.
+        /// </summary>
+        /// <param name="sender">The scene object the event belongs to.</param>
+        /// <param name="owner">The object holding the event; null only in a dry run where it is planned.</param>
+        /// <param name="when">The event; null as <paramref name="owner"/> may be.</param>
+        /// <param name="sequence">The sequence's name.</param>
+        /// <param name="label">The choice's label.</param>
+        /// <param name="ctx">The run's context.</param>
+        /// <returns>Whether it changed anything (or would, in a dry run).</returns>
+        public static bool ChooseOn(GameObject sender, UnityEngine.Object owner, UnityEventBase when, string sequence, string label, OpContext ctx = null)
+            => Wire(PathOf(sender), owner, when, sequence, $"choose '{label}'", ctx, nameof(Sequence.Pick),
+                    s => UnityEventTools.AddStringPersistentListener(when, s.Pick, label), label ?? "");
 
         /// <summary>
         /// Put a <see cref="SequenceAutopilot"/> on <paramref name="node"/>, walking the sequence named

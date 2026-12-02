@@ -271,6 +271,24 @@ namespace M3trik.Unitytk.Manifests
             return match.Outcome == RecordNames.Outcome.Bound ? match.Item : null;
         }
 
+        /// <summary>
+        /// How a sheet names <paramref name="node"/>: its own name where that alone finds it (<see cref="Node"/>), else its path
+        /// from under the delivery (or the extra file it is in), <c>|</c> joined. Null for a node outside them.
+        /// </summary>
+        /// <param name="node">A node in the scene.</param>
+        public string PathOf(Transform node)
+        {
+            if (node == null) return null;
+            foreach (GameObject top in new[] { Root }.Concat(_extras))
+            {
+                if (top == null || node == top.transform || !node.IsChildOf(top.transform)) continue;
+                var names = new List<string>();
+                for (Transform at = node; at != null && at != top.transform; at = at.parent) names.Insert(0, at.name);
+                return Node(node.name) == node ? node.name : string.Join("|", names);
+            }
+            return null;
+        }
+
         /// <summary>The take named <paramref name="name"/>; null when the delivery has none.</summary>
         /// <param name="name">The take's name.</param>
         public AnimationClip Clip(string name)

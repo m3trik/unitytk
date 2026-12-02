@@ -86,17 +86,6 @@ namespace M3trik.Unitytk.Tools.Manifests
             return tip.Note(note);
         }
 
-        // A tooltip summing up settings names of type for a menu entry or a button that opens them: a line each, its value
-        // and level (now: each one's), under title and words.
-        internal static string Summary(string title, string words, Type type, IEnumerable<string> names,
-                                       Func<string, (string value, ManifestsActions.SettingLevel level)> now, string hint)
-        {
-            TooltipFormat tip = TooltipFormat.Of(title).Says(words);
-            foreach (string name in names ?? Enumerable.Empty<string>())
-                if (Field(type, name) != null) tip.Row(ObjectNames.NicifyVariableName(name), Line(type, name, now(name)));
-            return tip.Hint(hint);
-        }
-
         // tip on field (a PropertyField) and on each element it builds: its label keeps its attribute's words otherwise.
         internal static void Put(VisualElement field, string tip)
         {

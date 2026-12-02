@@ -59,9 +59,14 @@ namespace M3trik.Unitytk.Manifests
             [Tooltip("The behavior's name.")]
             public string behavior = "";
 
-            [Tooltip("Which of the step's rows it is, by its place among them in the sheet (from 0); -1: every row of the behavior " +
-                     "the object has, or a row added here. Two rows of one behavior on one object (a marker shown, then hidden) are told apart by it.")]
+            [Tooltip("Which of the step's rows it is, by its place among them in the sheet as it was kept (from 0); -1: every row of the " +
+                     "behavior the object has, or a row added here. Where the row's key is kept, the key says which row it is.")]
             public int row = -1;
+
+            [Tooltip("The row's key as the sheet writes it (the values its block declares distinct: a button's label, an arrow's where), " +
+                     "one a line: which row of the behavior on the object it is, wherever the sheet moves it. Empty: a block that declares " +
+                     "none (one to an object in a step), or every row.")]
+            public string key = "";
 
             /// <summary>
             /// The name it is matched to a row by (<see cref="ManifestBehaviors.Same"/>): its behavior, or the part of one it was
@@ -107,31 +112,52 @@ namespace M3trik.Unitytk.Manifests
                  "listed and reverted with the other adjustments.")]
         public List<Value> moved = new List<Value>();
 
-        [Tooltip("Notes kept here over the sheet's, a line of the Manifest window at a time (a step's own, an object's): for people, " +
-                 "never built. Kept, listed and reverted as edits.")]
-        public List<Note> notes = new List<Note>();
+        [Tooltip("The cells this project writes over the sheet's, a line of the Manifest window at a time: a step's name (its page's " +
+                 "heading: built), its description and Notes (for people, never built), an object's node (its rows re-bound to another) " +
+                 "and its Notes. Kept, listed and reverted as edits; the sheet is not changed.")]
+        [FormerlySerializedAs("notes")]
+        public List<Cell> cells = new List<Cell>();
 
-        /// <summary>One line's Notes kept over the sheet's: for people, never built.</summary>
+        /// <summary>One cell of a line written here over the sheet's.</summary>
         [System.Serializable]
-        public sealed class Note
+        public sealed class Cell
         {
+            /// <summary>A line's Notes: for people, never built.</summary>
+            public const string Notes = "notes";
+            /// <summary>A step's name: its line's words and its page's heading.</summary>
+            public const string Name = "name";
+            /// <summary>A step's description: for people, never built.</summary>
+            public const string Description = "description";
+            /// <summary>An object's node: the path its rows act on in place of the sheet's (<see cref="target"/>).</summary>
+            public const string Object = "object";
+
+            /// <summary>The cells a line may write: <see cref="Notes"/>, <see cref="Name"/>, <see cref="Description"/>, <see cref="Object"/>.</summary>
+            public static readonly string[] Fields = { Notes, Name, Description, Object };
+
             [Tooltip("The step's ID.")]
             public string step = "";
 
             [Tooltip("The object, as the sheet's rows name it (a node's path in the delivery); empty: the step's own line.")]
             public string target = "";
 
-            [Tooltip("The Notes, as text; empty: none, over what the sheet says.")]
+            [Tooltip("Which cell: notes, name (a step's), description (a step's) or object (an object's node). Empty: notes.")]
+            public string field = Notes;
+
+            [Tooltip("Its text: the Notes, the name, the description, or the node's path the object's rows act on.")]
             public string text = "";
+
+            /// <summary>Which cell it is: <see cref="field"/>, its Notes where empty (a manifest kept before a line wrote more).</summary>
+            public string Field => string.IsNullOrEmpty(field) ? Notes : field;
         }
 
-        /// <summary>The Notes kept here for <paramref name="target"/> in <paramref name="step"/> over the sheet's; null where none are.</summary>
+        /// <summary>The cell <paramref name="field"/> kept here for <paramref name="target"/> in <paramref name="step"/> over the sheet's; null where none is.</summary>
         /// <param name="step">The step's ID.</param>
         /// <param name="target">The object, as the sheet names it; empty: the step's own line.</param>
-        public string NotesOf(string step, string target)
+        /// <param name="field">Which cell (<see cref="Cell.Fields"/>).</param>
+        public string CellOf(string step, string target, string field)
         {
-            foreach (Note each in notes)
-                if (each != null && each.step == step && each.target == (target ?? "")) return each.text;
+            foreach (Cell each in cells)
+                if (each != null && each.step == step && each.target == (target ?? "") && each.Field == field) return each.text;
             return null;
         }
 
@@ -215,16 +241,38 @@ namespace M3trik.Unitytk.Manifests
         public bool IsOff(string behavior) => off.Exists(name => ManifestBehaviors.Same(name, behavior));
 
         // The entry of list for one object's behavior in a step: row's own, else the one kept for every row.
-        static T Find<T>(List<T> list, string step, string target, string behavior, int row) where T : Entry
+        T Find<T>(List<T> list, string step, string target, string behavior, int row) where T : Entry
         {
             T every = null;
             foreach (T each in list)
             {
-                if (each == null || each.step != step || each.target != (target ?? "") || !ManifestBehaviors.Same(each.Keyed, behavior)) continue;
-                if (each.row == row) return each;
-                if (each.row == -1) every = each;
+                if (Is(each, step, target, behavior, row)) return each;
+                if (each != null && each.row == -1 && Is(each, step, target, behavior, -1)) every = each;
             }
             return every;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="each"/> is kept for <paramref name="target"/>'s <paramref name="behavior"/> in
+        /// <paramref name="step"/>, for the sheet's row at <paramref name="row"/> (-1: for every row, or a row added here). A row is
+        /// told by its key (<see cref="Entry.key"/>, <see cref="ManifestsActions.KeyOf"/>), never its place: a row written above it
+        /// in the sheet leaves its edits on it. An entry kept with no key for a block that declares one, and a row of a behavior that
+        /// is no sheet word, go by its place.
+        /// </summary>
+        /// <param name="each">An edit or an object's own values.</param>
+        /// <param name="step">The step's ID.</param>
+        /// <param name="target">The object, as the sheet names it; empty: the step's own row.</param>
+        /// <param name="behavior">The behavior's name.</param>
+        /// <param name="row">The row's place among the step's rows of the plan as read now; -1: every row, or one added here.</param>
+        public bool Is(Entry each, string step, string target, string behavior, int row)
+        {
+            if (each == null || each.step != step || each.target != (target ?? "") || !ManifestBehaviors.Same(each.Keyed, behavior)) return false;
+            if (row < 0 || each.row < 0) return each.row == row;
+            // A sheet word's row is told by its key; a behavior that is no word (an old sentence sheet's builder, a project's
+            // own) declares none, and goes by its place.
+            bool keyed = SheetWords.Of(behavior ?? "") != null && (!string.IsNullOrEmpty(each.key) || !ManifestsActions.HasKey(behavior));
+            string wanted = keyed ? ManifestsActions.KeyAt(this, step, row) : null;
+            return wanted != null ? (each.key ?? "") == wanted : each.row == row;
         }
 
         /// <summary>The settings of type <typeparamref name="T"/> it keeps; null where it keeps none (the kit's defaults apply).</summary>

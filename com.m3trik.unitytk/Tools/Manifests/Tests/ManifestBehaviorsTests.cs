@@ -23,13 +23,13 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         const string PrefabPath = "Assets/ManifestBehaviorsTests delivery.prefab";
 
         const string Both =
-            "{\"version\": 4, \"extensions\": {\"test\": {\"root\": \"Feature Kit Root\"}, \"tool_test\": {\"holder\": \"Tool Kit Holder\"}}, " +
+            "{\"version\": 5, \"extensions\": {\"test\": {\"root\": \"Feature Kit Root\"}, \"tool_test\": {\"holder\": \"Tool Kit Holder\"}}, " +
             "\"steps\": [{\"id\": \"S01\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_marker\", \"text\": \"A marker goes\", \"settings\": {\"show\": \"Hide\"}}]}]}";
 
         const string FeatureOnly =
-            "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}]}";
+            "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}]}";
 
         static int _ownKit, _named, _withContext, _misnamed;  // the setups below, run
 
@@ -79,9 +79,10 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         [Test]
-        public void Setup_shows_a_kits_task_wide_fields_alone()
+        public void Settings_shows_a_kits_task_wide_fields_alone()
         {
-            // Before (2026-11-27) Setup showed the whole kit settings, so every behavior's own field had two editors.
+            // Before (2026-11-27) Setup showed the whole kit settings, so every behavior's own field had two editors. Its home is
+            // the Settings panel now (2026-12-01), whose parts built once set theirs on their own cards (the holder's).
             var settings = ScriptableObject.CreateInstance<ToolTestSettings>();
             try
             {
@@ -89,7 +90,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 ManifestWindow.AddTaskWide(root, settings);
                 Assert.That(root.Query<PropertyField>().ToList().Select(f => f.bindingPath),
                             Is.EqualTo(new[] { nameof(ToolTestSettings.tint), nameof(ToolTestSettings.pace) }),
-                            "the settings no behavior lists as its own alone: the task's, and one several share");
+                            "the settings no behavior or once-built part lists as its own alone: the task's, and one several share");
             }
             finally
             {
@@ -101,7 +102,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         // place for things like highlight, arrows, rings". They were one value (the Tasks kit's colour: every cue's), edited
         // in each of their behaviors' Settings windows, each looking its own; and so were a take's speed, a fade's length.
         [Test]
-        public void A_setting_several_behaviors_share_is_the_groups_one_value_shown_in_setup_and_said_shared()
+        public void A_setting_several_behaviors_share_is_the_groups_one_value_shown_on_the_Task_line_and_said_shared()
         {
             Assert.That(ManifestBehaviors.SharedSettings(typeof(ToolTestSettings)).Keys, Is.EqualTo(new[] { nameof(ToolTestSettings.tint) }));
             Assert.That(ManifestBehaviors.SharedSettings(typeof(ToolTestSettings))[nameof(ToolTestSettings.tint)],
@@ -130,7 +131,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void A_family_unlinked_from_a_shared_setting_builds_by_its_own_and_the_linked_by_the_one_group_value()
         {
             const string Rows =
-                "{\"version\": 4, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_swing_shut\", \"text\": \"A swings shut\", \"targets\": [\"A\"]}," +
                 "{\"behavior\": \"test_press\", \"text\": \"Press A\", \"targets\": [\"A\"]}," +
                 "{\"behavior\": \"test_swing_open\", \"text\": \"A swings open\", \"targets\": [\"A\"], \"settings\": {\"tint\": \"#00FF00\"}}]}]}";

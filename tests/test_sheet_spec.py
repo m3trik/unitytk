@@ -140,8 +140,9 @@ class StarterTestCase(UnityTkTestCase):
             self.assertTrue(rows and all(row.get("cells") for row in rows), f"{template}: written in cells")
             self.assertEqual([i for row in rows for i in row["issues"] + row["warnings"]], [], template)
             self.assertEqual(Mapping.unmapped_columns(str(Mapping.starter_sheet(template)), Mapping.load_mapping(template)), [])
-            self.assertEqual({row["word"] for row in rows}, set(_actions(template)),
-                             f"{template}: its starter shows every word")
+            written = {w for w, d in _actions(template).items() if not d.get("made")}
+            self.assertEqual({row["word"] for row in rows}, written,
+                             f"{template}: its starter shows every word a sheet writes (one its step makes is never written)")
 
     def test_the_interactive_starter_reads_clean_into_a_plan(self):
         check = SheetCheck.run(str(Mapping.starter_sheet("interactive")))

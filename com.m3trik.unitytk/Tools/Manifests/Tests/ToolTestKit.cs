@@ -11,6 +11,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     /// around their rows it makes one top-level object named by its own data in the plan (its extension,
     /// <c>tool_test</c>: <c>holder</c>), which no other kit reads.
     /// </summary>
+    [ManifestSharedPart("holder", typeof(Transform), Switch = nameof(ToolTestSettings.holder), Settings = new[] { nameof(ToolTestSettings.holder) },
+                        About = "The object the kit's parts are held under.")]
     public sealed class ToolTestKit : IManifestKit, IManifestAdjust
     {
         /// <summary>Its name in a plan's extensions.</summary>
@@ -88,6 +90,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         /// <inheritdoc/>
         public void Begin(ManifestScene scene, OpContext ctx)
         {
+            if (!scene.Settings<ToolTestSettings>().holder) return;  // its settings ask for none
             string name = HolderOf(scene);
             GameObject holder = SceneRoots.Find(name);
             if (holder == null && !ctx.Planned("create", name) && (ctx == null || ctx.ShouldCreate(name, "hold the kit's parts")))
@@ -95,7 +98,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 holder = new GameObject(name);
                 ctx.Created(holder);
             }
-            scene.Hold(holder);
+            scene.Hold(holder == null ? null : holder.transform);  // its own component: what its part in Settings holds
         }
 
         /// <inheritdoc/>
@@ -120,5 +123,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public int Revert(Manifest manifest, ManifestScene scene, UnityEngine.Component part, OpContext ctx) => 0;
 
         public int PlaceAgain(Manifest manifest, ManifestScene scene, UnityEngine.Component part, OpContext ctx) => 0;
+
+        /// <inheritdoc/>
+        public int Accept(Manifest manifest, ManifestScene scene, UnityEngine.Component part, OpContext ctx) => 0;
     }
 }

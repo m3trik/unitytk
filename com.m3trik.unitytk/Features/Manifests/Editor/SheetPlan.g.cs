@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Manifests
     public static partial class SheetPlan
     {
         /// <summary>A sheet plan's schema version: the one read.</summary>
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         /// <summary>A sheet plan's declared shape (SheetPlan).</summary>
         public static class Shape
@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Manifests
             /// <summary>A sheet plan: the steps a sheet writes, each row a behavior on the delivery's nodes.</summary>
             public sealed class Payload
             {
-                /// <summary>The plan's schema version (SheetPlan.VERSION): 4.</summary>
+                /// <summary>The plan's schema version (SheetPlan.VERSION): 5.</summary>
                 public int? version;
                 /// <summary>What the plan was read from.</summary>
                 public PlanSource source;
@@ -129,6 +129,11 @@ namespace M3trik.Unitytk.Manifests
                 public string id;
                 /// <summary>The step's name.</summary>
                 public string name;
+                /// <summary>
+                /// The step's description, as the Shot Manifest's shot has it: its Description
+                /// cells, else its rows said back. For people, never read or built.
+                /// </summary>
+                public string description;
                 /// <summary>The section the step sits in.</summary>
                 public string section;
                 /// <summary>The section's title.</summary>
@@ -155,11 +160,12 @@ namespace M3trik.Unitytk.Manifests
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
                     Wire.Require(o, "PlanStep", "id");
-                    Wire.NotNull(o, "PlanStep", "id", "name", "section", "section_title", "fields", "notes", "actions");
+                    Wire.NotNull(o, "PlanStep", "id", "name", "description", "section", "section_title", "fields", "notes", "actions");
                     return new PlanStep
                     {
                         id = Wire.Str(o, "id"),
                         name = Wire.Str(o, "name"),
+                        description = Wire.Str(o, "description"),
                         section = Wire.Str(o, "section"),
                         section_title = Wire.Str(o, "section_title"),
                         fields = Wire.Dict(o, "fields"),

@@ -53,9 +53,9 @@ namespace M3trik.Unitytk.Interaction
                      "clip moved) stays at its work, riding it. One it is stopped short of ending goes back to the hand.")]
             public List<Holdable> leaves = new List<Holdable>();
 
-            [Tooltip("The holdables that go back where they rest as the clip ends, out of the hand: a tool this clip is the last " +
-                     "use of in a step that returns it, sent home from the clip's last pose, never first back to the hand. One it is " +
-                     "stopped short of ending goes back to the hand.")]
+            [Tooltip("The holdables that go back where they rest as the clip ends, out of the hand: a tool this clip uses in a step " +
+                     "that returns it, sent home from the clip's last pose as the last of its uses there ends, whatever order they " +
+                     "are done in (one still to come keeps it in the hand). One it is stopped short of ending goes back to the hand.")]
             public List<Holdable> returns = new List<Holdable>();
 
             [Tooltip("Seconds into the clip it plays from. A take made for one long animation often pops its parts into place " +
@@ -470,7 +470,7 @@ namespace M3trik.Unitytk.Interaction
                     {
                         lent.Reclaim();
                         // Its last use done: home from here, in this frame, before any move toward the hand is shown.
-                        if (layer.entry.returns.Contains(lent)) lent.ReturnHome();
+                        if (layer.entry.returns.Contains(lent) && !UseToCome(lent, layer.entry.clip.name)) lent.ReturnHome();
                     }
                 }
                 if (layer.worker != null)
@@ -479,13 +479,24 @@ namespace M3trik.Unitytk.Interaction
                     else
                     {
                         layer.worker.StopWork();
-                        if (layer.entry.returns.Contains(layer.worker)) layer.worker.ReturnHome();
+                        if (layer.entry.returns.Contains(layer.worker) && !UseToCome(layer.worker, layer.entry.clip.name))
+                            layer.worker.ReturnHome();
                     }
                 }
                 onFinished.Invoke(layer.entry.clip.name);
                 if (!string.IsNullOrEmpty(layer.entry.then)) Play(layer.entry.then);
             }
             BeginQueued();  // what waited for a tool or a part these had
+        }
+
+        // Whether a trigger of this player other than one playing ending still waits to be used with tool (ClipTrigger.AwaitsUse):
+        // a use its step still asks for, in whatever order a person does them. A clip that returns the tool sends it home only
+        // where none does (the user, 2026-12-01: the lower lock done first sent the keys home with the upper lock still to do).
+        bool UseToCome(Holdable tool, string ending)
+        {
+            foreach (ClipTrigger each in GetComponentsInChildren<ClipTrigger>())  // as a clip ends, never each frame
+                if (each.player == this && each.clip != ending && each.AwaitsUse(tool)) return true;
+            return false;
         }
 
         /// <summary>
