@@ -99,12 +99,13 @@ namespace M3trik.Unitytk.Manifests
             return read;
         }
 
-        // The plan as this project builds it: each step's name and each object's node a person wrote over the sheet's
+        // The plan as this project builds it: each step's name and placard text and each object's node a person wrote over the sheet's
         // (Manifest.cells), on copies of the steps and rows they change (the read plan is shared, cached by its import).
         static SheetPlan.Shape.Payload Edited(Manifest manifest, SheetPlan.Shape.Payload plan)
         {
             if (plan?.steps == null || manifest.cells.Count == 0) return plan;
-            List<Manifest.Cell> built = manifest.cells.FindAll(c => c != null && (c.Field == Manifest.Cell.Name || c.Field == Manifest.Cell.Object));
+            List<Manifest.Cell> built = manifest.cells.FindAll(c => c != null && (c.Field == Manifest.Cell.Name || c.Field == Manifest.Cell.Placard
+                                                                                  || c.Field == Manifest.Cell.Object));
             if (built.Count == 0) return plan;
             SheetPlan.Shape.Payload copy = Copy(plan);
             copy.steps = new List<SheetPlan.Shape.PlanStep>(plan.steps);
@@ -115,12 +116,27 @@ namespace M3trik.Unitytk.Manifests
                 if (own.Count == 0) continue;
                 SheetPlan.Shape.PlanStep edited = Copy(step);
                 foreach (Manifest.Cell cell in own.Where(c => c.Field == Manifest.Cell.Name && c.target.Length == 0)) edited.name = cell.text;
+                foreach (Manifest.Cell cell in own.Where(c => c.Field == Manifest.Cell.Placard && c.target.Length == 0))
+                {
+                    edited.fields = new Dictionary<string, object>(step.fields ?? new Dictionary<string, object>()) { [Manifest.Cell.Placard] = cell.text };
+                    // The page's words are its placard row's (the reader copies the step's into it): that row, a copy, says them too.
+                    edited.actions = (edited.actions ?? new List<SheetPlan.Shape.PlanAction>())
+                        .Select(a => a == null || a.behavior != Manifest.Cell.Placard ? a : Worded(a, cell.text)).ToList();
+                }
                 var nodes = own.Where(c => c.Field == Manifest.Cell.Object && c.target.Length > 0 && !string.IsNullOrEmpty(c.text))
                                .GroupBy(c => c.target).ToDictionary(g => g.Key, g => g.Last().text, StringComparer.Ordinal);
                 if (nodes.Count > 0 && step.actions != null)
                     edited.actions = step.actions.Select(a => a?.targets == null || !a.targets.Exists(nodes.ContainsKey) ? a : Rebound(a, nodes)).ToList();
                 copy.steps[i] = edited;
             }
+            return copy;
+        }
+
+        // A placard row with the page's words a person wrote: a copy.
+        static SheetPlan.Shape.PlanAction Worded(SheetPlan.Shape.PlanAction action, string text)
+        {
+            SheetPlan.Shape.PlanAction copy = Copy(action);
+            copy.fields = new Dictionary<string, object>(action.fields ?? new Dictionary<string, object>()) { [Manifest.Cell.Placard] = text };
             return copy;
         }
 
@@ -1170,7 +1186,8 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>
         /// Keep <paramref name="text"/> as the cell <paramref name="field"/> of <paramref name="step"/>'s object
         /// <paramref name="target"/> (empty: the step's own line) over the sheet's, as the Shot Manifest's Local Edits do: a
-        /// line's Notes and a step's description (for people, never built), a step's name (its page's heading: built), or an
+        /// line's Notes and a step's description (for people, never built), a step's name (its page's heading: built), its placard text
+        /// (its page's words: built), or an
         /// object's node (<see cref="Manifest.Cell.Object"/>: a node's path in the delivery; its rows act on it, and its edits,
         /// own values and Notes go with it). An edit the manifest keeps and lists, as <see cref="Revert"/> drops; the sheet is not
         /// changed.
@@ -1191,7 +1208,7 @@ namespace M3trik.Unitytk.Manifests
             if (!Manifest.Cell.Fields.Contains(field))
                 throw new ArgumentException($"'{field}' is no cell a line writes: name one of {string.Join(", ", Manifest.Cell.Fields)}");
             target ??= "";
-            bool ofStep = field == Manifest.Cell.Name || field == Manifest.Cell.Description;
+            bool ofStep = field == Manifest.Cell.Name || field == Manifest.Cell.Description || field == Manifest.Cell.Placard;
             if (ofStep && target.Length > 0) throw new ArgumentException($"a {field} is a step's: leave the target empty");
             if (field == Manifest.Cell.Object && target.Length == 0) throw new ArgumentException("a node is an object's: name the object as the sheet does");
             if (field == Manifest.Cell.Object && (string.IsNullOrWhiteSpace(text) || text == target)) text = null;  // no node, or its own: the sheet's

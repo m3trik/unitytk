@@ -200,11 +200,11 @@
 .manifest-chip--upstream { color: var(--unitytk-upstream); border-color: var(--unitytk-upstream-line); -unity-font-style: italic; }
 /* An edit (added here, values of its own, moved in the scene): its state's colour kept, a lavender edge (as Unity marks a
    prefab override in the margin). No italic: on a chip italic is the delivery's, and the edge is a shape of its own. */
-.manifest-chip--edited { border-left-width: 3px; border-left-color: var(--unitytk-edit-line); }
+.manifest-chip--edited { border-left-width: 3px; border-left-color: var(--unitytk-edit); }
 /* A text this project keeps over the sheet's (its Notes): the Shot Manifest's redline, italic in the edit colour. */
 .manifest-cell--edited { -unity-font-style: italic; color: var(--unitytk-edit); }
 .manifest-detail__notes--edited > .unity-base-field__input { -unity-font-style: italic; color: var(--unitytk-edit); }
-.manifest-detail__notes > .unity-label { min-width: 60px; }
+
 
 .manifest-chip--plus {
     padding: 0 5px;
@@ -340,3 +340,13 @@
     border-left-color: var(--unitytk-edit);
     padding-left: 2px;
 }
+/* Its words in the edit color too: one color for every edit, a chip's edge, a cell's words, a field's. */
+.manifest-value--own .unity-base-field__input, .manifest-value--own .unity-base-field__input .unity-text-element { -unity-font-style: italic; color: var(--unitytk-edit); }
+
+/* A line's header as a property grid: a muted label column of one width, a wrapping value column. */
+.manifest-grid { margin-top: 1px; }
+.manifest-grid > .unity-base-field__label, .manifest-grid__label { min-width: 88px; width: 88px; max-width: 88px; opacity: 0.6; flex-shrink: 0; }
+.manifest-grid__value { flex-grow: 1; flex-shrink: 1; white-space: normal; }
+
+/* A cell edited in place, over the table's cell. */
+.manifest-cell-edit { margin: 0; }

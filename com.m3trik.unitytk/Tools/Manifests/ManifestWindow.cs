@@ -1000,7 +1000,10 @@ namespace M3trik.Unitytk.Tools.Manifests
             NotesColumn();
             _tree.selectionChanged += _ => OnLinesChosen();
             _tree.RegisterCallback<PointerDownEvent>(OnTablePointerDown, TrickleDown.TrickleDown);
-            _tree.itemsChosen += _ => SelectInScene(Chosen(), frame: true);
+            _tree.itemsChosen += _ =>
+            {
+                if (_cellEdit == null) SelectInScene(Chosen(), frame: true);  // a cell's double-click edits it instead
+            };
             _tree.RegisterCallback<PointerUpEvent>(e =>
             {
                 if (e.button != 1) return;
@@ -1226,11 +1229,17 @@ namespace M3trik.Unitytk.Tools.Manifests
         void NotesColumn()
         {
             var column = new Column { name = "notes", title = "Notes", width = 220, stretchable = true, visible = false };
-            column.makeCell = () => Cell();
+            column.makeCell = () =>
+            {
+                Label cell = Cell();
+                InPlace(cell, _ => Manifest.Cell.Notes);
+                return cell;
+            };
             column.bindCell = (element, index) =>
             {
                 ManifestLines.Line line = _tree.GetItemDataForIndex<ManifestLines.Line>(index);
                 var label = (Label)element;
+                label.userData = line;
                 label.text = line.notes.Replace('\n', ' ');
                 label.tooltip = ManifestLines.NotesTooltip(line);
                 label.EnableInClassList("manifest-cell--edited", line.NotesEdited);
@@ -1270,6 +1279,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 var own = new Label { name = "own" };
                 own.AddToClassList("manifest-name__own");
                 cell.Add(own);
+                InPlace(cell, line => line.IsStep ? Manifest.Cell.Name : Manifest.Cell.Object);
                 return cell;
             };
             column.bindCell = (element, index) =>
@@ -1282,6 +1292,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 var own = element.Q<Label>("own");
                 own.text = line.description;
                 own.EnableInClassList("manifest-name__own--bold", cut > 0);
+                element.userData = line;  // what a double-click edits in place
                 string cell = line.IsStep ? Manifest.Cell.Name : Manifest.Cell.Object;
                 own.EnableInClassList("manifest-cell--edited", line.CellEdited(cell));  // a name or a node written here
                 parents.EnableInClassList("manifest-cell--edited", line.CellEdited(cell));
@@ -2248,7 +2259,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // or the sheet's words where no manifest is open. An object's node takes the scene's selection too.
         void CellField(ManifestLines.Line line, string field, VisualElement into)
         {
-            string label = field == Manifest.Cell.Object ? "Object" : ObjectNames.NicifyVariableName(field);
+            string label = ObjectNames.NicifyVariableName(field);
             string value = CellValue(line, field);
             if (_manifest == null)
             {
@@ -2259,17 +2270,20 @@ namespace M3trik.Unitytk.Tools.Manifests
             string help = field == Manifest.Cell.Name ? "The step's name: its line's words and its page's heading. A change is kept here as an edit, built; the sheet is not changed."
                         : field == Manifest.Cell.Description ? "What happens in the step, for people: never built. A change is kept here as an edit; the sheet is not changed."
                         : field == Manifest.Cell.Object ? "The node its rows act on, as the sheet names it (its path where its name alone is not enough). Another, typed or the scene's selection, re-binds them: kept here as an edit, built."
+                        : field == Manifest.Cell.Placard ? "The words its page shows. A change is kept here as an edit, built into its page; the sheet is not changed."
                         : "For people, never built. A change is kept here as an edit; the sheet is not changed.";
             var row = Row();
             row.style.marginTop = 2;
             var text = new TextField(label)
             {
-                name = "cell-" + field, multiline = field == Manifest.Cell.Notes || field == Manifest.Cell.Description, isDelayed = true, value = value,
+                name = "cell-" + field, multiline = field == Manifest.Cell.Notes || field == Manifest.Cell.Description || field == Manifest.Cell.Placard,
+                isDelayed = true, value = value,
                 tooltip = edited ? ManifestLines.CellTooltip(line, field, value) : help,
             };
             text.style.flexGrow = 1;
             text.style.flexShrink = 1;
             text.AddToClassList("manifest-detail__notes");
+            text.AddToClassList("manifest-grid");
             text.EnableInClassList("manifest-detail__notes--edited", edited);
             text.RegisterValueChangedCallback(e => SetCell(line, field, e.newValue));
             row.Add(text);
@@ -2283,7 +2297,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         // A cell's value as the line shows it now.
         static string CellValue(ManifestLines.Line line, string field)
             => field == Manifest.Cell.Name ? line.description : field == Manifest.Cell.Description ? line.about
-             : field == Manifest.Cell.Object ? line.target : line.notes;
+             : field == Manifest.Cell.Object ? line.target
+             : field == Manifest.Cell.Placard ? (line.fields.TryGetValue(Manifest.Cell.Placard, out string page) ? page : "") : line.notes;
 
         /// <summary>
         /// Write <paramref name="text"/> as the cell <paramref name="field"/> of <paramref name="line"/> over the sheet's, as one edit
@@ -2306,8 +2321,68 @@ namespace M3trik.Unitytk.Tools.Manifests
             string target = field == Manifest.Cell.Object ? ManifestLines.SheetTarget(line) : line.IsStep ? "" : line.target;
             Run($"Edit the {(field == Manifest.Cell.Object ? "Object" : ObjectNames.NicifyVariableName(field))} of {(line.IsStep ? line.step : line.description)}",
                 run => ManifestsActions.SetCell(_manifest, line.step, target, field, text, run));
-            if (field == Manifest.Cell.Name || field == Manifest.Cell.Object) Assess();
+            if (field == Manifest.Cell.Name || field == Manifest.Cell.Object || field == Manifest.Cell.Placard) Assess();  // built
             else Refresh();
+        }
+
+        // The cell being edited in place; null while none is.
+        TextField _cellEdit;
+
+        // A cell a double-click edits in place (the line it shows bound as its userData): field says which cell of the line.
+        void InPlace(VisualElement cell, Func<ManifestLines.Line, string> field)
+        {
+            cell.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button != 0 || e.clickCount != 2 || _manifest == null || !(cell.userData is ManifestLines.Line line)) return;
+                if (_cellEdit != null && cell.Contains(e.target as VisualElement)) return;  // a double-click inside the open editor: its own
+                EditInPlace(cell, line, field(line));
+                e.StopPropagation();
+            });
+        }
+
+        /// <summary>
+        /// Edit the cell <paramref name="field"/> of <paramref name="line"/> in place, in <paramref name="cell"/> (a double-click
+        /// on it): a text field over it, Enter or leaving it keeps the change (<see cref="SetCell"/>, as the header's field does),
+        /// Escape drops it. Returns the field and what ends it (true: keep).
+        /// </summary>
+        /// <param name="cell">The table's cell.</param>
+        /// <param name="line">The line it shows.</param>
+        /// <param name="field">The cell (<see cref="Manifest.Cell.Fields"/>).</param>
+        internal (TextField field, Action<bool> end) EditInPlace(VisualElement cell, ManifestLines.Line line, string field)
+        {
+            _cellEdit?.Blur();
+            string was = CellValue(line, field);
+            var edit = new TextField { name = "cell-edit", value = was };
+            edit.AddToClassList("manifest-cell-edit");
+            edit.style.position = Position.Absolute;
+            edit.style.left = edit.style.right = edit.style.top = edit.style.bottom = 0;
+            cell.Add(edit);
+            _cellEdit = edit;
+            bool done = false;
+            void End(bool keep)
+            {
+                if (done) return;
+                done = true;
+                string text = edit.value;
+                edit.RemoveFromHierarchy();
+                if (_cellEdit == edit) _cellEdit = null;
+                if (keep && text != was) SetCell(line, field, text);
+            }
+            edit.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) End(true);
+                else if (e.keyCode == KeyCode.Escape) End(false);
+                else return;
+                e.StopPropagation();
+            }, TrickleDown.TrickleDown);
+            edit.RegisterCallback<FocusOutEvent>(_ => End(true));
+            edit.RegisterCallback<DetachFromPanelEvent>(_ => End(false));  // its cell rebuilt (an assessment): nothing half-typed is kept
+            edit.schedule.Execute(() =>
+            {
+                edit.Focus();
+                edit.SelectAll();
+            });
+            return (edit, End);
         }
 
         // An object's rows re-bound to the node selected in the scene.

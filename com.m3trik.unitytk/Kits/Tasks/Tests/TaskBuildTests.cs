@@ -772,6 +772,29 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             }
         }
 
+        // The review (2026-12-01): a placard's words written in the Manifest changed the step's field alone; the page is its
+        // placard row's, which carries its own copy, so the edit built nothing.
+        [Test]
+        public void A_placard_written_in_the_manifest_is_its_pages_words()
+        {
+            SheetPlan.Shape.Payload plan = ManifestsActions.Plan(_task, out _);
+            SheetPlan.Shape.PlanStep paged = plan.steps.First(s => s.actions != null && s.actions.Exists(a => a != null && a.behavior == "placard"));
+            Assert.That(ManifestsActions.SetCell(_task, paged.id, "", Manifest.Cell.Placard, "Read this first.", new OpContext()));
+            try
+            {
+                ManifestsActions.Build(_task, new OpContext());
+                ManifestAssessment assessed = ManifestsActions.Assess(_task);
+                var pages = assessed.rows.Where(r => r.step == paged.id && r.behavior == "placard")
+                                    .SelectMany(r => r.parts).OfType<M3trik.Unitytk.Panels.PlacardPage>().ToList();
+                Assert.That(pages, Is.Not.Empty, "premise: the step's page");
+                Assert.That(pages.Select(p => p.text), Is.All.EqualTo("Read this first."), "built: the page's words");
+            }
+            finally
+            {
+                _task.cells.Clear();
+            }
+        }
+
         // Hindsight (2026-12-01): retiring "Settings > For Its Row" (revision 7, step 4) left a take's speed, its row's as a whole,
         // with no editor on its object's line. An object's card shows its row's every value, each kept where it belongs.
         [Test]

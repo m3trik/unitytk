@@ -115,6 +115,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             {
                 key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|').Append(line.description)
                    .Append('|').Append(line.about).Append('|').Append(string.Join(",", line.sheet.Keys)).Append('|')
+                   .Append(string.Join("\u001f", line.fields.Select(f => f.Key + "=" + f.Value))).Append('|')
                    .Append(_manifest.locked.Contains(line.step));
                 ManifestAssessment.Step step = _assessed?.Find(line.step);
                 if (line.IsStep && step != null) key.Append('|').Append(step.notes.Count).Append(step.parts.Count);
@@ -225,7 +226,6 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             ManifestLines.Line line = chosen[0];
             List<ManifestLines.Line> lines = chosen.Where(l => l.IsStep == line.IsStep).ToList();
-            LineHeader(line, lines);
             var components = Shared(lines);
             // A behavior a component, its rows the entries of it (one line's: several rows of one behavior, as C10's answers).
             var behaviors = new List<List<List<(ManifestLines.Line line, ManifestLines.Token token)>>>();
@@ -237,18 +237,26 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
             // A chip's click: its one behavior's component, and a way back to the line's every one.
             var only = lines.Count == 1 && _only.Length > 0 ? behaviors.Find(b => b.Exists(p => ComponentKey(p[0].line, p[0].token) == _only)) : null;
-            if (only != null && behaviors.Count > 1)
+            // A chip's click: its behavior alone, under a line naming it (no header: the line's cells are its own detail's),
+            // and a way back to the whole line.
+            if (only != null)
             {
+                Breadcrumb(line, only[0][0].token);
                 Behavior(only);
                 var all = new Button(() =>
                 {
                     _only = "";
                     ShowDetail();
-                }) { name = "show-all", text = $"Show All {behaviors.Count} Behaviors", tooltip = "Every behavior of this line, with Add Behavior and the step's own parts." };
+                })
+                {
+                    name = "show-all", text = behaviors.Count > 1 ? $"Show All {behaviors.Count} Behaviors" : "Show the Whole Line",
+                    tooltip = "The whole line: its cells, every behavior, Add Behavior and the step's own parts.",
+                };
                 all.AddToClassList("manifest-detail__add");
                 _detail.Add(all);
                 return;
             }
+            LineHeader(line, lines);
             foreach (var each in behaviors) Behavior(each);
             if (lines.Count > 1) return;
             if (_manifest != null)
@@ -276,8 +284,21 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (step != null && step.changes.Count > 0 && !step.made) Would(_detail, step.changes);
         }
 
-        // A line's header, above its components: a step's ID and name, where its rows send it once done, its lock, what is said
-        // of it and its Notes; an object's path, Select and Notes.
+        // The line a chip's one behavior shows under: its step (or object) and the behavior, in its state's mark.
+        void Breadcrumb(ManifestLines.Line line, ManifestLines.Token token)
+        {
+            var top = Row();
+            top.Add(Mark(ChipLevel(token)));
+            string where = line.IsStep ? $"{line.step}  •  {line.description}" : $"{line.description}  •  {line.step}";
+            var said = new Label($"{where}  \u203a  {ManifestLines.BehaviorLabel(token.behavior)}") { name = "breadcrumb", tooltip = "Its behavior alone. Show the whole line below, or choose the line." };
+            said.AddToClassList("manifest-detail__head");
+            top.Add(said);
+            _detail.Add(top);
+        }
+
+        // A line's header, above its components: its cells as a property grid (a label column and a value column, one order),
+        // each this stage may change a field kept as an edit, each it must not text saying why; a step's lock and issues; an
+        // object's Select.
         void LineHeader(ManifestLines.Line line, List<ManifestLines.Line> lines)
         {
             string head = (line.IsStep ? $"{line.step}  •  {line.description}" : $"{line.description}  •  {line.step}")
@@ -298,28 +319,58 @@ namespace M3trik.Unitytk.Tools.Manifests
             header.AddToClassList("manifest-detail__header");
             if (line.IsStep)
             {
+                GridText(header, "Step", line.step, "The step's ID, as the sheet writes it.");
                 CellField(line, Manifest.Cell.Name, header);
                 CellField(line, Manifest.Cell.Description, header);
-                SheetPlan.Shape.PlanStep planned = _plan.steps.FirstOrDefault(s => s.id == line.step);
-                if (planned?.fields != null)
-                    foreach (var pair in planned.fields)
-                        if (pair.Value is string text && text.Length > 0) header.Add(Text($"{ObjectNames.NicifyVariableName(pair.Key)}: {text}"));
+                GridText(header, "Voice", Field(line, "voice"), "The sheet's narration: its sound is rendered from these words, so it is changed in the sheet (then Read the Sheet Again).");
+                if (line.tokens.Exists(t => t.behavior == Manifest.Cell.Placard && !t.off)) CellField(line, Manifest.Cell.Placard, header);
+                else GridText(header, "Placard", Field(line, Manifest.Cell.Placard), "The step shows no page here (no placard row: nothing it shows, no list up over it), so its words build nothing.");
+                GridText(header, "Sound", Field(line, "sound"), "The file the sheet's narration was rendered to, staged with the plan.");
+                foreach (var pair in line.fields)  // what else the sheet gives the step (a hint): its words
+                    if (pair.Key != "voice" && pair.Key != Manifest.Cell.Placard && pair.Key != "sound")
+                        GridText(header, ObjectNames.NicifyVariableName(pair.Key), pair.Value, "From the sheet.");
                 // Where it goes once done: each of its own rows that says (its Advance, a button's To).
                 string goes = string.Join("; ", line.tokens.Where(t => !t.off && !string.IsNullOrEmpty(t.sheetRow?.to)).Select(t => $"{t.label} → {t.sheetRow.to}"));
-                if (goes.Length > 0) header.Add(Text($"Goes to: {goes}"));
+                GridText(header, "Goes to", goes, "Where its rows send it once done: its Advance, a button's To (the rows' own).");
                 if (_manifest != null)
                 {
                     var locked = new Toggle("Locked") { name = "locked", value = _manifest.locked.Contains(line.step), tooltip = "Locked: Build leaves the step as it is." };
+                    locked.AddToClassList("manifest-grid");
                     locked.RegisterValueChangedCallback(e => SetLocked(new[] { line.step }, e.newValue));
                     header.Add(locked);
                 }
-                ManifestAssessment.Step step = _assessed?.Find(line.step);
-                if (step != null)
-                    foreach (var (status, text) in ManifestLines.StepIssues(step)) Issue(line, header, status, text);
             }
-            else CellField(line, Manifest.Cell.Object, header);
+            else
+            {
+                CellField(line, Manifest.Cell.Object, header);
+                ManifestLines.Line stepLine = _lines.FirstOrDefault(l => l.step == line.step);
+                GridText(header, "Step", stepLine == null ? line.step : $"{line.step}  •  {stepLine.description}", "The step its rows are in.");
+            }
             CellField(line, Manifest.Cell.Notes, header);
+            if (line.IsStep && _assessed?.Find(line.step) is ManifestAssessment.Step assessed)
+                foreach (var (status, text) in ManifestLines.StepIssues(assessed)) Issue(line, header, status, text);
             _detail.Add(header);
+        }
+
+        // A step's own value (its narration, its sound...) as its line carries it; empty for none.
+        static string Field(ManifestLines.Line line, string name) => line.fields.TryGetValue(name, out string value) ? value : "";
+
+        // One row of the header's grid this stage does not change: its label and its words, wrapping, why on a hover. None for an
+        // empty value.
+        static void GridText(VisualElement into, string label, string value, string why)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var row = Row();
+            row.style.alignItems = Align.FlexStart;  // a wrapped value: its label at its top
+            row.AddToClassList("manifest-grid");
+            row.tooltip = why;
+            var name = new Label(label);
+            name.AddToClassList("manifest-grid__label");
+            row.Add(name);
+            var said = new Label(value) { selection = { isSelectable = true } };
+            said.AddToClassList("manifest-grid__value");
+            row.Add(said);
+            into.Add(row);
         }
 
         static Label Text(string text)
@@ -597,7 +648,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // -- values: one chain, each at its level --------------------------------------------------------
 
         // A value set at this level, over those below it: the edit color's bar beside it, as Unity bars a prefab override.
-        static void Bar(VisualElement field, bool on) => field.EnableInClassList("manifest-value--own", on);
+        static void Bar(VisualElement field, bool on) => field.EnableInClassList("manifest-value--own", on);  // its bar and its words in the edit color
 
         // Whether a line's row names several objects: only then is "its row" a level apart from "this object". Where it names one,
         // the two are one level (133 of the course's 133 rows that name an object), and no split is offered.
