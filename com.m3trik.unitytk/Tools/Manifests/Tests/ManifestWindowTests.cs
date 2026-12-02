@@ -243,7 +243,9 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 
             _window.Focus(part, part.tokens[1]);
             Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(1), "the chip's one component");
-            Assert.That(detail.Q("line-header"), Is.Not.Null, "under its line's header");
+            // The user (2026-12-01): a chip's click shows its behavior alone, never the line's name, words, voice or Notes.
+            Assert.That(detail.Q("line-header"), Is.Null, "no header");
+            Assert.That(detail.Q<Label>("breadcrumb")?.text, Does.Contain("S01").And.Contain("Test Press"), "a line naming its step and behavior");
             Button all = detail.Q<Button>("show-all");
             Assert.That(all?.text, Is.EqualTo("Show All 2 Behaviors"));
             Assert.That(detail.Q<Button>("add-behavior"), Is.Null, "the line's own tools wait for Show All");
@@ -259,6 +261,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(1));
             Assert.That(_window.Choose("S02", 0) && _window.Choose("S01", 0), "another line chosen, then this one");
             Assert.That(detail.Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(2), "a line chosen: every component");
+            Assert.That(detail.Q("line-header"), Is.Not.Null, "under its header, a property grid");
+            Assert.That(detail.Q("line-header").Query(className: "manifest-grid").ToList(), Is.Not.Empty);
         }
 
         // The user (2026-12-01): "C10, three answer chips for a single answer behavior? ... consolidated where all the specifics
@@ -282,7 +286,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             VisualElement card = detail.Q("behavior-test_part");
             Assert.That(card, Is.Not.Null, "one component");
             Assert.That(card.Q("entries").Query(className: "manifest-behavior").ToList(), Has.Count.EqualTo(2), "an entry each row");
-            Assert.That(detail.Q<Button>("show-all"), Is.Null, "its only behavior: nothing more to show");
+            Assert.That(detail.Q<Button>("show-all")?.text, Is.EqualTo("Show the Whole Line"), "its only behavior: the line's cells wait behind it");
         }
 
         [Test]
@@ -541,6 +545,23 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.Throws<System.ArgumentException>(() => ManifestsActions.SetCell(_manifest, "S02", "", Manifest.Cell.Name, " "));
             _window.SetCell(_window.Lines[0], Manifest.Cell.Name, "");
             Assert.That(_window.Lines[0].description, Is.EqualTo("One"), "emptied in the window: the sheet's");
+
+            // The placard's words: built, an edit (the page's text the kit reads from the step's fields).
+            _window.SetCell(_window.Lines[0], Manifest.Cell.Placard, "Open the box.");
+            Assert.That(ManifestsActions.Plan(_manifest, out _).steps[0].fields[Manifest.Cell.Placard], Is.EqualTo("Open the box."), "built");
+            Assert.That((_window.Lines[0].fields[Manifest.Cell.Placard], _window.Lines[0].sheet[Manifest.Cell.Placard]), Is.EqualTo(("Open the box.", "")));
+            Assert.That(_window.Choose("S01"));
+            Assert.That(detail.Q<TextField>("cell-placard").ClassListContains("manifest-detail__notes--edited"), "in the edit look");
+
+            // In place: a double-click's field keeps its change on Enter, as the header's field does; Escape drops it.
+            var (cell, end) = _window.EditInPlace(new VisualElement(), _window.Lines[0], Manifest.Cell.Notes);
+            cell.value = "Typed in the table.";
+            end(false);
+            Assert.That(_manifest.CellOf("S01", "", Manifest.Cell.Notes), Is.Null, "Escape: nothing kept");
+            (cell, end) = _window.EditInPlace(new VisualElement(), _window.Lines[0], Manifest.Cell.Notes);
+            cell.value = "Typed in the table.";
+            end(true);
+            Assert.That(_manifest.CellOf("S01", "", Manifest.Cell.Notes), Is.EqualTo("Typed in the table."), "kept as an edit");
 
             // Add Object: a node the sheet does not give the step, with its first behavior.
             Transform a = ManifestsActions.Placed(_manifest.delivery).transform.Find("A");

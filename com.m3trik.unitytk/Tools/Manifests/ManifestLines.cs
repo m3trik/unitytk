@@ -97,6 +97,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             public string description = "";
             /// <summary>A step's description (its sheet's Description, or this project's own): for people, its tooltip and header say it.</summary>
             public string about = "";
+            /// <summary>A step's own values as the plan carries them (its narration, its placard text, its sound: <c>voice</c>, <c>placard</c>, <c>sound</c>), this project's own over them; empty for an object's line.</summary>
+            public readonly Dictionary<string, string> fields = new Dictionary<string, string>(StringComparer.Ordinal);
             /// <summary>Its behaviors as plain words, comma separated (what a search and an export read).</summary>
             public string behaviors = "";
             /// <summary>A step: how many objects it acts on; an object: empty.</summary>
@@ -276,6 +278,9 @@ namespace M3trik.Unitytk.Tools.Manifests
                     description = string.IsNullOrEmpty(step.name) ? step.id : step.name,
                     about = step.description ?? "",
                 };
+                if (step.fields != null)
+                    foreach (var pair in step.fields)
+                        if (pair.Value is string value) head.fields[pair.Key] = value;
                 var byTarget = new Dictionary<string, Line>(StringComparer.Ordinal);
                 foreach (var (token, targets) in Tokens(step, entry, manifest))
                 {
@@ -484,6 +489,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
             if (manifest.CellOf(step.id, "", Manifest.Cell.Name) != null)
                 head.sheet[Manifest.Cell.Name] = Sheet() == null ? "" : string.IsNullOrEmpty(Sheet().name) ? step.id : Sheet().name;
+            if (manifest.CellOf(step.id, "", Manifest.Cell.Placard) != null)
+                head.sheet[Manifest.Cell.Placard] = Sheet()?.fields != null && Sheet().fields.TryGetValue(Manifest.Cell.Placard, out object page) ? page as string ?? "" : "";
             string about = manifest.CellOf(step.id, "", Manifest.Cell.Description);
             if (about != null)
             {

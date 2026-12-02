@@ -130,9 +130,11 @@ namespace M3trik.Unitytk.Manifests
             public const string Description = "description";
             /// <summary>An object's node: the path its rows act on in place of the sheet's (<see cref="target"/>).</summary>
             public const string Object = "object";
+            /// <summary>A step's placard text: its page's words (built).</summary>
+            public const string Placard = "placard";
 
-            /// <summary>The cells a line may write: <see cref="Notes"/>, <see cref="Name"/>, <see cref="Description"/>, <see cref="Object"/>.</summary>
-            public static readonly string[] Fields = { Notes, Name, Description, Object };
+            /// <summary>The cells a line may write: <see cref="Notes"/>, <see cref="Name"/>, <see cref="Description"/>, <see cref="Placard"/>, <see cref="Object"/>.</summary>
+            public static readonly string[] Fields = { Notes, Name, Description, Placard, Object };
 
             [Tooltip("The step's ID.")]
             public string step = "";
@@ -140,7 +142,7 @@ namespace M3trik.Unitytk.Manifests
             [Tooltip("The object, as the sheet's rows name it (a node's path in the delivery); empty: the step's own line.")]
             public string target = "";
 
-            [Tooltip("Which cell: notes, name (a step's), description (a step's) or object (an object's node). Empty: notes.")]
+            [Tooltip("Which cell: notes, name, description or placard (a step's), or object (an object's node). Empty: notes.")]
             public string field = Notes;
 
             [Tooltip("Its text: the Notes, the name, the description, or the node's path the object's rows act on.")]
