@@ -779,7 +779,8 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         {
             SheetPlan.Shape.Payload plan = ManifestsActions.Plan(_task, out _);
             SheetPlan.Shape.PlanStep paged = plan.steps.First(s => s.actions != null && s.actions.Exists(a => a != null && a.behavior == "placard"));
-            Assert.That(ManifestsActions.SetCell(_task, paged.id, "", Manifest.Cell.Placard, "Read this first.", new OpContext()));
+            // The page's words are its Placard behavior's row field (its component's Placard), never a step cell (the user, 2026-12-01).
+            Assert.That(ManifestsActions.SetRowField(_task, paged.id, "", "placard", TaskKit.Fields.Placard, "Read this first.", new OpContext()));
             try
             {
                 ManifestsActions.Build(_task, new OpContext());
@@ -791,7 +792,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             }
             finally
             {
-                _task.cells.Clear();
+                ManifestsActions.SetRowField(_task, paged.id, "", "placard", TaskKit.Fields.Placard, null);
             }
         }
 

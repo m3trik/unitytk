@@ -503,7 +503,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                         "an edit; its state as it was");
 
             notes.visible = true;
-            Assert.That(_window.Table(), Does.StartWith("Step\tStatus\tSection\tDescription\tBehaviors\tObjects\tNotes\n").And.Contain("\tCheck the latch.\n"));
+            Assert.That(_window.Table(), Does.StartWith("Step\tStatus\tSection\tName\tDescription\tBehaviors\tObjects\tNotes\n").And.Contain("\tCheck the latch.\n"));
             _window.SetCell(part, Manifest.Cell.Notes, "");
             Assert.That(_manifest.cells, Is.Empty, "the sheet's own words again: no edit");
         }
@@ -546,12 +546,15 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             _window.SetCell(_window.Lines[0], Manifest.Cell.Name, "");
             Assert.That(_window.Lines[0].description, Is.EqualTo("One"), "emptied in the window: the sheet's");
 
-            // The placard's words: built, an edit (the page's text the kit reads from the step's fields).
-            _window.SetCell(_window.Lines[0], Manifest.Cell.Placard, "Open the box.");
-            Assert.That(ManifestsActions.Plan(_manifest, out _).steps[0].fields[Manifest.Cell.Placard], Is.EqualTo("Open the box."), "built");
-            Assert.That((_window.Lines[0].fields[Manifest.Cell.Placard], _window.Lines[0].sheet[Manifest.Cell.Placard]), Is.EqualTo(("Open the box.", "")));
+            // The user (2026-12-01): the header is the line's own cells; its voice, sound and page are its behaviors'.
             Assert.That(_window.Choose("S01"));
-            Assert.That(detail.Q<TextField>("cell-placard"), Is.Null, "a step that shows no page: its words are text, building nothing (the review)");
+            Assert.That(detail.Q("line-header").Query<Label>(className: "manifest-grid__label").ToList().Select(l => l.text), Has.None.EqualTo("Voice").And.None.EqualTo("Sound"));
+            // The table: a Name column beside a Description column, each its own (the user: never the name under Description).
+            MultiColumnTreeView table = _window.rootVisualElement.Q<MultiColumnTreeView>();
+            Assert.That(table.columns["name"]?.title, Is.EqualTo("Name"));
+            Assert.That(table.columns["description"]?.title, Is.EqualTo("Description"));
+            Assert.That(_window.Table(), Does.StartWith("Step\tStatus\tSection\tName\tDescription\t").And.Contain("\tOne\tThe user opens the box.\t"),
+                        "a step's name, then its description");
 
             // In place: a double-click's field keeps its change on Enter, as the header's field does; Escape drops it.
             var (cell, end) = _window.EditInPlace(new VisualElement(), _window.Lines[0], Manifest.Cell.Notes);

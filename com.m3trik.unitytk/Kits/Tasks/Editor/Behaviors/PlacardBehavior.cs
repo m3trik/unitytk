@@ -12,7 +12,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// turned off, the step shows none. An old sentence sheet's row ("Placard text reads "Select the door to open it"")
     /// quotes its words; the kit builds that step's page (<see cref="TaskPage.BuildAll"/>).
     /// </summary>
-    [TaskBehavior("placard", NamesObjects = false,
+    [TaskBehavior("placard", NamesObjects = false, Fields = new[] { TaskKit.Fields.Placard },
                   About = "The step's page on the placard: its Placard cell's words (else its voice line), its choices, and a list up over it.")]
     internal sealed class PlacardBehavior : IManifestBehavior, ITaskPageContent, IManifestBlock
     {
