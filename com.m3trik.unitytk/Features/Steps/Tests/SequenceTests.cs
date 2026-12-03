@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Steps.Tests
         {
             Step first = Add("A01", false);
             Add("A02", false);
-            var end = first.gameObject.AddComponent<Light>();  // any Behavior: a fade, a viewpoint
+            var end = first.gameObject.AddComponent<Light>();  // any Behaviour: a fade, a viewpoint
             first.ends.Add(end);
             _sequence.Begin();
             Assert.That(end.enabled, Is.False);
@@ -134,7 +134,7 @@ namespace M3trik.Unitytk.Steps.Tests
             // Held at its start: read first, then the step's actions come on, and it goes on by itself once done.
             Step read = Add("B01", true, "select:DOOR");
             read.choices.Add(new StepChoice { label = "Begin", outcome = ChoiceOutcome.Start });
-            var target = read.gameObject.AddComponent<Light>();  // any Behavior: the step's target
+            var target = read.gameObject.AddComponent<Light>();  // any Behaviour: the step's target
             read.activates.Add(target);
             Add("B02", false);
             _sequence.Begin();
