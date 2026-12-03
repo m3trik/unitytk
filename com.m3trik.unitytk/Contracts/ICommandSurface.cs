@@ -15,7 +15,7 @@ namespace M3trik.Unitytk.Contracts
     /// </remarks>
     public interface ICommandSurface
     {
-        /// <summary>Put a command labelled <paramref name="label"/> on it that runs <paramref name="run"/>; one <paramref name="owner"/> put there under that label is replaced.</summary>
+        /// <summary>Put a command labeled <paramref name="label"/> on it that runs <paramref name="run"/>; one <paramref name="owner"/> put there under that label is replaced.</summary>
         /// <param name="owner">What the command belongs to (it takes its commands away with <see cref="Remove"/>).</param>
         /// <param name="label">The command's label.</param>
         /// <param name="run">What running it does.</param>
@@ -63,7 +63,7 @@ namespace M3trik.Unitytk.Contracts
         /// <inheritdoc/>
         public void SetStatus(string text) => Status = text ?? "";
 
-        /// <summary>Run the command labelled <paramref name="label"/>; whether there is one.</summary>
+        /// <summary>Run the command labeled <paramref name="label"/>; whether there is one.</summary>
         /// <param name="label">The command's label.</param>
         public bool Run(string label)
         {

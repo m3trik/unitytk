@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Materials
         /// <summary>
         /// Write a glTF 2.0 material onto <paramref name="material"/>, through the
         /// pipeline's own Lit (its Unlit for a <c>KHR_materials_unlit</c> one): base
-        /// colour, metal and roughness (repacked into Unity's mask, written beside the
+        /// color, metal and roughness (repacked into Unity's mask, written beside the
         /// material as a PNG), normal, occlusion, emission with its strength, alpha mode,
         /// double-sided and the maps' UV transform. How a person with no DCC gives a
         /// material the look a glTF file states.
@@ -159,7 +159,7 @@ namespace M3trik.Unitytk.Materials
         /// Import each texture <paramref name="material"/>'s slots bind in the role its
         /// slot reads it in, through the pipeline's table: a normal map as a normal map,
         /// the metal / smoothness, mask and occlusion maps linear (sRGB off), the base
-        /// colour and emission maps as sRGB colour, and, where full size is asked, each
+        /// color and emission maps as sRGB color, and, where full size is asked, each
         /// still at the project's default cap (its default texture import preset's, else Unity's
         /// 2048, which halves a 4K map) at its own size; a cap a person chose (any other) stays.
         /// Its import settings change and it reimports; nothing else does. A texture two slots

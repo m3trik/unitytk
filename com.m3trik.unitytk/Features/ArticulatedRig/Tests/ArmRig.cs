@@ -6,7 +6,7 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// <summary>
     /// The articulated rigs the feature's tests pose. The arm: two hinges about z, a base
     /// and an elbow 0.1 m out, with a grab part on the elbow -- as Unity's FBX import lands a
-    /// delivery (X mirrored, metres), with its v2 record. And a flat model built in Unity:
+    /// delivery (X mirrored, meters), with its v2 record. And a flat model built in Unity:
     /// every part a child of the root, its hinges in its anchors, chained by its parents.
     /// </summary>
     static class ArmRig

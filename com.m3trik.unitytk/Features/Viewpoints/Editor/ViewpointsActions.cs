@@ -87,7 +87,7 @@ namespace M3trik.Unitytk.Viewpoints
         /// is changed to it, asked.
         /// </summary>
         /// <param name="rig">The user's rig, a scene object: the camera on a desktop, the origin in a headset.</param>
-        /// <param name="eyeHeight">How high the eyes stand over a viewpoint, in metres.</param>
+        /// <param name="eyeHeight">How high the eyes stand over a viewpoint, in meters.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
         /// <returns>The traveler; null in a dry run that would add one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="rig"/> is null.</exception>
@@ -106,13 +106,13 @@ namespace M3trik.Unitytk.Viewpoints
 
         /// <summary>
         /// Stand <paramref name="traveler"/> at <paramref name="viewpoint"/> now, as its travel does
-        /// (<see cref="TravelTo.Floor"/>, <see cref="TravelTo.Heading"/>), <paramref name="back"/> metres behind it
+        /// (<see cref="TravelTo.Floor"/>, <see cref="TravelTo.Heading"/>), <paramref name="back"/> meters behind it
         /// along the way it faces: where the user starts, a viewpoint's marker in view ahead. One standing so
         /// already gets nothing; whether it would move is <see cref="Traveler.Solve"/>'s, so a dry run moves nothing.
         /// </summary>
         /// <param name="traveler">The user's rig.</param>
         /// <param name="viewpoint">The viewpoint.</param>
-        /// <param name="back">Metres behind the viewpoint (0: on it).</param>
+        /// <param name="back">Meters behind the viewpoint (0: on it).</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it moved the rig (or would, in a dry run).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="traveler"/> or <paramref name="viewpoint"/> is null.</exception>
@@ -137,7 +137,7 @@ namespace M3trik.Unitytk.Viewpoints
         /// </summary>
         /// <param name="rig">The planned rig.</param>
         /// <param name="viewpoint">The viewpoint.</param>
-        /// <param name="back">Metres behind the viewpoint (0: on it).</param>
+        /// <param name="back">Meters behind the viewpoint (0: on it).</param>
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it planned the move now.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="rig"/> or <paramref name="viewpoint"/> is null.</exception>
@@ -153,7 +153,7 @@ namespace M3trik.Unitytk.Viewpoints
         /// </summary>
         /// <param name="rig">The planned rig.</param>
         /// <param name="viewpoint">The planned viewpoint.</param>
-        /// <param name="back">Metres behind the viewpoint (0: on it).</param>
+        /// <param name="back">Meters behind the viewpoint (0: on it).</param>
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it planned the move now.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="rig"/> or <paramref name="viewpoint"/> is null.</exception>
@@ -169,7 +169,7 @@ namespace M3trik.Unitytk.Viewpoints
             return ctx.PlanChange(rig.Path, StandAction(viewpoint, back));
         }
 
-        // What standing the user at the viewpoint named viewpoint, back metres behind it, says.
+        // What standing the user at the viewpoint named viewpoint, back meters behind it, says.
         static string StandAction(string viewpoint, float back)
             => $"stand the user at '{viewpoint}'" + (back > 0f ? $", {back:0.##} m behind it" : "");
 
@@ -258,7 +258,7 @@ namespace M3trik.Unitytk.Viewpoints
         /// </summary>
         /// <param name="viewpoint">Where the user stands, a scene object.</param>
         /// <param name="facing">What the user faces there.</param>
-        /// <param name="standOff">Metres the user stands from <paramref name="facing"/>, brought toward it
+        /// <param name="standOff">Meters the user stands from <paramref name="facing"/>, brought toward it
         /// when the viewpoint is farther (<see cref="TravelTo.standOff"/>); 0: at the viewpoint.</param>
         /// <param name="startEnabled">Make it switched on (it brings the user there as the scene starts); false: off, for something to enable.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
@@ -320,7 +320,7 @@ namespace M3trik.Unitytk.Viewpoints
 
         /// <summary>
         /// A viewpoint where <paramref name="viewpoint"/> stands, turned level toward
-        /// <paramref name="facing"/> (the centre of its renderers' bounds, else its pivot): a child
+        /// <paramref name="facing"/> (the center of its renderers' bounds, else its pivot): a child
         /// of the viewpoint named for what it faces (<see cref="FacingName(GameObject, Transform)"/>), so one place
         /// serves steps that face different things, two of one name among them. Made once: one there is kept as it
         /// stands (turned by hand, it stays turned).

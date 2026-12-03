@@ -49,7 +49,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             AssetDatabase.DeleteAsset(Folder);
         }
 
-        /// <summary>A box of <paramref name="size"/> standing on the ground at <paramref name="at"/> (its base centre).</summary>
+        /// <summary>A box of <paramref name="size"/> standing on the ground at <paramref name="at"/> (its base center).</summary>
         GameObject Box(string name, Vector3 at, Vector3 size, Transform parent = null)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -379,7 +379,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 
         /// <summary>
         /// A dune of <paramref name="side"/> + 1 squared points (a 1.2 m square, up to 1.2 m tall),
-        /// its heights random: points that sit anywhere against a millimetre grid.
+        /// its heights random: points that sit anywhere against a millimeter grid.
         /// </summary>
         Mesh Dune(int side, int seed)
         {
@@ -488,7 +488,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             smr.sharedMesh = cube;
             smr.bones = new[] { bone };
             smr.rootBone = bone;
-            bone.localPosition = new Vector3(0f, 1f, 0f);  // posed: lifted a metre, from 1 to 2 m
+            bone.localPosition = new Vector3(0f, 1f, 0f);  // posed: lifted a meter, from 1 to 2 m
 
             ShadowPlane plane = ShadowPlaneActions.Create(target);
             Assert.That(plane, Is.Not.Null, "a rigged target casts a shadow");

@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             return material;
         }
 
-        /// <summary>A material on the pipeline's Lit of base colour <paramref name="color"/> (linear).</summary>
+        /// <summary>A material on the pipeline's Lit of base color <paramref name="color"/> (linear).</summary>
         public Material Lit(string name, Color color) => Lit(name, new LitSurface { baseColor = color });
 
         public GameObject Node(string name, Transform parent = null)
@@ -101,7 +101,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         public Color BaseColor(Material material) => material.GetColor(Table.BaseColor);
 
-        /// <summary>The emission a material shows, linear (its colour decoded).</summary>
+        /// <summary>The emission a material shows, linear (its color decoded).</summary>
         public Color Emission(Material material) => MaterialColor.Decode(material.GetColor(Table.EmissionColor));
 
         public Texture EmissionMap(Material material) => material.GetTexture(Table.EmissionMap);

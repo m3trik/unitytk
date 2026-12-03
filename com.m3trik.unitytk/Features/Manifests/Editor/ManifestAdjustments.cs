@@ -110,7 +110,7 @@ namespace M3trik.Unitytk.Manifests
         // -- a part's plain fields ------------------------------------------------------------
 
         // The fields of a component a person sets in its inspector as plain values (a number, a flag, a text, a choice,
-        // a colour, a vector): what a build's record holds. References, lists and events are the builders' wiring.
+        // a color, a vector): what a build's record holds. References, lists and events are the builders' wiring.
         static FieldInfo[] Fields(Type type)
         {
             if (FieldsOf.TryGetValue(type, out FieldInfo[] found)) return found;

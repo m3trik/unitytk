@@ -324,7 +324,7 @@ class UnityEnv:
         (``UnityCli.create_project``, ``ProjectBuilder.TEMPLATES``) on the
         :meth:`selected` editor, or end *test* with the env skip saying why the
         machine could not: no editor, a named editor the CLI does not list
-        (:attr:`UNLISTED_EDITOR`), the licence wall
+        (:attr:`UNLISTED_EDITOR`), the license wall
         (:meth:`is_licence_failure`, :meth:`license_reason`), else any other
         failed creation (:meth:`project_creation_reason`).
 
@@ -410,7 +410,7 @@ class UnityEnv:
 
     @classmethod
     def is_licence_failure(cls, code: Optional[int], log_text: str) -> bool:
-        """Whether an editor (or the CLI) failed for want of a licence, as
+        """Whether an editor (or the CLI) failed for want of a license, as
         ``UnityProject.diagnose`` reads its exit code and log (a compile error
         or a crash is a failure, whatever licensing lines the log carries)."""
         why = UnityProject.diagnose(code, log_text or "") or ""
@@ -441,7 +441,7 @@ class UnityEnv:
             test: The running test case.
             results_path: The file the verifier writes.
             returncode: The editor's exit code; ``None`` when it was not waited on.
-            log_path: Its ``-logFile``, read for the licence markers.
+            log_path: Its ``-logFile``, read for the license markers.
         """
         if os.path.exists(results_path):
             return

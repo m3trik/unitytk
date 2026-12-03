@@ -10,7 +10,7 @@ namespace M3trik.Unitytk.Kernel
     /// <summary>
     /// The editor's icon set: the ecosystem's shared SVG icons, copied
     /// beside this assembly as <c>Icons/&lt;name&gt;.svg</c> by
-    /// <c>m3trik/scripts/sync_unity_icons.py</c>, their icon colour written white. Unity's
+    /// <c>m3trik/scripts/sync_unity_icons.py</c>, their icon color written white. Unity's
     /// built-in SVG importer makes each a UI
     /// Toolkit <see cref="VectorImage"/>, sharp at any size, drawn in a tint by
     /// <see cref="VectorIcon"/> (an <see cref="Image"/>: its tint multiplies the white).
@@ -58,7 +58,7 @@ namespace M3trik.Unitytk.Kernel
     /// <summary>
     /// One <see cref="VectorIcons"/> icon as a UI Toolkit element: <see cref="icon"/> drawn in
     /// <see cref="tint"/>, fitted to its box (16 x 16 by default; size it as any element). Given no
-    /// tint, its style sheet's colours it (<c>--unity-image-tint-color</c>, as a state's class sets it),
+    /// tint, its style sheet's colors it (<c>--unity-image-tint-color</c>, as a state's class sets it),
     /// else it draws white.
     /// </summary>
     public sealed class VectorIcon : Image
@@ -83,7 +83,7 @@ namespace M3trik.Unitytk.Kernel
             set { _icon = value; vectorImage = VectorIcons.Load(value); }
         }
 
-        /// <summary>The colour the icon draws in.</summary>
+        /// <summary>The color the icon draws in.</summary>
         public Color tint
         {
             get => tintColor;

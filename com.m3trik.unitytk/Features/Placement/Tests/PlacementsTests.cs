@@ -169,7 +169,7 @@ namespace M3trik.Unitytk.Placement.Tests
             Placements.Place(node, "teleport/A01", Part, Spot, null, again);
             Assert.That(again.Changes, Is.Empty, "placed already: nothing to do");
 
-            // A person moves it half a metre; the capture keeps that, relative to the part.
+            // A person moves it half a meter; the capture keeps that, relative to the part.
             node.transform.position += Vector3.right * 0.5f;
             var kept = new Placements.Tuning();
             Assert.That(Placements.Capture(kept, null), Is.True, "changed: the caller keeps it again");

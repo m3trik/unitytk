@@ -101,7 +101,7 @@ namespace M3trik.Unitytk.ShadowPlane
                 double ground = D(given["ground"]), radius = D(given["radius"]), height = D(given["height"]);
                 double maxStretch = D(given["max_stretch"]), intensity = D(given["intensity"]);
                 double power = D(given["falloff_power"]), fadeHeight = D(given["fade_height"]);
-                // The model's last parameter is the ramp's span in metres: the plane's
+                // The model's last parameter is the ramp's span in meters: the plane's
                 // source_ramp times the record's unit_scale (the cases state it so).
                 double unit = D(given["source_ramp"]);
                 double got;

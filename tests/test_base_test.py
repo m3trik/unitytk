@@ -317,8 +317,8 @@ class UnityEnvTest(unittest.TestCase):
 
     def test_a_project_the_machine_cannot_create_skips_saying_why(self):
         """``UnityEnv.create_project`` makes a blank Built-in project with the
-        CLI on the selected editor's version: the licence wall is the
-        batch-licence skip, any other failed creation (or a folder the CLI left
+        CLI on the selected editor's version: the license wall is the
+        batch-license skip, any other failed creation (or a folder the CLI left
         empty) the project-creation skip, no editor the no-editor skip, and a
         created project runs on.
         Added: 2026-11-04"""
@@ -465,7 +465,7 @@ class UnityEnvTest(unittest.TestCase):
         self.assertIn("timed out", slow.failures[0][1])
 
     def test_a_licence_failure_is_what_unity_host_diagnoses(self):
-        """One reading of the licence wall: ``UnityHost.diagnose``'s.
+        """One reading of the license wall: ``UnityHost.diagnose``'s.
         Added: 2026-11-04"""
         self.assertTrue(UnityEnv.is_licence_failure(198, ""))
         self.assertTrue(UnityEnv.is_licence_failure(1, "No valid Unity Editor license found"))

@@ -38,7 +38,7 @@ namespace M3trik.Unitytk.Kernel
         /// </summary>
         LitTable Lit { get; }
 
-        /// <summary>The material property this pipeline's lit and unlit shaders hold their base colour in.</summary>
+        /// <summary>The material property this pipeline's lit and unlit shaders hold their base color in.</summary>
         string BaseColorProperty { get; }
 
         /// <summary>The texture property this pipeline's lit and unlit shaders hold their base map (albedo) in.</summary>
@@ -67,7 +67,7 @@ namespace M3trik.Unitytk.Kernel
         bool SetBlended(Material material, bool blended);
 
         /// <summary>
-        /// The additive switch: set <paramref name="material"/> to add its colour, times its alpha, to what is
+        /// The additive switch: set <paramref name="material"/> to add its color, times its alpha, to what is
         /// behind it (a glow: blended, with no depth write), by the names this pipeline's own shader inspector writes,
         /// as a viewer's additive blending draws it.
         /// </summary>
@@ -78,8 +78,8 @@ namespace M3trik.Unitytk.Kernel
         void Render(Camera camera, RenderTexture target);
 
         /// <summary>
-        /// The size per channel of the table <see cref="Display"/> reads (URP: its asset's colour grading
-        /// table size, the only one its colour lookup takes); 0 where it shows none.
+        /// The size per channel of the table <see cref="Display"/> reads (URP: its asset's color grading
+        /// table size, the only one its color lookup takes); 0 where it shows none.
         /// </summary>
         int DisplaySize { get; }
 
@@ -87,7 +87,7 @@ namespace M3trik.Unitytk.Kernel
         /// Show the game cameras' frames (<paramref name="options"/>: every one by default) through one display transform, in place of this pipeline's own
         /// tone mapping: the scene's linear light times <paramref name="scale"/>, clamped to [0, 1], then
         /// looked up in <paramref name="display"/>, a strip lookup table (<see cref="DisplaySize"/> squared
-        /// wide, <see cref="DisplaySize"/> high, sRGB in and sRGB out, the layout Unity's colour lookups
+        /// wide, <see cref="DisplaySize"/> high, sRGB in and sRGB out, the layout Unity's color lookups
         /// read). Disposing what it returns puts the pipeline's own look back.
         /// </summary>
         /// <param name="display">The display transform as a strip lookup table.</param>

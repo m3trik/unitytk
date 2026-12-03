@@ -75,7 +75,7 @@ namespace M3trik.Unitytk.Steps
             }
         }
 
-        /// <summary>The choice labelled <paramref name="label"/> (ignoring case); null when it offers none.</summary>
+        /// <summary>The choice labeled <paramref name="label"/> (ignoring case); null when it offers none.</summary>
         /// <param name="label">A choice's label.</param>
         public StepChoice Choice(string label)
         {
@@ -85,7 +85,7 @@ namespace M3trik.Unitytk.Steps
         }
 
         /// <summary>
-        /// The choice <paramref name="label"/> takes: the one labelled so, else the one taken for any
+        /// The choice <paramref name="label"/> takes: the one labeled so, else the one taken for any
         /// other label (<see cref="StepChoice.otherwise"/>); null when neither is offered.
         /// </summary>
         /// <param name="label">What was chosen (a button's label, an entered value).</param>

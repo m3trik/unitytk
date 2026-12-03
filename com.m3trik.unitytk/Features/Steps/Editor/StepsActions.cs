@@ -183,7 +183,7 @@ namespace M3trik.Unitytk.Steps
             => part == null ? false : Edit(sequence, id, ctx, s => s == null || !s.activates.Contains(part), s => s.activates.Remove(part),
                                            $"switch '{part.name}' on no more");
 
-        /// <summary>Have step <paramref name="id"/> no longer offer the choice labelled <paramref name="label"/> (one a row that is gone made); one it does not offer gets nothing.</summary>
+        /// <summary>Have step <paramref name="id"/> no longer offer the choice labeled <paramref name="label"/> (one a row that is gone made); one it does not offer gets nothing.</summary>
         /// <param name="sequence">The sequence's name.</param>
         /// <param name="id">The step's ID.</param>
         /// <param name="label">The choice's label.</param>
@@ -212,7 +212,7 @@ namespace M3trik.Unitytk.Steps
             => Edit(sequence, id, ctx, s => Mathf.Approximately(s != null ? s.dwell : 0f, seconds), s => s.dwell = seconds, $"run at least {seconds:0.#} s");
 
         /// <summary>
-        /// Have step <paramref name="id"/> offer a choice labelled <paramref name="label"/> that starts
+        /// Have step <paramref name="id"/> offer a choice labeled <paramref name="label"/> that starts
         /// over (<see cref="Sequence.Restart"/>: the scene loaded again); one it offers already is made to.
         /// </summary>
         /// <param name="sequence">The sequence's name.</param>
@@ -245,7 +245,7 @@ namespace M3trik.Unitytk.Steps
                     $"offer '{label}'");
 
         /// <summary>
-        /// Have step <paramref name="id"/>'s choice labelled <paramref name="label"/> start the step rather than
+        /// Have step <paramref name="id"/>'s choice labeled <paramref name="label"/> start the step rather than
         /// leave it (<paramref name="starts"/>, <see cref="ChoiceOutcome.Start"/>: read first, its targets on once
         /// taken), or go on from it. One so already gets nothing; one the step does not offer yet is added.
         /// </summary>
@@ -267,7 +267,7 @@ namespace M3trik.Unitytk.Steps
                     starts ? $"start the step on '{label}'" : $"go on from the step on '{label}'");
 
         /// <summary>
-        /// Have step <paramref name="id"/>'s choice labelled <paramref name="label"/> wait for the
+        /// Have step <paramref name="id"/>'s choice labeled <paramref name="label"/> wait for the
         /// step to complete (<see cref="StepChoice.waits"/>): a Next offered once the step's tool is
         /// taken and its part selected. One that waits already gets nothing; one the step does not
         /// offer yet is added, waiting.
@@ -284,7 +284,7 @@ namespace M3trik.Unitytk.Steps
                     $"offer '{label}' once the step is complete");
 
         /// <summary>
-        /// Have step <paramref name="id"/> offer a choice labelled <paramref name="label"/> that
+        /// Have step <paramref name="id"/> offer a choice labeled <paramref name="label"/> that
         /// finishes the sequence, wherever the step stands (an Exit); one it offers already
         /// is made to finish.
         /// </summary>
@@ -689,7 +689,7 @@ namespace M3trik.Unitytk.Steps
 
         // -- helpers ---------------------------------------------------------------
 
-        // The choice of step labelled label, added where it offers none.
+        // The choice of step labeled label, added where it offers none.
         static StepChoice Offer(Step step, string label)
         {
             StepChoice choice = step.Choice(label);

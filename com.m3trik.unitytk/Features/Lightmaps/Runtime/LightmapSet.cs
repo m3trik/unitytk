@@ -160,7 +160,7 @@ namespace M3trik.Unitytk.Lightmaps
         [SerializeField, HideInInspector] internal string probeSource;
 
         // The light the probe's panorama gives a surface facing each way, as spherical
-        // harmonics (L2): 27 values, each colour channel's nine coefficients in turn
+        // harmonics (L2): 27 values, each color channel's nine coefficients in turn
         // (SphericalHarmonicsL2[channel, coefficient]), set by the import. Empty for a
         // set with no panorama: the scene's ambient light stays its own.
         [SerializeField, HideInInspector] internal float[] ambient = Array.Empty<float>();
@@ -395,7 +395,7 @@ namespace M3trik.Unitytk.Lightmaps
         }
 
         /// <summary>
-        /// The light <paramref name="ambient"/> holds (its import's 27 values: each colour channel's nine L2
+        /// The light <paramref name="ambient"/> holds (its import's 27 values: each color channel's nine L2
         /// coefficients in turn, <c>SphericalHarmonicsL2[channel, coefficient]</c>); false for none.
         /// </summary>
         internal static bool Room(float[] ambient, out SphericalHarmonicsL2 light)

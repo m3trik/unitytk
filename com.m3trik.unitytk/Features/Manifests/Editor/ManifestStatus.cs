@@ -100,7 +100,7 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>
         /// Whether <paramref name="status"/> says whose a value is rather than how it stands: added in this project, or
         /// changed in the scene and kept. Built and as the plan says (<c>valid</c>), so shown as an edit (in the edit
-        /// colour the Shot Manifest's redlines wear), never as an issue: nothing waits on it.
+        /// color the Shot Manifest's redlines wear), never as an issue: nothing waits on it.
         /// </summary>
         /// <param name="status">A status.</param>
         public static bool IsEdit(string status) => status == Added || status == Adjusted;

@@ -18,7 +18,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
     /// takes, light probes included, and changes nothing), never a bake whose maps a set
     /// holds, imports the sets' maps as lightmaps and binds them, and a second run plans
     /// nothing; Capture fills a set from a scene Unity baked, holding copies of the bake's
-    /// maps, which outlive Apply's clear; a cancelled bake gives the sets back their
+    /// maps, which outlive Apply's clear; a canceled bake gives the sets back their
     /// bindings; Assign fills one by hand, one Ctrl+Z taking it back; Validate refuses sets
     /// of disagreeing modes in one scene and names a scene a bake owns that holds sets and
     /// a rotated probed model (its scene rules alone, asked of no render pipeline: what a

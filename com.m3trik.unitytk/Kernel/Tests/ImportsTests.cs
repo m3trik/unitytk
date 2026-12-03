@@ -39,7 +39,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "UnitytkImportsTests");
             try
             {
-                // A metre file (UnitScaleFactor 100) at Scale Factor 2: a file unit lands as 2.
+                // A meter file (UnitScaleFactor 100) at Scale Factor 2: a file unit lands as 2.
                 string model = folder + "/metres.fbx";
                 File.WriteAllText(model, M3trik.Unitytk.Testing.TwoTakeFbx.Write("animation", "{}", 100.0));
                 AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);

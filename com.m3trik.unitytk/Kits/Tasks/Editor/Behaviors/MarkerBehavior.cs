@@ -114,7 +114,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             }
             Transform spot = Spot(action, scene, ctx);
             bool during = HiddenLaterInStep(step, action, scene);
-            // Its ring glows every cue's colour, as the task's arrows and highlights do (a row's or the object's own over it).
+            // Its ring glows every cue's color, as the task's arrows and highlights do (a row's or the object's own over it).
             Color color = scene.Settings<TaskSettings>(step.id, action.targets != null && action.targets.Count > 0 ? action.targets[0] : "", action).color;
             if (spot == null)
             {

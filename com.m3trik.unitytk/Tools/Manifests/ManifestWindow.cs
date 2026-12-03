@@ -32,7 +32,7 @@ namespace M3trik.Unitytk.Tools.Manifests
     /// words this window shares: the source at the top, Select / Expand / Collapse / Hide / Show
     /// above a table of steps with their objects on a darker ground, an object's behaviors in one
     /// cell (a click ticks them on and off), a row's state as an icon and a few words in its
-    /// status's colour with every issue in its tooltip, and the summary beside Assess and Build (N)
+    /// status's color with every issue in its tooltip, and the summary beside Assess and Build (N)
     /// at the foot. Its look is that panel's too (<c>ManifestWindow.uss</c>). Two things that panel
     /// does awkwardly are done otherwise here: which behaviors are off is the manifest's, shared with
     /// the project, not each person's own setting; and a behavior says itself what its settings are
@@ -407,7 +407,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         }
 
         // Where the sheet changed since its plan was read (and it can be read again from here), read it again or not, as
-        // WhenSheetChanged says or the person answers. False: cancelled, or the read failed.
+        // WhenSheetChanged says or the person answers. False: canceled, or the read failed.
         bool UpdatedAsChosen()
         {
             Read();
@@ -447,7 +447,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// The question a build asks where the sheet changed (what changed, in a sentence): the answer, and whether to keep it;
-        /// null: cancelled. Tests stand in for the person; with nobody to ask (batch mode) the plan builds as it was read.
+        /// null: canceled. Tests stand in for the person; with nobody to ask (batch mode) the plan builds as it was read.
         /// </summary>
         internal static Func<string, (SheetChanged answer, bool keep)?> AskWhenChanged = AskPerson;
 
@@ -1198,7 +1198,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         static Label Cell()
         {
-            // Clipped short of the next column, with an ellipsis: a long cell never runs into its neighbour.
+            // Clipped short of the next column, with an ellipsis: a long cell never runs into its neighbor.
             var label = new Label();
             label.AddToClassList("manifest-cell");
             return label;
@@ -1220,7 +1220,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         }
 
         // The Notes column: the sheet's Notes, for people and never built; hidden until shown (the header's menu), as the Shot
-        // Manifest's is. Notes this project keeps over the sheet's are an edit: in the edit colour, the sheet's on a hover.
+        // Manifest's is. Notes this project keeps over the sheet's are an edit: in the edit color, the sheet's on a hover.
         void NotesColumn()
         {
             var column = new Column { name = "notes", title = "Notes", width = 220, stretchable = true, visible = false };
@@ -1242,7 +1242,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             _tree.columns.Add(column);
         }
 
-        // The Status column: the line's state in a few words, in its severity's colour.
+        // The Status column: the line's state in a few words, in its severity's color.
         void StatusColumn()
         {
             var column = new Column { name = "status", title = "Status", width = 100 };
@@ -1325,7 +1325,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         }
 
         // The Behaviors column: a chip a behavior (a step's own on its line, each object's on its), in its state's
-        // colour, with its own tooltip and its own menu; + gives the line one more. Every chip works alike.
+        // color, with its own tooltip and its own menu; + gives the line one more. Every chip works alike.
         void BehaviorsColumn()
         {
             var column = new Column { name = "behaviors", title = "Behaviors", width = 340, stretchable = true };
@@ -1349,7 +1349,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>
         /// The chips of the Behaviors cell <paramref name="line"/> shows: a behavior each, then + (what a test reads). Each in
-        /// its state's colour; one that holds an edit (<see cref="ManifestLines.Token.Edited"/>) with the edit colour's edge.
+        /// its state's color; one that holds an edit (<see cref="ManifestLines.Token.Edited"/>) with the edit color's edge.
         /// </summary>
         /// <param name="line">A line of the table.</param>
         /// <param name="labelLength">The most characters a quoted label shows (<see cref="ManifestLines.Clip"/>); 0: the whole.</param>
@@ -1371,7 +1371,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             => System.Text.RegularExpressions.Regex.Replace((text ?? "").Replace(" → ", "→"), @"(?:[A-Za-z]:)?[^\s']*[\\/][^\s']+\.[A-Za-z0-9]{1,5}\b",  // a file's path (On/Off is a label)
                                                             m => System.IO.Path.GetFileName(m.Value.Replace('\\', '/')));  // a path: its name
 
-        // A chip's colour, one rule for every behavior: the delivery's teal, else its state's (built and fine: green; an edit is
+        // A chip's color, one rule for every behavior: the delivery's teal, else its state's (built and fine: green; an edit is
         // said beside it by its edge, never instead of it). A step's own rows were quiet while built and unedited, so a placard
         // whose spot a person accepted turned green beside white ones (the user, 2026-12-01): the eye hides what is noise.
         static string ChipLevel(ManifestLines.Token token)
@@ -1629,10 +1629,10 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
         }
 
-        // -- marks: a state's shape in its colour, the one the table, the notices and the detail share --
+        // -- marks: a state's shape in its color, the one the table, the notices and the detail share --
 
         // The mark of a severity (ManifestStatus.Levels): its drawn icon (IconOf, the Shot Manifest's) in its
-        // colour (the style sheet's manifest-status--<level>); empty for none. Text keeps its glyph (ManifestLines.Glyph).
+        // color (the style sheet's manifest-status--<level>); empty for none. Text keeps its glyph (ManifestLines.Glyph).
         static VectorIcon Mark(string level)
         {
             var mark = new VectorIcon { name = "mark" };
@@ -1929,7 +1929,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         // A kit's settings that no behavior or once-built part says are its own (ManifestBehaviorAttribute.Settings,
         // ManifestSharedPartAttribute.Settings): the task's, every
-        // behavior alike (its pace, its rig, its names), and the group's value of those several behaviors share (a cue's colour,
+        // behavior alike (its pace, its rig, its names), and the group's value of those several behaviors share (a cue's color,
         // a take's speed: ManifestBehaviors.SharedSettings), each saying which behaviors build by it and which keep their own
         // (each Settings window links or unlinks its own). A behavior's own alone are edited in its Settings window, each at its
         // level; their groups are the settings type's own (its [Header]s).
@@ -2274,7 +2274,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         }
 
         // One cell of a line, written here over the sheet's as the Shot Manifest's Local Edits are (a step's name and description,
-        // an object's node, Notes): a field kept as an edit (in the edit colour, the sheet's on a hover, Sheet's to go back to it),
+        // an object's node, Notes): a field kept as an edit (in the edit color, the sheet's on a hover, Sheet's to go back to it),
         // or the sheet's words where no manifest is open. An object's node takes the scene's selection too.
         void CellField(ManifestLines.Line line, string field, VisualElement into)
         {

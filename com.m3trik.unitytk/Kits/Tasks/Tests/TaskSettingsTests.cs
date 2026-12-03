@@ -76,7 +76,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That((defaults.debugTools, defaults.rig, defaults.anchorPattern), Is.EqualTo((true, TaskRig.Desktop, "")));
             Object.DestroyImmediate(defaults);
 
-            // A headset's rig, which the scene declares by its travelling (a Traveler on its origin): its camera a child of it.
+            // A headset's rig, which the scene declares by its traveling (a Traveler on its origin): its camera a child of it.
             var origin = new GameObject("XR Origin", typeof(Viewpoints.Traveler));
             var offset = new GameObject("Camera Offset").transform;
             offset.SetParent(origin.transform);

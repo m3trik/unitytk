@@ -31,7 +31,7 @@ public static partial class RenderEffectsRecord
     {
         /// <summary>
         /// The `render_effects` record's payload: which nodes and materials carry an animated
-        /// effect, and the colours their curves scale.
+        /// effect, and the colors their curves scale.
         /// </summary>
         public sealed class Payload
         {
@@ -58,7 +58,7 @@ public static partial class RenderEffectsRecord
         }
 
         /// <summary>
-        /// One node's effects: which channels its subtree carries, and the highlight's colour
+        /// One node's effects: which channels its subtree carries, and the highlight's color
         /// stops.
         /// </summary>
         public sealed class Track

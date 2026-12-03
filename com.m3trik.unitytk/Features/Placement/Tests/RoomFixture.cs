@@ -4,7 +4,7 @@ using UnityEngine;
 namespace M3trik.Unitytk.Placement.Tests
 {
     /// <summary>
-    /// The room the Placement tests stand in: a floor 20 m square and a part (a 0.2 m cube, a metre up), each
+    /// The room the Placement tests stand in: a floor 20 m square and a part (a 0.2 m cube, a meter up), each
     /// test adding what it puts around it (<see cref="Box"/>); all taken away after.
     /// </summary>
     public abstract class RoomFixture

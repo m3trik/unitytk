@@ -106,11 +106,11 @@ namespace M3trik.Unitytk.ArticulatedRig
             public readonly int parent;
             /// <summary>Rest translate in the parent joint's frame.</summary>
             public readonly Vec t;
-            /// <summary>Rest rotation in the parent joint's frame, normalised.</summary>
+            /// <summary>Rest rotation in the parent joint's frame, normalized.</summary>
             public readonly Quat q;
             /// <summary>The anchor's point, in the rest frame: what the joint turns about.</summary>
             public readonly Vec anchorT;
-            /// <summary>The anchor's orientation in the rest frame, normalised: the axes its channels turn about and slide along.</summary>
+            /// <summary>The anchor's orientation in the rest frame, normalized: the axes its channels turn about and slide along.</summary>
             public readonly Quat anchorQ;
             /// <summary>The rotate order, e.g. "xyz" (x applied first).</summary>
             public readonly string rotateOrder;

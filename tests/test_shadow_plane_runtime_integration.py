@@ -33,7 +33,7 @@ Unity and no DCC:
 
 The editor runs ``-batchmode`` WITHOUT ``-nographics``: the pixel half needs a
 graphics device (``Camera.Render`` + ``ReadPixels``). A machine that cannot
-initialise one reports ``readback_ok = false`` and the pixel tests env-skip,
+initialize one reports ``readback_ok = false`` and the pixel tests env-skip,
 while the placement, fade, flag and wiring tests still run.
 
 Requires:
@@ -64,7 +64,7 @@ from unitytk.unity_host import UnityHost
 TWO_PI = 2.0 * math.pi
 HALF_PI = 0.5 * math.pi
 
-#: The plane the verifier fills the component with (metres: the scene IS the
+#: The plane the verifier fills the component with (meters: the scene IS the
 #: delivery's, unit 1). The canvas is lopsided -- its near edge, far edge and
 #: sides each off the default (``ShadowModel.CANVAS``) -- so a reader of any
 #: one term wrong is off; the component takes it in its own terms (an XZ quad
@@ -95,7 +95,7 @@ SOURCE_CASES = {
 DIRECTIONAL_EULER = (50.0, -35.0, 20.0)
 
 #: Where the model-frame cases put the model root: lifted (a prefab placed a
-#: metre up must keep its shadow on ITS ground, not the world's), turned and
+#: meter up must keep its shadow on ITS ground, not the world's), turned and
 #: uniformly scaled -- every part of an instance's placement at once.
 MOVED_MODEL = dict(position=(0.5, 1.0, -2.0), yaw=30.0, scale=1.5)
 
@@ -1209,7 +1209,7 @@ class TestShadowPlaneRuntimeIntegration(unittest.TestCase):
     @EnvSkip.unless(UnityEnv.available(), "no Unity editor found")
     def test_06_a_moved_model_carries_its_plane(self):
         """The plane is placed in its space's frame (the WebXR viewer's model
-        space): lifted a metre, turned and scaled, the model's plane sits
+        space): lifted a meter, turned and scaled, the model's plane sits
         where pythontk puts it in the MODEL's terms -- on the model's ground,
         not the world's y = 0 -- and keeps its fade."""
         unity = self._results()

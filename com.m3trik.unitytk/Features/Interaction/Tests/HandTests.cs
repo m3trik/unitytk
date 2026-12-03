@@ -368,9 +368,9 @@ namespace M3trik.Unitytk.Interaction.Tests
         [Test]
         public void A_tool_works_at_a_target_tip_to_pivot_its_axes_corrected_and_rides_it()
         {
-            // Its tip in the world: metres along its own axes, whatever its scale.
+            // Its tip in the world: meters along its own axes, whatever its scale.
             Vector3 Tip() => _key.transform.position + _key.transform.rotation * _key.tipPosition;
-            _key.transform.localScale = Vector3.one * 0.01f;  // a delivery in centimetres
+            _key.transform.localScale = Vector3.one * 0.01f;  // a delivery in centimeters
             var screw = new GameObject("SCREW").transform;
             screw.SetParent(_scene.transform);
             screw.SetPositionAndRotation(new Vector3(0, 1, 2), Quaternion.Euler(0, 90, 0));

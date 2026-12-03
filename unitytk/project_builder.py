@@ -398,7 +398,7 @@ class ProjectBuilder(_ProjectBuilderInternal):
                 it open, its folder holds something that is no project this
                 tooling made (never removed), a half-made one could not be
                 removed, or another run's build of it outran :attr:`LOCK_WAIT`.
-            ptk.OperationCancelled: *ctx*'s run was cancelled while it was made.
+            ptk.OperationCancelled: *ctx*'s run was canceled while it was made.
         """
         if pipeline not in cls.TEMPLATES:
             raise ValueError(f"pipeline {pipeline!r} is not one of {sorted(cls.TEMPLATES)}")

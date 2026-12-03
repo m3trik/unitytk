@@ -80,7 +80,7 @@ namespace M3trik.Unitytk.Interaction
         /// arm's reach away (a tool held by its middle there reads as in hand; at 45 cm it read as set down ahead).</summary>
         public static readonly Vector3 HandInView = new Vector3(0.15f, -0.125f, 0.32f);
 
-        /// <summary>How near eyes equipped to hold things see, in metres (<see cref="EquipUser(Camera, Vector3, float, OpContext)"/>): a tool held in the hand shows whole.</summary>
+        /// <summary>How near eyes equipped to hold things see, in meters (<see cref="EquipUser(Camera, Vector3, float, OpContext)"/>): a tool held in the hand shows whole.</summary>
         public const float HeldNearClip = 0.05f;
 
         /// <summary>
@@ -106,7 +106,7 @@ namespace M3trik.Unitytk.Interaction
         /// </summary>
         /// <param name="eyes">The camera the user sees through, in a scene.</param>
         /// <param name="handAt">Where a hand it makes sits, from the eyes (<see cref="HandInView"/>).</param>
-        /// <param name="nearClip">How near the eyes see, at most, in metres (<see cref="HeldNearClip"/>); 0 or less: left as it is.</param>
+        /// <param name="nearClip">How near the eyes see, at most, in meters (<see cref="HeldNearClip"/>); 0 or less: left as it is.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
         /// <returns>The scene's hand; null in a dry run that would make one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="eyes"/> is null.</exception>
@@ -146,7 +146,7 @@ namespace M3trik.Unitytk.Interaction
         /// hand's place is set as it is made, so nothing more is planned. Nothing in a live run.
         /// </summary>
         /// <param name="eyes">The planned camera the user sees through.</param>
-        /// <param name="nearClip">How near the eyes see, at most, in metres (<see cref="HeldNearClip"/>); 0 or less: left as made.</param>
+        /// <param name="nearClip">How near the eyes see, at most, in meters (<see cref="HeldNearClip"/>); 0 or less: left as made.</param>
         /// <param name="ctx">The run's context.</param>
         /// <returns>The scene's hand where it has one; null where the live run makes one.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="eyes"/> is null.</exception>
@@ -160,7 +160,7 @@ namespace M3trik.Unitytk.Interaction
             return hand;
         }
 
-        /// <summary>How near a camera made new sees, in metres: Unity's default near clip plane, a planned camera's.</summary>
+        /// <summary>How near a camera made new sees, in meters: Unity's default near clip plane, a planned camera's.</summary>
         internal const float NewCameraNearClip = 0.3f;
 
         const string HandAction = "give the user a hand in view, to hold what they take";
@@ -375,10 +375,10 @@ namespace M3trik.Unitytk.Interaction
             return added;
         }
 
-        /// <summary>The thinnest a bone's box is, in metres: a cable's own thickness, still found by a ray.</summary>
+        /// <summary>The thinnest a bone's box is, in meters: a cable's own thickness, still found by a ray.</summary>
         public const float LeastBoneBox = 0.01f;
 
-        /// <summary>How wide the box a node with no mesh gets is (<see cref="AddColliders"/>), in metres: a hand's width.</summary>
+        /// <summary>How wide the box a node with no mesh gets is (<see cref="AddColliders"/>), in meters: a hand's width.</summary>
         public const float EmptyTargetBox = 0.1f;
 
         /// <summary>
@@ -840,7 +840,7 @@ namespace M3trik.Unitytk.Interaction
 
         /// <summary>
         /// Fit <paramref name="tool"/>'s holdable to its work where its rig is off: its tip
-        /// <paramref name="tip"/> metres from its pivot along its own axes, turned by
+        /// <paramref name="tip"/> meters from its pivot along its own axes, turned by
         /// <paramref name="turn"/> (Euler degrees about its own axes) to line up with what it works
         /// at (<see cref="Holdable.tipPosition"/>, <see cref="Holdable.tipRotation"/>). A tool fitted
         /// so already gets nothing.
@@ -858,7 +858,7 @@ namespace M3trik.Unitytk.Interaction
         /// animation; below 0: left as it is).
         /// </summary>
         /// <param name="tool">The tool, a holdable or one to be (a dry run may only have planned it).</param>
-        /// <param name="tip">Where it works, from its pivot, in metres along its own axes.</param>
+        /// <param name="tip">Where it works, from its pivot, in meters along its own axes.</param>
         /// <param name="turn">The turn, in degrees about its own axes, that lines its axes up with its work's.</param>
         /// <param name="seconds">Its travel time; below 0: its own.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
@@ -886,7 +886,7 @@ namespace M3trik.Unitytk.Interaction
         /// tip away, in the hand's axes). One held so already gets nothing, a holdable only planned held so by default too.
         /// </summary>
         /// <param name="node">A holdable, or one to be (a dry run may only have planned it).</param>
-        /// <param name="position">Where it is held, from the hand, in metres along the hand's axes.</param>
+        /// <param name="position">Where it is held, from the hand, in meters along the hand's axes.</param>
         /// <param name="turn">How it is turned in the hand, in degrees about the hand's axes.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
@@ -1049,7 +1049,7 @@ namespace M3trik.Unitytk.Interaction
         }
 
         /// <summary>
-        /// Have <paramref name="cue"/> (an arrow, a glow: any behaviour on <paramref name="node"/>) show only while it has
+        /// Have <paramref name="cue"/> (an arrow, a glow: any behavior on <paramref name="node"/>) show only while it has
         /// something to point out: a <see cref="TargetCue"/> on <paramref name="node"/>, made switched off for something
         /// to enable (a step), showing the cue while one of <paramref name="targets"/> can still be acted on. The cue's
         /// own one there is reused: given the targets it lacks, and set to wait and to go as asked. It names the objects

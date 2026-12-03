@@ -6,7 +6,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 {
     /// <summary>
     /// A test-only behavior, <c>test_choice</c>: a step's own row offering a choice that goes to a step. It builds
-    /// nothing; it says how its fields are labelled and what its chip tells two of its rows apart by.
+    /// nothing; it says how its fields are labeled and what its chip tells two of its rows apart by.
     /// </summary>
     [ManifestBehavior("test_choice", NamesObjects = false, Fields = new[] { "label", "to" }, FieldLabels = new[] { "label=Choice" },
                       ChipFields = new[] { "'{label}'", "→ {to}" }, About = "The step offers the row's choice.")]

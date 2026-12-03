@@ -8,7 +8,7 @@ using UnityEngine;
 namespace M3trik.Unitytk.Indicators
 {
     // The material a part this feature draws itself (an arrow, a ring) wears: a new one on the render pipeline's own Lit,
-    // lit in a colour, or glowing it as it is (a cue: what shows is its colour, as a highlight's ring shows it, with nothing lit
+    // lit in a color, or glowing it as it is (a cue: what shows is its color, as a highlight's ring shows it, with nothing lit
     // or glinting over it). Its maker destroys it.
     internal static class PlainMaterial
     {
@@ -33,10 +33,10 @@ namespace M3trik.Unitytk.Indicators
             return made;
         }
 
-        // Colour material (its base colour, by the names of host's Lit and Unlit; null host: the current one), or, where it
-        // glows, have it glow that colour as it is: its emission the colour, switched on as the pipeline's Lit reads it
+        // Color material (its base color, by the names of host's Lit and Unlit; null host: the current one), or, where it
+        // glows, have it glow that color as it is: its emission the color, switched on as the pipeline's Lit reads it
         // (MaterialWriter.SwitchEmission), none of it baked into a lightmap, its base black and its surface rough, so no light
-        // lands on it or glints over it (lit and glowing twice its colour, an arrow showed a pale cyan beside a ring's blue).
+        // lands on it or glints over it (lit and glowing twice its color, an arrow showed a pale cyan beside a ring's blue).
         // A slot its shader lacks is left out.
         internal static void Paint(Material material, Color color, bool glows = false, IRenderPipelineHost host = null)
         {

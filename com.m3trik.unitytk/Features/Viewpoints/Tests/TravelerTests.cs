@@ -33,7 +33,7 @@ namespace M3trik.Unitytk.Viewpoints.Tests
         [Test]
         public void A_stand_off_brings_the_user_toward_what_they_face_never_away()
         {
-            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);  // one metre: its near side at x 6.5
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);  // one meter: its near side at x 6.5
             part.transform.position = new Vector3(7f, 1f, 0f);
             _view.transform.position = new Vector3(2f, 0f, 0f);
             var travel = _view.AddComponent<TravelTo>();
@@ -44,7 +44,7 @@ namespace M3trik.Unitytk.Viewpoints.Tests
                 travel.standOff = 1f;
                 Assert.That(travel.Floor, Is.EqualTo(new Vector3(5.5f, 0f, 0f)).Using(Vector3EqualityComparer.Instance), "a metre from its near side");
                 Assert.That(travel.Heading * Vector3.forward, Is.EqualTo(Vector3.right).Using(Vector3EqualityComparer.Instance));
-                _view.transform.position = new Vector3(6f, 0f, 0.5f);  // half a metre off already
+                _view.transform.position = new Vector3(6f, 0f, 0.5f);  // half a meter off already
                 Assert.That(travel.Floor, Is.EqualTo(new Vector3(6f, 0f, 0.5f)).Using(Vector3EqualityComparer.Instance), "never moved back");
             }
             finally
@@ -86,7 +86,7 @@ namespace M3trik.Unitytk.Viewpoints.Tests
         {
             var eyes = new GameObject("EYES").AddComponent<Camera>();
             eyes.transform.SetParent(_rig.transform, false);
-            eyes.transform.localPosition = new Vector3(0.3f, 1.7f, 0.2f);  // a tracked head, off the rig's centre
+            eyes.transform.localPosition = new Vector3(0.3f, 1.7f, 0.2f);  // a tracked head, off the rig's center
             eyes.transform.localRotation = Quaternion.Euler(10f, 25f, 0f);  // looking a little down and aside
             _rig.transform.SetPositionAndRotation(new Vector3(-1f, 0f, 3f), Quaternion.Euler(0f, 30f, 0f));
             var traveler = _rig.AddComponent<Traveler>();

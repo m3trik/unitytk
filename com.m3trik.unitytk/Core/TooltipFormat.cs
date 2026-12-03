@@ -5,7 +5,7 @@ namespace M3trik.Unitytk.Core
 {
     /// <summary>
     /// A tooltip's text, built one way everywhere: a title, what it does, short label-and-value rows (what it takes, its
-    /// value now), notes, and last what a click does. The parts and the colours of pythontk's <c>TooltipFormat.fmt</c>,
+    /// value now), notes, and last what a click does. The parts and the colors of pythontk's <c>TooltipFormat.fmt</c>,
     /// which the producers' panels use, so a tooltip reads alike in every tool. An empty part is left out, so a caller passes
     /// values as it has them.
     /// </summary>
@@ -13,12 +13,12 @@ namespace M3trik.Unitytk.Core
     /// Rendered as the rich text the editor's tooltips draw (measured on Unity 6000.3: the tooltip view turns rich text on, so
     /// <c>&lt;b&gt;</c>, <c>&lt;i&gt;</c>, <c>&lt;color&gt;</c> and <c>&lt;size&gt;</c> render and the tooltip sizes to the
     /// text without them). No tables or margins: a row is one line, its label muted; a blank line parts the parts. A value is
-    /// written as given, so a caller colours a term with <see cref="Hl"/>; a tag-like run in a value (a sheet's words) renders
+    /// written as given, so a caller colors a term with <see cref="Hl"/>; a tag-like run in a value (a sheet's words) renders
     /// as a tag where it is one Unity reads.
     /// </remarks>
     public sealed class TooltipFormat
     {
-        /// <summary>The title's colour: off-white with a cool tint (pythontk's).</summary>
+        /// <summary>The title's color: off-white with a cool tint (pythontk's).</summary>
         public const string Title = "#cfe6f5";
 
         /// <summary>The accent: a term, a value worth seeing first (pythontk's).</summary>
@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Core
         /// <summary>What reads second: a row's label, the hint, where a value comes from (pythontk's).</summary>
         public const string Muted = "#9a9a9a";
 
-        /// <summary>A note's colour: warm and quiet, a caveat (pythontk's).</summary>
+        /// <summary>A note's color: warm and quiet, a caveat (pythontk's).</summary>
         public const string NoteColor = "#bda36a";
 
         readonly string _title;
@@ -52,7 +52,7 @@ namespace M3trik.Unitytk.Core
 
         /// <summary>One short fact, its label muted (what it takes, its value now and where that comes from).</summary>
         /// <param name="label">What the fact is.</param>
-        /// <param name="value">The fact, as given (<see cref="Hl"/> colours a term in it); empty leaves the row out.</param>
+        /// <param name="value">The fact, as given (<see cref="Hl"/> colors a term in it); empty leaves the row out.</param>
         public TooltipFormat Row(string label, string value)
         {
             if (Clean(label).Length > 0 && Clean(value).Length > 0) _rows.Add($"{Hl(Clean(label) + ":", Muted)} {Clean(value)}");
@@ -95,7 +95,7 @@ namespace M3trik.Unitytk.Core
 
         /// <summary><paramref name="text"/> in <paramref name="color"/>: a state, a value, a term. Use it for a few words, not a sentence.</summary>
         /// <param name="text">The words; empty: none.</param>
-        /// <param name="color">A colour as <c>#RRGGBB</c>; <see cref="Accent"/> by default.</param>
+        /// <param name="color">A color as <c>#RRGGBB</c>; <see cref="Accent"/> by default.</param>
         public static string Hl(string text, string color = Accent)
             => string.IsNullOrEmpty(text) ? "" : string.IsNullOrEmpty(color) ? text : $"<color={color}>{text}</color>";
 

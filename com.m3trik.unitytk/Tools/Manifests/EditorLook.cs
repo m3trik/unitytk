@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace M3trik.Unitytk.Tools.Manifests
 {
     /// <summary>
-    /// The manifest windows' look: one style sheet they wear, a dark, muted panel style: its colours as
+    /// The manifest windows' look: one style sheet they wear, a dark, muted panel style: its colors as
     /// variables a window's own sheet reads (<c>--unitytk-error</c> and the rest of the status palette,
     /// the menu's), and the menus <see cref="WindowMenu"/> draws. A window adds its own sheet after it for
     /// what is its alone. Internal to this tool, its only user: it moves down once a second part wears it.
@@ -30,8 +30,8 @@ namespace M3trik.Unitytk.Tools.Manifests
         internal static StyleSheet Sheet => AssetDatabase.LoadAssetAtPath<StyleSheet>(StylePath);
 
         /// <summary>
-        /// Each status level's colour as the sheet declares it (<c>--unitytk-error</c> and the rest; locked and off are its
-        /// quiet grey): what a tooltip's rich text colours a glyph or a state with, where no style sheet reaches. A test holds
+        /// Each status level's color as the sheet declares it (<c>--unitytk-error</c> and the rest; locked and off are its
+        /// quiet gray): what a tooltip's rich text colors a glyph or a state with, where no style sheet reaches. A test holds
         /// it to the sheet.
         /// </summary>
         internal static readonly IReadOnlyDictionary<string, string> LevelColors = new Dictionary<string, string>
@@ -46,7 +46,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             ["off"] = "#888888",
         };
 
-        /// <summary>A status level's colour (<see cref="LevelColors"/>); empty for none.</summary>
+        /// <summary>A status level's color (<see cref="LevelColors"/>); empty for none.</summary>
         /// <param name="level">A level (<see cref="M3trik.Unitytk.Manifests.ManifestStatus.Levels"/>, or <c>upstream</c>).</param>
         internal static string LevelColor(string level) => level != null && LevelColors.TryGetValue(level, out string color) ? color : "";
 

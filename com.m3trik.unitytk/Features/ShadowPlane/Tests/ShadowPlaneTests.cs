@@ -179,7 +179,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         [Test]
         public void The_shadow_comes_in_over_its_source_ramp_whatever_its_unit()
         {
-            // A lamp straight above, a quarter metre over the contact: the source term alone
+            // A lamp straight above, a quarter meter over the contact: the source term alone
             // shapes the fade (no falloff, a fade height far off).
             Transform contact = Child("Crate_contact", Vector3.zero);
             ShadowPlane plane = Plane(Lamp(new Vector3(0f, 0.25f, 0f)), contact);

@@ -70,7 +70,7 @@ namespace M3trik.Unitytk.Interaction.UGUI
         /// <summary>
         /// The target among <paramref name="among"/> nearest <paramref name="ray"/>, by the angle to
         /// the nearest point of its colliders' bounds, within <paramref name="maxAngle"/> degrees and
-        /// <paramref name="far"/> metres, seen from the ray's origin (nothing solid on
+        /// <paramref name="far"/> meters, seen from the ray's origin (nothing solid on
         /// <paramref name="layers"/> stands in front of it); the nearer wins a tie. Null when none is.
         /// </summary>
         /// <param name="ray">The pointer's ray.</param>

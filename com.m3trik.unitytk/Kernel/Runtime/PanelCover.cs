@@ -10,17 +10,17 @@ namespace M3trik.Unitytk.Kernel
     /// <remarks>
     /// Prior art: Unity's <c>Plane.Raycast</c>, the sight line from the eyes to a point cut by the panel's
     /// plane; a physics raycast was weighed and not adopted: a panel being placed has no collider where it
-    /// is only tried, and the points are a part's centres, not its colliders.
+    /// is only tried, and the points are a part's centers, not its colliders.
     /// </remarks>
     public static class PanelCover
     {
         /// <summary>
-        /// Whether a panel centred at <paramref name="at"/>, turned by <paramref name="facing"/> (its face along
+        /// Whether a panel centered at <paramref name="at"/>, turned by <paramref name="facing"/> (its face along
         /// the turn's forward), half its width and height <paramref name="half"/>, stands between
         /// <paramref name="eyes"/> and <paramref name="point"/>.
         /// </summary>
         /// <param name="eyes">Where it is seen from.</param>
-        /// <param name="at">The panel's centre.</param>
+        /// <param name="at">The panel's center.</param>
         /// <param name="facing">The panel's turn.</param>
         /// <param name="half">Half its width (x) and height (y).</param>
         /// <param name="point">What may be hidden.</param>
@@ -35,7 +35,7 @@ namespace M3trik.Unitytk.Kernel
 
         /// <summary>How many of <paramref name="points"/> such a panel hides (<see cref="Hides"/>); 0 for none.</summary>
         /// <param name="eyes">Where it is seen from.</param>
-        /// <param name="at">The panel's centre.</param>
+        /// <param name="at">The panel's center.</param>
         /// <param name="facing">The panel's turn.</param>
         /// <param name="half">Half its width (x) and height (y).</param>
         /// <param name="points">What may be hidden (null: nothing).</param>

@@ -6,7 +6,7 @@ namespace M3trik.Unitytk.Lights.Tests
 {
     /// <summary>
     /// A delivery's punctual lights read at the scene's scale: their light falls off with the square of the
-    /// distance, in the file's unit before the import and in metres after it.
+    /// distance, in the file's unit before the import and in meters after it.
     /// </summary>
     public class LightsImporterTests
     {

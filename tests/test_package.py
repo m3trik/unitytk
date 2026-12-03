@@ -42,7 +42,7 @@ class TestPackageRoot(UnityTkTestCase):
 
     def test_the_unity_tooltips_wear_pythontks_palette(self):
         """``Core/TooltipFormat.cs`` restates pythontk's ``TooltipFormat``
-        colours so a tooltip reads alike in every tool: held equal here.
+        colors so a tooltip reads alike in every tool: held equal here.
         Added: 2026-11-27"""
         import re
 
@@ -62,7 +62,7 @@ class TestPackageRoot(UnityTkTestCase):
         )
 
     def test_the_unity_manifests_edits_wear_the_shot_manifests_colour(self):
-        """An edit reads alike in both manifests: ``EditorLook``'s edit colour
+        """An edit reads alike in both manifests: ``EditorLook``'s edit color
         (and its style sheet's) is pythontk's ``StepStatus.EDIT_COLOR``.
         Added: 2026-11-27"""
         import re

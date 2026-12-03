@@ -224,7 +224,7 @@ namespace M3trik.Unitytk.Kernel.URP.Tests
             }
         }
 
-        // Additive: its colour times its alpha added to what is behind it, writing no depth.
+        // Additive: its color times its alpha added to what is behind it, writing no depth.
         [Test]
         public void Its_unlit_shader_adds_its_colour_over_the_scene_as_urps_inspector_sets_additive()
         {

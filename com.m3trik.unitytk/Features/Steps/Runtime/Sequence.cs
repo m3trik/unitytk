@@ -123,7 +123,7 @@ namespace M3trik.Unitytk.Steps
         }
 
         /// <summary>
-        /// Take the current step's choice labelled <paramref name="label"/>, else the one it takes
+        /// Take the current step's choice labeled <paramref name="label"/>, else the one it takes
         /// for any other label (<see cref="StepChoice.otherwise"/>): its step, or the next, or the
         /// end of the sequence for a choice that finishes it.
         /// </summary>

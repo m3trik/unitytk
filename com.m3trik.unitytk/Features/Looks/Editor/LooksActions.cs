@@ -34,7 +34,7 @@ namespace M3trik.Unitytk.Looks
         /// <paramref name="table"/>: the look's own.</param>
         /// <param name="exposure">The exposure the scene shows at, before tone mapping (or before its table).</param>
         /// <param name="table">A look of its own, in the tone mapping's place: a strip lookup table as the pipeline's
-        /// colour lookup reads it (<see cref="SceneLook.table"/>); null: the tone mapping.</param>
+        /// color lookup reads it (<see cref="SceneLook.table"/>); null: the tone mapping.</param>
         /// <param name="span">The brightest scene light the look spans (at least 1).</param>
         /// <param name="options">Its cameras, its weight over other looks and the effects it quiets
         /// (<see cref="DisplayOptions"/>); null: its defaults, over everything on every game camera, bloom and

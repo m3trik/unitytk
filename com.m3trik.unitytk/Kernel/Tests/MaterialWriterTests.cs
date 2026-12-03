@@ -455,8 +455,8 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(original.GetTexture("_MainTex"), Is.SameAs(paint), "the original untouched");
         }
 
-        // scripts-a6's frames (2026-11-29): a neutral highlight easing out went grey, then its own colour in one frame. A
-        // neutral base is a share: its colour that far from the original's to the neutral grey, its map kept until it is
+        // scripts-a6's frames (2026-11-29): a neutral highlight easing out went gray, then its own colour in one frame. A
+        // neutral base is a share: its colour that far from the original's to the neutral gray, its map kept until it is
         // wholly neutral (a twin cannot weigh a map: it goes once the colour has).
         [Test]
         public void A_twin_part_way_neutral_shows_its_colour_part_way_to_grey_and_keeps_its_map_until_wholly_neutral()

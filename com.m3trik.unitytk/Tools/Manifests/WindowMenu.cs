@@ -45,7 +45,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
         /// <summary>Add an action: a click runs it and closes the menu. A null <paramref name="run"/> is said, not done.</summary>
         /// <param name="path">Its text; <c>Section/Text</c> lists it under the section's heading.</param>
-        /// <param name="run">What a click does; null: shown greyed.</param>
+        /// <param name="run">What a click does; null: shown grayed.</param>
         /// <param name="on">Whether it is shown ticked.</param>
         /// <param name="tooltip">What a hover says.</param>
         /// <param name="hint">A few quiet words at its right (a count, a state, a name); empty: none.</param>
@@ -74,7 +74,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         /// <summary>Add a toggle: a click ticks it or clears it and the menu stays open.</summary>
         /// <param name="path">Its text; <c>Section/Text</c> lists it under the section's heading.</param>
         /// <param name="on">Whether it starts ticked.</param>
-        /// <param name="changed">Called with its new state on each click; null: shown greyed.</param>
+        /// <param name="changed">Called with its new state on each click; null: shown grayed.</param>
         /// <param name="tooltip">What a hover says.</param>
         /// <param name="hint">A few quiet words at its right (a state); empty: none.</param>
         public void Toggle(string path, bool on, Action<bool> changed, string tooltip = "", string hint = "")
@@ -345,7 +345,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return text;
         }
 
-        // A toggle's box, or an action's tick where it is on: the drawn check (VectorIcons), coloured by the style sheet.
+        // A toggle's box, or an action's tick where it is on: the drawn check (VectorIcons), colored by the style sheet.
         static VisualElement Check(bool on, bool box)
         {
             var check = new M3trik.Unitytk.Kernel.VectorIcon("check");

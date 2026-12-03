@@ -322,10 +322,10 @@ namespace M3trik.Unitytk.ArticulatedRig
         [Test]
         public void A_record_lands_on_the_joints_as_unitys_import_frames_the_file_in_every_unit()
         {
-            // The real import of a delivery in centimetres, metres and millimetres
-            // (UnitScaleFactor 1, 100, 0.1), and of the centimetre one at a global scale of 2:
+            // The real import of a delivery in centimeters, meters and millimeters
+            // (UnitScaleFactor 1, 100, 0.1), and of the centimeter one at a global scale of 2:
             // every joint's rest, anchor and slide limit is where Unity's import put the file,
-            // so the rig stands still at rest. The record was laid on as it stands, so a metre
+            // so the rig stands still at rest. The record was laid on as it stands, so a meter
             // file's rig snapped every joint to a hundredth of its place.
             var cases = new[] { (factor: 1.0, global: 1f, k: 1f), (100.0, 1f, 100f), (0.1, 1f, 0.1f), (1.0, 2f, 2f) };
             try

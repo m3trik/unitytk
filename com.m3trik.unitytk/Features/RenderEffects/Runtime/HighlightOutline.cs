@@ -55,7 +55,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// faces at its position, as long as its corner's miter (a cube's corner, the square root of 3), so every face moves
     /// out alike; turned into the world by the object's rotation alone, which keeps a box's corners' miters at any scale.
     /// A mesh imported without Read/Write is never read, in the editor as in a player (a build cannot, and the editor shows
-    /// what a build draws): it is outlined round its own box, pushed out from the box's centre over its half size, which is
+    /// what a build draws): it is outlined round its own box, pushed out from the box's center over its half size, which is
     /// a box's corners' miter (exact on a door's leaf, a panel); an opening through it is not outlined.</para>
     /// <para>The shader is kept in a player build by the scenes that reference it: a marking <see cref="Highlight"/> holds
     /// it (<see cref="Highlight.outlineShader"/>), as an effect holds its twins.</para>
@@ -89,7 +89,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// where its box on screen covers at least this share of the largest's and reaches past it (a second leaf of a
         /// double door). Any other adds no mark of its own, as its box would stray past or into the part's outline (walked:
         /// a blob by a door's hardware, a line across its open leaf, a U through its opening where a baffle as long as the
-        /// leaf but a few centimetres across stood inside it, which a measure of length took for the leaf), and masks only
+        /// leaf but a few centimeters across stood inside it, which a measure of length took for the leaf), and masks only
         /// the pixels it draws. The silhouette's pieces, exact or not, mask their regions too (<see cref="Draw"/>). Measured on
         /// screen, as the silhouette is: a volume would rank a thin sheet leaf below the block fixed to it. A readable mesh is
         /// outlined exactly at any size.
@@ -336,7 +336,7 @@ namespace M3trik.Unitytk.RenderEffects
             return Rect.MinMaxRect(x0, y0, x1, y1);
         }
 
-        // Pushed out from box's centre over its half size: a box's corners' miters, for a mesh with no outline normals.
+        // Pushed out from box's center over its half size: a box's corners' miters, for a mesh with no outline normals.
         void Box(Bounds box)
         {
             _props.SetFloat(RadialId, 1f);

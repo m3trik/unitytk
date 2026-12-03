@@ -221,7 +221,7 @@ namespace M3trik.Unitytk.Manifests
         /// <summary>
         /// The settings of <paramref name="settings"/> (a kit's) that the behaviors of more than one family list for every row
         /// of them (<see cref="ManifestBehaviorAttribute.KitSettings"/>), each with those families, sorted: one value drives
-        /// them all (a cue's colour, every highlight's, arrow's and ring's; a take's speed): the kit's value, the group's, kept
+        /// them all (a cue's color, every highlight's, arrow's and ring's; a take's speed): the kit's value, the group's, kept
         /// among its own settings, which every family linked to it builds by; a family may be given its own
         /// (<see cref="ManifestsActions.SetShared"/>), and a row or one object its own still over that
         /// (<see cref="ManifestBehaviorAttribute.ObjectSettings"/>).

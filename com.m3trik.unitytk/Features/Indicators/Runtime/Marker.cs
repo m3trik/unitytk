@@ -9,7 +9,7 @@ namespace M3trik.Unitytk.Indicators
     /// spot to stand). It shows while enabled (a step turns it on) and hides when disabled. Its ring is
     /// the object given as <see cref="ring"/>; else, where asked (<see cref="ownMesh"/>), the target's own
     /// mesh (a destination disc: hidden while the marker is off, from the scene's start); else a plain
-    /// flat ring it makes the first time it shows, in its <see cref="color"/>, its size in metres however
+    /// flat ring it makes the first time it shows, in its <see cref="color"/>, its size in meters however
     /// its target is scaled.
     /// </summary>
     /// <remarks>Prior art: as <see cref="Indicator"/>'s; a teleport anchor's own visual (the XR
@@ -92,7 +92,7 @@ namespace M3trik.Unitytk.Indicators
         }
 
         /// <summary>
-        /// Where the ring lies: under the centre of the target's renderers, at their bottom; the
+        /// Where the ring lies: under the center of the target's renderers, at their bottom; the
         /// target's own position where it has none (a viewpoint stands on the floor).
         /// </summary>
         public Vector3 Spot()
@@ -108,7 +108,7 @@ namespace M3trik.Unitytk.Indicators
             if (ring == null || OwnMesh != null) return;
             ring.SetPositionAndRotation(Spot() + Vector3.up * lift, Quaternion.identity);
             float size = radius * (1f + pulse * Mathf.Sin(clock * rate * 2f * Mathf.PI));
-            // In metres, whatever scale its parents carry (a viewpoint's disc is often scaled).
+            // In meters, whatever scale its parents carry (a viewpoint's disc is often scaled).
             Vector3 parent = ring.parent != null ? ring.parent.lossyScale : Vector3.one;
             ring.localScale = new Vector3(size / NonZero(parent.x), 1f / NonZero(parent.y), size / NonZero(parent.z));
         }
@@ -141,7 +141,7 @@ namespace M3trik.Unitytk.Indicators
             }
         }
 
-        // A flat ring of radius 1 (scaled to the radius), its width a share of it, facing up, in its colour (a plain
+        // A flat ring of radius 1 (scaled to the radius), its width a share of it, facing up, in its color (a plain
         // material on the pipeline's Lit).
         Transform MakeRing()
         {
@@ -169,7 +169,7 @@ namespace M3trik.Unitytk.Indicators
             var made = new GameObject("Ring");
             made.transform.SetParent(transform, false);
             made.AddComponent<MeshFilter>().sharedMesh = _mesh;
-            _material = PlainMaterial.Of("Marker Ring", color, glows: true);  // its colour as it is, as an arrow's
+            _material = PlainMaterial.Of("Marker Ring", color, glows: true);  // its color as it is, as an arrow's
             made.AddComponent<MeshRenderer>().sharedMaterial = _material;
             return made.transform;
         }

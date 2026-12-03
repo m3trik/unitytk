@@ -57,7 +57,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>The analytic shadow of the bounding cylinder — pythontk <c>ShadowModel</c>.</summary>
         public struct Result
         {
-            /// <summary>Where the base-disk centre lands (horizontal, world).</summary>
+            /// <summary>Where the base-disk center lands (horizontal, world).</summary>
             public double anchorX, anchorZ;
 
             /// <summary>Unit u: horizontal, from the light through the target.</summary>
@@ -92,7 +92,7 @@ namespace M3trik.Unitytk.ShadowPlane
 
             /// <summary>
             /// Where a plane carrying a canvas of fractions (u0, u1, w0, w1) sits
-            /// at this model: its centre (horizontal, world), its extent along u
+            /// at this model: its center (horizontal, world), its extent along u
             /// and across it — <c>ShadowModel.placement</c>.
             /// </summary>
             public void Placement(double u0, double u1, double w0, double w1,
@@ -200,7 +200,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// max(0.001, stretch^falloffPower)</c> with <c>stretch = max(1, length /
         /// max(1e-4, 2 radius))</c>, <c>source = clamp((lightUp - contactUp) / sourceRamp, 0, 1)</c>
         /// and <c>rise = clamp(1 - max(0, contactUp - ground) / max(0.001, fadeHeight), 0, 1)</c>.
-        /// Lengths in metres; the floors are the reference's guards.
+        /// Lengths in meters; the floors are the reference's guards.
         /// </summary>
         /// <param name="model">The model at the plane's source and contact.</param>
         /// <param name="lightUp">The source's height (a sun's far point, <see cref="FarPoint"/>).</param>
@@ -211,7 +211,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <param name="falloffPower">The exponent on the stretch (<see cref="DefaultFalloffPower"/>).</param>
         /// <param name="fadeHeight">The rise off the ground at which the shadow is gone.</param>
         /// <param name="sourceRamp">The source's height over the contact at which the shadow is all in, in
-        /// metres: a record plane's <c>source_ramp</c> times its <c>unit_scale</c>.</param>
+        /// meters: a record plane's <c>source_ramp</c> times its <c>unit_scale</c>.</param>
         public static double Fade(Result model, double lightUp, double contactUp, double ground, double radius,
             double intensity, double falloffPower, double fadeHeight, double sourceRamp)
         {

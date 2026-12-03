@@ -6,7 +6,7 @@ using UnityEngine.Events;
 namespace M3trik.Unitytk.Interaction
 {
     /// <summary>
-    /// Shows a cue (an arrow, a glow: any behaviour) only while it has something to point out: while one of its
+    /// Shows a cue (an arrow, a glow: any behavior) only while it has something to point out: while one of its
     /// <see cref="targets"/> can still be acted on. A target counts while it is switched on, what it requires is in
     /// a hand (<see cref="waitsForHand"/>) and it has not been selected since the cue came on
     /// (<see cref="goesOnceActed"/>); and while a take one of them set off plays, nothing is pointed out (a cue

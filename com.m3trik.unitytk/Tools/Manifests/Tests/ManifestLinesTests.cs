@@ -479,7 +479,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         [Test]
         public void A_tooltips_status_colours_are_the_style_sheets()
         {
-            // A tooltip's rich text restates the look's status colours (EditorLook.LevelColors), where no style sheet reaches:
+            // A tooltip's rich text restates the look's status colors (EditorLook.LevelColors), where no style sheet reaches:
             // held to the sheet that declares them, so a glyph reads alike in the table and its tooltip.
             string sheet = File.ReadAllText(Path.GetFullPath(EditorLook.StylePath));
 

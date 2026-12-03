@@ -8,7 +8,7 @@ that editor. Each assembly definition (``.asmdef``) under the source folder is
 one assembly: the ``.cs`` files below it and not below a nested one, built in
 dependency order against those before it (the assemblies that reference none
 of each other side by side, a compiler process per core), its
-``versionDefines`` and ``defineConstraints`` honoured.
+``versionDefines`` and ``defineConstraints`` honored.
 
 It builds a matrix: the editor build (``UNITY_EDITOR``, the editor's modules)
 and the player build (neither), each without the optional packages (Built-in,
@@ -434,7 +434,7 @@ class UnityCompile(_UnityCompileInternal):
 
         Raises:
             FileNotFoundError: No such editor, or *source* holds no assembly definition.
-            OperationCancelled: The run was cancelled.
+            OperationCancelled: The run was canceled.
         """
         from pythontk import CancelScope
 

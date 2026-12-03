@@ -46,23 +46,23 @@ namespace M3trik.Unitytk.Kernel
         /// <summary>The unlit shader for a surface with no base map where the pipeline has one apart (Built-in), else null.</summary>
         public string UnlitUntextured { get; private set; }
 
-        /// <summary>Whether the unlit shaders tint their map by the base colour (Built-in's do not).</summary>
+        /// <summary>Whether the unlit shaders tint their map by the base color (Built-in's do not).</summary>
         public bool UnlitTints { get; private set; } = true;
 
-        /// <summary>The base colour (RGBA, the alpha the opacity).</summary>
+        /// <summary>The base color (RGBA, the alpha the opacity).</summary>
         public string BaseColor { get; private set; }
 
-        /// <summary>The base colour map.</summary>
+        /// <summary>The base color map.</summary>
         public string BaseMap { get; private set; }
 
-        /// <summary>The unlit shader's colour, where it differs from <see cref="BaseColor"/> (HDRP), else null.</summary>
+        /// <summary>The unlit shader's color, where it differs from <see cref="BaseColor"/> (HDRP), else null.</summary>
         public string UnlitColor { get; private set; }
 
         /// <summary>The unlit shader's map, where it differs from <see cref="BaseMap"/> (HDRP), else null.</summary>
         public string UnlitMap { get; private set; }
 
         /// <summary>
-        /// A second colour and map the lit shader keeps beside its own and reads for its
+        /// A second color and map the lit shader keeps beside its own and reads for its
         /// baked lighting (URP Lit's hidden <c>_Color</c> and <c>_MainTex</c>), or null.
         /// </summary>
         public string MetaColor { get; private set; }
@@ -100,7 +100,7 @@ namespace M3trik.Unitytk.Kernel
         /// <summary>The keywords that make the shader sample <see cref="NormalMap"/>.</summary>
         public IReadOnlyList<string> NormalKeywords { get; private set; }
 
-        /// <summary>The emission colour (HDR).</summary>
+        /// <summary>The emission color (HDR).</summary>
         public string EmissionColor { get; private set; }
 
         /// <summary>The emission map.</summary>

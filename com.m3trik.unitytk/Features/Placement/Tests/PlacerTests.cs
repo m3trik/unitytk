@@ -168,7 +168,7 @@ namespace M3trik.Unitytk.Placement.Tests
         [Test]
         public void The_floor_is_what_rays_land_on_around_thePart_not_a_walls_foot_below_it()
         {
-            Box("WALL", new Vector3(0, 1f, -0.6f), new Vector3(6, 3, 0.1f));  // its foot half a metre under the floor
+            Box("WALL", new Vector3(0, 1f, -0.6f), new Vector3(6, 3, 0.1f));  // its foot half a meter under the floor
             Box("TABLE", new Vector3(1.5f, 0.75f, 0), new Vector3(1, 0.05f, 1));
             Assert.That(Placer.FloorNear(PartBounds, out float floor), Is.True);
             Assert.That(floor, Is.EqualTo(0f).Within(1e-4f));
@@ -180,7 +180,7 @@ namespace M3trik.Unitytk.Placement.Tests
         }
 
         // The real task's picture of a locker door was taken through the slotted door it hangs behind: a few rays passed
-        // the slots, and the spot on the user's side won. Its indicator light, a centimetre across, was shown from 5 cm.
+        // the slots, and the spot on the user's side won. Its indicator light, a centimeter across, was shown from 5 cm.
         [Test]
         public void A_camera_shows_aPart_behind_a_grille_from_its_clear_side_and_a_tiny_one_with_what_it_sits_on()
         {
@@ -411,7 +411,7 @@ namespace M3trik.Unitytk.Placement.Tests
             var eyes = new Vector3(0, 1.6f, 0);
             var preferred = new Vector3(-0.4f, -0.2f, 0.8f);
             var half = new Vector2(0.15f, 0.1f);
-            // A thin post half a metre out, before the panel's left side as the eyes see it at its own offset, its middle clear.
+            // A thin post half a meter out, before the panel's left side as the eyes see it at its own offset, its middle clear.
             Box("POST", new Vector3(-0.345f, 1.4f, 0.5f), new Vector3(0.05f, 0.4f, 0.02f));
             Physics.SyncTransforms();
             Assert.That(Physics.Raycast(eyes, (eyes + preferred - eyes).normalized, preferred.magnitude), Is.False, "premise: its middle is seen");

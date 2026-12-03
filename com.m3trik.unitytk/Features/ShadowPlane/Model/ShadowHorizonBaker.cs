@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------------
 // The ShadowPlane feature's horizon baker: pythontk's ``ShadowHorizon.bake``
-// (geo_utils/shadow_horizon.py) and the depth-peeled rasterisation it runs on
+// (geo_utils/shadow_horizon.py) and the depth-peeled rasterization it runs on
 // (``ImgUtils.rasterize_height_spans``, img_utils/_rasterize.py), ported step
 // for step, engine-free (its assembly references no UnityEngine), so the
 // editor bakes a plane's map from its target's meshes with no DCC.
@@ -9,7 +9,7 @@
 // ``ptk.Conformance.cases("shadow_horizon")`` under `dotnet test` in
 // tests/models_dotnet: the packed image byte for byte (the cases allow a port
 // one code of slack where the reference rounds; this one is held to none). The
-// reference's vectorised passes are spelled as
+// reference's vectorized passes are spelled as
 // loops in the same arithmetic: double where numpy computes in float64,
 // float32 (each step rounded by a cast) where it computes in float32, the same
 // tie-breaks where it sorts or takes an argmin.
@@ -21,7 +21,7 @@ namespace M3trik.Unitytk.ShadowPlane
 {
     /// <summary>
     /// Bakes a <see cref="HeightFieldMap"/> from triangles in the map's frame,
-    /// pythontk <c>ShadowHorizon.bake</c>: the prop's footprint rasterised into
+    /// pythontk <c>ShadowHorizon.bake</c>: the prop's footprint rasterized into
     /// per-pixel solid vertical spans, the distance field to the nearest column
     /// with its hull, and the interior distance; <see cref="HeightFieldMap.ToRgba"/>
     /// packs it, with the pyramid, into the one RGBA8 image a plane's
@@ -67,7 +67,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <param name="up">The vertical axis index: 1 Y-up, 2 Z-up.</param>
         /// <param name="size">Footprint pixels per side, rounded up to a power of two of at least 8.</param>
         /// <param name="spans">Solid spans kept per column (at least 1); a column with more merges its smallest gaps first.</param>
-        /// <param name="bounds"><c>(a0, a1, b0, b1)</c> footprint to rasterise; null fits it to the geometry with <paramref name="padding"/>.</param>
+        /// <param name="bounds"><c>(a0, a1, b0, b1)</c> footprint to rasterize; null fits it to the geometry with <paramref name="padding"/>.</param>
         /// <param name="padding">Margin round the geometry, every side, as a fraction of the larger of its horizontal extent and its height.</param>
         /// <returns>The map; <see cref="HeightFieldMap.ToRgba"/> gives its image.</returns>
         /// <exception cref="ArgumentException">No mesh has a point and a triangle, or an argument is malformed.</exception>
@@ -139,7 +139,7 @@ namespace M3trik.Unitytk.ShadowPlane
             foreach (float v in hi) topHi = HeightFieldMap.FMax(topHi, v);
             double hs = float.IsNaN(topHi) ? 1e-3 : Math.Max(topHi, 1e-3);
             float hs32 = (float)hs;
-            // quantised as the image will hold them, conservatively: bottoms down,
+            // quantized as the image will hold them, conservatively: bottoms down,
             // tops up, so no span thins out of a ray that met it in float
             for (int i = 0; i < lo.Length; i++)
             {
@@ -202,7 +202,7 @@ namespace M3trik.Unitytk.ShadowPlane
             b = up == 2 ? 1 : 2;
         }
 
-        // -------------------------------------------------------- rasterisation
+        // -------------------------------------------------------- rasterization
 
         struct Crossing
         {
@@ -227,7 +227,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>
         /// The solid vertical spans per footprint pixel (pythontk
         /// <c>rasterize_height_spans</c>): the surface crossings at each pixel's
-        /// centre, sorted and paired into spans by the running count of entries
+        /// center, sorted and paired into spans by the running count of entries
         /// minus exits, every crossing also a span of no thickness; then the
         /// <paramref name="K"/> kept (<see cref="AssignSpans"/>, a gap no wider than
         /// <paramref name="mergeGap"/> touching); triangle edges splatted at
@@ -264,8 +264,8 @@ namespace M3trik.Unitytk.ShadowPlane
                 double normalUp = up == 0 ? u1 * w2 - u2 * w1 : up == 1 ? u2 * w0 - u0 * w2 : u0 * w1 - u1 * w0;
                 facing[i] = normalUp < 0.0 ? 1 : -1;
             }
-            // -- surface crossings at pixel centres, per triangle, watertight: a
-            //    centre on an edge two triangles share is one triangle's (Covers)
+            // -- surface crossings at pixel centers, per triangle, watertight: a
+            //    center on an edge two triangles share is one triangle's (Covers)
             var crossings = new List<Crossing>();
             for (int i = 0; i < m; i++)
             {
@@ -347,7 +347,7 @@ namespace M3trik.Unitytk.ShadowPlane
             {
                 Crossing[] sorted = crossings.ToArray();
                 Array.Sort(sorted, CrossingOrder.Instance);
-                // one surface reported twice at a pixel centre (a face doubled, two
+                // one surface reported twice at a pixel center (a face doubled, two
                 // meshes meeting on one face) is one crossing; a shared edge reports once
                 var kept = new List<Crossing>(sorted.Length);
                 for (int i = 0; i < sorted.Length; i++)
@@ -409,7 +409,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// triangles sharing an edge read one value with opposite signs; a point
         /// exactly on it is the triangle's when the edge, walked counter-clockwise
         /// round it, heads up or due left (a top-left rule), so it is exactly one
-        /// neighbour's. <paramref name="sigma"/> is +1 for a counter-clockwise
+        /// neighbor's. <paramref name="sigma"/> is +1 for a counter-clockwise
         /// triangle in <c>(x, y)</c>, -1 otherwise.
         /// </summary>
         static bool Covers(double jx, double jy, double kx, double ky, double sigma, double px, double py)
@@ -529,7 +529,7 @@ namespace M3trik.Unitytk.ShadowPlane
         // -------------------------------------------------------- distance field
 
         /// <summary>
-        /// The Euclidean distance (pixel centres) from every pixel to the nearest
+        /// The Euclidean distance (pixel centers) from every pixel to the nearest
         /// <paramref name="solid"/> one and that pixel's hull (pythontk
         /// <c>ShadowHorizon._distance_field</c>), a step along a row weighted
         /// <paramref name="wx"/> and along a column <paramref name="wy"/>: a row's

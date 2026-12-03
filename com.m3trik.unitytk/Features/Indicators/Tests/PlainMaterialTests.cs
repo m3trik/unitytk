@@ -8,7 +8,7 @@ using UnityEngine.TestTools.Utils;
 
 namespace M3trik.Unitytk.Indicators.Tests
 {
-    /// <summary>The material a part this feature draws wears: a new one on the pipeline's Lit, lit in its colour or glowing it as it is.</summary>
+    /// <summary>The material a part this feature draws wears: a new one on the pipeline's Lit, lit in its color or glowing it as it is.</summary>
     public class PlainMaterialTests
     {
         readonly List<Object> _made = new List<Object>();
@@ -26,9 +26,9 @@ namespace M3trik.Unitytk.Indicators.Tests
             return made;
         }
 
-        // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color". Lit in its colour and
-        // glowing twice it, the course's arrow came out a pale cyan beside the highlight ring's blue of the same colour: a cue
-        // that glows shows its colour as it is, as the ring does, with nothing lit or glinting over it.
+        // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color". Lit in its color and
+        // glowing twice it, the course's arrow came out a pale cyan beside the highlight ring's blue of the same color: a cue
+        // that glows shows its color as it is, as the ring does, with nothing lit or glinting over it.
         [Test]
         public void A_plain_material_is_a_new_one_on_the_pipelines_Lit_lit_in_its_colour_or_glowing_it_as_it_is()
         {
@@ -37,7 +37,7 @@ namespace M3trik.Unitytk.Indicators.Tests
             Material plain = Made(PlainMaterial.Of("Ring", new Color(1f, 0.5f, 0f, 1f), glows: true, host: host));
             Assert.That(plain.shader, Is.SameAs(Shader.Find(host.LitShader)), "the pipeline's own Lit, by its host's name");
             Assert.That(plain.name, Is.EqualTo("Ring"));
-            // An emission is linear light, which a colour as stored is not (walk19: the arrow came out lighter than the ring).
+            // An emission is linear light, which a color as stored is not (walk19: the arrow came out lighter than the ring).
             Assert.That(plain.GetColor(host.Lit.EmissionColor), Is.EqualTo(MaterialColor.Decode(new Color(1f, 0.5f, 0f, 1f))).Using(ColorEqualityComparer.Instance),
                         "glowing its colour as it is, in linear light, as a highlight writes its own");
             Assert.That(plain.GetColor(host.Lit.BaseColor), Is.EqualTo(Color.black), "nothing lit over it");

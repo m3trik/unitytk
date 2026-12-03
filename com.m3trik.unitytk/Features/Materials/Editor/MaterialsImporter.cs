@@ -258,7 +258,7 @@ namespace M3trik.Unitytk.Materials
         }
 
         // Each image's role, for its first import: the normal map a normal map, the
-        // packed and occlusion images data; a file a colour slot also samples keeps colour.
+        // packed and occlusion images data; a file a color slot also samples keeps color.
         static void NoteRoles(Payload record, Entry e, string assetPath)
         {
             var p = e.pbrMetallicRoughness;
