@@ -1,6 +1,8 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- 0.13.1: the trimmed front page and guides, and American spelling, on PyPI and in the Unity package (`unitytk/__init__.py`, `com.m3trik.unitytk/package.json`).** The README is the PyPI page and the package's About text changed ("recolored"), so both ship with a version; no behavior changed.
+
 - **2026-12-04 -- Docs: the Manifest and Tasks guides link pythontk's pages absolutely (`docs/manifest.md`, `docs/tasks.md`).** A relative link up out of the repo reaches nothing on GitHub or in the package; one sentence on what a tick in the Manifest's list does reads whole.
   - Tests: `check_docs.py --workspace .` passes.
 
