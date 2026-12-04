@@ -1197,6 +1197,27 @@ class DeliveryIndexTestCase(UnityTkTestCase):
             ["d.fbx: the delivery's audio record is not JSON: nothing of it is read; export the delivery again"],
         )
 
+    def test_a_version_that_is_no_whole_number_is_named_as_the_file_writes_it(self):
+        """A version is a whole number. Written as the string "3" it read "is version 3 and this reads
+        version 3 only"; as a boolean, "is version True"; and 4.5 said to update unitytk where Unity's reader
+        says to export again. It is named as the file writes it, and only a whole number above this
+        reader's is newer. No version, a value that is no record, and no text read as before."""
+        audio = ptk.SceneRecords.AUDIO
+        only = f"and this reads version {audio.version} only: nothing of it is read; "
+        again, update = "export the delivery again", "update unitytk to read it"
+        cases = {
+            json.dumps({"version": str(audio.version)}): f'is version "{audio.version}" {only}{again}',
+            json.dumps({"version": True}): f"is version true {only}{again}",
+            json.dumps({"version": audio.version + 1.5}): f"is version {audio.version + 1.5} {only}{again}",
+            json.dumps({"cues": []}): f"states no version {only}{again}",
+            "[]": f"states no version {only}{again}",
+            json.dumps({"version": audio.version + 1}): f"is version {audio.version + 1} {only}{update}",
+        }
+        for text, said in cases.items():
+            with self.subTest(text):
+                self.assertEqual(DeliveryIndex._refused({"audio": text}), [f"the delivery's audio record {said}"])
+        self.assertEqual(DeliveryIndex._refused({"audio": ""}), [])
+
     def test_a_delivered_record_of_another_version_is_refused_and_said(self):
         """An older exporter's delivery planned as one with no steps, descriptions, keyed behaviors, voiced steps or
         states, said nowhere, and the plan's issues blamed the sheet ("no step plays the take ..."). Each record

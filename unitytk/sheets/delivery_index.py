@@ -149,8 +149,11 @@ class _DeliveryIndexInternal:
             if isinstance(record, dict) and spec.is_current(record):
                 continue
             found = record.get("version") if isinstance(record, dict) else None
-            newer = isinstance(found, (int, float)) and found > spec.version
-            stated = "states no version" if found is None else f"is version {found}"
+            # A version is a whole number (Unity's reader takes any other as none): only one above this
+            # reader's is newer, and any other is named as the file writes it.
+            whole = isinstance(found, int) and not isinstance(found, bool)
+            newer = whole and found > spec.version
+            stated = "states no version" if found is None else f"is version {json.dumps(found)}"
             out.append(
                 f"the delivery's {spec.key} record {stated} and this reads version {spec.version} "
                 "only: nothing of it is read; "

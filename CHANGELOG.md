@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Fixed: a delivered record whose version is not a whole number is named as the file writes it (`sheets/delivery_index.py` `_refused`).** The string `"3"` read "is version 3 and this reads version 3 only", a boolean "is version True", and `4.5` said to update unitytk where Unity's reader says to export again. Only a whole number above this reader's is newer.
+  - Tests: `tests/test_sheet_plan.py` `test_a_version_that_is_no_whole_number_is_named_as_the_file_writes_it` (three of its six cases failed on the old code); the three sheet files pass (119).
+
 - **2026-12-04 -- Fixed: an extra file keeps what could not be read of it, and a record that is not JSON is said (`unitytk/sheets/sheet_settings.py` `SheetSettings.index`, `unitytk/sheets/delivery_index.py`).** A project's extra files were indexed from their nodes, what they wear and their states alone, so a refused record of one (its states' record, of another version) left no line. Record text that does not decode read as an absent record in silence, where Unity's reader (`UnitytkRecords.Read`) refuses it; the plan's issues now say so, with the fix.
   - Tests: `test_sheet_settings.py` `test_an_extra_file_keeps_what_could_not_be_read_of_it` and `test_sheet_plan.py` `test_a_delivered_record_that_is_not_json_is_said` failed on the old code (no issue line); with `test_sheet_sync.py` the three files pass (118).
 
