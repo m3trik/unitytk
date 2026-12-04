@@ -3,6 +3,9 @@
 ## 2026
 - **2026-12-04 -- 0.13.1: the trimmed front page and guides, and American spelling, on PyPI and in the Unity package (`unitytk/__init__.py`, `com.m3trik.unitytk/package.json`).** The README is the PyPI page and the package's About text changed ("recolored"), so both ship with a version; no behavior changed.
 
+- **2026-12-04 -- Fixed: a test project Unity's CLI could not make says what Unity answered (`tests/base_test.py` `UnityEnv.create_project`).** The project-creation skip says the test log holds the CLI's answer, but a run sets up no logging and the answer was an INFO line, so it was dropped: a receipt run's creation failed (the CLI exited 6) and said nothing more. The answer, or a folder the CLI left empty, is now a warning, which a run prints.
+  - Tests: `test_base_test.py` `test_a_failed_creation_says_what_unity_answered_in_the_runs_output` failed on the old code ("no logs of level WARNING"); the file passes (35).
+
 - **2026-12-04 -- Docs: the Manifest and Tasks guides link pythontk's pages absolutely (`docs/manifest.md`, `docs/tasks.md`).** A relative link up out of the repo reaches nothing on GitHub or in the package; one sentence on what a tick in the Manifest's list does reads whole.
   - Tests: `check_docs.py --workspace .` passes.
 

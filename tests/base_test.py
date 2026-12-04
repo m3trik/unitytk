@@ -353,12 +353,13 @@ class UnityEnv:
                 project, version=version, template=ProjectBuilder.TEMPLATES[cls.PIPELINE]
             )
         except (FileNotFoundError, RuntimeError) as exc:
-            log.info("Unity could not make %s: %s", project, exc)
+            # A warning: a run sets up no logging, and the skip points here.
+            log.warning("Unity could not make %s: %s", project, exc)
             if cls.is_licence_failure(None, str(exc)):
                 test.skipTest(cls.license_reason())
             test.skipTest(cls.project_creation_reason())
         if not (os.path.isdir(os.path.join(project, "Assets")) and os.path.isdir(os.path.join(project, "ProjectSettings"))):
-            log.info("Unity reported %s made, but it holds no Assets and ProjectSettings", project)
+            log.warning("Unity reported %s made, but it holds no Assets and ProjectSettings", project)
             test.skipTest(cls.project_creation_reason())
         ProjectBuilder.mute(project)  # a run plays nothing aloud
 
