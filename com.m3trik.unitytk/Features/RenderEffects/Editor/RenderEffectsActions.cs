@@ -187,7 +187,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="floor">The least its pulse glows, a share of its peak (<see cref="Highlight.pulseFloor"/>, 0 to 1).</param>
         /// <param name="intensity">How strongly it lights the parts themselves (<see cref="Highlight.intensity"/>, 0 to 1).</param>
         /// <param name="color">Its color, and the dim it pulses down to (<see cref="Highlight.color"/>, <see cref="Highlight.DimOf"/>):
-        /// made so, as its mark is, so a dry run plans no recolouring its live run makes; null: <see cref="Highlight.DefaultColor"/>.</param>
+        /// made so, as its mark is, so a dry run plans no recoloring its live run makes; null: <see cref="Highlight.DefaultColor"/>.</param>
         /// <param name="ringEdge">Line its ring's inner edge with a thin dark line (<see cref="Highlight.ringEdge"/>; off by default: a plain ring).</param>
         /// <param name="shape">Its mark's shape where it marks (<see cref="Highlight.shape"/>): by size, a ring or an outline.</param>
         /// <param name="ringSize">Its ring's least diameter, in meters (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>

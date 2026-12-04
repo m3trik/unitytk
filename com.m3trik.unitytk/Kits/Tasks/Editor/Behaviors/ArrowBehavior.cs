@@ -26,7 +26,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="IndicatorsActions.RemoveIndicator"/>).
     /// </summary>
     [TaskBehavior("arrow", Of = "point",
-                      About = "An arrow points at the object while its step runs; things close together share one. Moved or recoloured in the scene, it keeps it.",
+                      About = "An arrow points at the object while its step runs; things close together share one. Moved or recolored in the scene, it keeps it.",
                       Settings = new[] { nameof(TaskSettings.size), nameof(TaskSettings.color), nameof(TaskSettings.shape), nameof(TaskSettings.arrowOutline),
                                          nameof(TaskSettings.arrowMerge), nameof(TaskSettings.cueWhen) })]
     internal sealed class ArrowBehavior : IManifestBehavior, IManifestBound, IPointsOut

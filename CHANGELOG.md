@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Changed: "recolored" and "recoloring" in American spelling (`Kits/Tasks/Editor/Behaviors/ArrowBehavior.cs`, `Features/RenderEffects/Editor/RenderEffectsActions.cs`).** The arrow block's description in the Manifest says "Moved or recolored in the scene", and a comment says "recoloring": the workspace's spelling check now knows both British forms.
+  - Tests: `check_english_only.py` passes.
+
 - **2026-12-04 -- Docs: the Tasks guide is shorter, and two stale claims are fixed (`docs/tasks.md`).** The words a sheet writes now come before the phrases of an older sheet of sentences; the tables drop the code names their prose repeated and the asides; the cue rules are stated once, under what every builder shares. It said the debug tools are off by default (they are on, and a release build leaves them out by itself) and that the demo's own settings add a page for every step (its plan does). 9,057 words to 6,926.
 
 - **2026-12-04 -- Docs: the manifest guide is shorter, and says where Build works (`docs/manifest.md`).** The window's sections drop the code names their prose repeated (the Unity half's table keeps the API) and the details the window shows itself; its general controls leave the Behaviors section, adjustments get a section of their own, and the settings file's keys are a table. One sentence said Build works in whatever scene is open: it opens the manifest's own scene first, as step 4 says. 9,141 words to 6,610.
