@@ -128,19 +128,27 @@ class _DeliveryIndexInternal:
     @staticmethod
     def _refused(records: Mapping[str, str]) -> List[str]:
         """Each record of *records* (``{channel: JSON text}``) this reads (``animation``, ``audio``,
-        ``render_effects``) that is of another version than ``SceneRecords`` declares, as a sentence with its
-        fix: the contract has its reader refuse it, so it is read as absent, and this says so."""
+        ``render_effects``) that is not JSON, or is of another version than ``SceneRecords`` declares, as a
+        sentence with its fix: the contract has its reader refuse it, so it is read as absent, and this says so
+        (Unity's reader: ``UnitytkRecords.Read``)."""
         import pythontk as ptk
 
         out: List[str] = []
         for spec in (ptk.SceneRecords.SHOTS, ptk.SceneRecords.AUDIO, ptk.SceneRecords.VISIBILITY):
+            text = records.get(spec.key)
+            if not text:  # no record: nothing to refuse
+                continue
             try:
-                record = json.loads(records.get(spec.key) or "null")
+                record = json.loads(text)
             except ValueError:
+                out.append(
+                    f"the delivery's {spec.key} record is not JSON: nothing of it is read; "
+                    "export the delivery again"
+                )
                 continue
-            if not isinstance(record, dict) or spec.is_current(record):
+            if isinstance(record, dict) and spec.is_current(record):
                 continue
-            found = record.get("version")
+            found = record.get("version") if isinstance(record, dict) else None
             newer = isinstance(found, (int, float)) and found > spec.version
             stated = "states no version" if found is None else f"is version {found}"
             out.append(

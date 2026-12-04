@@ -1185,6 +1185,18 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         self.assertEqual(list(index.takes), TAKES, "the takes are the file's own")
         self.assertEqual(index.descriptions, {})
 
+    def test_a_delivered_record_that_is_not_json_is_said(self):
+        """Record text that does not decode read as an absent record, in silence; Unity's reader refuses it
+        (``UnitytkRecords.Read``), so the plan and the import disagreed without a line saying why."""
+        fbx = write_delivery(
+            os.path.join(self.create_temp_dir(), "d.fbx"),
+            records={"audio": '{"version": 3, "cues": ['},
+        )
+        self.assertEqual(
+            list(DeliveryIndex.from_fbx(fbx).issues),
+            ["d.fbx: the delivery's audio record is not JSON: nothing of it is read; export the delivery again"],
+        )
+
     def test_a_delivered_record_of_another_version_is_refused_and_said(self):
         """An older exporter's delivery planned as one with no steps, descriptions, keyed behaviors, voiced steps or
         states, said nowhere, and the plan's issues blamed the sheet ("no step plays the take ..."). Each record

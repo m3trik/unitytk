@@ -190,10 +190,13 @@ class SheetSettings(SchemaSpec):
         return self._path(self.clauses) if self.clauses else None
 
     def index(self) -> DeliveryIndex:
-        """The delivery the project's files make together (an extra file's nodes and what they wear, not its
-        takes), its renamed nodes read."""
+        """The delivery the project's files make together (an extra file's nodes, what they wear and what
+        could not be read of it, not its takes), its renamed nodes read."""
         extras = [DeliveryIndex.from_file(p) for p in self.extra_paths()]
-        extras = [DeliveryIndex(i.paths, (), i.name, kinds=i.kinds, worn=i.worn, states=i.states) for i in extras]
+        extras = [
+            DeliveryIndex(i.paths, (), i.name, kinds=i.kinds, worn=i.worn, states=i.states, issues=i.issues)
+            for i in extras
+        ]
         return DeliveryIndex.merged(
             [DeliveryIndex.from_file(p) for p in self.delivery_paths()] + extras,
             self.aliases,

@@ -208,6 +208,27 @@ class SheetSettingsTestCase(UnityTkTestCase):
             "an extra file's nodes join the delivery, its takes no step plays",
         )
 
+    def test_an_extra_file_keeps_what_could_not_be_read_of_it(self):
+        """An extra file's index was rebuilt from its nodes, what they wear and their states alone, so a record
+        of it that was refused (here its states' record, of a newer version) left no line: its states read as
+        none and nothing said why."""
+        import pythontk as ptk
+
+        version = ptk.SceneRecords.VISIBILITY.version
+        write_delivery(
+            os.path.join(self.dir, "views.fbx"),
+            nodes=[("VIEWS", "Null"), ("VIEWS|USER_POS_1", "Null"), ("data_export", "Null")],
+            takes=["USER_POS_BOB"],
+            records={"render_effects": json.dumps({"version": version + 1, "materials": []})},
+        )
+        self.assertEqual(
+            list(self.task.index().issues),
+            [
+                f"views.fbx: the delivery's render_effects record is version {version + 1} and this reads "
+                f"version {version} only: nothing of it is read; update unitytk to read it"
+            ],
+        )
+
     def test_the_plan_reads_the_tasks_patterns_and_renamed_nodes(self):
         steps = {s.id: s.actions[0] for s in self.task.plan().steps}
         teleport = steps["A01"]

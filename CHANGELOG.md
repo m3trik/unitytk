@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Fixed: an extra file keeps what could not be read of it, and a record that is not JSON is said (`unitytk/sheets/sheet_settings.py` `SheetSettings.index`, `unitytk/sheets/delivery_index.py`).** A project's extra files were indexed from their nodes, what they wear and their states alone, so a refused record of one (its states' record, of another version) left no line. Record text that does not decode read as an absent record in silence, where Unity's reader (`UnitytkRecords.Read`) refuses it; the plan's issues now say so, with the fix.
+  - Tests: `test_sheet_settings.py` `test_an_extra_file_keeps_what_could_not_be_read_of_it` and `test_sheet_plan.py` `test_a_delivered_record_that_is_not_json_is_said` failed on the old code (no issue line); with `test_sheet_sync.py` the three files pass (118).
+
 - **2026-12-04 -- Fixed: a plan read with a project's own build suffixes keeps the delivery's copy of each step's narration (`unitytk/sheets/delivery_index.py` `DeliveryIndex._copy`).** `with_suffixes` and `subset` rebuilt the index without `voiced`, so a plan whose reading names build suffixes never marked a voice row's `delivered` cues, and Unity played that narration twice.
   - Tests: `test_sheet_plan.py` `test_another_grouping_and_a_subset_keep_what_each_step_delivered` and `test_a_plan_read_by_its_own_build_suffixes_carries_what_a_step_delivered` failed on the old code (`{} != {'A01': ('a01_open',)}`); the file passes (88).
 
