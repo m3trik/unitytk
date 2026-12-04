@@ -22,7 +22,6 @@
 | **A build sheet becomes a playable task** | The Manifest window reads the sheet a procedure is written in beside its delivery, shows what the scene is missing, and builds it. When the sheet or the export changes, only what changed is rebuilt, and what a person adjusted stays. |
 | **Behaviors are registered** | A row is a behavior, built by whichever kit registers it. The Tasks kit is the first set: take a tool, use it on a part, go to a viewpoint, answer a question. |
 | **Unity, driven from Python** | `UnityHost` runs C# in an editor the tooling starts and owns, never in one a person opened, so a script or an AI agent can drive Unity. No Python runs inside Unity: the editor serves each call in C#, so nothing needs Unity's Python Scripting package (`com.unity.scripting.python`), whose support Unity ended with Unity 6.1. |
-| **Test-driven, on both pipelines** | Every bug is reproduced as a failing test before it is fixed, and the test stays in the suite. A release requires the package's Edit Mode tests to pass in Unity on URP and on the Built-in pipeline. |
 
 ## What's in it
 
