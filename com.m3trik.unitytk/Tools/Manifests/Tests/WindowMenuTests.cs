@@ -8,7 +8,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 {
     /// <summary>
     /// <see cref="WindowMenu"/> and <see cref="EditorLook"/>: a window wears the manifest windows' look once; its
-    /// menu is drawn inside it, sections under their headings, an entry with nothing to do greyed; a toggle
+    /// menu is drawn inside it, sections under their headings, an entry with nothing to do grayed; a toggle
     /// keeps it open and says its new state; it closes once, saying so.
     /// </summary>
     public class WindowMenuTests

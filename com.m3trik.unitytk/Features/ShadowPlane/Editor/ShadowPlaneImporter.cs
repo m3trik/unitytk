@@ -15,7 +15,7 @@
 //     source and its contact found by name (RecordNames: exact, else the
 //     namespace-stripped leaf; a tie stays unbound and is reported), a source
 //     node holding a Light taken as that Light and a bare one given a switched-
-//     off stand-in Light, the record's lengths in metres (times unit_scale), its
+//     off stand-in Light, the record's lengths in meters (times unit_scale), its
 //     angles in degrees and its frame vectors in Unity's axes. The delivered
 //     horizon map -- a file the FBX embeds, which the carrier (IModelMedia)
 //     extracts beside the model and reimports once -- is bound from the model's
@@ -122,7 +122,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>
         /// The horizon map is DATA (elevation intervals in R/G, a 16-bit sub-bin
         /// occupancy mask in B/A): linear, alpha kept as a channel, no mips (a tile
-        /// must never blend into its neighbour), clamped, point (the shader loads
+        /// must never blend into its neighbor), clamped, point (the shader loads
         /// texels itself and bit-tests them), its exact size (never downsized),
         /// uncompressed, and RGBA32 per platform. Returns whether <paramref name="ti"/>
         /// differs from that; <paramref name="apply"/> sets it so.
@@ -266,7 +266,7 @@ namespace M3trik.Unitytk.ShadowPlane
             var standIns = new Dictionary<Transform, Light>();
             var wiredPlanes = new List<ShadowPlane>();
             var missing = new List<string>();
-            // One record length (the file's own unit, unit_scale metres) as the import's locals.
+            // One record length (the file's own unit, unit_scale meters) as the import's locals.
             double u = (frame ?? GltfFrame.Default).Units(1.0, payload.unit_scale.Value);
             Material shared = null;
 
@@ -557,7 +557,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// material already carries; it marches no horizon, and no per-frame fade reaches
         /// it (the fade is the component's, on the package shader): it draws at the
         /// plane's <paramref name="intensity"/>, a constant alpha, where the shader has a
-        /// base colour (URP's Unlit; Built-in's <c>Unlit/Transparent</c> has none).
+        /// base color (URP's Unlit; Built-in's <c>Unlit/Transparent</c> has none).
         /// </summary>
         static void ConfigureUnlitTransparent(Material mat, IRenderPipelineHost host, string assetPath, float intensity)
         {

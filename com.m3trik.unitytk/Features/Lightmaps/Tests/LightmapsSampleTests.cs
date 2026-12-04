@@ -152,7 +152,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(probe.name, Is.EqualTo(LightmapsImporter.ProbeName));
             Assert.That(probe.transform.parent, Is.SameAs(model.transform));
             Assert.That(probe.mode, Is.EqualTo(ReflectionProbeMode.Custom));
-            // Centimetres times unit_scale (0.01 m), the FBX's X mirrored as Unity's import mirrors it.
+            // Centimeters times unit_scale (0.01 m), the FBX's X mirrored as Unity's import mirrors it.
             AssertNear(probe.transform.localPosition, new Vector3(-0.4f, 1f, -0.3f), "at the capture point");
             Assert.That(probe.boxProjection, Is.True, "projected onto the room it was captured in");
             AssertNear(probe.size, new Vector3(4.5f, 3f, 4.2f), "the record's box");

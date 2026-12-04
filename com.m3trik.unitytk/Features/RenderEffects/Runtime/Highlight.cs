@@ -10,12 +10,12 @@ namespace M3trik.Unitytk.RenderEffects
     /// <see cref="intensity"/> of 0 to <see cref="color"/> at 1, added to each material's
     /// own uniform emission. Over a mapped emission the map is set aside while the
     /// highlight is above 0 (a map hides an added glow) and is back at rest. A
-    /// <see cref="pulse"/> swings the glow between the two colours on its own, within the
+    /// <see cref="pulse"/> swings the glow between the two colors on its own, within the
     /// keyed intensity: up, held bright, down, held dim, as the DCC side keys it; a
     /// <see cref="pulseFloor"/> keeps its low point lit. A <see cref="halo"/> marks the part
     /// instead: no glow on its surfaces at any size, but a mark by one rule on its size on screen,
     /// for each camera as it draws (<see cref="OutlineShare"/>). Small or mid-size, a plain ring
-    /// around its outline (<see cref="GlowCard"/>): one even band of its colour, <see cref="RingPixels"/> wide at any
+    /// around its outline (<see cref="GlowCard"/>): one even band of its color, <see cref="RingPixels"/> wide at any
     /// size, <see cref="RingGapPixels"/> off the outline, so a brass screw a few pixels across reads as brass inside it;
     /// lined inside with a thin dark edge where <see cref="ringEdge"/> asks (off by default). Large, as its ring outgrows
     /// the view, an outline of the edges
@@ -34,7 +34,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// <c>render_effects</c> contract states the map's rule (set aside while the glow is on,
     /// back at rest), as this follows. The pipelines' own emission slot and keyword, which
     /// the twin turns on, draw it; an emission keyed on the material itself was weighed and
-    /// not adopted: the Animator writes it through a property block. Its defaults (the colour,
+    /// not adopted: the Animator writes it through a property block. Its defaults (the color,
     /// the pulse's cadence) are pythontk's effect recipe's, generated
     /// (<see cref="EffectRecipeDefaults"/>), so a highlight added here looks like one the DCC keys.
     /// The floor and the halo are off by default, the delivery's look, as the WebXR viewer draws
@@ -54,14 +54,14 @@ namespace M3trik.Unitytk.RenderEffects
     [DisallowMultipleComponent]
     public sealed class Highlight : SubtreeEffect, IEasedSwitch
     {
-        /// <summary>The glow at intensity 1 of a Highlight just added: the effect recipe's bright colour.</summary>
+        /// <summary>The glow at intensity 1 of a Highlight just added: the effect recipe's bright color.</summary>
         public static readonly Color DefaultColor = MaterialColor.Encode(EffectRecipeDefaults.PulseBright);
 
-        /// <summary>The glow at intensity 0 of a Highlight just added: the effect recipe's dim colour.</summary>
+        /// <summary>The glow at intensity 0 of a Highlight just added: the effect recipe's dim color.</summary>
         internal static readonly Color DefaultColorDim = MaterialColor.Encode(EffectRecipeDefaults.PulseDim);
 
-        /// <summary>The dim colour that goes with <paramref name="bright"/>: as far under it as the effect recipe's dim is under its bright.</summary>
-        /// <param name="bright">A glow's colour at intensity 1.</param>
+        /// <summary>The dim color that goes with <paramref name="bright"/>: as far under it as the effect recipe's dim is under its bright.</summary>
+        /// <param name="bright">A glow's color at intensity 1.</param>
         public static Color DimOf(Color bright)
         {
             float under = DefaultColor.maxColorComponent > 0f ? DefaultColorDim.maxColorComponent / DefaultColor.maxColorComponent : 0f;
@@ -148,7 +148,7 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// How wide a mark's ring is on screen, in pixels: one even band at any size, a plain line. Rendered at 3, 4 and 6 round
-        /// the course's small parts at 1.9 m: 3 thin, 6 heavy round a light a few millimetres across.
+        /// the course's small parts at 1.9 m: 3 thin, 6 heavy round a light a few millimeters across.
         /// </summary>
         public const float RingPixels = 4f;
 
@@ -172,7 +172,7 @@ namespace M3trik.Unitytk.RenderEffects
         internal const float RingEdgePixels = 2f;
 
         /// <summary>
-        /// The ring's dark edge's colour, linear: near black, the colour an arrow's dark outline is drawn in (the Indicators
+        /// The ring's dark edge's color, linear: near black, the color an arrow's dark outline is drawn in (the Indicators
         /// feature's own, which a render effect does not reach).
         /// </summary>
         internal static readonly Color RingEdgeColor = new Color(0.02f, 0.03f, 0.05f, 1f);
@@ -271,8 +271,8 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// The mark's colour <paramref name="seconds"/> after it was switched on, linear: <see cref="color"/> as it
-        /// is set, with no gain, so a ring, an outline and an arrow glowing that colour read as one colour on screen; its
+        /// The mark's color <paramref name="seconds"/> after it was switched on, linear: <see cref="color"/> as it
+        /// is set, with no gain, so a ring, an outline and an arrow glowing that color read as one color on screen; its
         /// alpha the opacity, by the pulse within the intensity (<see cref="CurrentAt"/>): opaque at the peak, its floor
         /// between beats.
         /// </summary>
@@ -284,7 +284,7 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// The ring's inner radius, in metres, round a part whose outline's radius is <paramref name="outline"/>: half its
+        /// The ring's inner radius, in meters, round a part whose outline's radius is <paramref name="outline"/>: half its
         /// least diameter (<see cref="ringSize"/>) where that is wider, never inside the outline.
         /// </summary>
         internal static float RingInner(float outline, float ringSize) => Mathf.Max(outline, 0.5f * Mathf.Max(0f, ringSize));
@@ -328,7 +328,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>Whether its low stop shows over an unmapped emission at rest: it is not black, and it does not mark instead.</summary>
         internal bool DimLit => !halo && (colorDim.r > 0f || colorDim.g > 0f || colorDim.b > 0f);
 
-        /// <summary>The glow added now where it glows on its parts (<see cref="On"/>), linear RGB: between the two colours by <see cref="Current"/>.</summary>
+        /// <summary>The glow added now where it glows on its parts (<see cref="On"/>), linear RGB: between the two colors by <see cref="Current"/>.</summary>
         public Color Glow
         {
             get

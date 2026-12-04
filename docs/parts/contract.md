@@ -1,6 +1,6 @@
 # A contract
 
-**Belongs:** an interface two features meet through, in `Contracts/` (a runtime one, read off components with `GetComponent<IThing>()`) or `Contracts/Editor/` (an editor one, a provider served by `Provided.One<IThing>()`), each with its `Pure*` stand-in beside it. **Does not:** hold behaviour of its own, or name a feature. Changing one is a foundation change: stop and ask.
+**Belongs:** an interface two features meet through, in `Contracts/` (a runtime one, read off components with `GetComponent<IThing>()`) or `Contracts/Editor/` (an editor one, a provider served by `Provided.One<IThing>()`), each with its `Pure*` stand-in beside it. **Does not:** hold behavior of its own, or name a feature. Changing one is a foundation change: stop and ask.
 
 **Add one:**
 

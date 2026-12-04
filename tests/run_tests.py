@@ -362,7 +362,7 @@ class UnityReceipt:
     posted only after a full local run passed -- every Python module with no
     environment skip, then the package's Edit Mode tests on each of
     :attr:`PIPELINES` -- on a clean tree. Branch protection requires it before
-    main moves, so the suite that needs Unity and a licence -- which CI never
+    main moves, so the suite that needs Unity and a license -- which CI never
     has -- has run on exactly what merges. Posting is outward-facing, so only
     ``--post-status`` posts, and only it runs the Edit Mode half (``--all``
     alone starts no editor: CI runs it).

@@ -77,7 +77,7 @@ namespace M3trik.Unitytk.Interaction
                  "Off: every move takes Travel Seconds.")]
         public bool paced = true;
 
-        /// <summary>The <see cref="paceDistance"/> of a holdable just added, in metres.</summary>
+        /// <summary>The <see cref="paceDistance"/> of a holdable just added, in meters.</summary>
         public const float DefaultPaceDistance = 0.6f;
 
         [Tooltip("Paced: the way, in metres, a move of Travel Seconds goes; a longer one takes longer, a shorter one less.")]
@@ -313,7 +313,7 @@ namespace M3trik.Unitytk.Interaction
         /// hung under it: <see cref="Kernel.IOverlay"/>), the tip it works with
         /// (its pivot and <see cref="tipPosition"/>) pointing away from the eyes and its up kept up where it can be; then
         /// moved by <see cref="heldPosition"/> and turned by <see cref="heldRotation"/>, in the anchor's axes. A part
-        /// whose tip is its middle (a part rigged at its centre, or nothing drawn) has no end to point: it is held with
+        /// whose tip is its middle (a part rigged at its center, or nothing drawn) has no end to point: it is held with
         /// its axes the hand's.
         /// </summary>
         /// <param name="anchor">The hand's anchor (<see cref="Hand.Anchor"/>).</param>

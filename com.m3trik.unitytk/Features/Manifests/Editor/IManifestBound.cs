@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace M3trik.Unitytk.Manifests
 {
     /// <summary>
-    /// A behavior whose settings are properties of what it builds for an object (an arrow's size and colour):
+    /// A behavior whose settings are properties of what it builds for an object (an arrow's size and color):
     /// a person's change to one in the scene is kept as the object's own value (<see cref="Manifest.tunes"/>) at
     /// the next build (<see cref="ManifestsActions.Build(Manifest, Kernel.OpContext, IEnumerable{string})"/>), so
     /// what they adjusted after a build stays, as what they set before one does. Optional beside

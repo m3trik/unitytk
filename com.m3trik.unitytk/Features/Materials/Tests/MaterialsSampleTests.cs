@@ -14,11 +14,11 @@ namespace M3trik.Unitytk.Materials.Tests
 {
     /// <summary>
     /// The Materials sample, imported as the Package Manager imports it, through
-    /// whichever pipeline the project draws with: the metal sphere's colour map, its
+    /// whichever pipeline the project draws with: the metal sphere's color map, its
     /// metal and roughness (packed in glTF's layout at export, repacked into Unity's
     /// mask by the import, metal on the left half, smooth at the top) and its normal map
-    /// (imported as one); the glow four times its colour; the unlit colour; the tiled,
-    /// offset colour map back in the producer's own UV terms; and the sample's demo
+    /// (imported as one); the glow four times its color; the unlit color; the tiled,
+    /// offset color map back in the producer's own UV terms; and the sample's demo
     /// recipe building its scene, its fifth sphere written by Apply. The project these
     /// run in imports every sample of the package, so a sample that is not there fails:
     /// it is never skipped.

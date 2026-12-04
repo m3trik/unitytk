@@ -68,7 +68,7 @@ class UnityProject(_UnityProjectInternal):
     #: Seconds a write or a launch waits for an editor that is closing (this
     #: tooling's own, ending as the next starts) to let its project go.
     RELEASE_WAIT = 30.0
-    #: What a batch editor's log says when it has no licence, and its exit code:
+    #: What a batch editor's log says when it has no license, and its exit code:
     #: Unity's own messages, never a word every log carries (``[Licensing::...]``).
     LICENCE_CODE = 198
     LICENCE_PHRASES = (
@@ -312,8 +312,8 @@ class UnityProject(_UnityProjectInternal):
     def diagnose(cls, code: Optional[int], tail: str) -> Optional[str]:
         """Why an editor on a project wrote nothing, from its exit code and the
         end of its log; ``None`` for the generic reading (its last error line).
-        A compile error is read first, then the licence wall: exit code 198 or
-        one of Unity's own licence messages, never a word every log carries."""
+        A compile error is read first, then the license wall: exit code 198 or
+        one of Unity's own license messages, never a word every log carries."""
         low = tail.lower()
         compile_errors = cls._COMPILE_ERROR.findall(tail)
         if compile_errors:

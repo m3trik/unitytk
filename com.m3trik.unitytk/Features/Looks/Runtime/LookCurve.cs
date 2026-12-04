@@ -4,7 +4,7 @@ namespace M3trik.Unitytk.Looks
 {
     /// <summary>
     /// The display transforms a delivery's look names (its handoff record's <c>renderer.toneMapping</c>,
-    /// three.js's tone mappings by name): how a linear scene colour, at an exposure, shows on a display, and
+    /// three.js's tone mappings by name): how a linear scene color, at an exposure, shows on a display, and
     /// the same as a lookup table a render pipeline shows its cameras through
     /// (<see cref="Kernel.IRenderPipelineHost.Display"/>). A look beyond these is a table of its own
     /// (<see cref="SceneLook.table"/>), in the same layout.
@@ -12,19 +12,19 @@ namespace M3trik.Unitytk.Looks
     /// <remarks>
     /// Prior art: Unity's own tone mappers are not three.js's. URP's ACES is the reference transform,
     /// darker in the shadows than three.js r169's (Stephen Hill's fit, its input scaled by exposure / 0.6)
-    /// that a hand-off is approved under: grey 0.18 shows at 0.37 against 0.50 (sRGB), 1.0 at 0.95 against
+    /// that a hand-off is approved under: gray 0.18 shows at 0.37 against 0.50 (sRGB), 1.0 at 0.95 against
     /// 0.89; HDRP's custom curve is HDRP's alone. A table of the named curve, shown through the pipeline's
-    /// own colour lookup, is the approved curve exactly, in any pipeline that has one.
+    /// own color lookup, is the approved curve exactly, in any pipeline that has one.
     /// </remarks>
     public static class LookCurve
     {
         /// <summary>three.js's ACESFilmicToneMapping (r169): Stephen Hill's fit, its input scaled by exposure / 0.6.</summary>
         public const string AcesFilmic = "ACESFilmic";
 
-        /// <summary>three.js's LinearToneMapping: the colour times the exposure, clamped.</summary>
+        /// <summary>three.js's LinearToneMapping: the color times the exposure, clamped.</summary>
         public const string Linear = "Linear";
 
-        /// <summary>three.js's NoToneMapping: the colour as it is, clamped; the exposure plays no part.</summary>
+        /// <summary>three.js's NoToneMapping: the color as it is, clamped; the exposure plays no part.</summary>
         public const string None = "None";
 
         /// <summary>The tone mappings it shows, as a sentence names them.</summary>
@@ -37,8 +37,8 @@ namespace M3trik.Unitytk.Looks
         /// <param name="toneMapping">A tone mapping's name.</param>
         public static bool Knows(string toneMapping) => toneMapping == AcesFilmic || toneMapping == Linear || toneMapping == None;
 
-        /// <summary>How the linear scene colour <paramref name="linear"/> shows, display-linear in [0, 1].</summary>
-        /// <param name="linear">The scene's colour, linear light.</param>
+        /// <summary>How the linear scene color <paramref name="linear"/> shows, display-linear in [0, 1].</summary>
+        /// <param name="linear">The scene's color, linear light.</param>
         /// <param name="toneMapping">The tone mapping (<see cref="Knows"/>); one it does not know shows as <see cref="None"/>.</param>
         /// <param name="exposure">The exposure the scene is shown at (three.js's toneMappingExposure).</param>
         public static Color Show(Color linear, string toneMapping, float exposure)
@@ -53,7 +53,7 @@ namespace M3trik.Unitytk.Looks
         /// <summary>
         /// <see cref="Show"/> as a strip lookup table: <paramref name="size"/> x <paramref name="size"/> wide and
         /// <paramref name="size"/> high, blue across the strips, an sRGB input (the scene's light over
-        /// <paramref name="span"/>) to the sRGB colour it shows as. Never saved; its maker destroys it.
+        /// <paramref name="span"/>) to the sRGB color it shows as. Never saved; its maker destroys it.
         /// </summary>
         /// <param name="toneMapping">The tone mapping.</param>
         /// <param name="exposure">The exposure.</param>

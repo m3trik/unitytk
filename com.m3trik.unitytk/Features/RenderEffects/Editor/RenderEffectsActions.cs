@@ -55,11 +55,11 @@ namespace M3trik.Unitytk.RenderEffects
         /// Key a pulse on <paramref name="target"/>'s <see cref="Highlight"/> (added where it
         /// has none) in <paramref name="clip"/>: its intensity from 0 up to 1 and back every
         /// <paramref name="period"/> seconds from <paramref name="start"/> to
-        /// <paramref name="end"/>, linear, any keys between the two replaced; its colour set
+        /// <paramref name="end"/>, linear, any keys between the two replaced; its color set
         /// to <paramref name="color"/> when given. For a pulse that runs on its own, unkeyed,
         /// turn on the Highlight's <see cref="Highlight.pulse"/> instead.
         /// </summary>
-        /// <param name="color">The glow at full intensity, as the colour field stores it; null keeps the Highlight's.</param>
+        /// <param name="color">The glow at full intensity, as the color field stores it; null keeps the Highlight's.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
         /// <returns>Whether it changed the clip or the Highlight (in a dry run, would).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="clip"/> is null.</exception>
@@ -80,8 +80,8 @@ namespace M3trik.Unitytk.RenderEffects
                                   color.HasValue ? h => Set(h, target, color.Value, ctx) : (Func<Highlight, bool>)null, ctx);
         }
 
-        // The Highlight's colour set to color; null: the one a dry run would add, at its default
-        // colour, asked on its node, which a plan names as the one the run adds (by its object).
+        // The Highlight's color set to color; null: the one a dry run would add, at its default
+        // color, asked on its node, which a plan names as the one the run adds (by its object).
         static bool Set(Highlight highlight, GameObject node, Color color, OpContext ctx)
         {
             if ((highlight != null ? highlight.color : Highlight.DefaultColor) == color) return false;
@@ -186,11 +186,11 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="halo">Mark each part with a glow around it (<see cref="Highlight.halo"/>).</param>
         /// <param name="floor">The least its pulse glows, a share of its peak (<see cref="Highlight.pulseFloor"/>, 0 to 1).</param>
         /// <param name="intensity">How strongly it lights the parts themselves (<see cref="Highlight.intensity"/>, 0 to 1).</param>
-        /// <param name="color">Its colour, and the dim it pulses down to (<see cref="Highlight.color"/>, <see cref="Highlight.DimOf"/>):
-        /// made so, as its mark is, so a dry run plans no recolouring its live run makes; null: <see cref="Highlight.DefaultColor"/>.</param>
+        /// <param name="color">Its color, and the dim it pulses down to (<see cref="Highlight.color"/>, <see cref="Highlight.DimOf"/>):
+        /// made so, as its mark is, so a dry run plans no recoloring its live run makes; null: <see cref="Highlight.DefaultColor"/>.</param>
         /// <param name="ringEdge">Line its ring's inner edge with a thin dark line (<see cref="Highlight.ringEdge"/>; off by default: a plain ring).</param>
         /// <param name="shape">Its mark's shape where it marks (<see cref="Highlight.shape"/>): by size, a ring or an outline.</param>
-        /// <param name="ringSize">Its ring's least diameter, in metres (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>
+        /// <param name="ringSize">Its ring's least diameter, in meters (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>
         /// <param name="neutral">Draw the part neutral while it glows on it (<see cref="Highlight.neutral"/>).</param>
         /// <param name="pulseCount">How many times it pulses, then holds lit (<see cref="Highlight.pulseCount"/>; -1: as long as it is on).</param>
         /// <param name="ease">How long it takes to fade in and out as it is switched, in seconds (<see cref="Highlight.ease"/>; 0: at once).</param>
@@ -255,7 +255,7 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// Have <paramref name="glow"/> draw its part neutral while it glows on it (<see cref="Highlight.neutral"/>), or over
-        /// the part's own colours. One so already gets nothing.
+        /// the part's own colors. One so already gets nothing.
         /// </summary>
         /// <param name="glow">The highlight (null: planned, nothing to set).</param>
         /// <param name="neutral">Draw the part neutral while it glows.</param>
@@ -271,11 +271,11 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// Have <paramref name="glow"/>'s ring stand at least <paramref name="size"/> metres across
+        /// Have <paramref name="glow"/>'s ring stand at least <paramref name="size"/> meters across
         /// (<see cref="Highlight.ringSize"/>; 0: hugging its part). One so already gets nothing.
         /// </summary>
         /// <param name="glow">The highlight (null: planned, nothing to set).</param>
-        /// <param name="size">The ring's least diameter, in metres; below 0 is 0.</param>
+        /// <param name="size">The ring's least diameter, in meters; below 0 is 0.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetRingSize(Highlight glow, float size, OpContext ctx = null)
@@ -380,8 +380,8 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="node">The object holding the Highlight, made or planned by this run (<see cref="AddHighlight"/>).</param>
         /// <param name="halo">Mark the part instead of glowing on it.</param>
         /// <param name="shape">The mark's shape where it marks.</param>
-        /// <param name="color">Its colour, the dim one with it.</param>
-        /// <param name="ringSize">Its ring's least diameter, in metres (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>
+        /// <param name="color">Its color, the dim one with it.</param>
+        /// <param name="ringSize">Its ring's least diameter, in meters (<see cref="Highlight.ringSize"/>; 0: hugging the part).</param>
         /// <param name="neutral">Draw the part neutral while it glows on it (<see cref="Highlight.neutral"/>).</param>
         /// <param name="startEnabled">Make it switched on; false: off, for something to enable.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
@@ -421,11 +421,11 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// Have <paramref name="glow"/> glow in <paramref name="color"/> (<see cref="Highlight.color"/>, its dim colour
+        /// Have <paramref name="glow"/> glow in <paramref name="color"/> (<see cref="Highlight.color"/>, its dim color
         /// with it: <see cref="Highlight.DimOf"/>). One so already gets nothing.
         /// </summary>
         /// <param name="glow">The highlight (null: planned, nothing to set).</param>
-        /// <param name="color">Its colour at intensity 1.</param>
+        /// <param name="color">Its color at intensity 1.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetColor(Highlight glow, Color color, OpContext ctx = null)
@@ -623,7 +623,7 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// The material <paramref name="node"/> shows its emission with, where no <see cref="EmissionTrack"/> plays one
-        /// yet: the first a renderer at or under it wears that emits (an emission colour above black, its map
+        /// yet: the first a renderer at or under it wears that emits (an emission color above black, its map
         /// counted with it). What <see cref="AddEmissionTrack(GameObject, OpContext)"/> gives a track.
         /// </summary>
         /// <param name="node">A scene object.</param>
@@ -645,9 +645,9 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>
         /// Give <paramref name="node"/>'s emission a track where the delivery brought none: an
         /// <see cref="EmissionTrack"/> on an object of its own under the node's root (<see cref="TrackName"/>), playing
-        /// the material the node emits with (<see cref="Emitting"/>) as it stands (its own colour, at full weight), with
+        /// the material the node emits with (<see cref="Emitting"/>) as it stands (its own color, at full weight), with
         /// the states the authoring tool gives an indicator that has none of its own (<see cref="EmissionStateDefaults"/>):
-        /// off, green, blue, amber, red where a state can colour it; off and on where it can only dim it (its emission
+        /// off, green, blue, amber, red where a state can color it; off and on where it can only dim it (its emission
         /// is mapped). So a part someone gave an emissive material by hand switches by name like one an emissive group
         /// made. A track that shows the node already (<see cref="TrackOf"/>) is the one returned, unchanged.
         /// </summary>
@@ -698,7 +698,7 @@ namespace M3trik.Unitytk.RenderEffects
             return material == null ? null : new PlannedObject(TrackName(material.name), node.transform.root);
         }
 
-        /// <summary>The states a track made for <paramref name="material"/> has (<see cref="EmissionStateDefaults"/>): those that colour it, or those that only dim it where its emission is mapped.</summary>
+        /// <summary>The states a track made for <paramref name="material"/> has (<see cref="EmissionStateDefaults"/>): those that color it, or those that only dim it where its emission is mapped.</summary>
         /// <param name="material">A material that emits.</param>
         public static EmissionState[] DefaultStates(Material material)
             => MaterialWriter.EmissionMapped(material, RenderPipelineHosts.Current) ? EmissionStateDefaults.Weighted : EmissionStateDefaults.Tinted;

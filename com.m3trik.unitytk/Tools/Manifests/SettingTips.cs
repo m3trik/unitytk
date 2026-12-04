@@ -25,7 +25,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             [ManifestsActions.SettingLevel.Own] = "set here",
         };
 
-        // What field takes, in a few words: a choice's names, a number's bounds, on or off, a colour, text.
+        // What field takes, in a few words: a choice's names, a number's bounds, on or off, a color, text.
         internal static string Takes(FieldInfo field)
         {
             if (field == null) return "";
@@ -47,7 +47,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return "";
         }
 
-        // A value as a person reads it: a colour as #RRGGBB, a flag as on or off, a choice by its words; "none" for empty.
+        // A value as a person reads it: a color as #RRGGBB, a flag as on or off, a choice by its words; "none" for empty.
         internal static string Shown(FieldInfo field, string value)
         {
             if (string.IsNullOrEmpty(value)) return "none";
@@ -62,7 +62,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return value;
         }
 
-        // The setting name of type as one line: its value in the accent colour (a colour as a swatch of itself and its #RRGGBB),
+        // The setting name of type as one line: its value in the accent color (a color as a swatch of itself and its #RRGGBB),
         // then its level, muted ("2 (sheet's row)").
         internal static string Line(Type type, string name, (string value, ManifestsActions.SettingLevel level) now)
         {

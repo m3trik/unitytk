@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Panels
         public const string MissingCode = "unity.panels.missing";
         /// <summary>The folder of the package's panel assets.</summary>
         public const string Folder = "Packages/com.m3trik.unitytk/Features/Panels/Runtime/";
-        /// <summary>The package's world-space panel settings: a thousand panel pixels to the metre, a trigger collider over each document, its theme <c>Panels.tss</c> (Unity's default under the panels' look).</summary>
+        /// <summary>The package's world-space panel settings: a thousand panel pixels to the meter, a trigger collider over each document, its theme <c>Panels.tss</c> (Unity's default under the panels' look).</summary>
         public const string WorldPanelPath = Folder + "WorldPanel.asset";
         /// <summary>The placard's layout.</summary>
         public const string PlacardLayoutPath = Folder + "Placard.uxml";
@@ -534,7 +534,7 @@ namespace M3trik.Unitytk.Panels
             return true;
         }
 
-        // A spot camera's own planes, in metres: what its preview shows and how long its frustum is drawn (the picture's
+        // A spot camera's own planes, in meters: what its preview shows and how long its frustum is drawn (the picture's
         // own are set as it is framed).
         const float SpotNear = 0.01f, SpotFar = 5f;
 
@@ -669,7 +669,7 @@ namespace M3trik.Unitytk.Panels
         /// </summary>
         /// <param name="placard">The placard's object's name.</param>
         /// <param name="page">The page's name, which a dry run may only have planned.</param>
-        /// <param name="spot">Right, up and ahead of the eyes, in metres, turned with their heading.</param>
+        /// <param name="spot">Right, up and ahead of the eyes, in meters, turned with their heading.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetSpot(string placard, string page, Vector3 spot, OpContext ctx = null)

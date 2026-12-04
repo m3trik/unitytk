@@ -96,10 +96,10 @@ namespace M3trik.Unitytk.Panels
         [Min(0f)]
         public float pictureHeight = DefaultPictureHeight;
 
-        /// <summary>The <see cref="pictureHeight"/> of a view just made, in metres.</summary>
+        /// <summary>The <see cref="pictureHeight"/> of a view just made, in meters.</summary>
         public const float DefaultPictureHeight = 0.27f;
 
-        /// <summary>The picture's width on the card, in metres: <see cref="pictureHeight"/> in <see cref="resolution"/>'s shape.</summary>
+        /// <summary>The picture's width on the card, in meters: <see cref="pictureHeight"/> in <see cref="resolution"/>'s shape.</summary>
         public float PictureWidth => Mathf.Max(0f, pictureHeight) * resolution.x / Mathf.Max(1, resolution.y);
 
         [Tooltip("A style sheet over its panel settings' theme (the package's theme holds Panels.uss: its pip classes); empty: the theme alone.")]
@@ -245,7 +245,7 @@ namespace M3trik.Unitytk.Panels
             Render();
         }
 
-        // The near plane: this share of the way to the part, within these bounds (metres).
+        // The near plane: this share of the way to the part, within these bounds (meters).
         const float NearShare = 0.01f, MinNear = 0.005f, MaxNear = 0.05f;
 
         /// <summary>
@@ -411,7 +411,7 @@ namespace M3trik.Unitytk.Panels
         Vector3 _ownScale;  // its size as made; at a place of its own nearer than ReadAt, smaller by as much
         bool _ownScaleKnown;
 
-        /// <summary>How far from the eyes its card is made to be read at, in metres: its own size there.</summary>
+        /// <summary>How far from the eyes its card is made to be read at, in meters: its own size there.</summary>
         public const float ReadAt = 0.9f;
 
         /// <summary>The place of its own the card stands at for what it shows (its shot's); null: where its style puts it.</summary>
@@ -438,7 +438,7 @@ namespace M3trik.Unitytk.Panels
             foreach (Renderer shown in anchor.GetComponents<Renderer>()) shown.enabled = false;
         }
 
-        // Half of what's width in metres: its collider's (a document's rect), else a fallback.
+        // Half of what's width in meters: its collider's (a document's rect), else a fallback.
         static float HalfWidth(GameObject what, float fallback = 0.24f)
         {
             if (what.TryGetComponent(out BoxCollider box))

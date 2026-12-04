@@ -8,7 +8,7 @@
 // The port is pinned against the reference by the golden cases of
 // ``ptk.Conformance.cases("shadow_horizon")`` under `dotnet test` in
 // tests/models_dotnet. Arithmetic the reference does in float32 (every
-// quantisation) is done in float32 here, each step rounded by a cast; the
+// quantization) is done in float32 here, each step rounded by a cast; the
 // march is double, as numpy's is.
 // ----------------------------------------------------------------------------
 using System;
@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.ShadowPlane
     /// <c>HeightFieldMap</c>: per footprint pixel up to <see cref="Spans"/> solid
     /// vertical spans, the distance to the nearest solid column and that column's
     /// hull, and the distance from a solid pixel to the nearest empty one. Heights
-    /// are above the ground plane, in frame units, already quantised as the image
+    /// are above the ground plane, in frame units, already quantized as the image
     /// stores them, so a map and its image round trip evaluate alike. <c>NaN</c>
     /// marks an absent span.
     /// </summary>
@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.ShadowPlane
     /// </remarks>
     public sealed class HeightFieldMap
     {
-        /// <summary>The 16-bit range a height or a distance is quantised over (<c>MAX16</c>).</summary>
+        /// <summary>The 16-bit range a height or a distance is quantized over (<c>MAX16</c>).</summary>
         public const float Max16 = 65535.0f;
 
         /// <summary>Fixed-point scale of the distance field: 1/64 of a footprint pixel (<c>DIST_SCALE</c>).</summary>
@@ -256,7 +256,7 @@ namespace M3trik.Unitytk.ShadowPlane
             return levels;
         }
 
-        /// <summary><paramref name="field"/> reduced over each pixel's 3 x 3 neighbourhood, a NaN ignored (kept where all are).</summary>
+        /// <summary><paramref name="field"/> reduced over each pixel's 3 x 3 neighborhood, a NaN ignored (kept where all are).</summary>
         static float[] Dilate(float[] field, int S, bool min)
         {
             var output = new float[S * S];
@@ -531,7 +531,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// for a zero direction or one that shines upward.
         /// </summary>
         /// <param name="points">Points in the map's frame, <c>x, y, z</c> runs.</param>
-        /// <param name="directionX">The way the source shines, in the frame (normalised here).</param>
+        /// <param name="directionX">The way the source shines, in the frame (normalized here).</param>
         /// <param name="directionY">The way the source shines, in the frame.</param>
         /// <param name="directionZ">The way the source shines, in the frame.</param>
         /// <param name="sourceAngle">The source's angular diameter, radians.</param>
@@ -711,7 +711,7 @@ namespace M3trik.Unitytk.ShadowPlane
         }
 
         /// <summary>
-        /// The share of a disc source a straight edge hides when the disc's centre
+        /// The share of a disc source a straight edge hides when the disc's center
         /// lies <paramref name="s"/> radii past it (pythontk <c>HeightFieldMap.disc</c>):
         /// 0 at <c>s &gt;= 1</c>, 1/2 at <c>s = 0</c>, 1 at <c>s &lt;= -1</c>.
         /// </summary>

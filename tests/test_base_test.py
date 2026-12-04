@@ -317,8 +317,8 @@ class UnityEnvTest(unittest.TestCase):
 
     def test_a_project_the_machine_cannot_create_skips_saying_why(self):
         """``UnityEnv.create_project`` makes a blank Built-in project with the
-        CLI on the selected editor's version: the licence wall is the
-        batch-licence skip, any other failed creation (or a folder the CLI left
+        CLI on the selected editor's version: the license wall is the
+        batch-license skip, any other failed creation (or a folder the CLI left
         empty) the project-creation skip, no editor the no-editor skip, and a
         created project runs on.
         Added: 2026-11-04"""
@@ -361,6 +361,35 @@ class UnityEnvTest(unittest.TestCase):
         self._editors({})
         none, _ = case(make)
         self.assertEqual(EnvSkip.tally(none), {EnvSkip.reason(UnityEnv.NO_EDITOR): 1})
+
+    def test_a_failed_creation_says_what_unity_answered_in_the_runs_output(self):
+        """The project-creation skip says the test log holds what Unity's CLI
+        answered, and a run sets up no logging, so an INFO line was dropped.
+        Measured 2026-12-04: a receipt run's creation failed (the CLI exited 6)
+        and its answer was nowhere. The answer, or a folder the CLI left empty,
+        is a warning, which a run with no logging set up still prints."""
+        import pythontk as ptk
+
+        from unitytk.unity_cli import UnityCli
+
+        store = ptk.TempArtifacts("unitytk_create_project", policy="scoped")
+        self.addCleanup(store.cleanup)
+        project = os.path.join(store.dir_path(), "p")
+
+        class Case(unittest.TestCase):
+            def test_create(self):
+                UnityEnv.create_project(self, project)
+
+        self._editors({"6000.3.10f1": "C:/U/6000/Unity.exe"})
+        outcomes = (RuntimeError("unity projects create failed (exit 6): what it said"), lambda path, **_: path)
+        for outcome, said in zip(outcomes, ("what it said", "holds no Assets")):
+            with self.subTest(said=said):
+                with mock.patch.dict(os.environ, {UnityEnv.EDITOR_VAR: ""}), mock.patch.object(
+                    UnityCli, "create_project", side_effect=outcome
+                ), self.assertLogs(Case.__module__, "WARNING") as caught:
+                    result = _run_case(Case)
+                self.assertEqual(EnvSkip.tally(result), {UnityEnv.project_creation_reason(): 1})
+                self.assertTrue(any(said in line and project in line for line in caught.output), caught.output)
 
     def test_a_full_drive_skips_saying_so_not_as_a_licence_or_template_fault(self):
         """Measured 2026-11-24: the repo's drive at 327 MB free, Unity's package
@@ -465,7 +494,7 @@ class UnityEnvTest(unittest.TestCase):
         self.assertIn("timed out", slow.failures[0][1])
 
     def test_a_licence_failure_is_what_unity_host_diagnoses(self):
-        """One reading of the licence wall: ``UnityHost.diagnose``'s.
+        """One reading of the license wall: ``UnityHost.diagnose``'s.
         Added: 2026-11-04"""
         self.assertTrue(UnityEnv.is_licence_failure(198, ""))
         self.assertTrue(UnityEnv.is_licence_failure(1, "No valid Unity Editor license found"))

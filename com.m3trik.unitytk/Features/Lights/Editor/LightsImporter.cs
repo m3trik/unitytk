@@ -4,9 +4,9 @@
 // Unity's FBX import converts a file's lengths to the scene's (its Convert Units
 // and Scale Factor) and reads each light's intensity as the file states it. A
 // point or spot light's light falls off with the square of the distance, in the
-// file's unit in the file and in metres in Unity, so a light made in a
-// centimetre file arrives ten thousand times too bright (measured 2026-11-27,
-// Unity 6000.3: a spot of 17877.9 from a centimetre file imports at 17877.9).
+// file's unit in the file and in meters in Unity, so a light made in a
+// centimeter file arrives ten thousand times too bright (measured 2026-11-27,
+// Unity 6000.3: a spot of 17877.9 from a centimeter file imports at 17877.9).
 // Each is read at the scale a file unit lands at, squared, so it gives what it
 // lit in the file the light it gave it there. A file states only whether a
 // light casts a shadow, which Unity's import reads as a hard one; a DCC draws
@@ -25,7 +25,7 @@ namespace M3trik.Unitytk.Lights
     /// <summary>
     /// AssetPostprocessor that reads a delivery's point and spot lights at the scale its import lands a file unit
     /// at (<see cref="GltfFrame"/>, through the kernel's <see cref="Imports.Frame"/>): each one's intensity times
-    /// that scale squared, so its light falls off in the scene's metres as it did in the file's unit. Directional
+    /// that scale squared, so its light falls off in the scene's meters as it did in the file's unit. Directional
     /// and area lights have no falloff by distance and stay as the file states them. A light that casts a shadow
     /// casts it soft-edged, as the file's renderer drew it (the import reads the file's switch as Hard).
     /// </summary>

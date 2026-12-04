@@ -90,7 +90,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         // scripts-a6's frames of the demo (2026-11-29, f00785..f00791): the screwdriver, a neutral highlight easing out, went
-        // blue, grey-blue, light grey, then red in one frame: its base was neutral for the whole ease and its own again only
+        // blue, gray-blue, light gray, then red in one frame: its base was neutral for the whole ease and its own again only
         // at the end. A neutral base eases with the highlight (its presence, never its pulse): from the part's own colour
         // as it comes in, back to it as it goes.
         [Test]
@@ -325,7 +325,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         // door that fills the view, as it lies past the frame. One rule by the ring's reach on screen: the ring alone while it
         // is at most two fifths of the way from the view's middle to its nearest edge, the outline alone from three fifths,
         // a crossfade between (half way over as the ring is half the view across), so no part flickers between the two.
-        // The course's door-open LED (walked 2026-11-28): a ring hugging a light a few millimetres across sat on it and read
+        // The course's door-open LED (walked 2026-11-28): a ring hugging a light a few millimeters across sat on it and read
         // as the light's own glow. A ring stands at least as wide as its least diameter, never inside the part's outline.
         [Test]
         public void A_ring_stands_at_least_its_least_diameter_across_and_never_inside_its_parts_outline()
@@ -846,7 +846,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         static bool Dark(Color32 c, Color32 was) => Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < 80 && (was.r + was.g + was.b) - (c.r + c.g + c.b) > 180;
 
         // Walked: a thin line along one locker bin's front edge, inside the course's door (its leaf one unreadable mesh, its
-        // bins modelled in it, openings between them). Measured: a piece's outline runs into the part's openings, where
+        // bins modeled in it, openings between them). Measured: a piece's outline runs into the part's openings, where
         // nothing of the part was masked: the leaf was masked by its triangles, though outlined round its box. The mark is
         // the outline of the part's outer silhouette: nothing inside it from its own pieces, through an opening or a glass
         // window, closed or open, and nothing across another object standing before the part.
@@ -1014,9 +1014,9 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         static readonly (int dx, int dy, string name)[] Sides = { (-1, 0, "left"), (1, 0, "right"), (0, -1, "bottom"), (0, 1, "top") };
 
-        // The door every case walked on a course is built into, one of each (door-local metres; its face toward the eye when
+        // The door every case walked on a course is built into, one of each (door-local meters; its face toward the eye when
         // closed is -z): an unreadable leaf 0.63 by 1.84 m framing an opening above and a glass window below, the glass its
-        // second submesh, a pocket proud of its inner face and a handle on its outer face modelled in it (so its box reaches
+        // second submesh, a pocket proud of its inner face and a handle on its outer face modeled in it (so its box reaches
         // past its slab, seen at an angle); across the opening a readable bin front proud of it, behind the glass a readable bin floor; inside
         // it a tall thin unreadable baffle; small skinned and unreadable fittings at its edge and mid-face (a skinned one
         // rigged at a pivot out of view); and along its left
@@ -1061,7 +1061,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 Bar(-0.315f, -0.92f, -0.045f, -0.165f, 0.92f, 0.045f), Bar(0.165f, -0.92f, -0.045f, 0.315f, 0.92f, 0.045f),
                 Bar(-0.165f, 0.72f, -0.045f, 0.165f, 0.92f, 0.045f), Bar(-0.165f, -0.08f, -0.045f, 0.165f, 0.08f, 0.045f),
                 Bar(-0.165f, -0.92f, -0.045f, 0.165f, -0.72f, 0.045f),
-                Bar(-0.15f, 0.74f, -0.115f, 0.15f, 0.9f, -0.045f),  // a pocket modelled in it, proud of its inner face,
+                Bar(-0.15f, 0.74f, -0.115f, 0.15f, 0.9f, -0.045f),  // a pocket modeled in it, proud of its inner face,
                 Bar(0.22f, -0.1f, 0.045f, 0.26f, 0.1f, 0.125f),     // and a handle on its outer face
             }, true, true);
             Mesh leaf = Sealed("Leaf", false, new CombineInstance { mesh = frame, transform = Matrix4x4.identity },

@@ -139,7 +139,7 @@ namespace M3trik.Unitytk.Manifests
         /// The settings of type <typeparamref name="T"/> one object of a step is built by: the kit's
         /// (<see cref="Settings{T}()"/>), with what <paramref name="row"/> says over them (its words:
         /// "Pressing and holding" a Use held to play), and what the manifest keeps as the object's own for the row's
-        /// behavior over those (<see cref="Manifest.Tune.values"/>: an arrow's colour, a button held to play). The kit's
+        /// behavior over those (<see cref="Manifest.Tune.values"/>: an arrow's color, a button held to play). The kit's
         /// where neither says any. A name that is no field of <typeparamref name="T"/> is left out, and said (a note on
         /// the row being built).
         /// </summary>

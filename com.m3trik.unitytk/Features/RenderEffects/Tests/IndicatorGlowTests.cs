@@ -107,7 +107,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
-        // Fourteen board lights combined into one mesh drew one card sized by the whole mesh, metres across: the view washed in
+        // Fourteen board lights combined into one mesh drew one card sized by the whole mesh, meters across: the view washed in
         // their colour each time they lit (2026-11-27, the course's walk 5). Each light, an island of the mesh, is carded alone.
         [Test]
         public void Lights_combined_into_one_mesh_are_carded_each_alone_at_its_own_size()
@@ -115,7 +115,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             var material = _stage.Lit("board_leds", new LitSurface { emission = Color.white });
             var model = _stage.Node("Door");
             model.AddComponent<Animator>();
-            // Two 2 mm lenses a metre apart in one mesh, each split along its hard edge (a vertex of its own per triangle).
+            // Two 2 mm lenses a meter apart in one mesh, each split along its hard edge (a vertex of its own per triangle).
             var mesh = _stage.Made(new Mesh { name = "two lights" });
             mesh.SetVertices(new System.Collections.Generic.List<Vector3>
             {

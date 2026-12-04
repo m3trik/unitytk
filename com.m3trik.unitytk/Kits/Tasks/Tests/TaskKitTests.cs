@@ -380,7 +380,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void A_lamp_turned_on_glows_in_its_rows_colour()
         {
-            // A turn_on row's colour (the sheet's color, a highlight's) was read by no one: the glow kept the kit's.
+            // A turn_on row's color (the sheet's color, a highlight's) was read by no one: the glow kept the kit's.
             var lamp = GameObject.CreatePrimitive(PrimitiveType.Cube);
             lamp.name = "LAMP";
             lamp.transform.SetParent(_root.transform.Find("CABINET"));
@@ -513,7 +513,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void A_target_of_two_things_apart_gets_an_arrow_at_each_and_a_dry_run_plans_both()
         {
-            // "Arrows point at both door locks": one group, two locks half a metre apart. Added: 2026-11-22
+            // "Arrows point at both door locks": one group, two locks half a meter apart. Added: 2026-11-22
             Transform cabinet = _root.transform.Find("CABINET");
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.name = "FLOOR";
@@ -1958,7 +1958,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(ScriptableObject.CreateInstance<TaskSettings>().teleportWhen, Is.EqualTo(TeleportWhen.Start), "by default: as it starts");
         }
 
-        // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color": the task's one colour, every
+        // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color": the task's one color, every
         // cue's (TaskSettings.color), reached the arrows and the highlights but never the teleport's ring, made white.
         [Test]
         public void A_teleports_ring_wears_the_tasks_cue_colour_as_its_arrows_and_highlights_do()

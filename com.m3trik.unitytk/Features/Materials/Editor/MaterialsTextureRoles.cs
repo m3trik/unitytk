@@ -19,7 +19,7 @@ namespace M3trik.Unitytk.Materials
     /// <remarks>
     /// Prior art: Unity's model importer gives an extracted normal map no normal-map
     /// type (it asks, in a dialog, after the import), and imports every extracted image
-    /// as sRGB colour.
+    /// as sRGB color.
     /// </remarks>
     public class MaterialsTextureRoles : AssetPostprocessor
     {

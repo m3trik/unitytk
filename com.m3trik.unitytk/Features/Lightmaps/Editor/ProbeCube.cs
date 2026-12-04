@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// sub-asset the model's import owns.
     /// </summary>
     /// <remarks>
-    /// Unity reads a lat-long panorama in its own orientation: +Z at the image centre,
+    /// Unity reads a lat-long panorama in its own orientation: +Z at the image center,
     /// +X at three quarters, the top row +Y (u = 0.5 + atan2(x, z) / 2pi, measured on
     /// 2022.3 and 6000.3). The record states u = 0.5 + atan2(z, x) / 2pi in the file's
     /// axes, and the FBX import mirrors X: together a quarter turn, no flip, so column c
@@ -24,7 +24,7 @@ namespace M3trik.Unitytk.Lightmaps
     {
         /// <summary>
         /// The cube <paramref name="panorama"/> (a readable linear texture) makes, named
-        /// <paramref name="name"/>, in a project of the colour space <paramref name="space"/>,
+        /// <paramref name="name"/>, in a project of the color space <paramref name="space"/>,
         /// and the light it gives a surface facing each way (<paramref name="ambient"/>,
         /// <see cref="Ambient"/>); null, with why in <paramref name="why"/>, where it cannot.
         /// </summary>
@@ -75,14 +75,14 @@ namespace M3trik.Unitytk.Lightmaps
         /// The light a panorama in Unity's layout (<see cref="Turned"/>) gives a surface facing
         /// each way, as spherical harmonics (L2) in the order
         /// <see cref="UnityEngine.Rendering.SphericalHarmonicsL2"/> keeps them: 27 values, each
-        /// colour channel's nine coefficients in turn. What a scene's ambient probe holds, so
+        /// color channel's nine coefficients in turn. What a scene's ambient probe holds, so
         /// a part no lightmap lights is lit by the room the panorama shows.
         /// </summary>
         /// <remarks>
         /// The radiance is projected onto the harmonics exactly (averaged over at most 64 x 32
         /// blocks first, which keeps a small bright light's energy): Unity's
         /// <c>AddDirectionalLight</c> doubles its intensity and scales by 16/17 to hold a
-        /// single light's peak to its colour, so each block goes in at 17/32 of its
+        /// single light's peak to its color, so each block goes in at 17/32 of its
         /// irradiance over pi. Measured against the cosine-weighted integral on a production
         /// room: within 5% facing the ceiling lights and the walls, 20% low facing the floor
         /// (what a second-order fit loses).
@@ -112,7 +112,7 @@ namespace M3trik.Unitytk.Lightmaps
                             b += c.b;
                         }
                     float n = (y1 - y0) * (x1 - x0);
-                    double around = ((bx + 0.5) / across - 0.5) * 2.0 * System.Math.PI;  // +Z at the centre, +X at three quarters
+                    double around = ((bx + 0.5) / across - 0.5) * 2.0 * System.Math.PI;  // +Z at the center, +X at three quarters
                     var from = new Vector3((float)(System.Math.Sin(around) * System.Math.Sin(polar)), (float)System.Math.Cos(polar),
                                            (float)(System.Math.Cos(around) * System.Math.Sin(polar)));
                     light.AddDirectionalLight(from, new Color(r / n, g / n, b / n), (float)(solid / System.Math.PI * 17.0 / 32.0));

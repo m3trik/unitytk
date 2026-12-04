@@ -18,7 +18,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// is the person's: the Apply action imports a set's maps as lightmaps where they are not.
     /// </summary>
     /// <remarks>
-    /// Prior art: Unity's model import imports every extracted image as an sRGB colour
+    /// Prior art: Unity's model import imports every extracted image as an sRGB color
     /// texture; a lightmap Unity did not bake gets no Lightmap type, and so no lightmap
     /// encoding, unless something sets it.
     /// </remarks>

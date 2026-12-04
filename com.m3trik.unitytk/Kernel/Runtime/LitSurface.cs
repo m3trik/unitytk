@@ -5,7 +5,7 @@ namespace M3trik.Unitytk.Kernel
     /// <summary>
     /// A glTF 2.0 metallic-roughness material in Unity's terms: what
     /// <see cref="MaterialWriter.Write"/> puts on the render pipeline's own Lit. Its
-    /// values are glTF's (linear colours, metal and roughness factors, the alpha mode)
+    /// values are glTF's (linear colors, metal and roughness factors, the alpha mode)
     /// and its maps Unity textures; the one map glTF and Unity lay out differently,
     /// metal / roughness / occlusion, arrives already repacked into Unity's mask layout
     /// (<see cref="MaskMap.Pack"/>). A caller builds one from a glTF material (the
@@ -13,10 +13,10 @@ namespace M3trik.Unitytk.Kernel
     /// </summary>
     public sealed class LitSurface
     {
-        /// <summary>The base colour, linear RGBA; A is the opacity the alpha mode reads.</summary>
+        /// <summary>The base color, linear RGBA; A is the opacity the alpha mode reads.</summary>
         public Color baseColor = Color.white;
 
-        /// <summary>The base colour map (sRGB), multiplied by <see cref="baseColor"/>; its alpha is the opacity.</summary>
+        /// <summary>The base color map (sRGB), multiplied by <see cref="baseColor"/>; its alpha is the opacity.</summary>
         public Texture baseMap;
 
         /// <summary>The metal factor, 0 dielectric to 1 metal: read where there is no <see cref="maskMap"/>.</summary>
@@ -55,7 +55,7 @@ namespace M3trik.Unitytk.Kernel
         /// <summary>Both faces render.</summary>
         public bool doubleSided;
 
-        /// <summary>Shows its base colour and opacity alone: the pipeline's unlit shader (glTF's <c>KHR_materials_unlit</c>).</summary>
+        /// <summary>Shows its base color and opacity alone: the pipeline's unlit shader (glTF's <c>KHR_materials_unlit</c>).</summary>
         public bool unlit;
 
         /// <summary>The maps' tiling, in Unity's UV space (origin bottom left).</summary>

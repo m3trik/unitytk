@@ -216,7 +216,7 @@ namespace M3trik.Unitytk.Indicators.Tests
         public void The_arrow_it_makes_is_its_size_in_metres_however_the_target_is_scaled()
         {
             _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _target.transform.localScale = Vector3.one * 0.01f;  // a delivery in centimetres
+            _target.transform.localScale = Vector3.one * 0.01f;  // a delivery in centimeters
             var indicator = new GameObject("Indicator").AddComponent<Indicator>();
             indicator.transform.SetParent(_target.transform, false);
             indicator.size = 0.26f;  // twice the default
@@ -241,7 +241,7 @@ namespace M3trik.Unitytk.Indicators.Tests
             {
                 Assert.That(indicator.ease, Is.EqualTo(Indicator.DefaultEase), "it eases by default: a cue");
                 indicator.Show();
-                Vector3 whole = Vector3.one;  // its size at a target of one metre
+                Vector3 whole = Vector3.one;  // its size at a target of one meter
                 Assert.That(indicator.arrow.localScale, Is.EqualTo(Vector3.zero), "nothing yet as it shows");
                 Vector3 tip = indicator.arrow.position;
                 indicator.Tick(indicator.ease / 2f);
@@ -282,7 +282,7 @@ namespace M3trik.Unitytk.Indicators.Tests
         [Test]
         public void The_arrow_hovers_over_the_targets_top_and_bobs()
         {
-            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);  // one metre, centred on the origin
+            _target = GameObject.CreatePrimitive(PrimitiveType.Cube);  // one meter, centered on the origin
             var indicator = new GameObject("Indicator").AddComponent<Indicator>();
             indicator.transform.SetParent(_target.transform, false);
             indicator.Show();

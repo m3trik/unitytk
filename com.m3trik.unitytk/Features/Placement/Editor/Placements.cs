@@ -70,7 +70,7 @@ namespace M3trik.Unitytk.Placement
             /// <summary>The part it is placed by, for a person reading it (the key says which spot).</summary>
             public string relativeTo = "";
 
-            /// <summary>Its offset in the part's axes, in metres.</summary>
+            /// <summary>Its offset in the part's axes, in meters.</summary>
             public Vector3 position;
 
             /// <summary>Its turn relative to the part's.</summary>

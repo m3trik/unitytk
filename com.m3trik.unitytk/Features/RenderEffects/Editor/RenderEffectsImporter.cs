@@ -33,7 +33,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// The importer of a delivery's <c>render_effects</c> record (<see cref="UnitytkRecords.RenderEffects"/>,
     /// read through <see cref="RenderEffectsRecord"/> at its one version): each node the
     /// record names gets a <see cref="Fade"/> for an <c>opacity</c> channel and a
-    /// <see cref="Highlight"/> (its colours from the record) for a <c>highlight</c> one;
+    /// <see cref="Highlight"/> (its colors from the record) for a <c>highlight</c> one;
     /// each material entry an <see cref="EmissionTrack"/> on an object of its own under
     /// the carrier, its named states with it. In every clip, each channel's proxy curve is
     /// rebound onto the component's own field (<c>Fade.alpha</c>, <c>Highlight.intensity</c>,
@@ -598,10 +598,10 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// A track's colour, strength, states, tint and resting weight from its record
-        /// entry: the record's colour (linear, encoded as the colour field stores it) or the
+        /// A track's color, strength, states, tint and resting weight from its record
+        /// entry: the record's color (linear, encoded as the color field stores it) or the
         /// material's own, its strength or 1, its named states, the tint the delivered
-        /// material shows (white when it states none), and the weight at which colour x
+        /// material shows (white when it states none), and the weight at which color x
         /// strength x tint x weight shows the material as delivered, so the model at rest
         /// wears its shared original.
         /// </summary>

@@ -69,7 +69,7 @@ namespace M3trik.Unitytk.Tools.Manifests
 
             /// <summary>
             /// Whether it holds an edit: added in this project, values of the object's own, or a part of it changed in the
-            /// scene (<see cref="ManifestStatus.IsEdit"/>). Said beside its state (the edit colour: its chip's edge, its words italic), never as one: an
+            /// scene (<see cref="ManifestStatus.IsEdit"/>). Said beside its state (the edit color: its chip's edge, its words italic), never as one: an
             /// edited behavior built as the plan says is valid. One that is off says so instead.
             /// </summary>
             public bool Edited => !off && (added || tuned || ManifestStatus.IsEdit(status));
@@ -186,7 +186,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
         }
 
-        /// <summary>The glyph of a severity: its shape says what its colour does. Empty for none.</summary>
+        /// <summary>The glyph of a severity: its shape says what its color does. Empty for none.</summary>
         /// <param name="level">A severity (<see cref="ManifestStatus.Levels"/>).</param>
         public static string Glyph(string level)
         {
@@ -202,18 +202,18 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
         }
 
-        /// <summary>A severity's glyph in its colour, as a tooltip's rich text draws it (the table's own marks wear the style sheet's). Empty for none.</summary>
+        /// <summary>A severity's glyph in its color, as a tooltip's rich text draws it (the table's own marks wear the style sheet's). Empty for none.</summary>
         /// <param name="level">A severity (<see cref="ManifestStatus.Levels"/>).</param>
         public static string Mark(string level) => TooltipFormat.Hl(Glyph(level), EditorLook.LevelColor(level));
 
-        // A line led by a severity's coloured glyph, where it has one.
+        // A line led by a severity's colored glyph, where it has one.
         static string Marked(string level, string text)
         {
             string mark = Mark(level);
             return mark.Length > 0 ? mark + " " + text : text;
         }
 
-        /// <summary>An edit's words as a tooltip's rich text draws them: italic, in the edit colour (the Shot Manifest's redline's).</summary>
+        /// <summary>An edit's words as a tooltip's rich text draws them: italic, in the edit color (the Shot Manifest's redline's).</summary>
         /// <param name="text">What the edit is.</param>
         public static string EditText(string text)
             => string.IsNullOrEmpty(text) ? "" : $"<i>{TooltipFormat.Hl(text, EditorLook.LevelColor("edit"))}</i>";
@@ -248,7 +248,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return (Title(behavior), "");
         }
 
-        // A name in words, each capitalised: press_hold as Press Hold.
+        // A name in words, each capitalized: press_hold as Press Hold.
         static string Title(string behavior)
         {
             var words = behavior.Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
@@ -503,7 +503,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         public static string SheetTarget(Line line)
             => line == null || line.IsStep ? "" : line.sheet.TryGetValue(Manifest.Cell.Object, out string sheet) ? sheet : line.target;
 
-        /// <summary>What a cell of <paramref name="line"/> says on a hover: its value, and where this project writes its own, the sheet's in the edit colour.</summary>
+        /// <summary>What a cell of <paramref name="line"/> says on a hover: its value, and where this project writes its own, the sheet's in the edit color.</summary>
         /// <param name="line">A line of the table.</param>
         /// <param name="field">The cell (<see cref="Manifest.Cell.Fields"/>).</param>
         /// <param name="value">Its value as the line shows it.</param>
@@ -515,7 +515,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return string.IsNullOrEmpty(value) ? sheet : value + "\n" + sheet;
         }
 
-        /// <summary>What the Notes of <paramref name="line"/> say on a hover: the Notes, and where this project keeps its own, the sheet's in the edit colour.</summary>
+        /// <summary>What the Notes of <paramref name="line"/> say on a hover: the Notes, and where this project keeps its own, the sheet's in the edit color.</summary>
         /// <param name="line">A line of the table.</param>
         public static string NotesTooltip(Line line) => CellTooltip(line, Manifest.Cell.Notes, line?.notes);
 
@@ -624,7 +624,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             return own;
         }
 
-        // What a behavior says on a hover (Core.TooltipFormat): its glyph and name, its state in its colour, its issues each
+        // What a behavior says on a hover (Core.TooltipFormat): its glyph and name, its state in its color, its issues each
         // led by its own glyph, what it does; then the sheet's words and the fields its row gives it.
         static string Tooltip(Token token, List<(string status, string text)> issues, List<string> edits = null)
         {
@@ -714,7 +714,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         static string Words(string name) => ObjectNames.NicifyVariableName((name ?? "").Replace('_', ' ')).ToLowerInvariant();
 
         // What the sheet's row gives its behavior, a "Label: value" line a field (the contract's take and jump, then the row's
-        // own fields, each labelled as its behavior says: ManifestBehaviorAttribute.FieldLabel), and what its chip says beside
+        // own fields, each labeled as its behavior says: ManifestBehaviorAttribute.FieldLabel), and what its chip says beside
         // its name to tell it from its behavior's other rows (ManifestBehaviorAttribute.ChipFields).
         static (string detail, string fields) Fields(SheetPlan.Shape.PlanAction action)
         {

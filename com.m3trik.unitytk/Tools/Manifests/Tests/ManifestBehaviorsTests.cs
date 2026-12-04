@@ -99,7 +99,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         // User 2026-11-28: "We might add an option to lock indicator color values together so we only need to change in one
-        // place for things like highlight, arrows, rings". They were one value (the Tasks kit's colour: every cue's), edited
+        // place for things like highlight, arrows, rings". They were one value (the Tasks kit's color: every cue's), edited
         // in each of their behaviors' Settings windows, each looking its own; and so were a take's speed, a fade's length.
         [Test]
         public void A_setting_several_behaviors_share_is_the_groups_one_value_shown_on_the_Task_line_and_said_shared()

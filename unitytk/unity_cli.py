@@ -216,7 +216,7 @@ class UnityCli(_UnityCliInternal):
             *args: The command and its arguments (``"editors", "-i"``).
             timeout: Seconds the command may take.
             cancel: Called about twice a second while it runs; what it raises
-                (a cancelled operation's) stops the command and what it
+                (a canceled operation's) stops the command and what it
                 started, and propagates.
 
         Returns:

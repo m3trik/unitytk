@@ -55,7 +55,7 @@ namespace M3trik.Unitytk.ShadowPlane
         public const string MaterialFile = "ShadowPlane.mat";
 
         /// <summary>
-        /// Put a shadow plane under <paramref name="target"/>: its contact at the centre of
+        /// Put a shadow plane under <paramref name="target"/>: its contact at the center of
         /// the target's footprint on its underside, a quad on the package shader (one shared
         /// material, beside the scene), and a <see cref="ShadowPlane"/> sized from the
         /// target's bounds -- its radius half the footprint's diagonal, its ground the

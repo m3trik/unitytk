@@ -214,7 +214,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         // Two roots under different nodes, each posed in its own: "one" at the rig's origin,
-        // "two" a metre out and turned a quarter about y, each root an unbounded z hinge whose
+        // "two" a meter out and turned a quarter about y, each root an unbounded z hinge whose
         // rest is its place under its own node, the right root holding a grab part 0.2 out.
         ArticulatedRig SplitRoots(out ArticulatedJoint left, out ArticulatedJoint right, out Transform grab)
         {

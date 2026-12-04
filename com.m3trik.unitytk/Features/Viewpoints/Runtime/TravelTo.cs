@@ -34,7 +34,7 @@ namespace M3trik.Unitytk.Viewpoints
         [Tooltip("With the Height rule: the floor's height in the world, in metres.")]
         public float floorHeight;
 
-        /// <summary>The <see cref="rayFrom"/> of a viewpoint just added, in metres.</summary>
+        /// <summary>The <see cref="rayFrom"/> of a viewpoint just added, in meters.</summary>
         public const float DefaultRayFrom = 0.25f;
 
         [Tooltip("With the Below rule: how far above the spot the ray down starts, in metres (under a low ceiling, keep it below it).")]
@@ -77,7 +77,7 @@ namespace M3trik.Unitytk.Viewpoints
         /// </summary>
         /// <param name="viewpoint">Where the user is brought.</param>
         /// <param name="facing">What they face there (null: the viewpoint's forward).</param>
-        /// <param name="standOff">Metres they stand from what they face (0: on the viewpoint).</param>
+        /// <param name="standOff">Meters they stand from what they face (0: on the viewpoint).</param>
         /// <param name="floor">Where they stand.</param>
         /// <param name="heading">The way they face.</param>
         /// <param name="floorRule">How the floor under the viewpoint is found (<see cref="TravelFloor.Mesh"/>: its mesh's top, or its parent's).</param>

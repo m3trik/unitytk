@@ -15,7 +15,7 @@ namespace M3trik.Unitytk.ArticulatedRig
 {
     /// <summary>
     /// The ArticulatedRig sample, imported as the Package Manager imports it: a desk lamp the
-    /// DCC's Articulated Rig made -- a post swivelling and tilting on its base, an upper arm
+    /// DCC's Articulated Rig made -- a post swiveling and tilting on its base, an upper arm
     /// hinged on the post, an extension sliding out of the arm and a shade hinged at its tip
     /// -- with a two-second take, written at its first frame. The rig and every joint resolve
     /// by reference with the record's channels, limits and anchors in Unity's axes; at the
@@ -34,7 +34,7 @@ namespace M3trik.Unitytk.ArticulatedRig
 
         /// <summary>
         /// The record the sample delivers (articulation v2, as the recipe's rig wrote it): glTF's
-        /// frame, metres, every anchor the identity. The tests read it in its own frame.
+        /// frame, meters, every anchor the identity. The tests read it in its own frame.
         /// </summary>
         const string Record = @"{""version"": 2, ""rigs"": [{""name"": ""lamp"", ""joints"": [
             {""name"": ""lamp_LowerArm_jnt"", ""parent"": null, ""t"": [0, 0.03, 0], ""q"": [0, 0, 0.7071067811865476, 0.7071067811865476],
@@ -67,7 +67,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         static readonly double[] FilePose = { 20, -10, -20, 0.02, 15 };
 
         /// <summary>
-        /// Each part's world pose at frame 1 in the DCC (centimetres, Y up; the rotation as
+        /// Each part's world pose at frame 1 in the DCC (centimeters, Y up; the rotation as
         /// (x, y, z, w)), read off the recipe's scene.
         /// </summary>
         static readonly (string part, double[] t, double[] q)[] DccParts =
@@ -79,7 +79,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             ("Head", new[] { 29.883927, 12.699411, -10.87686 }, new[] { -0.0226656, 0.1721626, -0.1285432, 0.9763826 }),
         };
 
-        /// <summary>The ArticulationConformance <c>solve</c> tolerance (pythontk): degrees, and metres for a slide.</summary>
+        /// <summary>The ArticulationConformance <c>solve</c> tolerance (pythontk): degrees, and meters for a slide.</summary>
         const double SolveTolerance = 1.0e-3;
 
         [TearDown]
@@ -237,7 +237,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             ArticulationModel model = rig.Model;
             Near(rig.GetState(), Mirror(model, FilePose), 1e-3, "the values the import read off the file's pose");
 
-            // Every part where the DCC put it at frame 1: centimetres to metres, X mirrored.
+            // Every part where the DCC put it at frame 1: centimeters to meters, X mirrored.
             foreach (var (part, t, q) in DccParts)
                 Near(Node(root, part), P(t.Select(v => v * 0.01).ToArray()), T(q), 1e-5f, $"{part} as the file holds it");
 

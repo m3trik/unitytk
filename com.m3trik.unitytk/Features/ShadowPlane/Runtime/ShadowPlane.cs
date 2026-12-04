@@ -3,7 +3,7 @@
 // shadow drawn on a quad from a height-field map of its target (the horizon
 // map), re-placed and faded every frame from its source and contact, as a
 // player runs it. Every field is in Unity's terms: the nodes are references,
-// the lengths metres in the plane's space, the source a Light. Nothing here
+// the lengths meters in the plane's space, the source a Light. Nothing here
 // reads a record: the importer (ShadowPlaneImporter, the editor part) fills the
 // component from a delivery's ``shadows`` record, and the actions
 // (ShadowPlaneActions) make and bake one in Unity.
@@ -38,7 +38,7 @@ namespace M3trik.Unitytk.ShadowPlane
     /// A ground shadow of <see cref="target"/>, cast by <see cref="source"/> (the
     /// scene's sun when none is set) from its horizon map, re-placed and faded each
     /// frame from where the source and the <see cref="contact"/> stand. Lengths are
-    /// metres in its <see cref="space"/>. <see cref="ApplyNow"/> places it at once.
+    /// meters in its <see cref="space"/>. <see cref="ApplyNow"/> places it at once.
     /// </summary>
     /// <remarks>
     /// Prior art: a <c>Projector</c>, URP's decal projector and Unity's shadow maps
@@ -439,7 +439,7 @@ namespace M3trik.Unitytk.ShadowPlane
 
         /// <summary>
         /// Place the plane at <paramref name="m"/>, in the SPACE's frame
-        /// (<see cref="SpaceToWorld"/>): centred on its <see cref="canvas"/>, lifted a
+        /// (<see cref="SpaceToWorld"/>): centered on its <see cref="canvas"/>, lifted a
         /// hundredth of a <see cref="unit"/> above the ground; yaw = atan2(bearing.x,
         /// bearing.z), so local +Z runs along the bearing and local +X across it -- a
         /// Z-up quad's +Y along it instead (<see cref="ZUpPlaneAxes"/>); scaled to the

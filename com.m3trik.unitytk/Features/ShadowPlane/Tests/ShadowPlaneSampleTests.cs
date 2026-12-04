@@ -34,13 +34,13 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         const string Recipe = "M3trik.Unitytk.Samples.ShadowPlane.ShadowPlaneDemoRecipe, M3trik.Unitytk.Samples.ShadowPlane.Editor";
         const string Scratch = "Assets/UnitytkShadowPlaneSampleTests";
 
-        /// <summary>The record's unit: the recipe's scene is in centimetres.</summary>
+        /// <summary>The record's unit: the recipe's scene is in centimeters.</summary>
         const double Unit = 0.01;
 
-        /// <summary>The fade's source ramp, in metres: the rig's one unit (the record's 1).</summary>
+        /// <summary>The fade's source ramp, in meters: the rig's one unit (the record's 1).</summary>
         const double SourceRamp = 1.0 * Unit;
 
-        /// <summary>One plane as the recipe's rig made it, its lengths the record's (centimetres).</summary>
+        /// <summary>One plane as the recipe's rig made it, its lengths the record's (centimeters).</summary>
         sealed class Want
         {
             public string plane, target, source, contact;
@@ -175,7 +175,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 Assert.That(plane.CanMarch, Is.True, $"{want.plane}: a map the shader marches");
                 Assert.That(plane.horizonHash, Is.Not.Empty, $"{want.plane}: the delivered geometry's hash, stamped");
 
-                // The record's lengths, in metres.
+                // The record's lengths, in meters.
                 Assert.That(plane.radius, Is.EqualTo((float)(want.radius * Unit)).Within(1e-6f), $"{want.plane}: radius");
                 Assert.That(plane.height, Is.EqualTo((float)(want.height * Unit)).Within(1e-6f), $"{want.plane}: height");
                 Assert.That(plane.fadeHeight, Is.EqualTo((float)(want.fadeHeight * Unit)).Within(1e-6f), $"{want.plane}: fade height");
@@ -326,7 +326,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 
                 Assert.That((w2, h2), Is.EqualTo((width, height)), $"{want.plane}: the image's size");
                 Assert.That((plane.horizonSize, plane.horizonSpans), Is.EqualTo((MapSize, MapSpans)), $"{want.plane}: the layout");
-                // The producer baked in centimetres, Unity in metres: the layout scales by the record's unit.
+                // The producer baked in centimeters, Unity in meters: the layout scales by the record's unit.
                 float scale = Mathf.Max(Mathf.Abs(bounds.x), Mathf.Abs(bounds.y), Mathf.Abs(bounds.z), Mathf.Abs(bounds.w));
                 Assert.That((plane.horizonBounds - bounds).magnitude, Is.LessThan(1e-5f * scale),
                             $"{want.plane}: the footprint's bounds, {plane.horizonBounds} for {bounds}");
@@ -365,7 +365,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 
         /// <summary>
         /// The sub-bins a span's occupancy mask may differ by from the producer's: the imported
-        /// geometry is the producer's in float32 metres, the producer's double centimetres, so a
+        /// geometry is the producer's in float32 meters, the producer's double centimeters, so a
         /// face that sits on a sub-bin's boundary lands on either side of it, one bit -- where the
         /// conformance's one code (on the reference's own input) reads a whole 16-bit mask.
         /// </summary>

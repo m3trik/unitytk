@@ -9,7 +9,7 @@ namespace M3trik.Unitytk.RenderEffects
 {
     /// <summary>
     /// An indicator light seen from where a person stands. An indicator is an <see cref="EmissionTrack"/> with
-    /// <see cref="EmissionTrack.states"/> (off, green, amber...). A real one is a few millimetres across, a pixel
+    /// <see cref="EmissionTrack.states"/> (off, green, amber...). A real one is a few millimeters across, a pixel
     /// or two of a headset's view at a standing distance, and a delivery's look keeps bloom off, so neither its
     /// colour nor its blinking would read from afar. While it is lit, each renderer wearing its material is drawn
     /// a glow card: a soft camera-facing disc in the emission's colour, <see cref="Halo"/> times the light's size
@@ -110,7 +110,7 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// The bounding sphere of what <paramref name="renderer"/> draws, world space: its mesh's (centred on the mesh's
+        /// The bounding sphere of what <paramref name="renderer"/> draws, world space: its mesh's (centered on the mesh's
         /// box, reaching its farthest vertex; the box's corners where a player cannot read the mesh) placed by the
         /// renderer's transform, its radius times the transform's largest scale; a renderer with no mesh, its bounds'.
         /// </summary>

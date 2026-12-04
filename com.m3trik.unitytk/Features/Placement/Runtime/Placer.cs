@@ -26,28 +26,28 @@ namespace M3trik.Unitytk.Placement
     /// </remarks>
     public static class Placer
     {
-        /// <summary>The height of the eyes above where a person stands, in metres.</summary>
+        /// <summary>The height of the eyes above where a person stands, in meters.</summary>
         public const float DefaultEyeHeight = (float)SpotPlacementModel.EyeHeight;
 
-        /// <summary>How far from the part a person stands, in metres.</summary>
+        /// <summary>How far from the part a person stands, in meters.</summary>
         public const float DefaultStandOff = (float)SpotPlacementModel.StandOff;
 
-        /// <summary>How far from what a person works on with their hands they stand, in metres: within an arm's reach of it.</summary>
+        /// <summary>How far from what a person works on with their hands they stand, in meters: within an arm's reach of it.</summary>
         public const float DefaultReach = 0.6f;
 
-        /// <summary>How far an arrow's tip stays from the part, in metres.</summary>
+        /// <summary>How far an arrow's tip stays from the part, in meters.</summary>
         public const float DefaultGap = (float)SpotPlacementModel.Gap;
 
-        /// <summary>How long an arrow is, tip to tail, in metres.</summary>
+        /// <summary>How long an arrow is, tip to tail, in meters.</summary>
         public const float DefaultArrowLength = (float)SpotPlacementModel.Arrow;
 
         /// <summary>The most items <see cref="Items"/> parts a part into: past it, many things are pointed at as one.</summary>
         public const int MostItems = 4;
 
-        /// <summary>A person's room to stand, in metres: half their shoulders, and an arm's bend of space (<see cref="Stand"/>'s body).</summary>
+        /// <summary>A person's room to stand, in meters: half their shoulders, and an arm's bend of space (<see cref="Stand"/>'s body).</summary>
         public const float DefaultBodyRadius = (float)SpotPlacementModel.BodyRadius;
 
-        /// <summary>How far below a part's lowest point <see cref="FloorNear"/> looks for the floor, in metres.</summary>
+        /// <summary>How far below a part's lowest point <see cref="FloorNear"/> looks for the floor, in meters.</summary>
         public const float DefaultFloorDepth = (float)SpotPlacementModel.FloorDepth;
 
         /// <summary>The share of the view's height a part fills, at most, where a spot stands back to see it whole.</summary>
@@ -59,7 +59,7 @@ namespace M3trik.Unitytk.Placement
         /// </summary>
         public const float MostAside = 30f;
 
-        /// <summary>The least a picture frames, as a radius in metres: a part smaller than this is shown with what it sits on.</summary>
+        /// <summary>The least a picture frames, as a radius in meters: a part smaller than this is shown with what it sits on.</summary>
         public const float LeastFramed = (float)SpotPlacementModel.LeastFramed;
 
         const float Near = 0.02f;             // a hit this close short of a sampled point still sees it (Panel's line of sight)
@@ -140,7 +140,7 @@ namespace M3trik.Unitytk.Placement
         /// with no floor), a spot stands at that height, chosen by sight alone.</param>
         /// <param name="near">Where they stood before (null: anywhere).</param>
         /// <param name="pose">The spot on the floor, facing the part.</param>
-        /// <param name="standOff">How far from the part's side, in metres.</param>
+        /// <param name="standOff">How far from the part's side, in meters.</param>
         /// <param name="eyeHeight">Their eyes' height above the floor.</param>
         /// <param name="layers">The layers that block the view and stand in the way.</param>
         /// <param name="side">The way, from the part, of the side to stand on (a sheet's "the front of the
@@ -152,8 +152,8 @@ namespace M3trik.Unitytk.Placement
         /// opens it): a spot within one, or a body's width of it, is no spot (null: none).</param>
         /// <param name="fieldOfView">Their view's vertical angle, in degrees: where given, the spot stands back far enough
         /// for the part to fill no more than <see cref="DefaultFill"/> of its height, up to 3 m (0: at the stand-off).</param>
-        /// <param name="bodyRadius">The room a person needs around them, in metres (<see cref="DefaultBodyRadius"/>).</param>
-        /// <param name="bodyHeight">The height they need clear above the floor, in metres; 0: up to their eyes and
+        /// <param name="bodyRadius">The room a person needs around them, in meters (<see cref="DefaultBodyRadius"/>).</param>
+        /// <param name="bodyHeight">The height they need clear above the floor, in meters; 0: up to their eyes and
         /// <paramref name="bodyRadius"/> above (1.95 m by default).</param>
         /// <param name="delivery">The whole delivery's bounds (its roots'): of spots that see the part alike, one on its outer
         /// side (from its middle toward the part) wins, where no <paramref name="side"/> is named (null: none).</param>
@@ -252,13 +252,13 @@ namespace M3trik.Unitytk.Placement
 
         /// <summary>
         /// The floor around <paramref name="part"/>: the lowest of what rays cast straight down around
-        /// it (one to three metres out from its side, however large it is) land on. What reaches below the floor (a wall's foot) is never
+        /// it (one to three meters out from its side, however large it is) land on. What reaches below the floor (a wall's foot) is never
         /// landed on from above, and what stands on the floor (a table, the part's own cabinet) is higher.
         /// </summary>
         /// <param name="part">What a person stands by: its renderers' bounds.</param>
         /// <param name="floor">The floor's height.</param>
         /// <param name="layers">The layers that are floor and furniture.</param>
-        /// <param name="depth">How far below the part's lowest point the floor may lie, in metres.</param>
+        /// <param name="depth">How far below the part's lowest point the floor may lie, in meters.</param>
         /// <returns>Whether any ray landed.</returns>
         public static bool FloorNear(Bounds part, out float floor, int layers = Physics.DefaultRaycastLayers,
                                      float depth = DefaultFloorDepth)
@@ -281,13 +281,13 @@ namespace M3trik.Unitytk.Placement
         /// </summary>
         /// <param name="eyes">Where the person's eyes are.</param>
         /// <param name="heading">Which way they face (level).</param>
-        /// <param name="preferred">Where it comes up when nothing is in the way: right, up and ahead of the eyes, in metres, turned with the heading.</param>
-        /// <param name="half">Half the panel's width and height, in metres.</param>
+        /// <param name="preferred">Where it comes up when nothing is in the way: right, up and ahead of the eyes, in meters, turned with the heading.</param>
+        /// <param name="half">Half the panel's width and height, in meters.</param>
         /// <param name="keepClear">What the person is to see past it (the parts a step asks them to act on); null: nothing.</param>
         /// <param name="offset">The offset found, as <paramref name="preferred"/> is.</param>
         /// <param name="layers">The layers that stand in the way.</param>
         /// <param name="sweep">Where moving parts pass (each part's box turned as it is, at moments of its move: a door's slab
-        /// through its swing), which the panel never comes within a few centimetres of; null: nothing moves.</param>
+        /// through its swing), which the panel never comes within a few centimeters of; null: nothing moves.</param>
         /// <returns>Whether the offset found is wholly clear (in free space, seen, crossing no pass).</returns>
         public static bool Panel(Vector3 eyes, Quaternion heading, Vector3 preferred, Vector2 half,
                                  IReadOnlyList<Vector3> keepClear, out Vector3 offset,
@@ -336,7 +336,7 @@ namespace M3trik.Unitytk.Placement
         /// <param name="eyes">Where the person's eyes are.</param>
         /// <param name="at">The panel's middle.</param>
         /// <param name="facing">How it is turned.</param>
-        /// <param name="half">Half its width and height, in metres.</param>
+        /// <param name="half">Half its width and height, in meters.</param>
         /// <param name="layers">The layers that stand in the way.</param>
         public static bool PanelClear(Vector3 eyes, Vector3 at, Quaternion facing, Vector2 half, int layers = Physics.DefaultRaycastLayers)
         {
@@ -366,24 +366,24 @@ namespace M3trik.Unitytk.Placement
             return crossed;
         }
 
-        // How near a panel may come to a moving part, in metres.
+        // How near a panel may come to a moving part, in meters.
         const float SweepRoom = 0.03f;
 
         /// <summary>
-        /// A box turned as what it bounds is: its centre and its three half-axes (each a direction times half the box's
+        /// A box turned as what it bounds is: its center and its three half-axes (each a direction times half the box's
         /// size along it), world space. A moving part at a moment of its move (a door's slab half open), which a world box
         /// would swell to the whole square the slab cuts across.
         /// </summary>
         public readonly struct OrientedBox
         {
-            /// <summary>Its centre.</summary>
+            /// <summary>Its center.</summary>
             public readonly Vector3 center;
 
             /// <summary>Its half-axes.</summary>
             public readonly Vector3 x, y, z;
 
             /// <summary>The box at <paramref name="center"/> with half-axes <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>.</summary>
-            /// <param name="center">Its centre.</param>
+            /// <param name="center">Its center.</param>
             /// <param name="x">Its first half-axis.</param>
             /// <param name="y">Its second.</param>
             /// <param name="z">Its third.</param>
@@ -416,10 +416,10 @@ namespace M3trik.Unitytk.Placement
             /// within <paramref name="room"/> of it: no separating axis among its three, the panel's normal and each of its
             /// axes crossed with each of the panel's. A box flat along an axis is met wherever its plane is.
             /// </summary>
-            /// <param name="at">The panel's centre.</param>
+            /// <param name="at">The panel's center.</param>
             /// <param name="u">Its half-width, as a vector.</param>
             /// <param name="v">Its half-height, as a vector.</param>
-            /// <param name="room">The gap it keeps, in metres.</param>
+            /// <param name="room">The gap it keeps, in meters.</param>
             public bool Meets(Vector3 at, Vector3 u, Vector3 v, float room)
             {
                 Vector3 d = at - center;
@@ -430,7 +430,7 @@ namespace M3trik.Unitytk.Placement
                 return true;
             }
 
-            // Whether axis separates the box from the panel (d: the panel's centre from the box's): their spans on it lie
+            // Whether axis separates the box from the panel (d: the panel's center from the box's): their spans on it lie
             // more than room apart. A degenerate axis separates nothing.
             bool Apart(Vector3 axis, Vector3 d, Vector3 u, Vector3 v, float room)
             {
@@ -446,7 +446,7 @@ namespace M3trik.Unitytk.Placement
         /// <summary>
         /// The separate things <paramref name="part"/> is, each with what is seen of it: past the nodes
         /// that only wrap one child, the children that show something, those touching or nearly
-        /// (closer than a quarter of the smaller one's size) one thing. Two locks half a metre apart on a
+        /// (closer than a quarter of the smaller one's size) one thing. Two locks half a meter apart on a
         /// door are two; a door with its handle is one, the part itself, as is a part of more than
         /// <see cref="MostItems"/> things.
         /// </summary>
@@ -487,12 +487,12 @@ namespace M3trik.Unitytk.Placement
 
         /// <summary>
         /// <paramref name="items"/> (the things a part is, as <see cref="Items"/> finds them) gathered into groups, those
-        /// closer together than <paramref name="within"/> (metres between their boxes, 0 where they touch) as one: what
+        /// closer together than <paramref name="within"/> (meters between their boxes, 0 where they touch) as one: what
         /// shares one arrow, one label, one marker. Each group keeps its things' nodes in the order of its first thing,
         /// and the box around them all.
         /// </summary>
         /// <param name="items">The things, each its nodes and their bounds (null: none).</param>
-        /// <param name="within">How close two must be to share a group, in metres; 0 or less: never (each its own).</param>
+        /// <param name="within">How close two must be to share a group, in meters; 0 or less: never (each its own).</param>
         /// <returns>The groups, new lists (the items are left as they are).</returns>
         public static List<(List<Transform> nodes, Bounds seen)> Cluster(IReadOnlyList<(List<Transform> nodes, Bounds seen)> items, float within)
         {

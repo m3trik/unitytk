@@ -35,7 +35,7 @@ namespace M3trik.Unitytk.Panels
     /// a uGUI canvas would be a second UI system beside the editor's and a panel of 3D buttons
     /// would leave text and layout to be built by hand. The toolkit's lazy-follow components
     /// move a panel continuously and need its package; this moves it only as content is shown.
-    /// A project's own layout keeps the behaviour: a subclass draws the content its way
+    /// A project's own layout keeps the behavior: a subclass draws the content its way
     /// (<see cref="Render"/>), or a layout of its own names its elements as the package's does.
     /// </remarks>
     [AddComponentMenu("unitytk/Panels/Placard")]
@@ -61,7 +61,7 @@ namespace M3trik.Unitytk.Panels
         public const string WrongClass = "placard-choice--wrong";
         /// <summary>The class a right choice carries once a wrong one asked for it to be marked (<see cref="Revealed"/>).</summary>
         public const string RightClass = "placard-choice--right";
-        /// <summary>The <see cref="pixelsPerMetre"/> of a window just made: the package's world panel settings' (a pixel is a millimetre).</summary>
+        /// <summary>The <see cref="pixelsPerMetre"/> of a window just made: the package's world panel settings' (a pixel is a millimeter).</summary>
         public const float DefaultPixelsPerMetre = 1000f;
 
         [Tooltip("The user's eyes, which the placard comes up in front of (the main camera when empty).")]
@@ -137,7 +137,7 @@ namespace M3trik.Unitytk.Panels
         /// <summary>How far the user swung it around the eyes, in degrees (right positive).</summary>
         public float Swing => _frame.Swing;
 
-        /// <summary>How far the user raised it, in metres.</summary>
+        /// <summary>How far the user raised it, in meters.</summary>
         public float Lift => _frame.Lift;
 
         /// <summary>Whether it is folded to its heading.</summary>
@@ -378,7 +378,7 @@ namespace M3trik.Unitytk.Panels
             return true;
         }
 
-        /// <summary>Take the choice labelled <paramref name="label"/>, as its button does: <see cref="onChosen"/> is raised when it is offered.</summary>
+        /// <summary>Take the choice labeled <paramref name="label"/>, as its button does: <see cref="onChosen"/> is raised when it is offered.</summary>
         /// <param name="label">The choice's label (ignoring case).</param>
         /// <returns>Whether it is offered.</returns>
         public bool Choose(string label)
@@ -477,7 +477,7 @@ namespace M3trik.Unitytk.Panels
 
         // Hang it from its top edge: the spot it was just put at is the middle of a typical placard (DefaultHalfExtents, the
         // box a page's spot is cleared for), and its top stays at that box's top whatever its content's height, so a heading
-        // and a list under it keep their place as the page below them changes (centred on the spot, each page's height moved
+        // and a list under it keep their place as the page below them changes (centered on the spot, each page's height moved
         // them). A page no taller than the box stays inside it.
         void Hang()
         {
@@ -487,7 +487,7 @@ namespace M3trik.Unitytk.Panels
             transform.position += transform.up * (top - _hung);
         }
 
-        // How far its top edge stands over its transform, in metres: its collider's (the document's rect, as it is laid
+        // How far its top edge stands over its transform, in meters: its collider's (the document's rect, as it is laid
         // out); none laid out yet: typical, the top it hangs from, so it stands as placed.
         float Top(float typical)
             => TryGetComponent(out BoxCollider box) && box.size.y > 0f ? (box.center.y + box.size.y * 0.5f) * transform.lossyScale.y : typical;
@@ -503,13 +503,13 @@ namespace M3trik.Unitytk.Panels
             return covered;
         }
 
-        /// <summary>Half its width and height, in metres: its collider's (the document's rect), else a typical placard's.</summary>
+        /// <summary>Half its width and height, in meters: its collider's (the document's rect), else a typical placard's.</summary>
         public Vector2 HalfExtents => HalfSize();
 
-        /// <summary>Half a typical placard's width and height, in metres (what <see cref="HalfExtents"/> is before its document lays out).</summary>
+        /// <summary>Half a typical placard's width and height, in meters (what <see cref="HalfExtents"/> is before its document lays out).</summary>
         public static Vector2 DefaultHalfExtents => new Vector2(0.3f, 0.2f);
 
-        // Half its width and height in metres: its collider's (the document's rect), else a typical placard's.
+        // Half its width and height in meters: its collider's (the document's rect), else a typical placard's.
         Vector2 HalfSize()
         {
             if (TryGetComponent(out BoxCollider box))

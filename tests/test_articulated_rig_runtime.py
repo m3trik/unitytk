@@ -39,19 +39,19 @@ the components to their contract with one batch Unity run:
        a tie, or root joints under different nodes, left unbound and
        reported, never guessed.
     5. **Importer.** A hand-written ASCII FBX in a DCC's common convention
-       (Y-up, right-handed, CENTIMETRES, joint orients as PreRotation, the
-       rotate order as RotationOrder) carrying a v2 record in METRES on
+       (Y-up, right-handed, CENTIMETERS, joint orients as PreRotation, the
+       rotate order as RotationOrder) carrying a v2 record in METERS on
        ``data_export``: the components land by reference, colliders go on the
        grab parts' meshes only, every imported joint's local is the record's
-       pose mirrored -- Unity's FBX import frames the file in metres, so the
-       record's metres apply as they are -- and reads back as the state
+       pose mirrored -- Unity's FBX import frames the file in meters, so the
+       record's meters apply as they are -- and reads back as the state
        written; a version 1 re-export is refused, and one without the carrier
        drops the components.
     6. **A real DCC export** (env-gated, ``ARTICULATED_RIG_LIVE_FBX``: an FBX
        a producer's export pipeline wrote, with the record; machine-local,
        never checked in): the importer binds it, every imported joint's
        local IS a channel pose of the record (which holds only where Unity
-       frames the joints as the record states them, in metres), every clip
+       frames the joints as the record states them, in meters), every clip
        sample is a channel pose, and a Hand grab on its part lands.
 
 A second class drives a project with the XR Interaction Toolkit 3.x installed
@@ -174,7 +174,7 @@ class Unity:
     import mirrors X -- a point (x, y, z) is (-x, y, z), a rotation
     (x, y, z, w) is (x, -y, -z, w) -- so a turn about y or z, and a slide
     along x, runs the other way there (:attr:`FLIPPED`). Every map here is its
-    own inverse. Lengths are metres on both sides."""
+    own inverse. Lengths are meters on both sides."""
 
     #: The channels whose value (and limits) change sign in Unity's axes.
     FLIPPED = ("ry", "rz", "tx")
@@ -254,7 +254,7 @@ class AsciiFbx:
     """A minimal FBX 7.4 ASCII writer -- just enough for Unity's importer to
     build a node hierarchy with joints, a mesh and a string user property.
 
-    A DCC's common convention on purpose: Y-up right-handed axes, centimetres
+    A DCC's common convention on purpose: Y-up right-handed axes, centimeters
     (``UnitScaleFactor`` 1), a joint's orient as ``PreRotation`` and its
     rotate order as ``RotationOrder`` -- the import then applies exactly the
     conversions such an export meets (X mirror, cm -> m). A string property's
@@ -394,7 +394,7 @@ class AsciiFbx:
 #: The conformance document's parameters.
 SEED = 0
 PER_RIG = 4
-#: The rig scenario's metres per conformance unit: the arm about 11 m long, at
+#: The rig scenario's meters per conformance unit: the arm about 11 m long, at
 #: the scale the camera and the parts below are placed for.
 ARM_METRES = 0.37
 #: The FBX fixture's joint state seed.
@@ -535,7 +535,7 @@ class ControllerScenario:
 class FixtureScenario:
     """Two rigs of the conformance set (``arm`` and ``tree``: every rotate
     order, orients, slides along a rotated frame) posed at a random state and
-    written as a Y-up, CENTIMETRE ASCII FBX, with their v2 record in METRES on
+    written as a Y-up, CENTIMETER ASCII FBX, with their v2 record in METERS on
     ``data_export`` -- the file's lengths are the conformance numbers (cm), the
     record's a hundredth of them (m)."""
 
@@ -580,7 +580,7 @@ class FixtureScenario:
                     joint["name"],
                     kind="LimbNode",
                     parent=group if joint["parent"] is None else ids[joint["parent"]],
-                    # The file's centimetres: the record's metres times 100.
+                    # The file's centimeters: the record's meters times 100.
                     t=[100.0 * (joint["t"][i] + moved[i]) for i in range(3)],
                     pre=Q.euler_xyz(Q.normalize(joint["q"])),
                     r=(
@@ -625,7 +625,7 @@ class FixtureScenario:
         return {"version": 1, "rigs": rigs}
 
     def expected(self):
-        """Per rig: the local pose written (metres), and the state the reference
+        """Per rig: the local pose written (meters), and the state the reference
         reads back off it with no hint (a ball's Euler triple is the one nearest
         rest, which need not be the triple that was written)."""
         out = {}
@@ -2267,11 +2267,11 @@ class TestArticulatedRigRuntime(unittest.TestCase):
 
     @EnvSkip.unless(UnityEnv.available(), "no Unity editor found")
     def test_15_imported_joints_are_the_records_metres_and_read_back(self):
-        """Unity's FBX import, measured on a CENTIMETRE file whose record is in
-        METRES: every imported joint's local rotation and position is the
+        """Unity's FBX import, measured on a CENTIMETER file whose record is in
+        METERS: every imported joint's local rotation and position is the
         model's local pose of the written state, mirrored (rotate orders xyz,
         zyx, yxz, xzy, zxy, yzx; orients; slides along a rotated frame) -- the
-        import frames the file in metres, so the record applies as it is,
+        import frames the file in meters, so the record applies as it is,
         nothing measured -- and the rig reads the state back."""
         rigs = self._imported()
         expected = self.fixture.expected()
@@ -2329,7 +2329,7 @@ class TestArticulatedRigRuntime(unittest.TestCase):
 
     @staticmethod
     def _residual(model, rows, state):
-        """Max |pose(state) - the imported locals| (metres; quaternion
+        """Max |pose(state) - the imported locals| (meters; quaternion
         components, sign-insensitive), the locals mirrored back."""
         dt = dq = 0.0
         for row, (et, eq) in zip(rows, model.pose(state)):
@@ -2368,7 +2368,7 @@ class TestArticulatedRigRuntime(unittest.TestCase):
         """The frame rule on a real export: every imported joint's local,
         mirrored back, IS the record's pose at the state the rig reads off it --
         which holds only where Unity frames each joint as the record states it
-        (in metres: a joint framed at another scale misses by its whole rest
+        (in meters: a joint framed at another scale misses by its whole rest
         offset, a wrong mirror reads a hinge off its axis)."""
         model = self._live_model()
         default = self._section("live_default")

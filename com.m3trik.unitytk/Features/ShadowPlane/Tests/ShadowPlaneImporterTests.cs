@@ -35,7 +35,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         /// <summary>The fixture's canvas: lopsided, so a side or an edge read wrong shows.</summary>
         const string Canvas = "[-0.4, 1.6, -0.8, 0.3]";
 
-        /// <summary>A v3 record in centimetres (unit_scale 0.01), its silhouette an extension Unity ignores.</summary>
+        /// <summary>A v3 record in centimeters (unit_scale 0.01), its silhouette an extension Unity ignores.</summary>
         static string Record(string name = Plane, string source = "Lamp", string contact = "Crate_contact",
                              string sourceType = "point", int version = 3, string unitScale = "0.01",
                              string sourceRamp = "1")
@@ -476,8 +476,8 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         [Test]
         public void A_centimetre_source_ramp_in_a_metre_record_fades_as_the_model_does()
         {
-            // A metre record of a centimetre rig: its source ramp is 0.01 of its unit. A lamp
-            // half a centimetre straight over the contact brings in half the ramp's shadow.
+            // A meter record of a centimeter rig: its source ramp is 0.01 of its unit. A lamp
+            // half a centimeter straight over the contact brings in half the ramp's shadow.
             Wire(Record(unitScale: "1", sourceRamp: "0.01"));
             ShadowPlane plane = Component;
             Assert.That(plane.sourceRamp, Is.EqualTo(0.01f).Within(1e-9f));

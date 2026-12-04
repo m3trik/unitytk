@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// channel values -- plain fields, so the Animation window keys them and a clip
     /// poses the rig. Everything is in Unity's terms: positions in the parent joint's
     /// frame as the Inspector shows a local position (a root's under the node its part
-    /// hangs under, its space), in the rig's units -- that space's own, so metres for an
+    /// hangs under, its space), in the rig's units -- that space's own, so meters for an
     /// unscaled space, and 100 times that under a root that carries a scale of 100 -- and
     /// rotations as Unity turns, so a value reads as the same turn Unity's own rotate
     /// tool gives about that axis. The
@@ -40,11 +40,11 @@ namespace M3trik.Unitytk.ArticulatedRig
             [InspectorName("Rotate Y")] Ry,
             /// <summary>Degrees about the anchor's z axis.</summary>
             [InspectorName("Rotate Z")] Rz,
-            /// <summary>A slide along the anchor's x axis, in the rig's units (metres for an unscaled space).</summary>
+            /// <summary>A slide along the anchor's x axis, in the rig's units (meters for an unscaled space).</summary>
             [InspectorName("Slide X")] Tx,
-            /// <summary>A slide along the anchor's y axis, in the rig's units (metres for an unscaled space).</summary>
+            /// <summary>A slide along the anchor's y axis, in the rig's units (meters for an unscaled space).</summary>
             [InspectorName("Slide Y")] Ty,
-            /// <summary>A slide along the anchor's z axis, in the rig's units (metres for an unscaled space).</summary>
+            /// <summary>A slide along the anchor's z axis, in the rig's units (meters for an unscaled space).</summary>
             [InspectorName("Slide Z")] Tz,
         }
 
@@ -152,7 +152,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// <summary>Say the joint's shape changed, so its rig rebuilds its model.</summary>
         public void MarkChanged() => _version++;
 
-        /// <summary>The value of <paramref name="axis"/> (degrees; for a slide, the rig's units: metres for an unscaled space).</summary>
+        /// <summary>The value of <paramref name="axis"/> (degrees; for a slide, the rig's units: meters for an unscaled space).</summary>
         public float GetValue(Axis axis)
         {
             switch (axis)

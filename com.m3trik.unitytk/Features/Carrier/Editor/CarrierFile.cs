@@ -34,7 +34,7 @@ using UnityEditor;
 /// </summary>
 /// <remarks>
 /// Prior art: no Unity API reads a model's user properties outside its import, and
-/// the FBX SDK (Autodesk's licence) is not in a Unity project, so this walks the
+/// the FBX SDK (Autodesk's license) is not in a Unity project, so this walks the
 /// binary records as pythontk's <c>FbxFile</c> does, by the same precedence.
 /// </remarks>
 public static class CarrierFile

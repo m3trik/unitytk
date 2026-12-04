@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
     /// CanvasGroup does; the renderers wear their materials as authored at 1 (opaque
     /// queue, depth, shadows) and a blended twin only below 1; they are hidden at 0; one
     /// twin per material is shared by every renderer the root covers; each slot of a
-    /// two-material renderer keeps its own colour; and a renderer no value drives wears
+    /// two-material renderer keeps its own color; and a renderer no value drives wears
     /// its shared material with no property block.
     /// </summary>
     public class FadeTests

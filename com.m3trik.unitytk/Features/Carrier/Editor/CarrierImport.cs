@@ -319,7 +319,7 @@ public static class CarrierImport
         // A media folder apart (the model shares its folder, or has one of its
         // own) is part of the key: a model that comes to share its folder asks
         // once more for the same version, into its new folder -- the version
-        // alone answered "asked" and its media stayed where a neighbour's could
+        // alone answered "asked" and its media stayed where a neighbor's could
         // be bound. A model alone keeps the key it always had.
         string folder = FolderOf(assetPath);
         string key = assetPath + "|" + model.LastWriteTimeUtc.Ticks + "|" + model.Length

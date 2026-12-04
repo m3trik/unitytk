@@ -10,7 +10,7 @@
 // under, as every reader of the record does: no channel spans two roots, so roots
 // under different nodes need no space they share. The pose and the grab are
 // the ported model's (ArticulationModel), run on the components' values as
-// they are: in Unity's axes and the rig's units (each space's own: metres for
+// they are: in Unity's axes and the rig's units (each space's own: meters for
 // an unscaled one), which the model poses alike (it is the same in any axes a
 // mirror relates), so nothing converts at run time.
 //

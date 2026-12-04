@@ -47,8 +47,8 @@ namespace M3trik.Unitytk.Placement
     /// each. Without rays, the plain first pose from bounds alone.
     /// </summary>
     /// <remarks>
-    /// Lengths given as a setting (a stand-off, a gap) are metres; positions and boxes are in the scene's units
-    /// (<see cref="Unit"/> of them in a metre). The level axes turn from the first after up toward the second.
+    /// Lengths given as a setting (a stand-off, a gap) are meters; positions and boxes are in the scene's units
+    /// (<see cref="Unit"/> of them in a meter). The level axes turn from the first after up toward the second.
     /// Prior art: Unity has no placement solver (Cinemachine frames a target from a camera it is given; XRI's teleport
     /// areas are authored); a search over candidate spots scored by line of sight is what camera planners and game
     /// AI's cover finders do. The search is the reference's, so a first pose is the same in every tool that makes one.
@@ -101,35 +101,35 @@ namespace M3trik.Unitytk.Placement
             public Hit(double distance, Vec normal, object owner) { this.distance = distance; this.normal = normal; this.owner = owner; }
         }
 
-        /// <summary>Metres between a viewpoint and the side of what its user faces.</summary>
+        /// <summary>Meters between a viewpoint and the side of what its user faces.</summary>
         public const double StandOff = 1.5;
-        /// <summary>A person's eyes above the floor, in metres.</summary>
+        /// <summary>A person's eyes above the floor, in meters.</summary>
         public const double EyeHeight = 1.6;
-        /// <summary>A person's room to stand, in metres: half their shoulders and an arm's bend.</summary>
+        /// <summary>A person's room to stand, in meters: half their shoulders and an arm's bend.</summary>
         public const double BodyRadius = 0.35;
-        /// <summary>What a person steps over, in metres: the body's room starts this far above the floor.</summary>
+        /// <summary>What a person steps over, in meters: the body's room starts this far above the floor.</summary>
         public const double Knees = 0.3;
-        /// <summary>The farthest a viewpoint stands back to see its part whole, in metres.</summary>
+        /// <summary>The farthest a viewpoint stands back to see its part whole, in meters.</summary>
         public const double MostBack = 3.0;
         /// <summary>The share of the view's height a part fills, at most, where a viewpoint stands back to see it whole.</summary>
         public const double Fill = 0.8;
-        /// <summary>How far above the floor's lowest point its walkable top may be, in metres.</summary>
+        /// <summary>How far above the floor's lowest point its walkable top may be, in meters.</summary>
         public const double FloorRise = 0.3;
-        /// <summary>How far below a part's lowest point the floor may lie, in metres.</summary>
+        /// <summary>How far below a part's lowest point the floor may lie, in meters.</summary>
         public const double FloorDepth = 100.0;
-        /// <summary>A hit this close short of a sampled point still sees it, in metres.</summary>
+        /// <summary>A hit this close short of a sampled point still sees it, in meters.</summary>
         public const double Near = 0.02;
-        /// <summary>A camera's room in free space, as a radius in metres.</summary>
+        /// <summary>A camera's room in free space, as a radius in meters.</summary>
         public const double Free = 0.05;
-        /// <summary>Metres between an arrow's tip and its part.</summary>
+        /// <summary>Meters between an arrow's tip and its part.</summary>
         public const double Gap = 0.04;
-        /// <summary>An arrow's length, tip to tail, in metres.</summary>
+        /// <summary>An arrow's length, tip to tail, in meters.</summary>
         public const double Arrow = 0.13;
         /// <summary>A picture's vertical field of view, in degrees.</summary>
         public const double ViewAngle = 30.0;
         /// <summary>The room around a picture's part (1: it just fits).</summary>
         public const double Margin = 1.4;
-        /// <summary>The least a picture frames, as a radius in metres: a smaller part is shown with what it sits on.</summary>
+        /// <summary>The least a picture frames, as a radius in meters: a smaller part is shown with what it sits on.</summary>
         public const double LeastFramed = 0.06;
         /// <summary>An arrow within this many degrees of the line of sight is end-on (seen as a dot).</summary>
         public const double EndOn = 30.0;
@@ -145,10 +145,10 @@ namespace M3trik.Unitytk.Placement
         public ISpotRays Rays { get; }
         /// <summary>The up axis's index (1: Y; 2: Z).</summary>
         public int Up { get; }
-        /// <summary>The scene's units in a metre.</summary>
+        /// <summary>The scene's units in a meter.</summary>
         public double Unit { get; }
 
-        /// <summary>A placement over <paramref name="rays"/> (null: bounds alone), <paramref name="up"/> the up axis's index, <paramref name="unit"/> the scene's units in a metre.</summary>
+        /// <summary>A placement over <paramref name="rays"/> (null: bounds alone), <paramref name="up"/> the up axis's index, <paramref name="unit"/> the scene's units in a meter.</summary>
         public SpotPlacementModel(ISpotRays rays = null, int up = 1, double unit = 1.0)
         {
             Rays = rays;
@@ -241,13 +241,13 @@ namespace M3trik.Unitytk.Placement
         }
 
         /// <summary>
-        /// The floor around <paramref name="target"/>: the lowest top that rays cast straight down, one to three metres out from
+        /// The floor around <paramref name="target"/>: the lowest top that rays cast straight down, one to three meters out from
         /// its side, land on. A ray goes on through every top it lands on, so a ceiling or a shelf over the floor never stands
         /// for it; a face it meets turned away (a thing's inside: a wall's foot that reaches below the floor) is no top.
         /// </summary>
         /// <param name="target">What a person stands by.</param>
         /// <param name="floor">The floor's height; not found, the target's lowest point.</param>
-        /// <param name="depth">How far below the target's lowest point the floor may lie, in metres (default <see cref="FloorDepth"/>).</param>
+        /// <param name="depth">How far below the target's lowest point the floor may lie, in meters (default <see cref="FloorDepth"/>).</param>
         /// <returns>Whether any ray landed.</returns>
         public bool FloorNear(Box target, out double floor, double depth = FloorDepth)
         {
@@ -277,7 +277,7 @@ namespace M3trik.Unitytk.Placement
                             lowest = found ? Math.Min(lowest, landed) : landed;
                             found = true;
                         }
-                        gone += 1e-3 * u;  // on from a millimetre past it
+                        gone += 1e-3 * u;  // on from a millimeter past it
                     }
                 }
             if (found) floor = lowest;
@@ -317,10 +317,10 @@ namespace M3trik.Unitytk.Placement
         /// <param name="also">Other parts they act on from there, with what is each (null: none).</param>
         /// <param name="keepOut">Where things come to stand while they are there (null: none).</param>
         /// <param name="fieldOfView">Their view's vertical angle in degrees: they stand back for the part to fit (0: at the stand-off).</param>
-        /// <param name="standOff">Metres from the part's side (null: <see cref="StandOff"/>).</param>
-        /// <param name="eyeHeight">Metres (null: <see cref="EyeHeight"/>).</param>
-        /// <param name="bodyRadius">Metres (null: <see cref="BodyRadius"/>).</param>
-        /// <param name="bodyHeight">The height they need clear, metres; 0: to their eyes and a body's radius over.</param>
+        /// <param name="standOff">Meters from the part's side (null: <see cref="StandOff"/>).</param>
+        /// <param name="eyeHeight">Meters (null: <see cref="EyeHeight"/>).</param>
+        /// <param name="bodyRadius">Meters (null: <see cref="BodyRadius"/>).</param>
+        /// <param name="bodyHeight">The height they need clear, meters; 0: to their eyes and a body's radius over.</param>
         /// <param name="grounded">Whether a spot needs ground under it at the floor's height (null: where rays find floor within <see cref="FloorRise"/> of it).</param>
         /// <returns>Whether any spot sees the part (else the plain pose).</returns>
         public bool Stand(Box target, out Vec feet, out Vec aim, Box? delivery = null, double? floor = null,
@@ -505,9 +505,9 @@ namespace M3trik.Unitytk.Placement
         /// <param name="delivery">The whole delivery's bounds (null: none).</param>
         /// <param name="eyes">Where the person's eyes are (null: those of <see cref="Stand"/>'s spot).</param>
         /// <param name="owners">What is the target (null: nothing).</param>
-        /// <param name="gap">Metres between the tip and the part (null: <see cref="Gap"/>).</param>
-        /// <param name="length">Metres tip to tail (null: <see cref="Arrow"/>).</param>
-        /// <param name="travel">How far it bobs away from the part along its axis, in metres.</param>
+        /// <param name="gap">Meters between the tip and the part (null: <see cref="Gap"/>).</param>
+        /// <param name="length">Meters tip to tail (null: <see cref="Arrow"/>).</param>
+        /// <param name="travel">How far it bobs away from the part along its axis, in meters.</param>
         /// <returns>Whether any spot is free and seen.</returns>
         public bool Point(Box target, out Vec tip, out Vec aim, Box? delivery = null, Vec? eyes = null,
                           Func<object, bool> owners = null, double? gap = null, double? length = null, double travel = 0.0)

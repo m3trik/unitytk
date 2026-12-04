@@ -41,7 +41,7 @@ namespace M3trik.Unitytk.Core.Tests
         [Test]
         public void An_in_frame_length_is_the_files_own_value_read_as_centimetres()
         {
-            // A metre file: glTF's frame reads its value 1 as 0.01, which Unity lands as 1.
+            // A meter file: glTF's frame reads its value 1 as 0.01, which Unity lands as 1.
             var m = new GltfFrame(true, 1.0, 1.0);
             Assert.That(m.Length(0.01), Is.EqualTo(1.0).Within(Tol));
             Assert.That(m.Units(1.0, 1.0), Is.EqualTo(1.0).Within(Tol), "a scene metre is a metre");

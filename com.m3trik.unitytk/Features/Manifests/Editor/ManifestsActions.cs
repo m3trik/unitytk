@@ -1223,7 +1223,7 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>
         /// What a person changed in the scene on the parts the manifest's build made: each plain field of a part a row,
-        /// a step or the build itself holds (a number, a flag, a text, a choice, a colour, a vector) whose value differs
+        /// a step or the build itself holds (a number, a flag, a text, a choice, a color, a vector) whose value differs
         /// from what the last build gave it. Every build keeps them (<see cref="Manifest.adjusted"/>) over what it
         /// gives the part; one made since the last build is kept by the next. A field a behavior keeps as its object's
         /// setting (<see cref="IManifestBound"/>: an arrow's size) is that setting's, and listed with the edits. What a
@@ -1419,7 +1419,7 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>
         /// Give the object <paramref name="target"/> its own setting <paramref name="name"/> for <paramref name="behavior"/> in
-        /// <paramref name="step"/>, over its kit's (an arrow's colour, a button held to play); null <paramref name="value"/> drops it
+        /// <paramref name="step"/>, over its kit's (an arrow's color, a button held to play); null <paramref name="value"/> drops it
         /// (the kit's again). Kept in the manifest (<see cref="Manifest.Tune.values"/>), marked and reverted as an edit; every build
         /// goes by it. A name that is no field of the behavior's kit's settings (<see cref="ManifestBehaviors.KitOf"/>) is refused, and
         /// said: a row's own fields are <see cref="SetRowField"/>'s. So is a setting of the row's as a whole
@@ -1431,7 +1431,7 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="target">The object, as the sheet's rows name it; empty: the row itself (the step's own row, or a row's settings as a whole).</param>
         /// <param name="behavior">The behavior's name.</param>
         /// <param name="name">A setting's name, a field of the behavior's kit's settings (<see cref="ManifestBehaviorAttribute.Settings"/> lists its own).</param>
-        /// <param name="value">Its value as text (a number invariant, a colour r,g,b,a or #RRGGBBAA, a choice by name); null: none of its own.</param>
+        /// <param name="value">Its value as text (a number invariant, a color r,g,b,a or #RRGGBBAA, a choice by name); null: none of its own.</param>
         /// <param name="ctx">The run's context: asked before the manifest is changed.</param>
         /// <param name="row">Which of the step's rows of the sheet it is (its place among them); -1: every row of the behavior the object has, or one added here.</param>
         /// <returns>Whether the manifest changed (or would, in a dry run); false for a refused name.</returns>
@@ -2548,7 +2548,7 @@ namespace M3trik.Unitytk.Manifests
         }
 
         // What a person changed in the scene since the last build, on a part a behavior builds from its settings (an
-        // arrow's colour), kept as the object's own value, so the build that follows keeps it: in a dry run, which writes
+        // arrow's color), kept as the object's own value, so the build that follows keeps it: in a dry run, which writes
         // none, kept on the scene for its build (ManifestScene.Planned).
         static void KeepChanged(Manifest manifest, SheetPlan.Shape.Payload plan, ManifestScene scene, OpContext ctx)
         {

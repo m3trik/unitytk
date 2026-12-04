@@ -41,7 +41,7 @@ namespace M3trik.Unitytk.Interaction.Tests
             return node;
         }
 
-        // A cue (any behaviour: a light stands in for an arrow) at what, switched on as a step does (Edit Mode calls no
+        // A cue (any behavior: a light stands in for an arrow) at what, switched on as a step does (Edit Mode calls no
         // OnEnable or Update: Watch, Rest and Refresh are what they do).
         (TargetCue shows, Behaviour cue) Cue(string name, params Target[] what)
         {

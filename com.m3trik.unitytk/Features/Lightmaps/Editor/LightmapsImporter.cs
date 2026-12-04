@@ -57,7 +57,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// Prior art: Unity's own lightmapper bakes and binds its own lightmaps only, and
     /// keeps none it did not bake across a scene load (the set binds them again whenever
     /// it is enabled). Unity's FBX import extracts embedded media only on request, and
-    /// imports a lightmap it did not bake as a colour texture; the carrier's extraction
+    /// imports a lightmap it did not bake as a color texture; the carrier's extraction
     /// and the texture roles answer both. The cube is made by Unity's own texture pipeline
     /// (<c>TextureGenerator</c>), which convolves it as a cube texture's import does.
     /// </remarks>
@@ -300,7 +300,7 @@ namespace M3trik.Unitytk.Lightmaps
         /// files found in <paramref name="media"/>'s folders and asked of its extraction,
         /// the probe's cubemap handed to <paramref name="add"/> (the import's sub-asset)
         /// and each file it reads to <paramref name="dependsOn"/>, in a project of the
-        /// colour space <paramref name="space"/>, its lengths landed in <paramref name="frame"/>
+        /// color space <paramref name="space"/>, its lengths landed in <paramref name="frame"/>
         /// (<see cref="Imports.Frame"/>: the model importer's scale; the default frame when null).
         /// Returns the set, or null for no record, an empty one or one refused.
         /// </summary>

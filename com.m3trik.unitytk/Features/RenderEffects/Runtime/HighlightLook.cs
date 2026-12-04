@@ -5,7 +5,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// <summary>
     /// Gives its object's <see cref="Highlight"/> a look each time it is enabled (a sequence's step enabling it as
     /// it starts), and leaves it so: how it marks its parts (<see cref="halo"/>, <see cref="shape"/>, <see cref="ringSize"/>,
-    /// <see cref="neutral"/>), its colour, and how many times it pulses (<see cref="pulseCount"/>, counted from then).
+    /// <see cref="neutral"/>), its color, and how many times it pulses (<see cref="pulseCount"/>, counted from then).
     /// A part highlighted in several steps has one Highlight; where the steps mark it differently (a ring as a tool
     /// is introduced, its own glow once the user knows it), each has a look, enabled by its own step.
     /// </summary>

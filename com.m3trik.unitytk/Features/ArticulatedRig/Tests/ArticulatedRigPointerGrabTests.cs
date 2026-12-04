@@ -106,7 +106,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             ArticulatedRig rig = ArmRig.Rig(_root, part);
             Assert.That(rig.EnsureGrabColliders(), Is.EqualTo(1));
 
-            // A camera a metre in front of the part, rendering to a fixed-size target
+            // A camera a meter in front of the part, rendering to a fixed-size target
             // so its screen is the same with or without a display.
             _view = new GameObject("View");
             _view.transform.position = part.position + new Vector3(0f, 0f, -1f);

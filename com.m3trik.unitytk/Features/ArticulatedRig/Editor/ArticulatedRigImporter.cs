@@ -63,7 +63,7 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// file's unit (<c>fileScale</c>, with Convert Units on) and <c>globalScale</c>, a
     /// root's own scale staying above the rig -- measured 2026-11-08 on deliveries whose
     /// UnitScaleFactor is 1, 100 and 0.1, at global scales 1 and 2: a joint whose file
-    /// value is 24 imported at 0.24 from a centimetre file and at 24 from a metre one. So
+    /// value is 24 imported at 0.24 from a centimeter file and at 24 from a meter one. So
     /// the record's lengths are scaled by that conversion, read off the importer
     /// (<see cref="Imports.Frame"/>, <see cref="GltfFrame.Length"/>), nothing measured;
     /// and the import mirrors X (<see cref="GltfFrame.Point(double[])"/>,

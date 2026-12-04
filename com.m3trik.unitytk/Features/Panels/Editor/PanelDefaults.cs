@@ -32,7 +32,7 @@ namespace M3trik.Unitytk.Panels
         /// <summary>
         /// Put <paramref name="document"/> in the package's world space, the one place a window's document is given it: the
         /// world panel settings (<see cref="PanelsActions.WorldPanelPath"/>) and a size that follows its content (Unity's own
-        /// default is a fixed 1920 by 1080 panel pixels, nearly two metres by one at the package's scale).
+        /// default is a fixed 1920 by 1080 panel pixels, nearly two meters by one at the package's scale).
         /// </summary>
         /// <param name="document">A window's document.</param>
         internal static void WorldSpace(UIDocument document)

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace M3trik.Unitytk.RenderEffects.Tests
 {
     /// <summary>
-    /// An emission track on one material: its colour times strength times weight on
+    /// An emission track on one material: its color times strength times weight on
     /// every renderer in its scope wearing the material (one twin shared), its map kept;
     /// the shared original where that is the material's own emission; and a Fade over one
     /// of those renderers takes the track's emission into its own twin.

@@ -26,7 +26,7 @@ namespace M3trik.Unitytk.Kernel
     /// <c>UniversalRPMaterialGenerator</c>, <c>HighDefinitionRPMaterialGenerator</c>)
     /// and UnityGLTF's importer map the same glTF model per pipeline, but onto shader
     /// graphs of their own (glTFast's glTF graphs, UnityGLTF's PBRGraph), which give a
-    /// Unity user materials they would not recognise, a package dependency, and a
+    /// Unity user materials they would not recognize, a package dependency, and a
     /// shader every other material writer would have to learn; so neither is
     /// adopted now, and glTFast stays an opt-in door for reading GLB files, not built.
     /// This maps onto the pipeline's own Lit by the names its own inspectors write
@@ -196,7 +196,7 @@ namespace M3trik.Unitytk.Kernel
         /// where emission needs one at all (Built-in's and URP's), or only where it samples a map
         /// (<see cref="LitTable.EmissionKeywordForMapOnly"/>, HDRP's: off where <paramref name="mapped"/> is not), so
         /// every writer of an emission (a material's, a twin's glow, a plain glowing part's) keeps the one rule.
-        /// Its colour and lightmap flags are the caller's.
+        /// Its color and lightmap flags are the caller's.
         /// </summary>
         /// <param name="material">The material.</param>
         /// <param name="table">Its pipeline's Lit (null: nothing switched).</param>
@@ -268,8 +268,8 @@ namespace M3trik.Unitytk.Kernel
         }
 
         /// <summary>
-        /// The base colour a neutral twin shows (<see cref="SetTwinValues"/>), as a material stores colour: a mid gray, its
-        /// map set aside, so a glow added to it reads as its own colour whatever the part's (a red door glows blue, not pink).
+        /// The base color a neutral twin shows (<see cref="SetTwinValues"/>), as a material stores color: a mid gray, its
+        /// map set aside, so a glow added to it reads as its own color whatever the part's (a red door glows blue, not pink).
         /// </summary>
         public static readonly Color NeutralColor = new Color(0.5f, 0.5f, 0.5f, 1f);
 
@@ -277,11 +277,11 @@ namespace M3trik.Unitytk.Kernel
         /// Write an effect's values onto <paramref name="twin"/>, an instance of
         /// <paramref name="original"/>'s twin: its opacity, the original's times
         /// <paramref name="alpha"/>, and, when given, its <paramref name="emission"/> (linear
-        /// RGB, above 1 where brighter), each where the shader has the slot; its base colour and map
+        /// RGB, above 1 where brighter), each where the shader has the slot; its base color and map
         /// the original's, or, <paramref name="neutral"/>, <see cref="NeutralColor"/> and none. Values alone,
         /// never a keyword, pass or queue, so the instance keeps its template's variant. For
         /// a shader the table names it allocates nothing (an effect writes it every frame its
-        /// value moves); another's main colour is looked up by name.
+        /// value moves); another's main color is looked up by name.
         /// </summary>
         /// <param name="host">The render pipeline's host, or null: nothing is written.</param>
         /// <param name="neutral">Show a neutral base (<see cref="NeutralColor"/>, no map) in place of the original's.</param>
@@ -291,9 +291,9 @@ namespace M3trik.Unitytk.Kernel
 
         /// <summary>
         /// <see cref="SetTwinValues(Material, Material, IRenderPipelineHost, float, Color?, bool)"/>, its base
-        /// <paramref name="neutral"/> of the way from the original's colour to <see cref="NeutralColor"/> (0 to 1: a
+        /// <paramref name="neutral"/> of the way from the original's color to <see cref="NeutralColor"/> (0 to 1: a
         /// highlight easing in or out), its map the original's until the base is wholly neutral (a map cannot be weighed
-        /// in a twin: it goes once the colour has, where a glow at its peak covers it).
+        /// in a twin: it goes once the color has, where a glow at its peak covers it).
         /// </summary>
         /// <param name="neutral">How far its base is neutral, 0 (the original's) to 1 (<see cref="NeutralColor"/>, no map).</param>
         /// <exception cref="ArgumentNullException"><paramref name="twin"/> or <paramref name="original"/> is null.</exception>
@@ -308,7 +308,7 @@ namespace M3trik.Unitytk.Kernel
             bool slot = Opacity(twin, original, table.BaseColor, alpha, neutral);
             slot |= Opacity(twin, original, table.UnlitColor, alpha, neutral);
             Opacity(twin, original, table.MetaColor, alpha, neutral);
-            // A shader the table does not name (a feature's own): its main colour, as Unity's
+            // A shader the table does not name (a feature's own): its main color, as Unity's
             // Material.color reads it ([MainColor], else _Color).
             if (!slot) Opacity(twin, original, MainColor(original.shader), alpha, neutral);
             BaseMap(twin, original, table.BaseMap, neutral);
@@ -322,7 +322,7 @@ namespace M3trik.Unitytk.Kernel
 
         /// <summary>
         /// The uniform emission <paramref name="material"/> shows, linear RGB: its emission
-        /// colour, decoded (<see cref="MaterialColor.Decode"/>), its map not counted; black
+        /// color, decoded (<see cref="MaterialColor.Decode"/>), its map not counted; black
         /// where its emission is off or <paramref name="host"/>'s table names no slot for it.
         /// </summary>
         public static Color EmissionOf(Material material, IRenderPipelineHost host)
@@ -363,7 +363,7 @@ namespace M3trik.Unitytk.Kernel
             if (twin.GetTexture(property) != own) twin.SetTexture(property, own);
         }
 
-        // The colour property a shader marks [MainColor], else _Color, else null.
+        // The color property a shader marks [MainColor], else _Color, else null.
         static string MainColor(Shader shader)
         {
             if (shader == null) return null;

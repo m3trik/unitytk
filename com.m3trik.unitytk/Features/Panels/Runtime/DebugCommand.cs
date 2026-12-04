@@ -4,7 +4,7 @@ using UnityEngine.Events;
 namespace M3trik.Unitytk.Panels
 {
     /// <summary>
-    /// A command on the scene's <see cref="DebugPanel"/>, wired in the scene: a button labelled
+    /// A command on the scene's <see cref="DebugPanel"/>, wired in the scene: a button labeled
     /// <see cref="label"/> that runs <see cref="onRun"/>, there while this is switched on. A build
     /// or a person adds one where a component's own method is the command (a door's Open).
     /// </summary>

@@ -12,7 +12,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// <summary>
     /// <c>arrow</c> ("Arrow points at the key", the key in Asset Names; or a hint's "Bouncing arrow
     /// pointing at the key"): an arrow at each target while its step runs: at the object the row names as
-    /// where it is (its <c>where</c>: an arrow an artist modelled shown where it stands, bobbing in place; an
+    /// where it is (its <c>where</c>: an arrow an artist modeled shown where it stands, bobbing in place; an
     /// object that draws nothing the kit's arrow, its tip on it and pointing along it,
     /// <see cref="IndicatorsActions.AddIndicatorAt"/>), else one the kit places for the
     /// step (<see cref="IndicatorsActions.AddIndicator(GameObject, string, bool, bool, OpContext)"/>, styled by
@@ -26,7 +26,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// (<see cref="IndicatorsActions.RemoveIndicator"/>).
     /// </summary>
     [TaskBehavior("arrow", Of = "point",
-                      About = "An arrow points at the object while its step runs; things close together share one. Moved or recoloured in the scene, it keeps it.",
+                      About = "An arrow points at the object while its step runs; things close together share one. Moved or recolored in the scene, it keeps it.",
                       Settings = new[] { nameof(TaskSettings.size), nameof(TaskSettings.color), nameof(TaskSettings.shape), nameof(TaskSettings.arrowOutline),
                                          nameof(TaskSettings.arrowMerge), nameof(TaskSettings.cueWhen) })]
     internal sealed class ArrowBehavior : IManifestBehavior, IManifestBound, IPointsOut
@@ -65,7 +65,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             return thing == null ? own : $"{own}_{thing}";
         }
 
-        /// <summary>The arrows it made for step at the target: their size and colour are the object's settings (a person's change kept).</summary>
+        /// <summary>The arrows it made for step at the target: their size and color are the object's settings (a person's change kept).</summary>
         public IEnumerable<(string setting, UnityEngine.Object part, string property)> Bound(SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step,
                                                                                             ManifestScene scene, string target)
         {
@@ -131,7 +131,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                     made.Add(name);
                     Indicator arrow = IndicatorsActions.AddIndicator(node, name, ctx: ctx);
                     Apart(arrow, new PlannedObject(name, node.transform), ctx);
-                    // Styled first: its size is the room it is placed with. The object's colour and size: the task's, or
+                    // Styled first: its size is the room it is placed with. The object's color and size: the task's, or
                     // the object's own (set before a build, or kept from a change in the scene).
                     bool flat = settings.shape == PointShape.Flat;
                     if (arrow != null) IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase, flat);
@@ -146,7 +146,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         }
 
         // The arrow at the object a row names as where it is (its `where`), shown while step runs: the object's own mesh
-        // where it draws one (an arrow an artist modelled, bobbing where it stands), else the kit's, its tip on the object
+        // where it draws one (an arrow an artist modeled, bobbing where it stands), else the kit's, its tip on the object
         // and pointing along it, styled by the object's settings. Nothing is searched for: the object is where it is.
         static void At(Transform where, GameObject node, string target, SheetPlan.Shape.PlanAction action, SheetPlan.Shape.PlanStep step,
                        ManifestScene scene, OpContext ctx)
@@ -184,7 +184,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             else RenderEffects.RenderEffectsActions.Exempt(planned, ctx);
         }
 
-        // Whether where draws something of its own (an arrow an artist modelled); the arrow the kit shows at one that
+        // Whether where draws something of its own (an arrow an artist modeled); the arrow the kit shows at one that
         // draws nothing is no part of it.
         static bool Drawn(Transform where)
         {

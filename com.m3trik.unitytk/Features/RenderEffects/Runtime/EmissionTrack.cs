@@ -33,7 +33,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// own, those renderers wear its twin, one shared by all of them; where it equals the
     /// material's own, the shared original. A Fade or Highlight over one of them takes it
     /// into its own twin. A delivery's <c>render_effects</c> record names each material
-    /// whose emission is animated, with its colour and strength: its <c>emission</c> curve,
+    /// whose emission is animated, with its color and strength: its <c>emission</c> curve,
     /// a weight from 0 to 1, is bound to <see cref="weight"/>, and its <c>tint_r</c>,
     /// <c>tint_g</c>, <c>tint_b</c> curves to <see cref="tint"/>, one track per material.
     /// Its named <see cref="states"/> (an indicator light's off, green, red...) switch by
@@ -42,7 +42,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// <remarks>
     /// Prior art: glTF's animated <c>emissiveFactor</c> (<c>KHR_animation_pointer</c>, and
     /// <c>KHR_materials_emissive_strength</c> for a glow above 1), the open standard's
-    /// animated emission, which colour times strength times weight states; a key on the
+    /// animated emission, which color times strength times weight states; a key on the
     /// material's own emission was weighed and not adopted: the Animator writes it through
     /// a property block.
     /// </remarks>
@@ -86,12 +86,12 @@ namespace M3trik.Unitytk.RenderEffects
         float _flashFrom;
         static float Clock => Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
 
-        /// <summary>The emission shown now, linear RGB: colour times tint times strength times weight; flashing, its lit
+        /// <summary>The emission shown now, linear RGB: color times tint times strength times weight; flashing, its lit
         /// half at the flash's intensity and its second half dark.</summary>
         public Color Emission => EmissionAt(Clock - _flashFrom);
 
         /// <summary>
-        /// The emission shown <paramref name="since"/> seconds after the state was switched to: colour times tint times
+        /// The emission shown <paramref name="since"/> seconds after the state was switched to: color times tint times
         /// strength times weight; flashing (<see cref="flash"/>), times <see cref="flashIntensity"/> in the first half of each
         /// cycle and black in the second.
         /// </summary>

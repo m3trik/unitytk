@@ -12,7 +12,7 @@ take list the artist builds from; ``sheet.convert`` rewrites a sheet written
 before the format in the Interactive one; ``sheet.sync`` reads a sheet again and
 stages its plan, delivery and sounds into a Unity project, where the Manifest
 window builds from them. The editor's own operations (``unity.*``)
-are C#, catalogued in ``editor_operations.json``.
+are C#, cataloged in ``editor_operations.json``.
 ``ptk.OperationProvider`` turns these declarations into the committed
 ``operations.json`` beside this file; after changing one (or its function's
 signature or docstring), rewrite it: ``python -m pythontk ops apply

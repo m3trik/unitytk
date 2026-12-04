@@ -12,7 +12,7 @@ namespace M3trik.Unitytk.Placement
     /// <summary>
     /// A placed spot's inspector, compact: Edit in Scene (its component tool's toggle, where one is), the part it stands on,
     /// where it stands there now (what a person moves, typed or in the scene: an adjustment every build keeps; shown to a
-    /// tenth of a millimetre and a hundredth of a degree, so float noise reads as the zero it is), then one line saying
+    /// tenth of a millimeter and a hundredth of a degree, so float noise reads as the zero it is), then one line saying
     /// whether it was moved from where its build placed it, with Back to Placed. Its key and its search are the build's,
     /// folded away. The toggle works from a property window too: a component tool works on the selection, so turning it on
     /// selects the spot.
@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Placement
     [CanEditMultipleObjects]
     internal sealed class PlacedSpotEditor : Editor
     {
-        const int Millimetres = 4, Degrees = 2;  // the decimals shown: a tenth of a millimetre, a hundredth of a degree
+        const int Millimetres = 4, Degrees = 2;  // the decimals shown: a tenth of a millimeter, a hundredth of a degree
         const string BuildOpen = "unitytk.PlacedSpot.buildOpen";
 
         static readonly GUIContent EditLabel = new GUIContent("Edit in Scene",
@@ -42,7 +42,7 @@ namespace M3trik.Unitytk.Placement
 
         static GUIStyle _note;
 
-        // A quiet line's style: small, grey, italic.
+        // A quiet line's style: small, gray, italic.
         static GUIStyle Note => _note ?? (_note = new GUIStyle(EditorStyles.miniLabel) { fontStyle = FontStyle.Italic, wordWrap = true });
 
         /// <inheritdoc/>

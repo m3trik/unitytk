@@ -10,7 +10,7 @@ using M3trik.Unitytk.Testing;
 namespace M3trik.Unitytk.Lightmaps.Tests
 {
     /// <summary>
-    /// A lightmapped delivery as a DCC writes one, as a binary FBX 7.4 (centimetres, Y
+    /// A lightmapped delivery as a DCC writes one, as a binary FBX 7.4 (centimeters, Y
     /// up): a room of quads, each with a second UV set for its lightmap, the
     /// <c>data_export</c> carrier holding the lightmaps record, and the maps and the
     /// probe's panorama EMBEDDED as the Scene Exporter embeds them -- each a bare
@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
     /// <c>MACHINE_A/BODY</c> and <c>MACHINE_B/BODY</c>, the same name under different parents
     /// (each its rect of the atlas).</item>
     /// <item>The probe, <c>Room_Probe.exr</c>, a 64 x 32 panorama, captured at (100, 150, -200) in a box
-    /// from (-500, 0, -400) to (300, 400, 600), at 0.01 metres per unit.</item>
+    /// from (-500, 0, -400) to (300, 400, 600), at 0.01 meters per unit.</item>
     /// </list>
     /// </summary>
     internal static class LightmapsFbx
@@ -149,7 +149,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
 
         static void Null(Writer w, long id, string name, long parent) => Model(w, id, name, "Null", parent, null);
 
-        // A one-metre quad facing +Z, its texture UVs and its lightmap UVs (the second set), and a material of its own.
+        // A one-meter quad facing +Z, its texture UVs and its lightmap UVs (the second set), and a material of its own.
         static void Mesh(Writer w, long id, string name, long parent, Vector3 at)
         {
             Model(w, id, name, "Mesh", parent, null, at);

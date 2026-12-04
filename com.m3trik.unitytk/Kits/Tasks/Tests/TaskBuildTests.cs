@@ -277,7 +277,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
             var kept = new OpContext();
             ManifestsActions.Build(_task, kept);
-            // (A field a behavior keeps as its object's setting is kept as text: a colour to the nearest of 255 steps.)
+            // (A field a behavior keeps as its object's setting is kept as text: a color to the nearest of 255 steps.)
             bool Same(object now, object was) => now is Color a && was is Color b
                 ? Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) + Mathf.Abs(a.a - b.a) < 0.02f : Equals(now, was);
             var lost = set.Where(each => each.part == null || !Same(each.field.GetValue(each.part), each.value))
@@ -300,7 +300,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(ManifestsActions.Revert(_task, ctx: new OpContext()), Is.GreaterThan(40), "Revert All Edits takes the rest");
             Assert.That(ManifestsActions.Adjustments(_task), Is.Empty);
             Assert.That(_task.adjusted, Is.Empty);
-            ManifestsActions.Build(_task, new OpContext());  // an arrow's own size and colour were settings of its object: a build gives it the kit's again
+            ManifestsActions.Build(_task, new OpContext());  // an arrow's own size and color were settings of its object: a build gives it the kit's again
             var settled = new OpContext(dryRun: true);
             ManifestsActions.Build(_task, settled);
             Assert.That(settled.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"), Is.Empty, "the scene stands as built again");

@@ -60,7 +60,7 @@ namespace M3trik.Unitytk.Panels
         /// <summary>How far it was swung around the eyes, in degrees (right positive).</summary>
         internal float Swing { get; set; }
 
-        /// <summary>How far it was raised, in metres.</summary>
+        /// <summary>How far it was raised, in meters.</summary>
         internal float Lift { get; set; }
 
         /// <summary>Whether it is folded to its heading.</summary>
@@ -131,9 +131,9 @@ namespace M3trik.Unitytk.Panels
 
         /// <summary>
         /// Move it by a drag of <paramref name="pixels"/> since the press (right and down positive): swung
-        /// around the eyes, <paramref name="radius"/> metres off, so the point grabbed follows the pointer, and
-        /// raised or lowered, within <paramref name="maxSwing"/> degrees and <paramref name="maxLift"/> metres;
-        /// <paramref name="pixelsPerMetre"/> panel pixels to the metre (its panel settings').
+        /// around the eyes, <paramref name="radius"/> meters off, so the point grabbed follows the pointer, and
+        /// raised or lowered, within <paramref name="maxSwing"/> degrees and <paramref name="maxLift"/> meters;
+        /// <paramref name="pixelsPerMetre"/> panel pixels to the meter (its panel settings').
         /// </summary>
         internal void Drag(Vector2 pixels, float radius, float maxSwing, float maxLift, float pixelsPerMetre)
         {

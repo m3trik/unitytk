@@ -7,7 +7,7 @@ using M3trik.Unitytk.RenderEffects;
 namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
-    /// <c>turn_on</c> ("The lamp turns on"): each target glows steadily while its step runs, in the colour its settings give
+    /// <c>turn_on</c> ("The lamp turns on"): each target glows steadily while its step runs, in the color its settings give
     /// it (<see cref="TaskSettings.color"/>, the sheet's <c>color</c>: one name and one meaning in every behavior
     /// that glows). A steady glow swings never, so a highlight's pulsing settings are no setting of it.
     /// </summary>

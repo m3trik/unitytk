@@ -16,7 +16,7 @@ namespace M3trik.Unitytk.Testing
         /// <summary>
         /// The file, its carrier holding <paramref name="record"/> under the channel
         /// <paramref name="channel"/> (<c>animation</c>, <c>audio</c>), its unit
-        /// <paramref name="unitScaleFactor"/> centimetres (1: a centimetre file, 100: a metre one).
+        /// <paramref name="unitScaleFactor"/> centimeters (1: a centimeter file, 100: a meter one).
         /// </summary>
         public static string Write(string channel, string record, double unitScaleFactor = 1.0)
         {

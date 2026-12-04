@@ -31,7 +31,7 @@ A build sheet read into the plan Unity builds from: [unitytk/sheets/AGENTS.md](u
 
 What a change reaches: `python m3trik/scripts/affected_tests.py <files> --run` (root Testing).
 
-**The release receipt**: `run_tests.py --all --strict-env --post-status`, on a clean tree, runs the full suite, then the Edit Mode tests on URP and Built-in (`--all` alone starts no editor), and posts the `unity` commit status on HEAD when all passed (`UnityReceipt`); branch protection requires it before main moves, because CI has no Unity or licence.
+**The release receipt**: `run_tests.py --all --strict-env --post-status`, on a clean tree, runs the full suite, then the Edit Mode tests on URP and Built-in (`--all` alone starts no editor), and posts the `unity` commit status on HEAD when all passed (`UnityReceipt`); branch protection requires it before main moves, because CI has no Unity or license.
 
 The integration modules gate on Unity or fixtures: those skips are marked (`base_test.EnvSkip`) and counted on a `SKIPPED (env): N` line, which prints `[PARTIAL]` and withholds the badge (`--strict-env` exits 1). CI runs `--all --no-badge` without `--strict-env`, so **a green `Tests` check does not mean the env-gated contract ran**: run `--strict-env` locally with the assets staged. Editors come from Unity's CLI (`unitytk.UnityCli`); a run's owned project is its own (`TempProjects.owned`), and a run's projects leave the Hub's list with their folders; `UNITYTK_PRESERVE=1` keeps a run's project. No test launches Maya or Blender: a producer's half of the hand-off is the workspace's end-to-end suite.
 

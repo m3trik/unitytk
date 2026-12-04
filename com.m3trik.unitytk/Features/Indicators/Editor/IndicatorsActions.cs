@@ -204,8 +204,8 @@ namespace M3trik.Unitytk.Indicators
         /// One with that look gets nothing.
         /// </summary>
         /// <param name="indicator">An indicator.</param>
-        /// <param name="color">Its arrow's colour.</param>
-        /// <param name="size">Its arrow's length, in metres (at least 0.01).</param>
+        /// <param name="color">Its arrow's color.</param>
+        /// <param name="size">Its arrow's length, in meters (at least 0.01).</param>
         /// <param name="outline">Draw its dark outline just behind it; false: the arrow alone.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <param name="ease">How long its arrow takes to grow in and shrink back, in seconds (0: at once).</param>
@@ -237,8 +237,8 @@ namespace M3trik.Unitytk.Indicators
         /// </summary>
         /// <param name="target">What it points at, a scene object.</param>
         /// <param name="name">Its child's name (<see cref="ChildName"/>, or the one <see cref="AddIndicator(GameObject, string, bool, bool, OpContext)"/> gave it).</param>
-        /// <param name="color">Its arrow's colour.</param>
-        /// <param name="size">Its arrow's length, in metres (at least 0.01).</param>
+        /// <param name="color">Its arrow's color.</param>
+        /// <param name="size">Its arrow's length, in meters (at least 0.01).</param>
         /// <param name="outline">Draw its dark outline just behind it; false: the arrow alone.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <param name="ease">How long its arrow takes to grow in and shrink back, in seconds (0: at once).</param>
@@ -262,11 +262,11 @@ namespace M3trik.Unitytk.Indicators
         const string StyleAction = "give its arrow its color, size, outline, ease and shape";
 
         /// <summary>
-        /// Give <paramref name="marker"/> the colour its ring glows (<see cref="Marker.color"/>): every cue's, as an arrow's
-        /// (<see cref="SetStyle(Indicator, Color, float, OpContext)"/>). One in that colour gets nothing.
+        /// Give <paramref name="marker"/> the color its ring glows (<see cref="Marker.color"/>): every cue's, as an arrow's
+        /// (<see cref="SetStyle(Indicator, Color, float, OpContext)"/>). One in that color gets nothing.
         /// </summary>
         /// <param name="marker">A marker.</param>
-        /// <param name="color">Its ring's colour.</param>
+        /// <param name="color">Its ring's color.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="marker"/> is null.</exception>
@@ -283,10 +283,10 @@ namespace M3trik.Unitytk.Indicators
         /// <summary>
         /// <see cref="SetColor(Marker, Color, OpContext)"/> on the marker at <paramref name="target"/>
         /// (<see cref="AddMarker(GameObject, bool, bool, OpContext)"/>'s); where a dry run only planned it, the change its live
-        /// run makes on a new one (one whose colour differs from <see cref="Indicator.DefaultColor"/>), planned once.
+        /// run makes on a new one (one whose color differs from <see cref="Indicator.DefaultColor"/>), planned once.
         /// </summary>
         /// <param name="target">Where it marks, a scene object.</param>
-        /// <param name="color">Its ring's colour.</param>
+        /// <param name="color">Its ring's color.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it changed anything (or would, in a dry run); false where there is no marker, nor one planned.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
@@ -305,7 +305,7 @@ namespace M3trik.Unitytk.Indicators
         /// once; nothing in a live run.
         /// </summary>
         /// <param name="target">The planned object it marks.</param>
-        /// <param name="color">Its ring's colour.</param>
+        /// <param name="color">Its ring's color.</param>
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it planned the change now.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
@@ -315,7 +315,7 @@ namespace M3trik.Unitytk.Indicators
             return PlanColor(OpContextEdits.Key(target, typeof(Marker)), color, ctx);
         }
 
-        // A dry run's: the colour its live run gives the marker it plans under key (a change named by the marker's object, as
+        // A dry run's: the color its live run gives the marker it plans under key (a change named by the marker's object, as
         // the live run asks), where it differs from the one a new marker has.
         static bool PlanColor(string key, Color color, OpContext ctx)
         {

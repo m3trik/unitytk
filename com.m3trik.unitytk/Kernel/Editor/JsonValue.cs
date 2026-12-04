@@ -8,7 +8,7 @@ namespace M3trik.Unitytk.Kernel
 {
     /// <summary>
     /// An operation's result as a JSON tree (<see cref="M3trik.Unitytk.Core.Json.Write"/>
-    /// writes it): a Unity object by its name, a vector or colour as its numbers,
+    /// writes it): a Unity object by its name, a vector or color as its numbers,
     /// a sequence or dictionary item by item, anything else by its text -- as
     /// pythontk hands a Python result back.
     /// </summary>

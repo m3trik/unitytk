@@ -122,7 +122,7 @@ namespace M3trik.Unitytk.Kernel
         /// error draw <c>[Conditional("DEVELOPMENT_BUILD"), Conditional("UNITY_EDITOR")]</c>),
         /// and not at all in a release player, nor ever for <c>ForwardAdd</c>,
         /// <c>Deferred</c> or <c>PrepassFinal</c>. Its utility passes (<c>ShadowCaster</c>,
-        /// <c>MotionVectors</c>, <c>Meta</c>) are not here: they draw no colour.
+        /// <c>MotionVectors</c>, <c>Meta</c>) are not here: they draw no color.
         /// </summary>
         static readonly string[] BuiltInLightingModes =
         {

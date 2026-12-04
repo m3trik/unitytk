@@ -11,7 +11,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// the scene has a Lighting Data Asset of the project's, else its <see cref="LightmapSet"/>s. Registered
     /// with the runtime part whenever the editor's domain loads; a bake about to start
     /// takes every set's bindings down first (it bakes the scene as it is), and once a
-    /// bake ends -- completed or cancelled -- or a clear changes a scene's owner, every
+    /// bake ends -- completed or canceled -- or a clear changes a scene's owner, every
     /// set binds or stands down again. Around every save of a scene each bound set gives its
     /// binding back itself, through the kernel's one save hook (<see cref="Kernel.ISaveSuspended"/>), and so does every set
     /// as play mode starts (<see cref="OnPlayMode"/>).
@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// </summary>
     /// <remarks>
     /// <para>Every bake raises <c>bakeStarted</c>, then <c>bakeCompleted</c> or
-    /// <c>bakeCancelled</c> (measured, 6000.3.10f1: a cancelled bake leaves the scene's
+    /// <c>bakeCancelled</c> (measured, 6000.3.10f1: a canceled bake leaves the scene's
     /// last bake in place and raises no <c>bakeCompleted</c>). Unity documents those two
     /// as raised only while <c>LightingSettings.autoGenerate</c> is off, and from 6000.3
     /// it is always off: Auto Generate is no longer supported, and setting it reads back

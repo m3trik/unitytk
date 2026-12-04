@@ -113,7 +113,7 @@ namespace M3trik.Unitytk.Kernel.URP
         public bool SetAdditive(Material material)
         {
             if (!SetBlended(material, true)) return false;
-            // URP's Additive (BaseShaderGUI's BlendMode.Additive): its colour times its alpha added, its alpha too.
+            // URP's Additive (BaseShaderGUI's BlendMode.Additive): its color times its alpha added, its alpha too.
             SetIfPresent(material, "_Blend", 2f);
             SetIfPresent(material, "_DstBlend", (float)BlendMode.One);
             SetIfPresent(material, "_DstBlendAlpha", (float)BlendMode.One);
@@ -134,7 +134,7 @@ namespace M3trik.Unitytk.Kernel.URP
         /// <remarks>
         /// A global volume of its own (hidden, never saved, its profile made in memory: nothing an asset
         /// could lose on a reload), at the options' priority (over every project volume by default): tone
-        /// mapping off, the post exposure the scale, the table as the colour lookup, bloom and vignette off
+        /// mapping off, the post exposure the scale, the table as the color lookup, bloom and vignette off
         /// as the options say; and post-processing on for the options' cameras (every game camera by default,
         /// those there now and each one later before its frame's cameras render: a camera reads it before its
         /// own rendering starts), off again where it was off once the last display shown over the camera is put away.

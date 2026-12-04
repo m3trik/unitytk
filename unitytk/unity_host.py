@@ -4,7 +4,7 @@
 
 unitytk's runner for ``python -m pythontk ops`` and every other front end of
 ``ptk.OperationCatalog``: an operation declared with ``host="unity"`` (the C#
-``[Operation]`` methods of unitytk's kernel, catalogued in
+``[Operation]`` methods of unitytk's kernel, cataloged in
 ``editor_operations.json``) runs in a Unity editor this tooling launched, a
 new one per call from the command line, or, for a front end that lives long
 (the MCP server), the one ``ptk.SessionOperationHost`` keeps per session and
@@ -23,7 +23,7 @@ install this unitytk's package is refused, with the operation that installs it
 makes it (about four minutes, once per editor): each step is logged, and a
 cancel of the call stops Unity's CLI and the editor it started.
 
-Editors come from Unity's own CLI (``UnityCli``); a licence is the Hub's
+Editors come from Unity's own CLI (``UnityCli``); a license is the Hub's
 (signed in once there, or ``unity auth login``), never this tooling's.
 """
 
@@ -51,7 +51,7 @@ class _UnityHostInternal(UnityProject):
     GIT_URL = "https://github.com/m3trik/unitytk.git?path=/com.m3trik.unitytk#v{version}"
     #: Seconds asking the remote for a release's tag may take before it counts as unanswered.
     TAG_TIMEOUT = 20.0
-    #: Seconds a call may take, and a cancelled one has before the editor is stopped.
+    #: Seconds a call may take, and a canceled one has before the editor is stopped.
     TIMEOUT = 1800.0
     GRACE = 30.0
     #: Where :meth:`UnityHost.install` has Unity get the package.
@@ -228,7 +228,7 @@ class UnityHost(_UnityHostInternal):
         Raises:
             FileNotFoundError: No usable editor is installed.
             RuntimeError: Unity could not make the project, or one has it open.
-            ptk.OperationCancelled: The call was cancelled while it was made.
+            ptk.OperationCancelled: The call was canceled while it was made.
         """
         folder = cls._sandbox_folder()
         if folder is not None and cls.is_project(folder):

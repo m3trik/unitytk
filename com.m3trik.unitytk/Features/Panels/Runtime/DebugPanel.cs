@@ -46,7 +46,7 @@ namespace M3trik.Unitytk.Panels
                  "drawn smaller by as much (the same angle in the view), so it stands before what the user works at.")]
         public Vector3 offset = new Vector3(-0.26f, 0.16f, 0.45f);
 
-        /// <summary>How far ahead of the eyes its card is made to be read at, in metres: its own size there.</summary>
+        /// <summary>How far ahead of the eyes its card is made to be read at, in meters: its own size there.</summary>
         public const float ReadAt = 0.9f;
 
         Vector3 _ownScale;  // its size as made; nearer than ReadAt, smaller by as much
@@ -139,7 +139,7 @@ namespace M3trik.Unitytk.Panels
         /// <summary>The first switched-on debug panel in the loaded scenes; null when there is none.</summary>
         public static DebugPanel InScene() => SceneObjects.FirstEnabled<DebugPanel>();
 
-        /// <summary>Put a button labelled <paramref name="label"/> on it that runs <paramref name="run"/>; one <paramref name="owner"/> put there under that label is replaced.</summary>
+        /// <summary>Put a button labeled <paramref name="label"/> on it that runs <paramref name="run"/>; one <paramref name="owner"/> put there under that label is replaced.</summary>
         /// <param name="owner">What the command belongs to (it takes its commands away with <see cref="Remove"/>).</param>
         /// <param name="label">The button's label.</param>
         /// <param name="run">What pressing it does.</param>
@@ -162,7 +162,7 @@ namespace M3trik.Unitytk.Panels
             if (_commands.RemoveAll(c => c.owner == owner) > 0) _stale = true;
         }
 
-        /// <summary>Run the command labelled <paramref name="label"/> (what pressing its button does).</summary>
+        /// <summary>Run the command labeled <paramref name="label"/> (what pressing its button does).</summary>
         /// <param name="label">The command's label.</param>
         /// <returns>Whether there is one.</returns>
         public bool Run(string label)

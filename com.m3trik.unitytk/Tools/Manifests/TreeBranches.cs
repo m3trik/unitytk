@@ -7,8 +7,8 @@ namespace M3trik.Unitytk.Tools.Manifests
     /// <summary>
     /// A tree row's hierarchy, the Shot Manifest's design: guide lines
     /// that hang each row from its parent's expander, so every level reads as one line down from its parent,
-    /// and the expander, a thin-walled box with a plus or a minus filling its cell. Its colour is the look's
-    /// text colour (<c>color</c>, <see cref="UssClassName"/>) at <see cref="LineAlpha"/>,
+    /// and the expander, a thin-walled box with a plus or a minus filling its cell. Its color is the look's
+    /// text color (<c>color</c>, <see cref="UssClassName"/>) at <see cref="LineAlpha"/>,
     /// <see cref="BoxAlpha"/> and <see cref="SignAlpha"/>; the expander under the pointer at full strength.
     /// It lies over Unity's own foldout, which stays where it was, unseen and clickable, so a click and the
     /// arrow keys open and close a row as they always did (the window's sheet hides it and sizes the
@@ -19,25 +19,25 @@ namespace M3trik.Unitytk.Tools.Manifests
     /// the triangle's image; an image per combination of guides would need a file for each.
     /// Each row's guides are worked out from its place in the tree (<see cref="Layout"/>) as whole-pixel
     /// rects, none overlapping, and written into the row's mesh a quad each (<c>MeshGenerationContext.Allocate</c>),
-    /// so they stay crisp and a faded colour is laid once on every pixel. <c>Painter2D</c> was weighed and
+    /// so they stay crisp and a faded color is laid once on every pixel. <c>Painter2D</c> was weighed and
     /// dropped: it tessellates rects that meet edge to edge into one shape and filled half the box with a
     /// triangle, and antialiases edges that already sit on pixels.
     /// </remarks>
     internal sealed class TreeBranches : VisualElement
     {
-        /// <summary>The class it wears: the window's sheet gives it its colour.</summary>
+        /// <summary>The class it wears: the window's sheet gives it its color.</summary>
         internal const string UssClassName = "unitytk-branches";
 
         /// <summary>The width of a level's cell, pixels; the window's sheet gives Unity's indentation and foldout the same.</summary>
         internal const float Cell = 16f;
 
-        /// <summary>How much of the text colour the guide lines show.</summary>
+        /// <summary>How much of the text color the guide lines show.</summary>
         internal const float LineAlpha = 0.3f;
 
-        /// <summary>How much of the text colour the expander's walls show (the one under the pointer: all of it).</summary>
+        /// <summary>How much of the text color the expander's walls show (the one under the pointer: all of it).</summary>
         internal const float BoxAlpha = 0.55f;
 
-        /// <summary>How much of the text colour the expander's sign shows (the one under the pointer: all of it).</summary>
+        /// <summary>How much of the text color the expander's sign shows (the one under the pointer: all of it).</summary>
         internal const float SignAlpha = 0.85f;
 
         int _depth;

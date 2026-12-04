@@ -446,7 +446,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         [Test]
         public void Its_source_row_says_where_the_plan_stands_and_offers_read_again_only_where_it_helps()
         {
-            // The maintainer (2026-11-27): colour the field for a broken link or an outdated sheet, Read Again left of it only
+            // The maintainer (2026-11-27): color the field for a broken link or an outdated sheet, Read Again left of it only
             // when it shows, and a more useful line under it.
             ManifestWindow.SourceState state = _window.Source();
             Assert.That((state.level, state.reread), Is.EqualTo(("", false)), "a plan that says nothing of where it was read from: nothing to tell");

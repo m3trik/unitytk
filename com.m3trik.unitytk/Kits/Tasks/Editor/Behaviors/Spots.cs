@@ -704,10 +704,10 @@ namespace M3trik.Unitytk.Kits.Tasks
         static float Share(Vector3 eyes, Vector3 at, Vector3 offset)
             => offset.magnitude < 1e-4f ? 1f : Mathf.Clamp(Vector3.Distance(eyes, at) / offset.magnitude, 0.3f, 1f);
 
-        // The gap between a picture stood on its page and the page, in metres.
+        // The gap between a picture stood on its page and the page, in meters.
         const float PictureGap = 0.02f;
 
-        // How much higher than the placard a picture is asked for, in metres; the room its card takes past its picture (its
+        // How much higher than the placard a picture is asked for, in meters; the room its card takes past its picture (its
         // frame and caption), half each way; and half a typical picture's card, before its view is made.
         const float PictureLift = 0.12f;
         static readonly Vector2 PictureFrame = new Vector2(0.02f, 0.04f), PictureHalf = new Vector2(0.2f, 0.18f);

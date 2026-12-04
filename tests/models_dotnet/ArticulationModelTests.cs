@@ -96,7 +96,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         /// <summary>
-        /// The identity spelt as -q and as an unnormalised q: the anchorless path, as the
+        /// The identity spelled as -q and as an unnormalised q: the anchorless path, as the
         /// reference reads it, posing, reading and solving as the reference does.
         /// </summary>
         [TestCase("negated_identity")]
