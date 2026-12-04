@@ -20,6 +20,7 @@ cells names a node exactly (:meth:`DeliveryIndex.named`): its own name, the end 
 path, or a declared alias.
 """
 
+import json
 import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
@@ -124,6 +125,31 @@ class _DeliveryIndexInternal:
                 out.setdefault(name, text)
         return out
 
+    @staticmethod
+    def _refused(records: Mapping[str, str]) -> List[str]:
+        """Each record of *records* (``{channel: JSON text}``) this reads (``animation``, ``audio``,
+        ``render_effects``) that is of another version than ``SceneRecords`` declares, as a sentence with its
+        fix: the contract has its reader refuse it, so it is read as absent, and this says so."""
+        import pythontk as ptk
+
+        out: List[str] = []
+        for spec in (ptk.SceneRecords.SHOTS, ptk.SceneRecords.AUDIO, ptk.SceneRecords.VISIBILITY):
+            try:
+                record = json.loads(records.get(spec.key) or "null")
+            except ValueError:
+                continue
+            if not isinstance(record, dict) or spec.is_current(record):
+                continue
+            found = record.get("version")
+            newer = isinstance(found, (int, float)) and found > spec.version
+            stated = "states no version" if found is None else f"is version {found}"
+            out.append(
+                f"the delivery's {spec.key} record {stated} and this reads version {spec.version} "
+                "only: nothing of it is read; "
+                + ("update unitytk to read it" if newer else "export the delivery again")
+            )
+        return out
+
     @classmethod
     def _motion(
         cls, fbx, paths: List[str]
@@ -192,7 +218,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
         suffixes: The build suffixes an object name drops (:data:`SUFFIXES` if
             None): a project naming its nodes ``DOOR_MSH`` states ``["MSH"]``.
         issues: What the delivery could not be read for, each a sentence with its fix (its keys: then
-            :attr:`moved` and :attr:`jumps` state nothing); a plan read against it carries them.
+            :attr:`moved` and :attr:`jumps` state nothing; a record of another version than
+            ``SceneRecords`` declares: then nothing of it); a plan read against it carries them.
         worn: ``{path: material names}`` each node wears, where known (an FBX's materials).
         states: ``{material name: state names}`` the delivery's ``render_effects`` record gives a
             material's emission (its emissive group's states), by the name after the last ``:``.
@@ -273,7 +300,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
     def from_fbx(cls, path: Union[str, Path]) -> "DeliveryIndex":
         """Read *path*'s nodes, takes, what each take moves (its keys) and
         (where its ``animation`` record, of the version ``SceneRecords.SHOTS``
-        declares, has them) the takes' descriptions and steps."""
+        declares, has them) the takes' descriptions and steps; a record of
+        another version is read as absent and said in :attr:`issues`."""
         import pythontk as ptk
 
         fbx = ptk.FbxFile.load(
@@ -310,7 +338,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         heard: Dict[str, List[str]] = {}  # {step: the audio its build keyed into its takes}
         record = ptk.SceneRecords.SHOTS.decode(records.get("animation"))
         # Only the declared version's shots are the file's takes (an older record's are not: the
-        # contract has its reader refuse it); one this cannot read states nothing.
+        # contract has its reader refuse it, said by _refused); one this cannot read states nothing.
         if (
             isinstance(record, dict)
             and record.get("version") == ptk.SceneRecords.SHOTS.version
@@ -344,6 +372,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
                             if entry.get("kind") == "audio":
                                 heard.setdefault(legal, []).append(entry["name"])
         moved, jumps, issues = cls._motion(fbx, paths)
+        issues = cls._refused(records) + issues
         return cls(
             paths,
             fbx.take_names(),
@@ -494,6 +523,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
             issues=self.issues,
             worn=self.worn,
             states=self.states,
+            voiced=self.voiced,
         )
         args.update(changed)
         return type(self)(**args)

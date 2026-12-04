@@ -96,10 +96,12 @@ def write_delivery(
     version=3,
     keys=None,
     carrier="data_export",
+    records=None,
 ):
     """An FBX holding *nodes* (``|`` paths), one take per name of *takes*, and a
     carrier (the node named *carrier*: ``data_export`` among *nodes* is renamed to it) whose
-    ``animation`` record (of *version*) lists *shots* (``[{clip, description}]``); *keys*
+    ``animation`` record (of *version*) lists *shots* (``[{clip, description}]``) beside
+    *records* (``{channel: JSON text}``); *keys*
     ``{take: {path: [value, ...]}}`` keys each path's X translation in that take, one value
     per frame."""
     ids = {p: 1000 + i for i, (p, _) in enumerate(nodes)}
@@ -113,7 +115,10 @@ def write_delivery(
         )
         if is_carrier:
             record = json.dumps({"version": version, "shots": shots or []})
-            model.add("Properties70").p("animation", "KString", "", "U", record)
+            props = model.add("Properties70")
+            props.p("animation", "KString", "", "U", record)
+            for channel, text in (records or {}).items():
+                props.p(channel, "KString", "", "U", text)
         parent = ids.get(node.rsplit("|", 1)[0], 0) if "|" in node else 0
         links.add("C", "OO", FbxWriter.i64(ids[node]), FbxWriter.i64(parent))
     uid = iter(range(9000, 99999))
@@ -1180,6 +1185,43 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         self.assertEqual(list(index.takes), TAKES, "the takes are the file's own")
         self.assertEqual(index.descriptions, {})
 
+    def test_a_delivered_record_of_another_version_is_refused_and_said(self):
+        """An older exporter's delivery planned as one with no steps, descriptions, keyed behaviors, voiced steps or
+        states, said nowhere, and the plan's issues blamed the sheet ("no step plays the take ..."). Each record
+        is read in the version ``SceneRecords`` declares alone; another is refused and said, with its fix.
+        Added: 2026-12-04"""
+        spec = ptk.SceneRecords
+        fbx = write_delivery(
+            os.path.join(self.create_temp_dir(), "d.fbx"),
+            shots=[{"clip": "A02", "description": "The door opens"}],
+            version=spec.SHOTS.version - 1,
+            records={
+                "audio": json.dumps({"version": spec.AUDIO.version - 1, "cues": [], "media": {}}),
+                "render_effects": json.dumps({"version": spec.VISIBILITY.version + 1, "materials": []}),
+            },
+        )
+        index = DeliveryIndex.from_fbx(fbx)
+        self.assertEqual((index.descriptions, index.voiced, index.states), ({}, {}, {}), "still read as absent")
+        self.assertEqual(
+            list(index.issues),
+            [
+                f"d.fbx: the delivery's animation record is version {spec.SHOTS.version - 1} and this reads "
+                f"version {spec.SHOTS.version} only: nothing of it is read; export the delivery again",
+                f"d.fbx: the delivery's audio record is version {spec.AUDIO.version - 1} and this reads "
+                f"version {spec.AUDIO.version} only: nothing of it is read; export the delivery again",
+                f"d.fbx: the delivery's render_effects record is version {spec.VISIBILITY.version + 1} and this "
+                f"reads version {spec.VISIBILITY.version} only: nothing of it is read; update unitytk to read it",
+            ],
+        )
+        current = write_delivery(
+            os.path.join(self.create_temp_dir(), "c.fbx"),
+            records={
+                "audio": json.dumps({"version": spec.AUDIO.version, "cues": [], "media": {}}),
+                "render_effects": json.dumps({"version": spec.VISIBILITY.version, "materials": []}),
+            },
+        )
+        self.assertEqual(DeliveryIndex.from_fbx(current).issues, (), "the declared versions say nothing")
+
     def test_a_carrier_named_as_an_import_or_a_module_names_it_is_no_node_and_its_record_is_read(
         self,
     ):
@@ -1854,6 +1896,24 @@ class DeliveredVoiceTestCase(UnityTkTestCase):
         self.assertEqual(voice.fields.get("delivered"), ["b12_selectthesolenoid"])
         self.assertNotIn("delivered", next(a for a in plan_steps[0].actions if a.behavior == "advance").fields)
         self.assertNotIn("delivered", plan_steps[1].actions[0].fields, "a step that delivered none carries none")
+
+    def test_another_grouping_and_a_subset_keep_what_each_step_delivered(self):
+        """``with_suffixes`` and ``subset`` rebuilt the index without its ``voiced``. Added: 2026-12-04"""
+        index = DeliveryIndex([p for p, _ in NODES], [], "d.fbx", voiced={"A01": ["a01_open"]})
+        for other in (index.with_suffixes(["GRP", "GEO"]), index.subset(["CABINET", "CABINET|DOOR_GRP"])):
+            self.assertEqual(other.voiced, {"A01": ("a01_open",)})
+
+    def test_a_plan_read_by_its_own_build_suffixes_carries_what_a_step_delivered(self):
+        """A reading naming build suffixes (a project's settings) regroups the delivery, which dropped its
+        ``voiced``: no voice row carried ``delivered``, and Unity played the narration twice. Added: 2026-12-04"""
+        sheet = os.path.join(self.create_temp_dir(), "cells.csv")
+        with open(sheet, "w", encoding="utf-8", newline="") as fh:
+            fh.write("Step,Step Name,Voice,Action,Target,Settings\nA01,Open,Open it.,,,\n,,,highlight,DOOR_GRP,\n")
+        index = DeliveryIndex([p for p, _ in NODES], [], "d.fbx", voiced={"A01": ["a01_open"]})
+        reading = ReadingSpec.load("interactive").with_names({"suffixes": ["GRP", "GEO"]})
+        plan = SheetPlan.from_sheet(sheet, index, mapping="interactive", reading=reading)
+        voice = next(a for a in plan.steps[0].actions if a.behavior == "voice")
+        self.assertEqual(voice.fields.get("delivered"), ["a01_open"])
 
 
 if __name__ == "__main__":

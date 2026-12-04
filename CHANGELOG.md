@@ -1,6 +1,12 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Fixed: a plan read with a project's own build suffixes keeps the delivery's copy of each step's narration (`unitytk/sheets/delivery_index.py` `DeliveryIndex._copy`).** `with_suffixes` and `subset` rebuilt the index without `voiced`, so a plan whose reading names build suffixes never marked a voice row's `delivered` cues, and Unity played that narration twice.
+  - Tests: `test_sheet_plan.py` `test_another_grouping_and_a_subset_keep_what_each_step_delivered` and `test_a_plan_read_by_its_own_build_suffixes_carries_what_a_step_delivered` failed on the old code (`{} != {'A01': ('a01_open',)}`); the file passes (88).
+
+- **2026-12-04 -- Fixed: a delivered record of another version is said, where it was skipped in silence (`unitytk/sheets/delivery_index.py` `from_fbx`).** A delivery whose `animation`, `audio` or `render_effects` record is not the version this reads planned as one with no steps, and the plan's issues blamed the sheet; the index's issues now name the record, both versions and the fix (export the delivery again, or update unitytk for a newer one).
+  - Tests: `test_sheet_plan.py` `test_a_delivered_record_of_another_version_is_refused_and_said` failed on the old code (no issue line).
+
 - **2026-12-04 -- 0.13.1: the trimmed front page and guides, and American spelling, on PyPI and in the Unity package (`unitytk/__init__.py`, `com.m3trik.unitytk/package.json`).** The README is the PyPI page and the package's About text changed ("recolored"), so both ship with a version; no behavior changed.
 
 - **2026-12-04 -- Fixed: a test project Unity's CLI could not make says what Unity answered (`tests/base_test.py` `UnityEnv.create_project`).** The project-creation skip says the test log holds the CLI's answer, but a run sets up no logging and the answer was an INFO line, so it was dropped: a receipt run's creation failed (the CLI exited 6) and said nothing more. The answer, or a folder the CLI left empty, is now a warning, which a run prints.
