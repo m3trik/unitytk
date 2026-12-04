@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Docs: the Manifest and Tasks guides link pythontk's pages absolutely (`docs/manifest.md`, `docs/tasks.md`).** A relative link up out of the repo reaches nothing on GitHub or in the package; one sentence on what a tick in the Manifest's list does reads whole.
+  - Tests: `check_docs.py --workspace .` passes.
+
 - **2026-12-04 -- Changed: "recolored" and "recoloring" in American spelling (`Kits/Tasks/Editor/Behaviors/ArrowBehavior.cs`, `Features/RenderEffects/Editor/RenderEffectsActions.cs`).** The arrow block's description in the Manifest says "Moved or recolored in the scene", and a comment says "recoloring": the workspace's spelling check now knows both British forms.
   - Tests: `check_english_only.py` passes.
 

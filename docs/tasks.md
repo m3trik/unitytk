@@ -7,7 +7,7 @@ A task is one kind of scene a [build sheet builds](manifest.md): its rows read a
 
 ## The words it reads
 
-A sheet in the format (pythontk's [build sheets](../../pythontk/docs/build_sheets.md): a step's own row, then a row per action) says each action with a word and its cells. The reader hands each row on as written: its word, its Settings by the sheet's names, its names bound to their nodes, and its chip. Each word is a block of the kit, registered under the word's own name, which builds the row from its parts (in brackets):
+A sheet in the format (pythontk's [build sheets](https://github.com/m3trik/pythontk/blob/main/docs/build_sheets.md): a step's own row, then a row per action) says each action with a word and its cells. The reader hands each row on as written: its word, its Settings by the sheet's names, its names bound to their nodes, and its chip. Each word is a block of the kit, registered under the word's own name, which builds the row from its parts (in brackets):
 
 | Group | Words |
 |:---|:---|
