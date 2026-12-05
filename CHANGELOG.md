@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-05 -- Tests: a version 1 articulation record is refused with the cure its message names (`tests/test_articulated_rig_runtime.py` `test_16`).** The refusal has said "export the delivery again" since the records version 4 change; the live half still looked for "re-export", and only the receipt runs it.
+  - Tests: `test_articulated_rig_runtime` 28 passed with both assets staged, 0 env skips.
+
 - **2026-12-05 -- 0.14.0: lightmaps and shadows records read at version 4, in meters; each delivered record accepted once, a GLB's read as an FBX's (`unitytk/__init__.py`, `com.m3trik.unitytk/package.json`).** A minor: a record of version 3 is now named as another version's, and the readers need pythontk 0.29.0 (`SceneRecords.accepted`, `MeshConvert.glb_record`).
 
 - **2026-12-05 -- Fixed: with Convert Units off, an FBX header the import cannot read for its unit is a warning (`Kernel/Editor/FbxRecords.cs` `TryFileUnit`, new; `Kernel/Editor/Imports.cs` `Frame`).** The frame read the centimeter in silence where the header could not be read, so every record would land as a centimeter file's; the import log now says so, naming the cure (turn Convert Units on, or export the file again). The binary header's unit is held at a meter, an inch and a centimeter, and the ShadowPlane model's lift and ramp to pythontk's `ShadowRecord`.
