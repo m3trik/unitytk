@@ -23,28 +23,23 @@ using System.Globalization;
 public static partial class LightmapRecord
 {
     /// <summary>The `lightmaps` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>The `lightmaps` record's declared shape (LightmapRecord).</summary>
     public static class Shape
     {
         /// <summary>
-        /// The `lightmaps` record: each baked object's lightmap, the reflection probe the bake
-        /// captured and the lights it was baked from.
+        /// The `lightmaps` record: each baked object's lightmap and the reflection probe the
+        /// bake captured.
         /// </summary>
         public sealed class Payload
         {
             /// <summary>
             /// The record's schema version (SceneRecords.LIGHTMAPS.version); a reader reads the
-            /// version it knows and refuses any other.
+            /// version it knows and refuses any other -- a version 3 record (lengths in a unit
+            /// of its own, a light list) is exported again.
             /// </summary>
             public int? version;
-            /// <summary>
-            /// Metres per unit of every length in the record -- the probe's position and box,
-            /// each baked light's position, size and radius; present exactly when the record
-            /// holds a length.
-            /// </summary>
-            public double? unit_scale;
             /// <summary>
             /// Each baked object, one entry per node; never empty, as a scene with nothing
             /// baked carries no record.
@@ -61,11 +56,10 @@ public static partial class LightmapRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Payload", "version", "objects");
-                Wire.NotNull(o, "Payload", "version", "unit_scale", "objects", "probe");
+                Wire.NotNull(o, "Payload", "version", "objects", "probe");
                 return new Payload
                 {
                     version = Wire.Int(o, "version"),
-                    unit_scale = Wire.Num(o, "unit_scale"),
                     objects = Wire.Objs(o, "objects", Entry.Read),
                     probe = Wire.Obj(o, "probe", Probe.Read),
                 };
@@ -124,15 +118,12 @@ public static partial class LightmapRecord
             /// +Y) the deliverable carries under that name.
             /// </summary>
             public string map;
-            /// <summary>
-            /// Where it was captured, in the file's world axes (right-handed, +Y up); times
-            /// unit_scale, metres.
-            /// </summary>
+            /// <summary>Where it was captured, world, in meters.</summary>
             public double[] position;
             /// <summary>
-            /// {min, max}: the box its reflections are projected onto, in the same space, a
-            /// face open to the outside pushed far away; null for an open scene, whose probe is
-            /// read as distant.
+            /// {min, max}: the box its reflections are projected onto, world, a face open to
+            /// the outside pushed far away; null for an open scene, whose probe is read as
+            /// distant.
             /// </summary>
             public Box box;
 
@@ -154,9 +145,9 @@ public static partial class LightmapRecord
         /// <summary>An axis-aligned box, by its least and greatest corners.</summary>
         public sealed class Box
         {
-            /// <summary>The least corner (x, y, z), in the space and unit of the probe holding the box.</summary>
+            /// <summary>The least corner (x, y, z), world, in meters.</summary>
             public double[] min;
-            /// <summary>The greatest corner (x, y, z), in the same space and unit.</summary>
+            /// <summary>The greatest corner (x, y, z), world, in meters.</summary>
             public double[] max;
 
             /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>

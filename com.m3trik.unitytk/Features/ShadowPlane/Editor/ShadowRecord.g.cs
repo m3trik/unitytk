@@ -23,25 +23,23 @@ using System.Globalization;
 public static partial class ShadowRecord
 {
     /// <summary>The `shadows` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>The `shadows` record's declared shape (ShadowRecord).</summary>
     public static class Shape
     {
         /// <summary>
-        /// The `shadows` record's payload: the export's shadow planes, and the unit their
-        /// lengths are in.
+        /// The `shadows` record's payload: the export's shadow planes, every length in meters,
+        /// +Y up (the frame).
         /// </summary>
         public sealed class Payload
         {
             /// <summary>
             /// The record's schema version (SceneRecords.SHADOWS.version); a reader reads the
-            /// version it knows and refuses any other -- a version 2 record (a plane's 'type',
-            /// its silhouette's image on the plane, no fade terms) is re-exported.
+            /// version it knows and refuses any other -- a version 3 record (lengths in a unit
+            /// of its own, a ramp counted in it) is exported again.
             /// </summary>
             public int? version;
-            /// <summary>Metres per unit of every length in the record (0.01 for centimetres).</summary>
-            public double? unit_scale;
             /// <summary>The export's shadow planes, one entry each.</summary>
             public List<Plane> planes;
 
@@ -49,12 +47,11 @@ public static partial class ShadowRecord
             public static Payload Read(object value)
             {
                 if (!(value is IDictionary<string, object> o)) return null;
-                Wire.Require(o, "Payload", "version", "unit_scale", "planes");
-                Wire.NotNull(o, "Payload", "version", "unit_scale", "planes");
+                Wire.Require(o, "Payload", "version", "planes");
+                Wire.NotNull(o, "Payload", "version", "planes");
                 return new Payload
                 {
                     version = Wire.Int(o, "version"),
-                    unit_scale = Wire.Num(o, "unit_scale"),
                     planes = Wire.Objs(o, "planes", Plane.Read),
                 };
             }
@@ -78,7 +75,7 @@ public static partial class ShadowRecord
             /// </summary>
             public string source;
             /// <summary>
-            /// The name of the node the shadow is anchored to, at the footprint's centre on the
+            /// The name of the node the shadow is anchored to, at the footprint's center on the
             /// target's underside, or an empty string when it has none.
             /// </summary>
             public string contact;
@@ -90,8 +87,8 @@ public static partial class ShadowRecord
             /// </summary>
             public string source_type;
             /// <summary>
-            /// A positional source's diameter, in the record's unit, which softens the shadow's
-            /// edge (0 for a sharp edge, and for a directional source).
+            /// A positional source's diameter, in meters, which softens the shadow's edge (0
+            /// for a sharp edge, and for a directional source).
             /// </summary>
             public double? source_size;
             /// <summary>
@@ -104,14 +101,11 @@ public static partial class ShadowRecord
             /// (both must resolve); false plays the imported animation.
             /// </summary>
             public bool? follow_source;
-            /// <summary>The ground plane's height along the up axis, in the record's unit.</summary>
+            /// <summary>The ground plane's height along the up axis, in meters.</summary>
             public double? ground;
-            /// <summary>
-            /// The target's footprint radius (half its footprint's diagonal), in the record's
-            /// unit.
-            /// </summary>
+            /// <summary>The target's footprint radius (half its footprint's diagonal), in meters.</summary>
             public double? radius;
-            /// <summary>The target's height above its contact, in the record's unit.</summary>
+            /// <summary>The target's height above its contact, in meters.</summary>
             public double? height;
             /// <summary>
             /// The cap on the shadow's length past the target, in target heights (6 is the
@@ -131,16 +125,12 @@ public static partial class ShadowRecord
             /// exponent on the stretch.
             /// </summary>
             public double? falloff_power;
-            /// <summary>
-            /// The target's rise above the ground at which its shadow has faded out, in the
-            /// record's unit.
-            /// </summary>
+            /// <summary>The target's rise above the ground at which its shadow has faded out, in meters.</summary>
             public double? fade_height;
             /// <summary>
-            /// The source's height over the contact at which the shadow is all in, in the
-            /// record's unit: the fade ramps in from none with the source at the contact's
-            /// height -- the ramp the plane's producer previews (one unit of its rig: 0.01 in a
-            /// metre record of a centimetre rig); over 0.
+            /// The source's height over the contact at which the shadow is all in, in meters:
+            /// the fade ramps in from none with the source at the contact's height (0.01, one
+            /// centimeter, as every rig writes it); over 0.
             /// </summary>
             public double? source_ramp;
             /// <summary>The height-field map the plane's shadow is marched from.</summary>
@@ -188,12 +178,12 @@ public static partial class ShadowRecord
             public int? spans;
             /// <summary>
             /// The footprint the map covers, [a0, a1, b0, b1] along frame_a and frame_b from
-            /// the contact node, in the record's unit.
+            /// the contact node, in meters.
             /// </summary>
             public double[] bounds;
             /// <summary>
-            /// The height above the ground a 16-bit channel value of 65535 stands for, in the
-            /// record's unit.
+            /// The height above the ground a 16-bit channel value of 65535 stands for, in
+            /// meters.
             /// </summary>
             public double? height_scale;
             /// <summary>

@@ -124,6 +124,36 @@ class _DeliveryIndexInternal:
                 out.setdefault(name, text)
         return out
 
+    @staticmethod
+    def _specs() -> Tuple[Any, ...]:
+        """The records a plan reads off a delivery, as ``SceneRecords`` declares them: the takes' shots
+        (``animation``), their sounds (``audio``) and the lights' states (``render_effects``)."""
+        import pythontk as ptk
+
+        return (ptk.SceneRecords.SHOTS, ptk.SceneRecords.AUDIO, ptk.SceneRecords.VISIBILITY)
+
+    @classmethod
+    def _accepted(cls, records: Mapping[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+        """``({channel: record}, refusals)``: each record of *records* (``{channel: JSON text}``) this reads
+        (:meth:`_specs`) that a reader reads, and a sentence with its fix for each one it refuses (not JSON, or of
+        another version than ``SceneRecords`` declares): pythontk's ``SceneRecords.accepted``, the one decision
+        and sentence of every reader, made once per record (:meth:`_read` reads what it accepts). The contract
+        has its reader refuse such a record, so it is read as absent, and this says so (Unity's reader:
+        ``UnitytkRecords.Read``). It is held to the shape its version declares, as Unity's generated reader holds
+        it (a required field missing refuses the whole record there), so no step is planned from a record no
+        import builds."""
+        import pythontk as ptk
+
+        read: Dict[str, Any] = {}
+        refused: List[str] = []
+        for spec in cls._specs():
+            record, refusal = ptk.SceneRecords.accepted(spec, records.get(spec.key), reader="unitytk")
+            if refusal:
+                refused.append(refusal)
+            elif record is not None:
+                read[spec.key] = record
+        return read, refused
+
     @classmethod
     def _motion(
         cls, fbx, paths: List[str]
@@ -192,7 +222,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
         suffixes: The build suffixes an object name drops (:data:`SUFFIXES` if
             None): a project naming its nodes ``DOOR_MSH`` states ``["MSH"]``.
         issues: What the delivery could not be read for, each a sentence with its fix (its keys: then
-            :attr:`moved` and :attr:`jumps` state nothing); a plan read against it carries them.
+            :attr:`moved` and :attr:`jumps` state nothing; a record of another version than
+            ``SceneRecords`` declares: then nothing of it); a plan read against it carries them.
         worn: ``{path: material names}`` each node wears, where known (an FBX's materials).
         states: ``{material name: state names}`` the delivery's ``render_effects`` record gives a
             material's emission (its emissive group's states), by the name after the last ``:``.
@@ -273,7 +304,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
     def from_fbx(cls, path: Union[str, Path]) -> "DeliveryIndex":
         """Read *path*'s nodes, takes, what each take moves (its keys) and
         (where its ``animation`` record, of the version ``SceneRecords.SHOTS``
-        declares, has them) the takes' descriptions and steps."""
+        declares, has them) the takes' descriptions and steps; a record of
+        another version is read as absent and said in :attr:`issues`."""
         import pythontk as ptk
 
         fbx = ptk.FbxFile.load(
@@ -303,75 +335,74 @@ class DeliveryIndex(_DeliveryIndexInternal):
         for kind, child, parent, _prop in fbx.connections():
             if kind == "OO" and child in materials and parent in by_id:
                 worn.setdefault(by_id[parent], []).append(materials[child])
-        records = cls._records(fbx)
-        descriptions: Dict[str, str] = {}
-        steps: Dict[str, str] = {}
-        keyed: Dict[str, List[Tuple[str, str]]] = {}
-        heard: Dict[str, List[str]] = {}  # {step: the audio its build keyed into its takes}
-        record = ptk.SceneRecords.SHOTS.decode(records.get("animation"))
-        # Only the declared version's shots are the file's takes (an older record's are not: the
-        # contract has its reader refuse it); one this cannot read states nothing.
-        if (
-            isinstance(record, dict)
-            and record.get("version") == ptk.SceneRecords.SHOTS.version
-        ):
-            for shot in record.get("shots") or []:
-                if not isinstance(shot, dict) or not shot.get("clip"):
-                    continue
-                if shot.get("description"):
-                    descriptions[shot["clip"]] = shot["description"]
-                metadata = (
-                    shot.get("metadata")
-                    if isinstance(shot.get("metadata"), dict)
-                    else {}
-                )
-                step = metadata.get("step")
-                if isinstance(step, str) and step:
-                    legal = ptk.StrUtils.to_legal_name(step)
-                    steps[shot["clip"]] = legal
-                    # What the delivery's own build keyed into the step's takes, object by object
-                    # (each behaviors entry's mode): a plan of the same sheet leaves those to it.
-                    for entry in metadata.get("behaviors") or []:
-                        if (
-                            isinstance(entry, dict)
-                            and entry.get("mode") == "key"
-                            and entry.get("name")
-                            and entry.get("behavior")
-                        ):
-                            keyed.setdefault(legal, []).append(
-                                (entry["name"], entry["behavior"])
-                            )
-                            if entry.get("kind") == "audio":
-                                heard.setdefault(legal, []).append(entry["name"])
+        read, refused = cls._accepted(cls._records(fbx))
         moved, jumps, issues = cls._motion(fbx, paths)
         return cls(
             paths,
             fbx.take_names(),
             Path(path).name,
-            descriptions,
-            kinds,
-            steps,
-            moved,
+            kinds=kinds,
+            moved=moved,
             jumps=jumps,
-            keyed=keyed,
-            issues=[f"{Path(path).name}: {i}" for i in issues],
+            issues=[f"{Path(path).name}: {i}" for i in refused + issues],
             worn=worn,
-            states=cls._states(records.get("render_effects")),
-            voiced=cls._voiced(records.get("audio"), steps, heard),
+            **cls._read(read),
         )
 
-    @staticmethod
-    def _voiced(text: Optional[str], steps: Mapping[str, str], heard: Mapping[str, List[str]]) -> Dict[str, List[str]]:
-        """``{step: sound names}``: the cues of the ``audio`` record *text* (of its declared version) in a step's takes whose
-        sound is audio the step's build keyed (*heard*), names compared ignoring case and punctuation (a host may normalize a
-        track's name); each by the sound's name without its extension, as an engine names the clip it imports."""
+    @classmethod
+    def _read(cls, read: Mapping[str, Any]) -> Dict[str, Any]:
+        """What a delivery's records give a plan, as :meth:`__init__` takes it (``descriptions``, ``steps``,
+        ``keyed``, ``states``, ``voiced``): *read* is ``{channel: record}``, each record a reader has accepted
+        already (:meth:`_accepted`, ``MeshConvert.glb_record``) -- one decision per record, never made again
+        here; a record it lacks states nothing."""
         import pythontk as ptk
+
+        descriptions: Dict[str, str] = {}
+        steps: Dict[str, str] = {}
+        keyed: Dict[str, List[Tuple[str, str]]] = {}
+        heard: Dict[str, List[str]] = {}  # {step: the audio its build keyed into its takes}
+        shots = read.get(ptk.SceneRecords.SHOTS.key)
+        for shot in (shots.get("shots") if isinstance(shots, dict) else None) or []:
+            if not isinstance(shot, dict) or not shot.get("clip"):
+                continue
+            if shot.get("description"):
+                descriptions[shot["clip"]] = shot["description"]
+            metadata = shot.get("metadata") if isinstance(shot.get("metadata"), dict) else {}
+            step = metadata.get("step")
+            if isinstance(step, str) and step:
+                legal = ptk.StrUtils.to_legal_name(step)
+                steps[shot["clip"]] = legal
+                # What the delivery's own build keyed into the step's takes, object by object
+                # (each behaviors entry's mode): a plan of the same sheet leaves those to it.
+                for entry in metadata.get("behaviors") or []:
+                    if (
+                        isinstance(entry, dict)
+                        and entry.get("mode") == "key"
+                        and entry.get("name")
+                        and entry.get("behavior")
+                    ):
+                        keyed.setdefault(legal, []).append((entry["name"], entry["behavior"]))
+                        if entry.get("kind") == "audio":
+                            heard.setdefault(legal, []).append(entry["name"])
+        return {
+            "descriptions": descriptions,
+            "steps": steps,
+            "keyed": keyed,
+            "states": cls._states(read.get(ptk.SceneRecords.VISIBILITY.key)),
+            "voiced": cls._voiced(read.get(ptk.SceneRecords.AUDIO.key), steps, heard),
+        }
+
+    @staticmethod
+    def _voiced(record: Any, steps: Mapping[str, str], heard: Mapping[str, List[str]]) -> Dict[str, List[str]]:
+        """``{step: sound names}``: the cues of the ``audio`` record *record* (as a reader accepted it; ``None``:
+        none) in a step's takes whose sound is audio the step's build keyed (*heard*), names compared ignoring
+        case and punctuation (a host may normalize a track's name); each by the sound's name without its
+        extension, as an engine names the clip it imports."""
 
         def plain(name: str) -> str:
             return re.sub(r"[^0-9a-z]", "", str(name).lower())
 
-        record = ptk.SceneRecords.AUDIO.decode(text) if text else None
-        if not isinstance(record, dict) or record.get("version") != ptk.SceneRecords.AUDIO.version:
+        if not isinstance(record, dict):
             return {}
         by_take = {str(take).lower(): step for take, step in steps.items()}
         keyed = {step: {plain(n) for n in names} for step, names in heard.items()}
@@ -386,13 +417,10 @@ class DeliveryIndex(_DeliveryIndexInternal):
         return out
 
     @staticmethod
-    def _states(text: Optional[str]) -> Dict[str, Tuple[str, ...]]:
-        """``{material: state names}`` the ``render_effects`` record *text* gives each material's emission, of the
-        version ``SceneRecords.VISIBILITY`` declares (one this cannot read states none)."""
-        import pythontk as ptk
-
-        record = ptk.SceneRecords.VISIBILITY.decode(text)
-        if not isinstance(record, dict) or record.get("version") != ptk.SceneRecords.VISIBILITY.version:
+    def _states(record: Any) -> Dict[str, Tuple[str, ...]]:
+        """``{material: state names}`` the ``render_effects`` record *record* (as a reader accepted it; ``None``:
+        none) gives each material's emission."""
+        if not isinstance(record, dict):
             return {}
         out: Dict[str, Tuple[str, ...]] = {}
         for entry in record.get("materials") or []:
@@ -406,10 +434,20 @@ class DeliveryIndex(_DeliveryIndexInternal):
     @classmethod
     def from_glb(cls, path: Union[str, Path]) -> "DeliveryIndex":
         """Read a GLB's nodes (by path, from its top level down) and its animations as the takes, through
-        pythontk's ``GlbReader``; a node holding a mesh is a ``Mesh``, a camera a ``Camera``."""
+        pythontk's ``GlbReader``; a node holding a mesh is a ``Mesh``, a camera a ``Camera``. Its records give
+        what an FBX's do (:meth:`_read`), each read -- and accepted, once -- where the GLB holds it
+        (``MeshConvert.glb_record``: the root's ``extras``, else the converted carrier's); a record a reader
+        refuses is read as absent and said in :attr:`issues`."""
         import pythontk as ptk
 
         reader = ptk.GlbReader.load(str(path))
+        name = Path(path).name
+        refused: List[str] = []
+        read: Dict[str, Any] = {}
+        for spec in cls._specs():
+            record = ptk.MeshConvert.glb_record(reader.gltf, spec, say=refused.append, reader="unitytk")
+            if record is not None:
+                read[spec.key] = record
         nodes = reader.gltf.get("nodes") or []
         names = [n.get("name") or str(i) for i, n in enumerate(nodes)]
         paths, kinds = [], {}
@@ -422,7 +460,14 @@ class DeliveryIndex(_DeliveryIndexInternal):
             kinds[paths[-1]] = (
                 "Mesh" if "mesh" in node else "Camera" if "camera" in node else "Null"
             )
-        return cls(paths, reader.animations(), Path(path).name, kinds=kinds)
+        return cls(
+            paths,
+            reader.animations(),
+            name,
+            kinds=kinds,
+            issues=[f"{name}: {i}" for i in refused],
+            **cls._read(read),
+        )
 
     @classmethod
     def from_file(cls, path: Union[str, Path]) -> "DeliveryIndex":
@@ -494,6 +539,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
             issues=self.issues,
             worn=self.worn,
             states=self.states,
+            voiced=self.voiced,
         )
         args.update(changed)
         return type(self)(**args)

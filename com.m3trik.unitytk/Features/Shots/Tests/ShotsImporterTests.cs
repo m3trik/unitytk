@@ -169,7 +169,7 @@ namespace M3trik.Unitytk.Shots.Tests
         public void A_version_1_record_is_refused_with_its_fix_and_leaves_no_shots()
         {
             Import(Record);
-            LogAssert.Expect(LogType.Warning, new Regex("animation record v1; unitytk reads v3 only.*re-export"));
+            LogAssert.Expect(LogType.Warning, new Regex("animation record v1; unitytk reads v3 only.*export the delivery again"));
             Import("{\"version\": 1, \"fps\": 30.0, \"shots\": [{\"clip\": \"Intro\", \"start\": 0, \"end\": 60}]}");
             Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponent<ShotList>() == null,
                         "a refused record leaves the model no stale shots");

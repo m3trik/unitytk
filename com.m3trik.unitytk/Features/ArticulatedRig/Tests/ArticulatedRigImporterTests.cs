@@ -247,7 +247,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             Assert.That(_root.GetComponentsInChildren<ArticulatedRig>(true), Is.Empty);
             Assert.That(_root.GetComponentsInChildren<ArticulatedJoint>(true), Is.Empty);
             Assert.That(records.Refusals, Has.Count.EqualTo(1));
-            Assert.That(records.Refusals[0], Does.Contain("articulation record v1").And.Contain(Asset).And.Contain("re-export"));
+            Assert.That(records.Refusals[0], Does.Contain("articulation record v1").And.Contain(Asset).And.Contain("export the delivery again"));
         }
 
         [Test]

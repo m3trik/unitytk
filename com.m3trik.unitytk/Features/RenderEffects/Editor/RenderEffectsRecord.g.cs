@@ -76,9 +76,9 @@ public static partial class RenderEffectsRecord
             /// 0..1) and 'highlight' (an added glow, 0..1).
             /// </summary>
             public List<string> channels;
-            /// <summary>The highlight's colour at 1.0, linear RGB; absent for the default (white).</summary>
+            /// <summary>The highlight's color at 1.0, linear RGB; absent for the default (white).</summary>
             public double[] highlight_color;
-            /// <summary>The highlight's colour at 0.0, linear RGB; absent for the default (black).</summary>
+            /// <summary>The highlight's color at 0.0, linear RGB; absent for the default (black).</summary>
             public double[] highlight_color_dim;
 
             /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
@@ -111,7 +111,7 @@ public static partial class RenderEffectsRecord
             public string material;
             /// <summary>
             /// The material's animated channels: 'emission', its emission's weight 0..1;
-            /// 'tint_r', 'tint_g', 'tint_b', the tint its emission colour is multiplied by (the
+            /// 'tint_r', 'tint_g', 'tint_b', the tint its emission color is multiplied by (the
             /// three together, linear RGB).
             /// </summary>
             public List<string> channels;
@@ -121,17 +121,17 @@ public static partial class RenderEffectsRecord
             /// </summary>
             public List<State> states;
             /// <summary>
-            /// The emission's colour at weight 1, linear RGB; absent: the material's own
-            /// emissive colour.
+            /// The emission's color at weight 1, linear RGB; absent: the material's own
+            /// emissive color.
             /// </summary>
             public double[] emission_color;
             /// <summary>
-            /// The emission's strength at weight 1 (a multiplier of the colour, above 1 for a
+            /// The emission's strength at weight 1 (a multiplier of the color, above 1 for a
             /// glow brighter than white); absent: the material's own.
             /// </summary>
             public double? emission_strength;
             /// <summary>
-            /// The tint the delivered material shows, linear RGB: its emission is colour x
+            /// The tint the delivered material shows, linear RGB: its emission is color x
             /// strength x tint x weight, so a runtime reads its resting weight off the material
             /// over that; absent: white (no tint).
             /// </summary>
@@ -164,8 +164,8 @@ public static partial class RenderEffectsRecord
             /// <summary>The state's name, as a runtime switches to it.</summary>
             public string name;
             /// <summary>
-            /// The colour the material's emission colour (or map) is multiplied by in this
-            /// state, linear RGB; white keeps the material's own.
+            /// The color the material's emission color (or map) is multiplied by in this state,
+            /// linear RGB; white keeps the material's own.
             /// </summary>
             public double[] tint;
             /// <summary>The emission's weight in this state, 0..1 (0: off).</summary>

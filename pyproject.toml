@@ -26,9 +26,13 @@ classifiers = [
 # (`ManifestActions.chip`, `children`, `former`, `BEHAVIOR_RENAMES`), and the
 # converter writes a sheet in cells in today's words (`ManifestActions.migrate`);
 # none of them in 0.26.0.
+# 0.29.0: the delivery reader takes each record through `SceneRecords.accepted`
+# (the record, or the one sentence its refusal is said in) and a GLB's through
+# `MeshConvert.glb_record`; neither in 0.28.0 (0.29.0 is pythontk's next
+# release: a minor bump, for the names it removed).
 # Unity's CLI is unitytk's own (`unitytk.UnityCli`, standard library only).
 # The Unity package itself needs no Python at all.
-dependencies = ["pythontk>=0.27.1"]
+dependencies = ["pythontk>=0.29.0"]
 
 # Operations (``python -m pythontk ops``): unitytk's declarations, and the
 # editor's C# operations as the kernel's catalog run wrote them.

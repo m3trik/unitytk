@@ -15,8 +15,8 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 {
     /// <summary>
     /// The importer's work on a model, read through the record and media stand-ins: a
-    /// v3 record fills the plane's component by REFERENCE (its source's Light, a bare
-    /// source node's stand-in, its contact, its target), in metres, binds the delivered
+    /// record fills the plane's component by REFERENCE (its source's Light, a bare
+    /// source node's stand-in, its contact, its target), in meters, binds the delivered
     /// horizon map and depends on it, and puts the plane on the shared material where the
     /// pipeline's host draws the package shader (the host's unlit shader where it is
     /// absent or undrawn, Unity's material where no host serves the pipeline); names
@@ -35,26 +35,27 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         /// <summary>The fixture's canvas: lopsided, so a side or an edge read wrong shows.</summary>
         const string Canvas = "[-0.4, 1.6, -0.8, 0.3]";
 
-        /// <summary>A v3 record in centimeters (unit_scale 0.01), its silhouette an extension Unity ignores.</summary>
+        /// <summary>A record (the current version unless <paramref name="version"/>), every length in
+        /// meters, its silhouette an extension Unity ignores.</summary>
         static string Record(string name = Plane, string source = "Lamp", string contact = "Crate_contact",
-                             string sourceType = "point", int version = 3, string unitScale = "0.01",
-                             string sourceRamp = "1")
-            => @"{""version"": " + version + @", ""unit_scale"": " + unitScale + @", ""planes"": [" +
+                             string sourceType = "point", int version = ShadowRecord.CurrentVersion,
+                             string sourceRamp = "0.01")
+            => @"{""version"": " + version + @", ""planes"": [" +
                PlaneRecord(name, source, contact, sourceType, sourceRamp) + "]}";
 
-        /// <summary>A v3 record of several planes, each <c>(name, source, contact)</c>.</summary>
+        /// <summary>A record of several planes, each <c>(name, source, contact)</c>.</summary>
         static string Records(params (string name, string source, string contact)[] planes)
-            => @"{""version"": 3, ""unit_scale"": 0.01, ""planes"": [" +
+            => @"{""version"": " + ShadowRecord.CurrentVersion + @", ""planes"": [" +
                string.Join(", ", planes.Select(p => PlaneRecord(p.name, p.source, p.contact, "directional"))) + "]}";
 
-        static string PlaneRecord(string name, string source, string contact, string sourceType, string sourceRamp = "1")
+        static string PlaneRecord(string name, string source, string contact, string sourceType, string sourceRamp = "0.01")
             => @"{
             ""name"": """ + name + @""", ""source"": """ + source + @""", ""contact"": """ + contact + @""",
-            ""intensity"": 0.8, ""source_type"": """ + sourceType + @""", ""source_size"": 5, ""source_angle"": 0.0093,
-            ""follow_source"": true, ""ground"": 0, ""radius"": 40, ""height"": 90, ""max_stretch"": 4,
-            ""canvas"": " + Canvas + @", ""falloff_power"": 1.5, ""fade_height"": 180, ""source_ramp"": " + sourceRamp + @",
-            ""horizon"": {""texture"": """ + MapFile + @""", ""size"": 64, ""spans"": 2, ""bounds"": [-50, 60, -40, 40],
-                         ""height_scale"": 95, ""frame_a"": [1, 0, 0], ""frame_b"": [0, 0, 1], ""rect"": [1, 1, 0, 0]},
+            ""intensity"": 0.8, ""source_type"": """ + sourceType + @""", ""source_size"": 0.05, ""source_angle"": 0.0093,
+            ""follow_source"": true, ""ground"": 0, ""radius"": 0.4, ""height"": 0.9, ""max_stretch"": 4,
+            ""canvas"": " + Canvas + @", ""falloff_power"": 1.5, ""fade_height"": 1.8, ""source_ramp"": " + sourceRamp + @",
+            ""horizon"": {""texture"": """ + MapFile + @""", ""size"": 64, ""spans"": 2, ""bounds"": [-0.5, 0.6, -0.4, 0.4],
+                         ""height_scale"": 0.95, ""frame_a"": [1, 0, 0], ""frame_b"": [0, 0, 1], ""rect"": [1, 1, 0, 0]},
             ""silhouette"": {""texture"": ""crate_shadow.png"", ""draw"": true}}";
 
         /// <summary>A media stand-in: its answer to the extraction ask, and its media folders.</summary>
@@ -135,13 +136,13 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         int Wire(string record, PureRecordSource records = null, List<string> depends = null, IRenderPipelineHost host = null,
-                 bool builtIn = true)
+                 bool builtIn = true, GltfFrame? frame = null)
             => ShadowPlaneImporter.Wire(_root, record, Model, records ?? new PureRecordSource(), new PureModelMedia(),
                                         builtIn ? RenderPipelineHosts.BuiltIn : host, Shader.Find(ShadowPlaneImporter.ShaderName),
-                                        depends != null ? (System.Action<string>)depends.Add : null);
+                                        depends != null ? (System.Action<string>)depends.Add : null, frame);
 
         [Test]
-        public void A_v3_record_fills_the_plane_by_reference_in_metres_and_binds_its_map()
+        public void A_record_fills_the_plane_by_reference_in_meters_and_binds_its_map()
         {
             Texture2D map = MakeMap();
             var records = new PureRecordSource();
@@ -155,15 +156,15 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Assert.That(plane.contact, Is.SameAs(_crate.Find("Crate_contact")));
             Assert.That(plane.target, Is.SameAs(_crate), "the node the contact hangs on");
             Assert.That(plane.space, Is.SameAs(_root.transform), "placed in the model's frame");
-            Assert.That(plane.radius, Is.EqualTo(0.4f).Within(1e-6f), "metres");
+            Assert.That(plane.radius, Is.EqualTo(0.4f).Within(1e-6f), "meters");
             Assert.That(plane.height, Is.EqualTo(0.9f).Within(1e-6f));
             Assert.That(plane.ground, Is.EqualTo(0f));
             Assert.That(plane.sourceSize, Is.EqualTo(0.05f).Within(1e-6f));
             Assert.That(plane.sourceAngle, Is.EqualTo(0.0093f * Mathf.Rad2Deg).Within(1e-5f), "degrees");
             Assert.That((plane.intensity, plane.falloffPower, plane.maxStretch), Is.EqualTo((0.8f, 1.5f, 4f)));
             Assert.That(plane.fadeHeight, Is.EqualTo(1.8f).Within(1e-6f));
-            Assert.That(plane.unit, Is.EqualTo(0.01f).Within(1e-9f));
-            Assert.That(plane.sourceRamp, Is.EqualTo(0.01f).Within(1e-9f), "the record's source ramp (one unit), in metres");
+            Assert.That(plane.unit, Is.EqualTo(1f), "a meter lands as one at the defaults");
+            Assert.That(plane.sourceRamp, Is.EqualTo(0.01f).Within(1e-9f), "the record's source ramp, meters");
             Assert.That(plane.canvas, Is.EqualTo(new Vector4(-0.4f, 1.6f, -0.3f, 0.8f)),
                         "a Y-up producer's canvas, its sides along Unity's mirrored local +X");
             Assert.That(plane.followSource, Is.True);
@@ -237,15 +238,15 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_v2_record_is_refused_with_its_fix_and_a_stale_plane_goes()
+        public void A_v3_record_is_refused_with_its_fix_and_a_stale_plane_goes()
         {
             var records = new PureRecordSource();
             Wire(Record(), records);
             Assert.That(Component, Is.Not.Null);
-            int wired = Wire(Record(version: 2), records);
+            int wired = Wire(Record(version: 3), records);
             Assert.That(wired, Is.EqualTo(0));
             Assert.That(Component == null, "the stale plane went");
-            Assert.That(records.Refusals.Single(), Does.Contain("shadows record v2").And.Contain("re-export"));
+            Assert.That(records.Refusals.Single(), Does.Contain("shadows record v3").And.Contain("export the delivery again with pythontk 0.29.0 or later"));
         }
 
         [Test]
@@ -411,13 +412,17 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_record_with_an_invalid_unit_scale_is_refused_and_a_stale_plane_goes()
+        public void With_convert_units_off_a_meter_lands_as_so_many_of_the_files_units()
         {
-            Wire(Record());
-            Assert.That(Component, Is.Not.Null);
-            LogAssert.Expect(LogType.Warning, new Regex("unit scale of 0, so its shadow planes cannot be sized"));
-            Assert.That(Wire(Record(unitScale: "0")), Is.Zero);
-            Assert.That(Component == null, "the stale plane went");
+            // A centimeter file imported with Convert Units off: its meshes land in centimeters,
+            // so the record's meters do too, never a hundred times small.
+            Wire(Record(), frame: new GltfFrame(false, 0.01, 1.0));
+            ShadowPlane plane = Component;
+            Assert.That(plane.radius, Is.EqualTo(40f).Within(1e-4f));
+            Assert.That(plane.fadeHeight, Is.EqualTo(180f).Within(1e-4f));
+            Assert.That(plane.sourceRamp, Is.EqualTo(1f).Within(1e-6f), "a centimeter, in the file's units");
+            Assert.That(plane.horizonHeightScale, Is.EqualTo(95f).Within(1e-4f));
+            Assert.That(plane.unit, Is.EqualTo(100f).Within(1e-4f), "the model's units per meter: the lift's");
         }
 
         [Test]
@@ -474,29 +479,29 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_centimetre_source_ramp_in_a_metre_record_fades_as_the_model_does()
+        public void A_centimeter_source_ramp_fades_as_the_model_does()
         {
-            // A meter record of a centimeter rig: its source ramp is 0.01 of its unit. A lamp
-            // half a centimeter straight over the contact brings in half the ramp's shadow.
-            Wire(Record(unitScale: "1", sourceRamp: "0.01"));
+            // The record's ramp is a length, one centimeter whatever unit the rig was made
+            // in. A lamp half a centimeter straight over the contact brings in half its shadow.
+            Wire(Record(sourceRamp: "0.01"));
             ShadowPlane plane = Component;
             Assert.That(plane.sourceRamp, Is.EqualTo(0.01f).Within(1e-9f));
-            Assert.That(plane.unit, Is.EqualTo(1f), "a metre record");
+            Assert.That(plane.unit, Is.EqualTo(1f), "a meter lands as one");
             Light lamp = plane.source;
             lamp.transform.position = new Vector3(0f, 0.005f, 0f);
             plane.ApplyNow();
             System.Func<double, double> fade = ramp => ShadowPlaneModel.Fade(0.0, 0.0, 0.0, 0.0, 0.005, 0.0, plane.ground,
                 plane.radius, plane.height, plane.maxStretch, plane.intensity, plane.falloffPower, plane.fadeHeight, ramp);
-            Assert.That(fade(0.01), Is.EqualTo(100.0 * fade(1.0)).Within(1e-9), "half the ramp in, a metre ramp a two-hundredth: a hundred times the fade");
-            Assert.That(plane.Fade, Is.EqualTo((float)fade(0.01)).Within(1e-6f), "faded over the record's ramp, not its unit");
+            Assert.That(fade(0.01), Is.EqualTo(100.0 * fade(1.0)).Within(1e-9), "half the ramp in, a meter ramp a two-hundredth: a hundred times the fade");
+            Assert.That(plane.Fade, Is.EqualTo((float)fade(0.01)).Within(1e-6f), "faded over the record's ramp");
         }
 
         [Test]
-        public void A_source_ramp_that_is_not_over_zero_fades_over_one_unit_and_is_reported()
+        public void A_source_ramp_that_is_not_over_zero_fades_over_a_centimeter_and_is_reported()
         {
             LogAssert.Expect(LogType.Warning, new Regex("shadow plane 'Crate_shadow' states a source ramp of 0.*re-export"));
             Wire(Record(sourceRamp: "0"));
-            Assert.That(Component.sourceRamp, Is.EqualTo(0.01f).Within(1e-9f), "one unit of the record, the contract's default");
+            Assert.That(Component.sourceRamp, Is.EqualTo(0.01f).Within(1e-9f), "the contract's default (ShadowRecord.SOURCE_RAMP)");
         }
 
         [Test]
@@ -504,7 +509,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         {
             var read = ReadsRecordAttribute.Read(new[] { typeof(ShadowPlaneImporter).Assembly });
             Assert.That(read[UnitytkRecords.Shadows], Is.EqualTo(ShadowRecord.CurrentVersion));
-            Assert.That(ShadowRecord.CurrentVersion, Is.EqualTo(3));
+            Assert.That(ShadowRecord.CurrentVersion, Is.EqualTo(4));
         }
     }
 }

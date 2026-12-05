@@ -15,9 +15,11 @@ using System.Collections.Generic;
 /// its generated shape, at the version that shape declares. unitytk reads the
 /// current standard only: a record of another version, or one that fails its
 /// declared shape, is refused, never read through a branch for its shape, and
-/// a file written before it is re-exported.
+/// a file written before it is exported again, with the release that writes the
+/// version read where the record's declaration names it (<see cref="Since"/>,
+/// generated in UnitytkRecords.g.cs).
 /// </summary>
-public static class UnitytkRecords
+public static partial class UnitytkRecords
 {
     public const string Animation = "animation";             // channel → ShotsImporter
     public const string Audio = "audio";                     // channel → AnimationAudioImporter
@@ -33,17 +35,24 @@ public static class UnitytkRecords
     /// RenderEffectsImporter), so its reader sits in the contracts.</summary>
     public const string Materials = "materials";             // channel → MaterialRecord
 
+    /// <summary>The cure for a delivery unitytk cannot read: its file written again.</summary>
+    const string Again = "export the delivery again";
+
     /// <summary>
     /// The warning a <paramref name="key"/> record of <paramref name="version"/>
     /// (0: none stated) gets in <paramref name="where"/> from a reader of
-    /// <paramref name="supported"/> alone: an older file is re-exported, a
-    /// newer one needs a newer unitytk package.
+    /// <paramref name="supported"/> alone: an older file is exported again (with
+    /// the release that writes <paramref name="supported"/>, where
+    /// <see cref="Since"/> names it), a newer one needs a newer unitytk package.
     /// </summary>
     public static string Refusal(string key, int version, int supported, string where)
-        => $"'{where}' carries the {key} record v{version}; unitytk reads v{supported} only, so it is not read -- " +
-           (version < supported
-               ? "re-export the file from a current DCC exporter."
-               : "update the com.m3trik.unitytk version in the project's Packages/manifest.json to read it.");
+    {
+        string since = Since(key);
+        return $"'{where}' carries the {key} record v{version}; unitytk reads v{supported} only, so it is not read -- " +
+               (version < supported
+                   ? Again + (since != null ? $" with {since} or later." : " from a current DCC exporter.")
+                   : "update the com.m3trik.unitytk version in the project's Packages/manifest.json to read it.");
+    }
 
     /// <summary>
     /// The <paramref name="key"/> record <paramref name="json"/> holds, read
@@ -70,7 +79,7 @@ public static class UnitytkRecords
         catch (FormatException e)
         {
             refusal = $"'{where}' carries a {key} record that is not JSON ({e.Message}), so it is not read -- " +
-                      "re-export the file from a current DCC exporter.";
+                      Again + " from a current DCC exporter.";
             return null;
         }
         int version = VersionOf(record);
@@ -86,7 +95,7 @@ public static class UnitytkRecords
         catch (Exception e) when (e is FormatException || e is InvalidCastException || e is OverflowException)
         {
             refusal = $"'{where}' carries a {key} record v{version} that fails its declared shape ({e.Message}), " +
-                      "so it is not read -- re-export the file from a current DCC exporter.";
+                      "so it is not read -- " + Again + " from a current DCC exporter.";
             return null;
         }
     }

@@ -173,7 +173,7 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
         [Test]
         public void A_version_2_record_is_refused_with_its_fix_and_writes_no_cues()
         {
-            LogAssert.Expect(LogType.Warning, new Regex("audio record v2; unitytk reads v3 only.*re-export"));
+            LogAssert.Expect(LogType.Warning, new Regex("audio record v2; unitytk reads v3 only.*export the delivery again"));
             Import("{\"version\": 2, \"fps\": 30.0, \"events\": [{\"clip\": \"Intro\", \"frame\": 12, \"name\": \"door\"}]}");
             Assert.That(Clips().Values.SelectMany(AnimationUtility.GetAnimationEvents), Is.Empty);
             Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponent<AnimationAudioPlayer>() == null,

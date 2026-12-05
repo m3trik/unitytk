@@ -101,22 +101,22 @@ namespace M3trik.Unitytk.ShadowPlane
                 double ground = D(given["ground"]), radius = D(given["radius"]), height = D(given["height"]);
                 double maxStretch = D(given["max_stretch"]), intensity = D(given["intensity"]);
                 double power = D(given["falloff_power"]), fadeHeight = D(given["fade_height"]);
-                // The model's last parameter is the ramp's span in meters: the plane's
-                // source_ramp times the record's unit_scale (the cases state it so).
-                double unit = D(given["source_ramp"]);
+                // The model's last parameter is the ramp's span in meters: the record's
+                // source_ramp, a length in meters (the cases state it so).
+                double ramp = D(given["source_ramp"]);
                 double got;
                 if (given["direction"] != null)
                 {
                     double[] d = Numbers(given["direction"]);
                     got = ShadowPlaneModel.FadeDirectional(contact[0], contact[1], contact[2], d[0], d[1], d[2],
-                        ground, radius, height, maxStretch, intensity, power, fadeHeight, unit);
+                        ground, radius, height, maxStretch, intensity, power, fadeHeight, ramp);
                     suns++;
                 }
                 else
                 {
                     double[] l = Numbers(given["light"]);
                     got = ShadowPlaneModel.Fade(contact[0], contact[1], contact[2], l[0], l[1], l[2],
-                        ground, radius, height, maxStretch, intensity, power, fadeHeight, unit);
+                        ground, radius, height, maxStretch, intensity, power, fadeHeight, ramp);
                 }
                 Assert.That(Math.Abs(got - D(c["fade"])), Is.LessThanOrEqualTo(D(_tolerance["fade"])), at + " fade");
                 Assert.That(got, Is.InRange(0.0, Math.Max(intensity, 0.0)), at + " the fade never exceeds the intensity");

@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         public void With_no_importer_a_record_lands_in_the_default_frame()
         {
             M3trik.Unitytk.Core.GltfFrame frame = Imports.Frame(null);
-            Assert.That(frame.Units(100.0, 0.01), Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(frame.Meters(1.0), Is.EqualTo(1.0).Within(1e-12));
             Assert.That(frame.Length(1.0), Is.EqualTo(1.0));
         }
 
@@ -50,11 +50,20 @@ namespace M3trik.Unitytk.Kernel.Tests
                 Assert.That(frame.ConvertsUnits, Is.True);
                 Assert.That(frame.FileScale, Is.EqualTo(1.0).Within(1e-6), "a metre file's unit, as the importer states it");
                 Assert.That(frame.GlobalScale, Is.EqualTo(2.0).Within(1e-6));
-                Assert.That(frame.Units(1.0, 1.0), Is.EqualTo(2.0).Within(1e-6), "a metre of the record");
-                Assert.That(frame.Length(0.01), Is.EqualTo(2.0).Within(1e-6), "an in-frame length: the file's value 1");
+                Assert.That(frame.Meters(1.0), Is.EqualTo(2.0).Within(1e-6), "a meter of the record");
+                Assert.That(frame.Length(0.01), Is.EqualTo(2.0).Within(1e-6), "a local: the file's value 1");
                 importer.useFileScale = false;
                 importer.SaveAndReimport();
-                Assert.That(Imports.Frame(importer).ConvertsUnits, Is.False, "Convert Units off");
+                frame = Imports.Frame(importer);
+                Assert.That(frame.ConvertsUnits, Is.False, "Convert Units off");
+                // Unity states no unit then (its fileScale reads 1): the header's is read.
+                Assert.That(frame.FileScale, Is.EqualTo(1.0).Within(1e-9), "the header's UnitScaleFactor 100");
+                Assert.That(frame.Meters(1.0), Is.EqualTo(2.0).Within(1e-6), "a meter is one file unit, landed as 2");
+                File.WriteAllText(model, M3trik.Unitytk.Testing.TwoTakeFbx.Write("animation", "{}", 1.0));
+                AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);
+                frame = Imports.Frame((ModelImporter)AssetImporter.GetAtPath(model));
+                Assert.That(frame.FileScale, Is.EqualTo(0.01).Within(1e-12), "a centimeter file's header");
+                Assert.That(frame.Meters(1.0), Is.EqualTo(200.0).Within(1e-4), "a meter is 100 file units, each landed as 2");
             }
             finally
             {

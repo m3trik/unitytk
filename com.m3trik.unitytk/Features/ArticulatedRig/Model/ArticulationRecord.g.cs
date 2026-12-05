@@ -90,7 +90,7 @@ public static partial class ArticulationRecord
             /// </summary>
             public int? parent;
             /// <summary>
-            /// The rest translate in the parent joint's frame, in metres as glTF frames the
+            /// The rest translate in the parent joint's frame, in meters as glTF frames the
             /// file: an FBX's own value x 0.01 whatever its UnitScaleFactor, a GLB node's local
             /// exactly (a scale a node above carries scales it). A reader whose import converts
             /// the file's unit into the locals (an FBX importer applying its UnitScaleFactor)
@@ -142,7 +142,7 @@ public static partial class ArticulationRecord
         /// </summary>
         public sealed class Anchor
         {
-            /// <summary>The point the joint turns about, in its rest frame (metres, as 't' is).</summary>
+            /// <summary>The point the joint turns about, in its rest frame (meters, as 't' is).</summary>
             public double[] t;
             /// <summary>
             /// The orientation of the axes its channels turn about and slide along, in its rest
@@ -169,7 +169,7 @@ public static partial class ArticulationRecord
         {
             /// <summary>
             /// rx/ry/rz turn about the anchor's axes through its point (degrees); tx/ty/tz
-            /// slide along them (metres, as 't' is).
+            /// slide along them (meters, as 't' is).
             /// </summary>
             public string channel;
             /// <summary>The lower limit, or null for none.</summary>

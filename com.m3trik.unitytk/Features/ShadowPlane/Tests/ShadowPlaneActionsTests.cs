@@ -311,7 +311,8 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             double[] canvas = ShadowPlaneModel.DefaultCanvas;
             Assert.That(plane.canvas, Is.EqualTo(new Vector4((float)canvas[0], (float)canvas[1], (float)canvas[2], (float)canvas[3])),
                         "placed on the default canvas");
-            Assert.That(plane.sourceRamp, Is.EqualTo(1f), "faded in over a metre of the source's height");
+            Assert.That(plane.sourceRamp, Is.EqualTo((float)ShadowPlaneModel.SourceRamp),
+                        "faded in over a centimeter of the source's height, as a delivery's");
             Assert.That(plane.CanMarch, Is.True, "its horizon baked");
             Assert.That(AssetDatabase.GetAssetPath(plane.horizonMap), Does.StartWith(Maps + "/"));
             Assert.That(plane.GetComponent<Renderer>().sharedMaterial.shader.name, Is.EqualTo(ShadowPlaneImporter.ShaderName));
@@ -439,7 +440,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Vector3[] points = mesh.vertices;
             points[points.Length / 2] += Vector3.up * 0.01f;
             mesh.vertices = points;
-            Assert.That(ShadowPlaneActions.BakeHorizon(plane, ctx: Plan), Is.True, "a point raised a centimetre: stale");
+            Assert.That(ShadowPlaneActions.BakeHorizon(plane, ctx: Plan), Is.True, "a point raised a centimeter: stale");
         }
 
         [Test]

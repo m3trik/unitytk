@@ -58,7 +58,7 @@ namespace M3trik.Unitytk.Lights
         /// <returns>How many lights it changed.</returns>
         internal static int ToScene(GameObject root, GltfFrame frame)
         {
-            double unit = frame.Units(1.0, frame.FileScale);
+            double unit = frame.FileUnitLength;
             bool scaled = System.Math.Abs(unit - 1.0) >= 1e-9;
             int read = 0;
             foreach (Light light in root.GetComponentsInChildren<Light>(true))
