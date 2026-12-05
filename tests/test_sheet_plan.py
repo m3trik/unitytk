@@ -97,11 +97,12 @@ def write_delivery(
     keys=None,
     carrier="data_export",
     records=None,
+    fps=24.0,
 ):
     """An FBX holding *nodes* (``|`` paths), one take per name of *takes*, and a
     carrier (the node named *carrier*: ``data_export`` among *nodes* is renamed to it) whose
-    ``animation`` record (of *version*) lists *shots* (``[{clip, description}]``) beside
-    *records* (``{channel: JSON text}``); *keys*
+    ``animation`` record (of *version*, at *fps*; ``None`` writes none) lists *shots*
+    (``[{clip, description}]``) beside *records* (``{channel: JSON text}``); *keys*
     ``{take: {path: [value, ...]}}`` keys each path's X translation in that take, one value
     per frame."""
     ids = {p: 1000 + i for i, (p, _) in enumerate(nodes)}
@@ -114,7 +115,10 @@ def write_delivery(
             "Model", FbxWriter.i64(ids[node]), f"{name}\x00\x01Model", kind
         )
         if is_carrier:
-            record = json.dumps({"version": version, "shots": shots or []})
+            record = {"version": version, "shots": shots or []}
+            if fps is not None:
+                record["fps"] = fps
+            record = json.dumps(record)
             props = model.add("Properties70")
             props.p("animation", "KString", "", "U", record)
             for channel, text in (records or {}).items():
@@ -1218,6 +1222,31 @@ class DeliveryIndexTestCase(UnityTkTestCase):
                 self.assertEqual(DeliveryIndex._refused({"audio": text}), [f"the delivery's audio record {said}"])
         self.assertEqual(DeliveryIndex._refused({"audio": ""}), [])
 
+    def test_a_delivered_record_its_shape_refuses_is_refused_as_unitys_reader_refuses_it(self):
+        """An animation record with no ``fps`` planned its steps from the shots it listed, while Unity's reader
+        (``AnimationRecord``: ``Wire.NotNull`` on ``fps``) refuses the whole record, so the sheet tools promised
+        steps no import builds. A record is held to the shape its version declares, as every reader of the
+        contract holds it, and a refusal is said with its fix. Added: 2026-12-04"""
+        spec = ptk.SceneRecords
+        fbx = write_delivery(
+            os.path.join(self.create_temp_dir(), "d.fbx"),
+            shots=[{"clip": "A02", "description": "The door opens"}],
+            fps=None,
+            records={"render_effects": json.dumps({"version": spec.VISIBILITY.version, "materials": []})},
+        )
+        index = DeliveryIndex.from_fbx(fbx)
+        self.assertEqual(index.descriptions, {}, "read as absent, as Unity reads it")
+        self.assertEqual(
+            list(index.issues),
+            [
+                f"d.fbx: the delivery's animation record fails the shape version {spec.SHOTS.version} declares "
+                "(animation: missing required key 'fps'): nothing of it is read; export the delivery again",
+                f"d.fbx: the delivery's render_effects record fails the shape version {spec.VISIBILITY.version} "
+                "declares (render_effects: missing required key 'tracks'): nothing of it is read; export the "
+                "delivery again",
+            ],
+        )
+
     def test_a_delivered_record_of_another_version_is_refused_and_said(self):
         """An older exporter's delivery planned as one with no steps, descriptions, keyed behaviors, voiced steps or
         states, said nowhere, and the plan's issues blamed the sheet ("no step plays the take ..."). Each record
@@ -1250,7 +1279,7 @@ class DeliveryIndexTestCase(UnityTkTestCase):
             os.path.join(self.create_temp_dir(), "c.fbx"),
             records={
                 "audio": json.dumps({"version": spec.AUDIO.version, "cues": [], "media": {}}),
-                "render_effects": json.dumps({"version": spec.VISIBILITY.version, "materials": []}),
+                "render_effects": json.dumps({"version": spec.VISIBILITY.version, "tracks": [], "materials": []}),
             },
         )
         self.assertEqual(DeliveryIndex.from_fbx(current).issues, (), "the declared versions say nothing")

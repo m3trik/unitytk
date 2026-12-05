@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Fixed: the sheet tools read a delivered record Unity's reader refuses (`unitytk/sheets/delivery_index.py` `DeliveryIndex._accepted`, `_voiced`, `_states`, `from_glb`).** An `animation` record without `fps` (or an `audio` or `render_effects` record missing a field its version requires) was read for its shots, while Unity's generated reader refuses the whole record, so the sheet tools planned steps no import builds. Each record is now held to the shape its version declares (`SceneRecords.accepted`'s default), and a refused one is said with its fix, as Unity reads it.
+  - Tests: `tests/test_sheet_plan.py` `test_a_delivered_record_its_shape_refuses_is_refused_as_unitys_reader_refuses_it` failed first; two fixtures gained the fields their versions require (`fps`, `tracks`); `test_sheet_cells`, `test_sheet_check`, `test_sheet_plan`, `test_sheet_settings`: 170 passed.
+
 - **2026-12-04 -- Changed: a GLB delivery's records are read as an FBX's, each accepted by pythontk's one rule (`unitytk/sheets/delivery_index.py` `DeliveryIndex.from_glb`, `_refused`, `_read`; `pyproject.toml`).** A GLB delivery planned with no descriptions, steps, keyed behaviors, voiced steps or light states, and no line when its record was of another version. `from_glb` reads them through pythontk's `MeshConvert.glb_record` (the root `extras`, else the converted carrier) and says a refused one in `issues`; both readers share `_read`. `_refused` builds its sentences from `SceneRecords.accepted`, their wording unchanged. The pythontk floor is 0.29.0, pythontk's next release.
   - Tests: `tests/test_sheet_settings.py` `test_a_glb_delivery_reads_its_records_as_an_fbx_delivery_does` failed first (descriptions and steps `{}`); the sentence tests in `test_sheet_plan.py` pass unchanged; `test_sheet_cells`, `test_sheet_check`, `test_sheet_plan`, `test_sheet_settings`: 169 passed.
 

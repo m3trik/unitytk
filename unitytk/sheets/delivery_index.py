@@ -138,16 +138,15 @@ class _DeliveryIndexInternal:
         (:meth:`_specs`) that a reader reads, and a sentence with its fix for each one it refuses (not JSON, or of
         another version than ``SceneRecords`` declares): pythontk's ``SceneRecords.accepted``, the one decision
         and sentence of every reader. The contract has its reader refuse such a record, so it is read as absent,
-        and this says so (Unity's reader: ``UnitytkRecords.Read``). Its version alone is held: a field the
-        record's shape asks for and it lacks is the field's reader's to miss."""
+        and this says so (Unity's reader: ``UnitytkRecords.Read``). It is held to the shape its version declares,
+        as Unity's generated reader holds it (a required field missing refuses the whole record there), so no
+        step is planned from a record no import builds."""
         import pythontk as ptk
 
         read: Dict[str, Any] = {}
         refused: List[str] = []
         for spec in cls._specs():
-            record, refusal = ptk.SceneRecords.accepted(
-                spec, records.get(spec.key), reader="unitytk", shape=False
-            )
+            record, refusal = ptk.SceneRecords.accepted(spec, records.get(spec.key), reader="unitytk")
             if refusal:
                 refused.append(refusal)
             elif record is not None:
@@ -411,7 +410,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         def plain(name: str) -> str:
             return re.sub(r"[^0-9a-z]", "", str(name).lower())
 
-        record = ptk.SceneRecords.accepted(ptk.SceneRecords.AUDIO, record, reader="unitytk", shape=False)[0]
+        record = ptk.SceneRecords.accepted(ptk.SceneRecords.AUDIO, record, reader="unitytk")[0]
         if not isinstance(record, dict):
             return {}
         by_take = {str(take).lower(): step for take, step in steps.items()}
@@ -433,7 +432,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         none)."""
         import pythontk as ptk
 
-        record = ptk.SceneRecords.accepted(ptk.SceneRecords.VISIBILITY, record, reader="unitytk", shape=False)[0]
+        record = ptk.SceneRecords.accepted(ptk.SceneRecords.VISIBILITY, record, reader="unitytk")[0]
         if not isinstance(record, dict):
             return {}
         out: Dict[str, Tuple[str, ...]] = {}
@@ -458,9 +457,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         name = Path(path).name
         refused: List[str] = []
         records = {
-            spec.key: ptk.MeshConvert.glb_record(
-                reader.gltf, spec, say=refused.append, reader="unitytk", shape=False
-            )
+            spec.key: ptk.MeshConvert.glb_record(reader.gltf, spec, say=refused.append, reader="unitytk")
             for spec in cls._specs()
         }
         fields, _ = cls._read({key: record for key, record in records.items() if record is not None})

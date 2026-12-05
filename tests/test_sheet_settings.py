@@ -134,6 +134,7 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
             records={
                 spec.SHOTS.key: {
                     "version": spec.SHOTS.version,
+                    "fps": 24.0,
                     "shots": [{"clip": "A02", "description": "The door opens", "metadata": {"step": "A02"}}],
                 },
                 spec.VISIBILITY.key: {"version": version + 1, "materials": []},
