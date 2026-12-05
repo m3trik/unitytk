@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-05 -- Fixed: with Convert Units off, an FBX header the import cannot read for its unit is a warning (`Kernel/Editor/FbxRecords.cs` `TryFileUnit`, new; `Kernel/Editor/Imports.cs` `Frame`).** The frame read the centimeter in silence where the header could not be read, so every record would land as a centimeter file's; the import log now says so, naming the cure (turn Convert Units on, or export the file again). The binary header's unit is held at a meter, an inch and a centimeter, and the ShadowPlane model's lift and ramp to pythontk's `ShadowRecord`.
+  - Tests: `tests/core_dotnet` 94 passed (`FbxRecordsTests`, new: the reader built and tested on plain .NET; with the double reader broken, the meter and inch cases fail); `tests/test_package.py` `TestRestatedNames` 5 passed (`test_the_shadow_plane_lifts_and_ramps_by_the_records_lengths`, new); `unity_package.compile` 0 errors.
+
 - **2026-12-05 -- Tests: the ShadowPlane sample's tests compare a plane's canvas within the record's resolution, 1e-5 per component (`Features/ShadowPlane/Tests/ShadowPlaneSampleTests.cs`).** The record states the canvas to six places, so a Blender meter scene's fit of the same silhouette rounded a last place apart (-0.582002 for -0.582001) and failed an exact comparison.
   - Tests: `m3trik/tests/unity_e2e/test_sample_twins.py -k "BlenderShadowPlaneMeters or MayaShadowPlaneMeters"` 2 passed, the Blender twin's known failure dropped.
 

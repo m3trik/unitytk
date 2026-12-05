@@ -32,8 +32,8 @@ namespace M3trik.Unitytk.Core.Tests
         public void With_convert_units_off_a_meter_lands_as_so_many_of_the_files_units()
         {
             // Unity lands a file unit as the Scale Factor then: a meter of the record is
-            // 1 / (the file's unit) of them, the unit its header states. BACKLOG 2026-12-05:
-            // a meter record read as one file unit landed 100 times small in a centimeter file.
+            // 1 / (the file's unit) of them, the unit its header states (a meter record read as one
+            // file unit would land 100 times small in a centimeter file).
             var cm = new GltfFrame(false, 0.01, 1.0);
             Assert.That(cm.Meters(1.0), Is.EqualTo(100.0).Within(Tol), "a meter is 100 of a centimeter file's units");
             Assert.That(cm.Length(1.0), Is.EqualTo(100.0).Within(Tol));

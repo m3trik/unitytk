@@ -154,6 +154,24 @@ class TestRestatedNames(UnityTkTestCase):
         restated = re.search(r'public const string Carrier = "([^"]*)";', _package_text("Core", "PersistedStrings.cs"))
         self.assertEqual(restated.group(1), ptk.SceneStoreBase.name(ptk.Scope.DELIVERABLE))
 
+    def test_the_shadow_plane_lifts_and_ramps_by_the_records_lengths(self):
+        """``ShadowPlaneModel.GroundLift`` and ``SourceRamp`` are the meters
+        ``ShadowRecord`` declares, which every producer and reader of the
+        ``shadows`` record uses. Added: 2026-12-05"""
+        import re
+
+        import pythontk as ptk
+
+        text = _package_text("Features", "ShadowPlane", "Model", "ShadowPlaneModel.cs")
+        restated = {
+            name: float(re.search(rf"public const double {name} = ([-+0-9.eE]+);", text).group(1))
+            for name in ("GroundLift", "SourceRamp")
+        }
+        self.assertEqual(
+            restated,
+            {"GroundLift": ptk.ShadowRecord.GROUND_LIFT, "SourceRamp": ptk.ShadowRecord.SOURCE_RAMP},
+        )
+
     def test_the_render_effects_importer_reads_the_declared_transport(self):
         """``RenderEffectsImporter`` splits a curve proxy's name and reads its
         channels as ``SceneRecords.TRANSPORT`` names them, a material's among

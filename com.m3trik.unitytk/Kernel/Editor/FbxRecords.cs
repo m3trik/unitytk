@@ -57,20 +57,37 @@ namespace M3trik.Unitytk.Kernel
         /// The unit the FBX at <paramref name="path"/> states in its header, in meters
         /// (its <c>GlobalSettings</c> <c>UnitScaleFactor</c>, centimeters per unit, x 0.01),
         /// binary or ASCII; <see cref="DefaultUnit"/> where it states none, or the file
-        /// cannot be read.
+        /// cannot be read (<see cref="TryFileUnit"/> tells the two apart).
         /// </summary>
         public static double FileUnit(string path)
         {
+            TryFileUnit(path, out double unit);
+            return unit;
+        }
+
+        /// <summary>
+        /// The unit the FBX at <paramref name="path"/> states in its header, in meters
+        /// (<see cref="FileUnit"/>), and whether its header was read: false for a missing
+        /// file, one whose records cannot be walked, or a unit that is not a length, the
+        /// unit then <see cref="DefaultUnit"/>. A header that states no unit is read: the
+        /// centimeter is FBX's own.
+        /// </summary>
+        public static bool TryFileUnit(string path, out double unit)
+        {
+            unit = DefaultUnit;
             try
             {
-                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return DefaultUnit;
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
                 double factor = Binary(path, out bool binary);
                 if (!binary) factor = Ascii(path);
-                return factor > 0.0 && !double.IsInfinity(factor) ? factor * 0.01 : DefaultUnit;
+                if (double.IsNaN(factor)) return true;
+                if (!(factor > 0.0) || double.IsInfinity(factor)) return false;
+                unit = factor * 0.01;
+                return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
             {
-                return DefaultUnit;
+                return false;
             }
         }
 

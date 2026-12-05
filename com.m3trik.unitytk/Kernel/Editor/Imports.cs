@@ -30,16 +30,18 @@ namespace M3trik.Unitytk.Kernel
         /// (<see cref="GltfFrame"/>): its Convert Units, its file's unit and its Scale
         /// Factor, read off the importer as the import applies them -- the file's unit
         /// off the file's own header where Convert Units is off, as Unity then states
-        /// none (<see cref="FbxRecords.FileUnit"/>); <see cref="GltfFrame.Default"/>
-        /// without one.
+        /// none (<see cref="FbxRecords.TryFileUnit"/>; a header it cannot read is a
+        /// warning, the centimeter read); <see cref="GltfFrame.Default"/> without one.
         /// </summary>
         public static GltfFrame Frame(ModelImporter importer)
         {
             if (importer == null) return GltfFrame.Default;
-            double unit = importer.useFileScale
-                ? importer.fileScale
-                : FbxRecords.FileUnit(FileUtil.GetPhysicalPath(importer.assetPath));
-            return new GltfFrame(importer.useFileScale, unit, importer.globalScale);
+            if (importer.useFileScale) return new GltfFrame(true, importer.fileScale, importer.globalScale);
+            if (!FbxRecords.TryFileUnit(FileUtil.GetPhysicalPath(importer.assetPath), out double unit))
+                ImportLog.Warning(importer.assetPath,
+                    "Convert Units is off and the file's header could not be read for its unit, so its records " +
+                    "land as if it were in centimeters: turn Convert Units on, or export the file again.");
+            return new GltfFrame(false, unit, importer.globalScale);
         }
     }
 }

@@ -15,7 +15,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 {
     /// <summary>
     /// The importer's work on a model, read through the record and media stand-ins: a
-    /// v3 record fills the plane's component by REFERENCE (its source's Light, a bare
+    /// record fills the plane's component by REFERENCE (its source's Light, a bare
     /// source node's stand-in, its contact, its target), in meters, binds the delivered
     /// horizon map and depends on it, and puts the plane on the shared material where the
     /// pipeline's host draws the package shader (the host's unlit shader where it is
