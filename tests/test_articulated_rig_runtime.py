@@ -2298,7 +2298,7 @@ class TestArticulatedRigRuntime(unittest.TestCase):
         v1 = self._section("imp_after_v1")
         self.assertEqual((v1["loaded"], v1["rigs"], v1["joints"]), (True, 0, 0))
         self.assertTrue(
-            any("articulation record v1" in w and "re-export" in w for w in v1["warnings"]),
+            any("articulation record v1" in w and "export the delivery again" in w for w in v1["warnings"]),
             v1["warnings"],
         )
         restored = unity["imp_after_restore"]
