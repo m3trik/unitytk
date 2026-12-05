@@ -47,6 +47,12 @@ class _UnityHostInternal(UnityProject):
 
     #: The kernel's per-call entry point (C#).
     BATCH_METHOD = "M3trik.Unitytk.Kernel.BatchServer.Run"
+    #: The flags the kernel reads off the editor's command line: the run folder
+    #: its ``BatchServer`` answers, the session folder its ``SessionServer``
+    #: serves, and the pid that session ends with.
+    RUN_FLAG = "-unitytkRun"
+    SERVE_FLAG = "-unitytkServe"
+    OWNER_FLAG = "-unitytkOwner"
     #: The git URL a release install names, ``{version}`` its tag's.
     GIT_URL = "https://github.com/m3trik/unitytk.git?path=/com.m3trik.unitytk#v{version}"
     #: Seconds asking the remote for a release's tag may take before it counts as unanswered.
@@ -77,7 +83,9 @@ class _UnityHostInternal(UnityProject):
     def _scenes_of(run_dir: Path) -> List[str]:
         """The scenes a run folder's request names."""
         try:
-            request = json.loads((run_dir / "request.json").read_text(encoding="utf-8"))
+            request = json.loads(
+                (run_dir / ptk.OpRequest.REQUEST_FILE).read_text(encoding="utf-8")
+            )
         except (OSError, ValueError):
             return []
         return list(request.get("scenes") or [])
@@ -301,9 +309,9 @@ class UnityHost(_UnityHostInternal):
             "-batchmode",
             "-projectPath", cls._ready(project),
             "-logFile", "-",
-            "-unitytkServe", str(folder),
+            cls.SERVE_FLAG, str(folder),
         ]
-        return args + (["-unitytkOwner", str(owner)] if owner else [])
+        return args + ([cls.OWNER_FLAG, str(owner)] if owner else [])
 
     @classmethod
     def command(cls, run_dir: Path) -> List[str]:
@@ -315,7 +323,7 @@ class UnityHost(_UnityHostInternal):
             "-projectPath", cls._ready(project),
             "-logFile", "-",
             "-executeMethod", cls.BATCH_METHOD,
-            "-unitytkRun", str(run_dir),
+            cls.RUN_FLAG, str(run_dir),
         ]
 
     @classmethod

@@ -88,5 +88,91 @@ class TestPackageRoot(UnityTkTestCase):
             )
 
 
+def _package_text(*parts):
+    """The text of the Unity package's file at *parts*."""
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "com.m3trik.unitytk")
+    with open(os.path.join(root, *parts), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class TestRestatedNames(UnityTkTestCase):
+    """The package's C# cannot import a Python declaration, so each name it
+    restates is held to that declaration here."""
+
+    def test_the_kernel_reads_the_run_folder_as_pythontk_writes_it(self):
+        """``Core/RunRules.cs`` is the C# twin of pythontk's run-folder protocol:
+        each file name and the request's format are the declarations'.
+        Added: 2026-12-04"""
+        import re
+
+        import pythontk as ptk
+
+        text = _package_text("Core", "RunRules.cs")
+        restated = dict(re.findall(r'public const string (\w+File) = "([^"]*)";', text))
+        restated["Format"] = int(re.search(r"public const int Format = (\d+);", text).group(1))
+        self.assertEqual(
+            restated,
+            {
+                "RequestFile": ptk.OpRequest.REQUEST_FILE,
+                "EntryFile": ptk.BatchOperationHost.ENTRY_FILE,
+                "OutcomeFile": ptk.OpRequest.OUTCOME_FILE,
+                "CancelFile": ptk.BatchOperationHost.CANCEL_FILE,
+                "SavingFile": ptk.BatchOperationHost.SAVING_FILE,
+                "ProgressFile": ptk.SessionOperationHost.PROGRESS_FILE,
+                "Format": ptk.OpRequest.FORMAT,
+            },
+        )
+
+    def test_the_kernel_reads_the_flags_unity_host_starts_it_with(self):
+        """``BatchServer`` and ``SessionServer`` read the flags ``UnityHost``
+        passes, and ``UnityHost.BATCH_METHOD`` names ``BatchServer``'s entry.
+        Added: 2026-12-04"""
+        import re
+
+        from unitytk.unity_host import UnityHost
+
+        batch = _package_text("Kernel", "Editor", "BatchServer.cs")
+        session = _package_text("Kernel", "Editor", "SessionServer.cs")
+        read = set(re.findall(r'CommandLine\.Value\("([^"]+)"\)', batch + session))
+        self.assertEqual(read, {UnityHost.RUN_FLAG, UnityHost.SERVE_FLAG, UnityHost.OWNER_FLAG})
+        entry = ".".join(
+            (
+                re.search(r"^namespace ([\w.]+)", batch, re.M).group(1),
+                re.search(r"public static class (\w+)", batch).group(1),
+                re.search(r"public static void (\w+)\(\)", batch).group(1),
+            )
+        )
+        self.assertEqual(UnityHost.BATCH_METHOD, entry)
+
+    def test_the_carrier_is_pythontks_deliverable_carrier(self):
+        """``PersistedStrings.Carrier`` is the node a DCC export's deliverable
+        records ride: ``SceneStoreBase``'s deliverable carrier. Added: 2026-12-04"""
+        import re
+
+        import pythontk as ptk
+
+        restated = re.search(r'public const string Carrier = "([^"]*)";', _package_text("Core", "PersistedStrings.cs"))
+        self.assertEqual(restated.group(1), ptk.SceneStoreBase.name(ptk.Scope.DELIVERABLE))
+
+    def test_the_render_effects_importer_reads_the_declared_transport(self):
+        """``RenderEffectsImporter`` splits a curve proxy's name and reads its
+        channels as ``SceneRecords.TRANSPORT`` names them, a material's among
+        them. Added: 2026-12-04"""
+        import re
+
+        import pythontk as ptk
+
+        transport = ptk.SceneRecords.TRANSPORT
+        text = _package_text("Features", "RenderEffects", "Editor", "RenderEffectsImporter.cs")
+        consts = dict(re.findall(r'(\w+) = "([^"]*)"', " ".join(re.findall(r"internal const string ([^;]+);", text))))
+        separator = consts.pop("Separator")
+        body = re.search(r"bool MaterialChannel\(string channel\)\s*=>([^;]+);", text).group(1)
+        material = {consts[name] for name in re.findall(r"channel == (\w+)", body)}
+        self.assertEqual(
+            (separator, set(consts.values()), material),
+            (transport.separator, set(transport.channels), set(transport.material_channels)),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

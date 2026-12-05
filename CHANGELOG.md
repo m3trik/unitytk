@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Fixed: the package's C# restated pythontk's and `UnityHost`'s names unchecked (`unitytk/unity_host.py` `UnityHost.RUN_FLAG`, `SERVE_FLAG`, `OWNER_FLAG`, `_scenes_of`).** `UnityHost` declares the three command-line flags the kernel reads and reads the request file as `ptk.OpRequest.REQUEST_FILE`. A new test holds the C# copies: `Core/RunRules.cs`'s file names and format to pythontk's run-folder protocol, the flags `BatchServer` and `SessionServer` read (and `BATCH_METHOD`'s target) to `UnityHost`, `PersistedStrings.Carrier` to the deliverable carrier, and `RenderEffectsImporter`'s separator and channels to `SceneRecords.TRANSPORT`.
+  - Tests: `tests/test_package.py` `TestRestatedNames` (four tests; each failed with one declaration changed, the flags test before the constants existed); `test_package`, `test_project_builder` and `test_unity_host`: 64 passed.
+
 - **2026-12-04 -- Fixed: a delivered record whose version is not a whole number is named as the file writes it (`sheets/delivery_index.py` `_refused`).** The string `"3"` read "is version 3 and this reads version 3 only", a boolean "is version True", and `4.5` said to update unitytk where Unity's reader says to export again. Only a whole number above this reader's is newer.
   - Tests: `tests/test_sheet_plan.py` `test_a_version_that_is_no_whole_number_is_named_as_the_file_writes_it` (three of its six cases failed on the old code); the three sheet files pass (119).
 
