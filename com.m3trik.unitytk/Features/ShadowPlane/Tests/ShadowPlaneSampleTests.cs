@@ -85,6 +85,12 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         /// </summary>
         const int TexelTolerance = 1;
 
+        /// <summary>
+        /// The canvas's resolution, per component: the record states it to six places, and two
+        /// producers' fits of one silhouette may round apart in the last.
+        /// </summary>
+        const float CanvasResolution = 1e-5f;
+
         readonly List<Object> _made = new List<Object>();
 
         [TearDown]
@@ -179,7 +185,9 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 Assert.That(plane.fadeHeight, Is.EqualTo((float)want.fadeHeight).Within(1e-6f), $"{want.plane}: fade height");
                 Assert.That(plane.unit, Is.EqualTo(1f), $"{want.plane}: the model's units per meter");
                 Assert.That(plane.sourceRamp, Is.EqualTo((float)SourceRamp).Within(1e-9f), $"{want.plane}: the record's source ramp, in meters");
-                Assert.That(plane.canvas, Is.EqualTo(want.UnityCanvas), $"{want.plane}: the record's canvas, in Unity's terms");
+                Vector4 off = plane.canvas - want.UnityCanvas;
+                Assert.That(Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.y), Mathf.Abs(off.z), Mathf.Abs(off.w)), Is.LessThanOrEqualTo(CanvasResolution),
+                            $"{want.plane}: the record's canvas, in Unity's terms: {plane.canvas.ToString("F6")} for {want.UnityCanvas.ToString("F6")}");
                 Assert.That((plane.intensity, plane.falloffPower, plane.maxStretch, plane.ground),
                             Is.EqualTo(((float)Intensity, (float)FalloffPower, (float)MaxStretch, (float)Ground)), $"{want.plane}: its terms");
                 Assert.That(plane.followSource, Is.True, $"{want.plane}: placed from its source");

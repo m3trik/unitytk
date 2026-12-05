@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-05 -- Tests: the ShadowPlane sample's tests compare a plane's canvas within the record's resolution, 1e-5 per component (`Features/ShadowPlane/Tests/ShadowPlaneSampleTests.cs`).** The record states the canvas to six places, so a Blender meter scene's fit of the same silhouette rounded a last place apart (-0.582002 for -0.582001) and failed an exact comparison.
+  - Tests: `m3trik/tests/unity_e2e/test_sample_twins.py -k "BlenderShadowPlaneMeters or MayaShadowPlaneMeters"` 2 passed, the Blender twin's known failure dropped.
+
 - **2026-12-05 -- Changed: the Lightmaps and ShadowPlane samples are exported at records version 4 (`Samples~/Lightmaps/Lightmaps.fbx`, `Samples~/ShadowPlane/ShadowPlane.fbx`).** Every length in meters with no `unit_scale`; the Lightmaps record states no light and names the probe's environment, which the FBX embeds.
   - Tests: `m3trik/scripts/sync_unity_samples.py --check` in sync (8 samples), `m3trik/tests/test_sync_unity_samples.py` 50 passed; the Unity e2e twins built from the same recipes (a meter scene's, and an FBX + GLB pair) pass every sample test.
 
