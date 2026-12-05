@@ -1,6 +1,9 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-04 -- Changed: a GLB delivery's records are read as an FBX's, each accepted by pythontk's one rule (`unitytk/sheets/delivery_index.py` `DeliveryIndex.from_glb`, `_refused`, `_read`; `pyproject.toml`).** A GLB delivery planned with no descriptions, steps, keyed behaviors, voiced steps or light states, and no line when its record was of another version. `from_glb` reads them through pythontk's `MeshConvert.glb_record` (the root `extras`, else the converted carrier) and says a refused one in `issues`; both readers share `_read`. `_refused` builds its sentences from `SceneRecords.accepted`, their wording unchanged. The pythontk floor is 0.29.0, pythontk's next release.
+  - Tests: `tests/test_sheet_settings.py` `test_a_glb_delivery_reads_its_records_as_an_fbx_delivery_does` failed first (descriptions and steps `{}`); the sentence tests in `test_sheet_plan.py` pass unchanged; `test_sheet_cells`, `test_sheet_check`, `test_sheet_plan`, `test_sheet_settings`: 169 passed.
+
 - **2026-12-04 -- Fixed: the package's C# restated pythontk's and `UnityHost`'s names unchecked (`unitytk/unity_host.py` `UnityHost.RUN_FLAG`, `SERVE_FLAG`, `OWNER_FLAG`, `_scenes_of`).** `UnityHost` declares the three command-line flags the kernel reads and reads the request file as `ptk.OpRequest.REQUEST_FILE`. A new test holds the C# copies: `Core/RunRules.cs`'s file names and format to pythontk's run-folder protocol, the flags `BatchServer` and `SessionServer` read (and `BATCH_METHOD`'s target) to `UnityHost`, `PersistedStrings.Carrier` to the deliverable carrier, and `RenderEffectsImporter`'s separator and channels to `SceneRecords.TRANSPORT`.
   - Tests: `tests/test_package.py` `TestRestatedNames` (four tests; each failed with one declaration changed, the flags test before the constants existed); `test_package`, `test_project_builder` and `test_unity_host`: 64 passed.
 

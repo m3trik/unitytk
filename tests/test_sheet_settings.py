@@ -28,14 +28,17 @@ A03,Selecting 'Back' triggers step A05,,
 """
 
 
-def write_glb(path, nodes, animations=()):
-    """A GLB of *nodes* (``[(name, [child indices])]``) and named *animations*, no binary chunk."""
+def write_glb(path, nodes, animations=(), records=None):
+    """A GLB of *nodes* (``[(name, [child indices])]``) and named *animations*, no binary chunk; *records*
+    (``{key: record}``) ride its root extras, as a converted delivery carries them."""
     gltf = {
         "asset": {"version": "2.0"},
         "scenes": [{"nodes": [0]}],
         "nodes": [{"name": n, **({"children": c} if c else {})} for n, c in nodes],
         "animations": [{"name": a, "channels": [], "samplers": []} for a in animations],
     }
+    if records:
+        gltf["extras"] = dict(records)
     body = json.dumps(gltf).encode("utf-8")
     body += b" " * (-len(body) % 4)
     with open(path, "wb") as fh:
@@ -114,6 +117,37 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         plan = SheetPlan.from_sheet(sheet, glb, mapping="interactive")
         self.assertEqual((plan.steps[0].actions[0].targets, plan.issues), (["CABINET|DOOR_GRP"], []))
         self.assertEqual(SheetCheck.check(sheet=sheet, delivery=glb)["items"], [])
+
+    def test_a_glb_delivery_reads_its_records_as_an_fbx_delivery_does(self):
+        """A GLB delivery carries its records in its root extras (pythontk's conversion writes them there), and
+        the plan read none of them: no take's description or step, and a record it could not read unsaid. Each is
+        read as an FBX's is, in the version ``SceneRecords`` declares alone; another is refused with the same
+        sentence. Added: 2026-12-04"""
+        import pythontk as ptk
+
+        spec = ptk.SceneRecords
+        version = spec.VISIBILITY.version
+        glb = write_glb(
+            os.path.join(self.create_temp_dir(), "d.glb"),
+            [("CABINET", [1]), ("DOOR_GRP", [])],
+            ["A02"],
+            records={
+                spec.SHOTS.key: {
+                    "version": spec.SHOTS.version,
+                    "shots": [{"clip": "A02", "description": "The door opens", "metadata": {"step": "A02"}}],
+                },
+                spec.VISIBILITY.key: {"version": version + 1, "materials": []},
+            },
+        )
+        index = DeliveryIndex.from_file(glb)
+        self.assertEqual((index.descriptions, index.steps), ({"A02": "The door opens"}, {"A02": "A02"}))
+        self.assertEqual(
+            list(index.issues),
+            [
+                f"d.glb: the delivery's render_effects record is version {version + 1} and this reads "
+                f"version {version} only: nothing of it is read; update unitytk to read it"
+            ],
+        )
 
     def test_an_authored_arrow_is_found_by_the_part_it_points_at_its_steps_first(self):
         index = DeliveryIndex(
