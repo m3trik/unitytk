@@ -137,10 +137,11 @@ class _DeliveryIndexInternal:
         """``({channel: record}, refusals)``: each record of *records* (``{channel: JSON text}``) this reads
         (:meth:`_specs`) that a reader reads, and a sentence with its fix for each one it refuses (not JSON, or of
         another version than ``SceneRecords`` declares): pythontk's ``SceneRecords.accepted``, the one decision
-        and sentence of every reader. The contract has its reader refuse such a record, so it is read as absent,
-        and this says so (Unity's reader: ``UnitytkRecords.Read``). It is held to the shape its version declares,
-        as Unity's generated reader holds it (a required field missing refuses the whole record there), so no
-        step is planned from a record no import builds."""
+        and sentence of every reader, made once per record (:meth:`_read` reads what it accepts). The contract
+        has its reader refuse such a record, so it is read as absent, and this says so (Unity's reader:
+        ``UnitytkRecords.Read``). It is held to the shape its version declares, as Unity's generated reader holds
+        it (a required field missing refuses the whole record there), so no step is planned from a record no
+        import builds."""
         import pythontk as ptk
 
         read: Dict[str, Any] = {}
@@ -152,12 +153,6 @@ class _DeliveryIndexInternal:
             elif record is not None:
                 read[spec.key] = record
         return read, refused
-
-    @classmethod
-    def _refused(cls, records: Mapping[str, str]) -> List[str]:
-        """Each record of *records* (``{channel: JSON text}``) this reads that a reader refuses, as the sentence
-        saying why and its fix (:meth:`_accepted`)."""
-        return cls._accepted(records)[1]
 
     @classmethod
     def _motion(
@@ -340,7 +335,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         for kind, child, parent, _prop in fbx.connections():
             if kind == "OO" and child in materials and parent in by_id:
                 worn.setdefault(by_id[parent], []).append(materials[child])
-        fields, refused = cls._read(cls._records(fbx))
+        read, refused = cls._accepted(cls._records(fbx))
         moved, jumps, issues = cls._motion(fbx, paths)
         return cls(
             paths,
@@ -351,18 +346,17 @@ class DeliveryIndex(_DeliveryIndexInternal):
             jumps=jumps,
             issues=[f"{Path(path).name}: {i}" for i in refused + issues],
             worn=worn,
-            **fields,
+            **cls._read(read),
         )
 
     @classmethod
-    def _read(cls, records: Mapping[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
-        """``(fields, refusals)``: what a delivery's *records* (``{channel: JSON text or record}``) give a plan,
-        as :meth:`__init__` takes it (``descriptions``, ``steps``, ``keyed``, ``states``, ``voiced``), and the
-        sentence for each record a reader refuses (:meth:`_accepted`): only the declared version's shots are the
-        file's takes; a record this cannot read states nothing."""
+    def _read(cls, read: Mapping[str, Any]) -> Dict[str, Any]:
+        """What a delivery's records give a plan, as :meth:`__init__` takes it (``descriptions``, ``steps``,
+        ``keyed``, ``states``, ``voiced``): *read* is ``{channel: record}``, each record a reader has accepted
+        already (:meth:`_accepted`, ``MeshConvert.glb_record``) -- one decision per record, never made again
+        here; a record it lacks states nothing."""
         import pythontk as ptk
 
-        read, refused = cls._accepted(records)
         descriptions: Dict[str, str] = {}
         steps: Dict[str, str] = {}
         keyed: Dict[str, List[Tuple[str, str]]] = {}
@@ -390,27 +384,24 @@ class DeliveryIndex(_DeliveryIndexInternal):
                         keyed.setdefault(legal, []).append((entry["name"], entry["behavior"]))
                         if entry.get("kind") == "audio":
                             heard.setdefault(legal, []).append(entry["name"])
-        fields = {
+        return {
             "descriptions": descriptions,
             "steps": steps,
             "keyed": keyed,
             "states": cls._states(read.get(ptk.SceneRecords.VISIBILITY.key)),
             "voiced": cls._voiced(read.get(ptk.SceneRecords.AUDIO.key), steps, heard),
         }
-        return fields, refused
 
     @staticmethod
     def _voiced(record: Any, steps: Mapping[str, str], heard: Mapping[str, List[str]]) -> Dict[str, List[str]]:
-        """``{step: sound names}``: the cues of the ``audio`` record *record* (its JSON text or the record, of its
-        declared version) in a step's takes whose sound is audio the step's build keyed (*heard*), names compared
-        ignoring case and punctuation (a host may normalize a track's name); each by the sound's name without its
+        """``{step: sound names}``: the cues of the ``audio`` record *record* (as a reader accepted it; ``None``:
+        none) in a step's takes whose sound is audio the step's build keyed (*heard*), names compared ignoring
+        case and punctuation (a host may normalize a track's name); each by the sound's name without its
         extension, as an engine names the clip it imports."""
-        import pythontk as ptk
 
         def plain(name: str) -> str:
             return re.sub(r"[^0-9a-z]", "", str(name).lower())
 
-        record = ptk.SceneRecords.accepted(ptk.SceneRecords.AUDIO, record, reader="unitytk")[0]
         if not isinstance(record, dict):
             return {}
         by_take = {str(take).lower(): step for take, step in steps.items()}
@@ -427,12 +418,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
 
     @staticmethod
     def _states(record: Any) -> Dict[str, Tuple[str, ...]]:
-        """``{material: state names}`` the ``render_effects`` record *record* (its JSON text or the record) gives
-        each material's emission, of the version ``SceneRecords.VISIBILITY`` declares (one this cannot read states
-        none)."""
-        import pythontk as ptk
-
-        record = ptk.SceneRecords.accepted(ptk.SceneRecords.VISIBILITY, record, reader="unitytk")[0]
+        """``{material: state names}`` the ``render_effects`` record *record* (as a reader accepted it; ``None``:
+        none) gives each material's emission."""
         if not isinstance(record, dict):
             return {}
         out: Dict[str, Tuple[str, ...]] = {}
@@ -448,19 +435,19 @@ class DeliveryIndex(_DeliveryIndexInternal):
     def from_glb(cls, path: Union[str, Path]) -> "DeliveryIndex":
         """Read a GLB's nodes (by path, from its top level down) and its animations as the takes, through
         pythontk's ``GlbReader``; a node holding a mesh is a ``Mesh``, a camera a ``Camera``. Its records give
-        what an FBX's do (:meth:`_read`), each read where the GLB holds it (``MeshConvert.glb_record``: the root's
-        ``extras``, else the converted carrier's); a record of another version is read as absent and said in
-        :attr:`issues`."""
+        what an FBX's do (:meth:`_read`), each read -- and accepted, once -- where the GLB holds it
+        (``MeshConvert.glb_record``: the root's ``extras``, else the converted carrier's); a record a reader
+        refuses is read as absent and said in :attr:`issues`."""
         import pythontk as ptk
 
         reader = ptk.GlbReader.load(str(path))
         name = Path(path).name
         refused: List[str] = []
-        records = {
-            spec.key: ptk.MeshConvert.glb_record(reader.gltf, spec, say=refused.append, reader="unitytk")
-            for spec in cls._specs()
-        }
-        fields, _ = cls._read({key: record for key, record in records.items() if record is not None})
+        read: Dict[str, Any] = {}
+        for spec in cls._specs():
+            record = ptk.MeshConvert.glb_record(reader.gltf, spec, say=refused.append, reader="unitytk")
+            if record is not None:
+                read[spec.key] = record
         nodes = reader.gltf.get("nodes") or []
         names = [n.get("name") or str(i) for i, n in enumerate(nodes)]
         paths, kinds = [], {}
@@ -479,7 +466,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
             name,
             kinds=kinds,
             issues=[f"{name}: {i}" for i in refused],
-            **fields,
+            **cls._read(read),
         )
 
     @classmethod

@@ -1219,8 +1219,8 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         }
         for text, said in cases.items():
             with self.subTest(text):
-                self.assertEqual(DeliveryIndex._refused({"audio": text}), [f"the delivery's audio record {said}"])
-        self.assertEqual(DeliveryIndex._refused({"audio": ""}), [])
+                self.assertEqual(DeliveryIndex._accepted({"audio": text})[1], [f"the delivery's audio record {said}"])
+        self.assertEqual(DeliveryIndex._accepted({"audio": ""})[1], [])
 
     def test_a_delivered_record_its_shape_refuses_is_refused_as_unitys_reader_refuses_it(self):
         """An animation record with no ``fps`` planned its steps from the shots it listed, while Unity's reader
@@ -1283,6 +1283,31 @@ class DeliveryIndexTestCase(UnityTkTestCase):
             },
         )
         self.assertEqual(DeliveryIndex.from_fbx(current).issues, (), "the declared versions say nothing")
+
+    def test_each_delivered_record_is_accepted_once(self):
+        """One decision per record: the audio and render_effects records were accepted with the rest, then
+        again where their fields were read. Added: 2026-12-04"""
+        spec = ptk.SceneRecords
+        fbx = write_delivery(
+            os.path.join(self.create_temp_dir(), "d.fbx"),
+            shots=[{"clip": "A02", "description": "The door opens"}],
+            records={
+                "audio": json.dumps({"version": spec.AUDIO.version, "cues": [], "media": {}}),
+                "render_effects": json.dumps({"version": spec.VISIBILITY.version, "tracks": [], "materials": []}),
+            },
+        )
+        accepted = spec.accepted
+        held = []
+
+        def counted(item, payload, **kwargs):
+            if payload is not None:
+                held.append(spec.resolve(item).key)
+            return accepted(item, payload, **kwargs)
+
+        with unittest.mock.patch.object(spec, "accepted", side_effect=counted):
+            index = DeliveryIndex.from_fbx(fbx)
+        self.assertEqual(index.descriptions, {"A02": "The door opens"})
+        self.assertEqual(sorted(held), ["animation", "audio", "render_effects"])
 
     def test_a_carrier_named_as_an_import_or_a_module_names_it_is_no_node_and_its_record_is_read(
         self,
@@ -1937,7 +1962,7 @@ class DeliveredVoiceTestCase(UnityTkTestCase):
         text = self._record([cue("B12", "b12_selectthesolenoid.wav"), cue("B12", "click.wav"),
                              cue("A01_1", "A01-Grab The Keys.wav"), cue("C01", "c01_line.wav")])
         voiced = DeliveryIndex._voiced(
-            text,
+            json.loads(text),
             {"B12": "B12", "A01_1": "A01", "C01": "C01"},
             {"B12": ["B12_SelectTheSolenoid"], "A01": ["a01_grabthekeys"]},
         )

@@ -28,9 +28,11 @@ A03,Selecting 'Back' triggers step A05,,
 """
 
 
-def write_glb(path, nodes, animations=(), records=None):
+def write_glb(path, nodes, animations=(), records=None, carried=None):
     """A GLB of *nodes* (``[(name, [child indices])]``) and named *animations*, no binary chunk; *records*
-    (``{key: record}``) ride its root extras, as a converted delivery carries them."""
+    (``{key: record}``) ride its root extras, as a converted delivery carries them, and *carried* (``{key:
+    record}``) a ``data_export`` carrier's user properties as JSON text, as FBX2glTF transcribes them before the
+    conversion carries them."""
     gltf = {
         "asset": {"version": "2.0"},
         "scenes": [{"nodes": [0]}],
@@ -39,6 +41,10 @@ def write_glb(path, nodes, animations=(), records=None):
     }
     if records:
         gltf["extras"] = dict(records)
+    if carried:
+        props = {k: {"type": "eFbxString", "value": json.dumps(v)} for k, v in carried.items()}
+        gltf["nodes"].append({"name": "data_export", "extras": {"fromFBX": {"userProperties": props}}})
+        gltf["scenes"][0]["nodes"].append(len(gltf["nodes"]) - 1)
     body = json.dumps(gltf).encode("utf-8")
     body += b" " * (-len(body) % 4)
     with open(path, "wb") as fh:
@@ -149,6 +155,121 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
                 f"version {version} only: nothing of it is read; update unitytk to read it"
             ],
         )
+
+    #: A delivery's records as a GLB carries them: the take's step, whose build keyed its voice, the voice's cue
+    #: and the lamp's states.
+    @staticmethod
+    def _glb_records():
+        import pythontk as ptk
+
+        spec = ptk.SceneRecords
+        voice = {"name": "A02_Open", "behavior": "voice", "mode": "key", "kind": "audio"}
+        return {
+            spec.SHOTS.key: {
+                "version": spec.SHOTS.version,
+                "fps": 30.0,
+                "shots": [{"clip": "A02", "description": "The door opens", "metadata": {"step": "A02", "behaviors": [voice]}}],
+            },
+            spec.AUDIO.key: {
+                "version": spec.AUDIO.version,
+                "cues": [{"clip": "A02", "sound": "A02_Open.wav", "time": 0.0, "offset": 0.0, "stop": 1.0}],
+                "media": {},
+            },
+            spec.VISIBILITY.key: {
+                "version": spec.VISIBILITY.version,
+                "tracks": [],
+                "materials": [
+                    {
+                        "material": "AC:lamp_mat",
+                        "channels": ["emission"],
+                        "states": [
+                            {"name": "off", "tint": [0.0, 0.0, 0.0], "weight": 0.0},
+                            {"name": "amber", "tint": [1.0, 0.5, 0.0], "weight": 1.0},
+                        ],
+                    }
+                ],
+            },
+        }
+
+    def test_a_glb_delivery_reads_its_voice_and_its_lights_states(self):
+        """A GLB's ``audio`` and ``render_effects`` records give what an FBX's do: the voice a step's build keyed
+        into its take, and each material's states. Added: 2026-12-04"""
+        glb = write_glb(
+            os.path.join(self.create_temp_dir(), "d.glb"),
+            [("CABINET", [1]), ("DOOR_GRP", [])],
+            ["A02"],
+            records=self._glb_records(),
+        )
+        index = DeliveryIndex.from_file(glb)
+        self.assertEqual(
+            (index.voiced, index.states, index.issues),
+            ({"A02": ("A02_Open",)}, {"lamp_mat": ("off", "amber")}, ()),
+        )
+
+    def test_a_glb_converted_before_the_carry_reads_its_carriers_records(self):
+        """A GLB whose records still ride the converted carrier (none in its root extras) is read from the
+        carrier, as every pythontk reader of the file reads it (``MeshConvert.glb_record``). Added: 2026-12-04"""
+        glb = write_glb(
+            os.path.join(self.create_temp_dir(), "d.glb"),
+            [("CABINET", [1]), ("DOOR_GRP", [])],
+            ["A02"],
+            carried=self._glb_records(),
+        )
+        index = DeliveryIndex.from_file(glb)
+        self.assertNotIn("CABINET|data_export", index.paths)
+        self.assertEqual(
+            (index.descriptions, index.steps, index.voiced, index.states, index.issues),
+            (
+                {"A02": "The door opens"},
+                {"A02": "A02"},
+                {"A02": ("A02_Open",)},
+                {"lamp_mat": ("off", "amber")},
+                (),
+            ),
+        )
+
+    def test_a_glb_record_its_shape_refuses_is_refused_and_said(self):
+        """A GLB's ``animation`` record with no ``fps`` is refused as an FBX's is, as Unity's reader refuses it:
+        nothing of it is planned, and the refusal is said with its fix. Added: 2026-12-04"""
+        import pythontk as ptk
+
+        spec = ptk.SceneRecords.SHOTS
+        records = self._glb_records()
+        del records[spec.key]["fps"]
+        glb = write_glb(os.path.join(self.create_temp_dir(), "d.glb"), [("CABINET", [])], ["A02"], records=records)
+        index = DeliveryIndex.from_file(glb)
+        self.assertEqual((index.descriptions, index.steps, index.voiced), ({}, {}, {}))
+        self.assertEqual(
+            list(index.issues),
+            [
+                f"d.glb: the delivery's {spec.key} record fails the shape version {spec.version} declares "
+                f"({spec.key}: missing required key 'fps'): nothing of it is read; export the delivery again"
+            ],
+        )
+
+    def test_each_record_of_a_glb_is_accepted_once(self):
+        """One decision per record: a GLB's records were accepted where the GLB holds them, again by the reading
+        of every record, and the audio and render_effects records a third time where their fields were read.
+        Added: 2026-12-04"""
+        from unittest import mock
+
+        import pythontk as ptk
+
+        glb = write_glb(
+            os.path.join(self.create_temp_dir(), "d.glb"), [("CABINET", [])], ["A02"], records=self._glb_records()
+        )
+        accepted = ptk.SceneRecords.accepted
+        held = []
+
+        def counted(item, payload, **kwargs):
+            if payload is not None:
+                held.append(ptk.SceneRecords.resolve(item).key)
+            return accepted(item, payload, **kwargs)
+
+        with mock.patch.object(ptk.SceneRecords, "accepted", side_effect=counted):
+            index = DeliveryIndex.from_file(glb)
+        self.assertEqual(index.states, {"lamp_mat": ("off", "amber")})
+        self.assertEqual(sorted(held), sorted(self._glb_records()))
 
     def test_an_authored_arrow_is_found_by_the_part_it_points_at_its_steps_first(self):
         index = DeliveryIndex(
