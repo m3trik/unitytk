@@ -222,7 +222,7 @@ namespace M3trik.Unitytk.Carrier.Tests
             var refused = Records.Audit(new[] { "Assets/Old.fbx", "Assets/Current.fbx", "Assets/None.fbx" }, records, ctx);
             Assert.That(refused.Select(r => (r.assetPath, r.key, r.version)), Is.EqualTo(new[] { ("Assets/Old.fbx", reader.Key, reader.Value - 1) }));
             Assert.That(refused[0].supported, Is.EqualTo(reader.Value));
-            Assert.That(refused[0].message, Does.Contain("re-export"));
+            Assert.That(refused[0].message, Does.Contain("export the delivery again"));
             Assert.That(ctx.Issues.Single().code, Is.EqualTo(Records.RefusedCode));
             Assert.That(ctx.Issues.Single().location, Is.EqualTo("Assets/Old.fbx"));
             Assert.That(ctx.Changes, Is.Empty, "the audit reads only");

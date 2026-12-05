@@ -44,9 +44,9 @@ namespace M3trik.Unitytk.Contracts
                 public List<HandoffPart> assembly;
                 /// <summary>
                 /// The lighting recipe by section -- {section: {setting: value}}, each value a
-                /// number, a vector of numbers (colours linear RGB) or an identifier -- the
-                /// settings this file's content uses (one without lightmaps states none of the
-                /// lightmapped materials'); the assembly's lighting rows say what each means.
+                /// number, a vector of numbers (colors linear RGB) or an identifier -- the settings
+                /// this file's content uses (one without lightmaps states none of the lightmapped
+                /// materials'); the assembly's lighting rows say what each means.
                 /// </summary>
                 public IDictionary<string, object> rendering;
                 /// <summary>What a reader may ignore; absent when there is nothing to say.</summary>

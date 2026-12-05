@@ -278,7 +278,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         [Test]
         public void A_v1_record_is_refused_with_its_fix_and_nothing_is_added()
         {
-            LogAssert.Expect(LogType.Warning, new Regex("render_effects record v1; unitytk reads v2 only.*re-export"));
+            LogAssert.Expect(LogType.Warning, new Regex("render_effects record v1; unitytk reads v2 only.*export the delivery again"));
             GameObject model = Import("{\"version\": 1, \"tracks\": [{\"node\": \"box\", \"channels\": [\"opacity\"]}]}");
             Assert.That(model.GetComponentsInChildren<RenderEffect>(true), Is.Empty);
         }

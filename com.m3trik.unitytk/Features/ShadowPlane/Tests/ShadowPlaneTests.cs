@@ -84,7 +84,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             m.Placement(-1.0, 1.0, -0.5, 0.5, out double cx, out double cz, out double along, out double across);
             Vector3 at = plane.transform.position;
             Assert.That(at.x, Is.EqualTo((float)cx).Within(1e-4f));
-            Assert.That(at.y, Is.EqualTo((float)ShadowPlaneModel.GroundOffset).Within(1e-4f), "lifted a hundredth of its unit");
+            Assert.That(at.y, Is.EqualTo((float)ShadowPlaneModel.GroundLift).Within(1e-6f), "lifted a tenth of a millimeter (unit 1)");
             Assert.That(at.z, Is.EqualTo((float)cz).Within(1e-4f));
             Assert.That(plane.transform.localScale.x, Is.EqualTo((float)across).Within(1e-4f));
             Assert.That(plane.transform.localScale.z, Is.EqualTo((float)along).Within(1e-4f));
@@ -147,12 +147,13 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_plane_made_in_unity_is_placed_on_the_default_canvas_and_fades_in_over_a_metre()
+        public void A_plane_made_in_unity_is_placed_on_the_default_canvas_and_fades_in_over_a_centimeter()
         {
             var plane = _root.AddComponent<ShadowPlane>();
             double[] c = ShadowPlaneModel.DefaultCanvas;
             Assert.That(plane.canvas, Is.EqualTo(new Vector4((float)c[0], (float)c[1], (float)c[2], (float)c[3])));
-            Assert.That(plane.sourceRamp, Is.EqualTo(1f), "one metre: a metre scene's unit, as a record's default is one of its own");
+            Assert.That(plane.sourceRamp, Is.EqualTo((float)ShadowPlaneModel.SourceRamp),
+                        "one centimeter, a delivery's (ShadowRecord.SOURCE_RAMP)");
         }
 
         [Test]

@@ -12,39 +12,44 @@ namespace M3trik.Unitytk.Core.Tests
         const double Tol = 1e-12;
 
         [Test]
-        public void A_centimetre_file_at_the_defaults_lands_a_metre_as_one()
+        public void A_centimeter_file_at_the_defaults_lands_a_meter_as_one()
         {
             GltfFrame f = GltfFrame.Default;
-            Assert.That(f.Units(100.0, 0.01), Is.EqualTo(1.0).Within(Tol), "100 cm of a record labelled 0.01 m");
-            Assert.That(f.Length(1.0), Is.EqualTo(1.0).Within(Tol), "an in-frame length: the file's value x 0.01");
+            Assert.That(f.Meters(1.0), Is.EqualTo(1.0).Within(Tol), "a meter of a record");
+            Assert.That(f.Length(1.0), Is.EqualTo(1.0).Within(Tol), "a local: the file's value x 0.01");
+            Assert.That(f.FileUnitLength, Is.EqualTo(0.01).Within(Tol), "a centimeter of the file");
         }
 
         [Test]
         public void The_scale_factor_scales_every_length()
         {
             var f = new GltfFrame(true, 0.01, 2.0);
-            Assert.That(f.Units(100.0, 0.01), Is.EqualTo(2.0).Within(Tol));
+            Assert.That(f.Meters(1.0), Is.EqualTo(2.0).Within(Tol));
             Assert.That(f.Length(1.0), Is.EqualTo(2.0).Within(Tol));
         }
 
         [Test]
-        public void With_convert_units_off_a_length_lands_in_the_files_own_units()
+        public void With_convert_units_off_a_meter_lands_as_so_many_of_the_files_units()
         {
-            // Unity states no file unit then (fileScale reads 1): the record's label is the unit.
-            var cm = new GltfFrame(false, 1.0, 1.0);
-            Assert.That(cm.Units(100.0, 0.01), Is.EqualTo(100.0).Within(Tol), "a metre is 100 of a centimetre file's units");
+            // Unity lands a file unit as the Scale Factor then: a meter of the record is
+            // 1 / (the file's unit) of them, the unit its header states. BACKLOG 2026-12-05:
+            // a meter record read as one file unit landed 100 times small in a centimeter file.
+            var cm = new GltfFrame(false, 0.01, 1.0);
+            Assert.That(cm.Meters(1.0), Is.EqualTo(100.0).Within(Tol), "a meter is 100 of a centimeter file's units");
             Assert.That(cm.Length(1.0), Is.EqualTo(100.0).Within(Tol));
-            var scaled = new GltfFrame(false, 1.0, 3.0);
-            Assert.That(scaled.Units(2.0, 1.0), Is.EqualTo(6.0).Within(Tol));
+            var m = new GltfFrame(false, 1.0, 3.0);
+            Assert.That(m.Meters(2.0), Is.EqualTo(6.0).Within(Tol), "two meters of a meter file at Scale Factor 3");
+            Assert.That(m.FileUnitLength, Is.EqualTo(3.0).Within(Tol));
         }
 
         [Test]
-        public void An_in_frame_length_is_the_files_own_value_read_as_centimetres()
+        public void A_meter_is_a_meter_whatever_the_files_unit_and_a_local_is_its_value_read_as_centimeters()
         {
-            // A meter file: glTF's frame reads its value 1 as 0.01, which Unity lands as 1.
+            // A meter file: a world meter lands as 1; glTF's frame reads a local's own
+            // value 1 as 0.01, which Unity lands as 1.
             var m = new GltfFrame(true, 1.0, 1.0);
+            Assert.That(m.Meters(1.0), Is.EqualTo(1.0).Within(Tol));
             Assert.That(m.Length(0.01), Is.EqualTo(1.0).Within(Tol));
-            Assert.That(m.Units(1.0, 1.0), Is.EqualTo(1.0).Within(Tol), "a scene metre is a metre");
         }
 
         [Test]
@@ -55,7 +60,7 @@ namespace M3trik.Unitytk.Core.Tests
             Assert.That(unset.ConvertsUnits, Is.True);
             Assert.That(unset.FileScale, Is.EqualTo(0.01));
             Assert.That(unset.GlobalScale, Is.EqualTo(1.0));
-            Assert.That(unset.Units(100.0, 0.01), Is.EqualTo(GltfFrame.Default.Units(100.0, 0.01)).Within(Tol));
+            Assert.That(unset.Meters(1.0), Is.EqualTo(GltfFrame.Default.Meters(1.0)).Within(Tol));
             Assert.That(unset.Length(1.0), Is.EqualTo(1.0).Within(Tol));
         }
 

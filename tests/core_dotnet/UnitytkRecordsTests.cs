@@ -44,7 +44,7 @@ namespace M3trik.Unitytk.Core.Tests
             Assert.That(read, Is.Null);
             Assert.That(called, Is.False);
             Assert.That(refusal, Does.StartWith("'a.fbx' carries a shadows record that is not JSON ("));
-            Assert.That(refusal, Does.EndWith("re-export the file from a current DCC exporter."));
+            Assert.That(refusal, Does.EndWith("export the delivery again from a current DCC exporter."));
         }
 
         [Test]
@@ -60,16 +60,28 @@ namespace M3trik.Unitytk.Core.Tests
         }
 
         [Test]
-        public void A_refusal_says_re_export_for_an_older_file_and_update_for_a_newer_one()
+        public void A_refusal_says_export_again_for_an_older_file_and_update_for_a_newer_one()
         {
             Assert.That(
                 UnitytkRecords.Refusal("audio", 1, 2, "b.fbx"),
                 Is.EqualTo("'b.fbx' carries the audio record v1; unitytk reads v2 only, so it is not read -- " +
-                           "re-export the file from a current DCC exporter."));
+                           "export the delivery again from a current DCC exporter."));
             Assert.That(
                 UnitytkRecords.Refusal("audio", 3, 2, "b.fbx"),
                 Is.EqualTo("'b.fbx' carries the audio record v3; unitytk reads v2 only, so it is not read -- " +
                            "update the com.m3trik.unitytk version in the project's Packages/manifest.json to read it."));
+        }
+
+        [Test]
+        public void An_older_file_is_exported_again_with_the_release_that_writes_what_is_read()
+        {
+            // Rule 6 of the scene data design: the release named where the record's declaration names it.
+            Assert.That(UnitytkRecords.Since("lightmaps"), Is.EqualTo("pythontk 0.29.0"));
+            Assert.That(UnitytkRecords.Since("audio"), Is.Null, "a declaration that names none");
+            Assert.That(
+                UnitytkRecords.Refusal("shadows", 3, 4, "b.fbx"),
+                Is.EqualTo("'b.fbx' carries the shadows record v3; unitytk reads v4 only, so it is not read -- " +
+                           "export the delivery again with pythontk 0.29.0 or later."));
         }
 
         [TestCase(typeof(FormatException))]
@@ -83,7 +95,7 @@ namespace M3trik.Unitytk.Core.Tests
             Assert.That(read, Is.Null);
             Assert.That(refusal, Is.EqualTo(
                 "'c.fbx' carries a lightmaps record v1 that fails its declared shape (bad field), " +
-                "so it is not read -- re-export the file from a current DCC exporter."));
+                "so it is not read -- export the delivery again from a current DCC exporter."));
         }
 
         [Test]

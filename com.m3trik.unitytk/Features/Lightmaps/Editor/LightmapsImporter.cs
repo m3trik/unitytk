@@ -36,13 +36,13 @@ namespace M3trik.Unitytk.Lightmaps
     /// imported as a lightmap, read through UV set 1, Unity's uv2, applied as stored:
     /// linear, any factor already folded in by the producer) and the bake's reflection
     /// probe: a native <see cref="ReflectionProbe"/>, custom, on a child of the root at
-    /// the capture point, projected onto the record's box, in the record's units times
-    /// its <c>unit_scale</c>, reading a cubemap the import makes of the record's
-    /// panorama. The probe's panorama already holds the bake's highlights as the capture
-    /// point sees them, so this reads neither the highlight copies nor the lights (the
-    /// record's Unity types leave them out): Unity picks a renderer's probe by volume,
-    /// never per renderer, and has no light that adds its specular alone. A file with no
-    /// record, or one the records provider refuses (a v2 record: re-export it), gets no set.
+    /// the capture point, projected onto the record's box, in meters (glTF's frame),
+    /// reading a cubemap the import makes of the record's panorama. The probe's panorama
+    /// already holds the bake's highlights as the capture point sees them, so this reads
+    /// neither the highlight copies nor the environment-only map (the record's Unity
+    /// types leave them out): Unity picks a renderer's probe by volume, never per
+    /// renderer, and has no light that adds its specular alone. A file with no record,
+    /// or one the records provider refuses (a v3 record: re-export it), gets no set.
     /// <para>The file's <c>handoff</c> record, where it carries one, sets how the set holds the scene
     /// (<see cref="Handoff"/>: its environment rule and level, its lights rule; a file with none leaves
     /// each at the set's own default), and, where it states its lightmapped materials, how each surface
@@ -66,7 +66,7 @@ namespace M3trik.Unitytk.Lightmaps
         const string Tag = "Lightmaps";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 8;
+        const uint VERSION = 9;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -393,7 +393,7 @@ namespace M3trik.Unitytk.Lightmaps
                                              $"does not encode them for the project's lightmap encoding: {string.Join(", ", unencoded)}. " +
                                              "Set each one's Texture Type to Lightmap in its import settings.");
             if (!asked && space != ColorSpace.Linear)
-                ImportLog.Warning(assetPath, "lightmaps: the project's colour space is Gamma, and the maps are linear: they " +
+                ImportLog.Warning(assetPath, "lightmaps: the project's color space is Gamma, and the maps are linear: they " +
                                              "read wrong. Switch to Linear (Project Settings > Player > Other Settings).");
             if (asked)
                 ImportLog.Info(assetPath, "lightmaps: its embedded maps are asked of the extraction; the reimport that " +
@@ -410,8 +410,8 @@ namespace M3trik.Unitytk.Lightmaps
         /// The probe the record states, on a child of <paramref name="root"/>
         /// (<see cref="ProbeName"/>): custom, its cubemap made of the record's panorama,
         /// at the capture point and projected onto the record's box (an open scene's,
-        /// distant, reaching the model's bounds), lengths in the record's unit times its
-        /// <c>unit_scale</c> landed as <paramref name="frame"/>'s import scales the meshes, X
+        /// distant, reaching the model's bounds), lengths in meters landed as
+        /// <paramref name="frame"/>'s import lands the meshes (<see cref="GltfFrame.Meters"/>), X
         /// mirrored as Unity's import mirrors it (<see cref="GltfFrame"/>); its box
         /// and its panorama kept on <paramref name="set"/> (the bind sizes the box by the
         /// instance's scale, and Apply repairs the panorama's import). Null, said, where
@@ -422,14 +422,13 @@ namespace M3trik.Unitytk.Lightmaps
                                      GltfFrame frame)
         {
             var probe = record.probe;
-            double? unit = record.unit_scale;
-            if (!(unit > 0) || double.IsInfinity(unit.Value) || !Point(probe.position, out Vector3 at))
+            if (!Point(probe.position, out Vector3 at))
             {
-                ImportLog.Warning(assetPath, "lightmaps: the record's probe has no finite position or no positive unit_scale, " +
-                                             "so no reflection probe is made. Re-export the file.");
+                ImportLog.Warning(assetPath, "lightmaps: the record's probe has no finite position, so no reflection probe " +
+                                             "is made. Re-export the file.");
                 return null;
             }
-            float scale = (float)frame.Units(1.0, unit.Value);
+            float scale = (float)frame.Meters(1.0);
             Vector3 position = at * scale;
             Bounds box;
             bool boxed = probe.box != null;

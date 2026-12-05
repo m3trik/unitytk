@@ -233,7 +233,7 @@ namespace M3trik.Unitytk.Materials.Tests
             var unitys = Names.ToDictionary(n => n, n => EditorJsonUtility.ToJson(Material(n)));
             string v1 = @"{""version"": 1, ""materials"": [{""name"": ""Ball_mat"", ""baseColorFactor"": [1, 0, 0, 1],
                 ""metallicFactor"": 1, ""roughnessFactor"": 0.2, ""emissiveFactor"": [0, 0, 0], ""alphaMode"": ""OPAQUE""}]}";
-            LogAssert.Expect(LogType.Warning, new Regex(@"carries the materials record v1; unitytk reads v2 only.*re-export"));
+            LogAssert.Expect(LogType.Warning, new Regex(@"carries the materials record v1; unitytk reads v2 only.*export the delivery again"));
             Import(v1);
             foreach (var name in Names)
                 Assert.That(EditorJsonUtility.ToJson(Material(name)), Is.EqualTo(unitys[name]),
@@ -277,7 +277,7 @@ namespace M3trik.Unitytk.Materials.Tests
             var v1 = new PureRecordSource().With(Model, UnitytkRecords.Materials, Record.Replace(@"""version"": 2,", @"""version"": 1,"));
             LogAssert.Expect(LogType.Log, new Regex("its materials record is not read, so its materials keep Unity's own import"));
             Assert.That(MaterialsImporter.Read(Model, v1, new PureModelMedia()), Is.Null);
-            Assert.That(v1.Refusals.Single(), Does.Contain("materials record v1").And.Contain("re-export"));
+            Assert.That(v1.Refusals.Single(), Does.Contain("materials record v1").And.Contain("export the delivery again"));
         }
 
         [Test]

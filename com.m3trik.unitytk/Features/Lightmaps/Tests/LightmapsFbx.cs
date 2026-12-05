@@ -6,6 +6,7 @@ using System.Text;
 using UnityEngine;
 
 using Node = M3trik.Unitytk.Testing.FbxNode;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Testing;
 namespace M3trik.Unitytk.Lightmaps.Tests
 {
@@ -21,8 +22,8 @@ namespace M3trik.Unitytk.Lightmaps.Tests
     /// <c>Wall</c> (one atlas, <c>Room_Lightmap.exr</c>, each its own rect), and two machines,
     /// <c>MACHINE_A/BODY</c> and <c>MACHINE_B/BODY</c>, the same name under different parents
     /// (each its rect of the atlas).</item>
-    /// <item>The probe, <c>Room_Probe.exr</c>, a 64 x 32 panorama, captured at (100, 150, -200) in a box
-    /// from (-500, 0, -400) to (300, 400, 600), at 0.01 meters per unit.</item>
+    /// <item>The probe, <c>Room_Probe.exr</c>, a 64 x 32 panorama, captured at (1, 1.5, -2) in a box
+    /// from (-5, 0, -4) to (3, 4, 6), in meters as the record states every length.</item>
     /// </list>
     /// </summary>
     internal static class LightmapsFbx
@@ -42,20 +43,20 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         };
 
         /// <summary>The record the carrier holds by default, its names with <paramref name="ns"/> before each.</summary>
-        public static string Record(int version = 3, string ns = "")
+        public static string Record(int version = LightmapRecord.CurrentVersion, string ns = "")
         {
             string Entry(string name, string map, Vector4 r, params string[] hierarchy)
                 => $"{{\"name\": \"{ns}{name}\", \"map\": \"{map}\", \"scaleOffset\": [{F(r.x)}, {F(r.y)}, {F(r.z)}, {F(r.w)}], " +
                    $"\"hierarchy\": [{string.Join(", ", hierarchy.Select(h => $"\"{ns}{h}\""))}]}}";
-            return $"{{\"version\": {version}, \"unit_scale\": 0.01, \"objects\": [" +
+            return $"{{\"version\": {version}, \"objects\": [" +
                    string.Join(", ",
                        Entry("Crate", CrateMap, Rects["Crate"], "room", "Crate"),
                        Entry("Floor", RoomMap, Rects["Floor"], "room", "Floor"),
                        Entry("Wall", RoomMap, Rects["Wall"], "room", "Wall"),
                        Entry("BODY", RoomMap, Rects["MACHINE_A/BODY"], "room", "MACHINE_A", "BODY"),
                        Entry("BODY", RoomMap, Rects["MACHINE_B/BODY"], "room", "MACHINE_B", "BODY")) +
-                   $"], \"probe\": {{\"map\": \"{Probe}\", \"position\": [100, 150, -200], " +
-                   "\"box\": {\"min\": [-500, 0, -400], \"max\": [300, 400, 600]}}}";
+                   $"], \"probe\": {{\"map\": \"{Probe}\", \"position\": [1, 1.5, -2], " +
+                   "\"box\": {\"min\": [-5, 0, -4], \"max\": [3, 4, 6]}}}";
         }
 
         /// <summary>
@@ -103,13 +104,13 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             File.WriteAllBytes(path, FbxBinary.Write(root));
         }
 
-        /// <summary>An EXR of <paramref name="width"/> x <paramref name="height"/> half-float texels, all <paramref name="colour"/>.</summary>
-        public static byte[] Exr(int width, int height, Color colour)
+        /// <summary>An EXR of <paramref name="width"/> x <paramref name="height"/> half-float texels, all <paramref name="color"/>.</summary>
+        public static byte[] Exr(int width, int height, Color color)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBAHalf, false, true);
             try
             {
-                texture.SetPixels(Enumerable.Repeat(colour, width * height).ToArray());
+                texture.SetPixels(Enumerable.Repeat(color, width * height).ToArray());
                 texture.Apply(false);
                 return texture.EncodeToEXR(Texture2D.EXRFlags.CompressZIP);
             }

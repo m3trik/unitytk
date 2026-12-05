@@ -41,8 +41,11 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>The horizontal distance under which the source is straight overhead (<c>ShadowProjection.EPS</c>).</summary>
         public const double Eps = 1.0e-6;
 
-        /// <summary>The plane's lift above the ground (the producers' <c>GROUND_OFFSET</c>), in units of the record it came from.</summary>
-        public const double GroundOffset = 0.01;
+        /// <summary>The plane's lift above the ground, in meters (<c>ShadowRecord.GROUND_LIFT</c>), so it never z-fights the floor.</summary>
+        public const double GroundLift = 0.0001;
+
+        /// <summary>The source's rise over the contact the fade ramps in over, in meters (<c>ShadowRecord.SOURCE_RAMP</c>).</summary>
+        public const double SourceRamp = 0.01;
 
         /// <summary>The fade's default exponent on the shadow's stretch (<c>ShadowProjection.DEFAULT_FALLOFF_POWER</c>).</summary>
         public const double DefaultFalloffPower = 1.2;
@@ -211,7 +214,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <param name="falloffPower">The exponent on the stretch (<see cref="DefaultFalloffPower"/>).</param>
         /// <param name="fadeHeight">The rise off the ground at which the shadow is gone.</param>
         /// <param name="sourceRamp">The source's height over the contact at which the shadow is all in, in
-        /// meters: a record plane's <c>source_ramp</c> times its <c>unit_scale</c>.</param>
+        /// meters: a record plane's <c>source_ramp</c>.</param>
         public static double Fade(Result model, double lightUp, double contactUp, double ground, double radius,
             double intensity, double falloffPower, double fadeHeight, double sourceRamp)
         {

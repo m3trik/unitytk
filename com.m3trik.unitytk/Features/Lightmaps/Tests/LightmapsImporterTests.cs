@@ -228,7 +228,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             var cube = probe.customBakedTexture as Cubemap;
             Assert.That(cube, Is.Not.Null, "the record's panorama as a cubemap");
             Assert.That(AssetDatabase.GetAssetPath(cube), Is.EqualTo(Model), "a sub-asset the import owns");
-            // Record units times unit_scale (0.01 m), the FBX's X mirrored.
+            // The record's meters, the FBX's X mirrored.
             AssertNear(probe.transform.localPosition, new Vector3(-1f, 1.5f, -2f), "at the capture point");
             Assert.That(probe.boxProjection, Is.True, "projected onto the room it was captured in");
             AssertNear(probe.size, new Vector3(8f, 4f, 10f), "the record's box");
@@ -260,10 +260,10 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [Test]
-        public void A_v2_record_is_refused_with_its_fix_and_no_set_is_made()
+        public void A_v3_record_is_refused_with_its_fix_and_no_set_is_made()
         {
-            LogAssert.Expect(LogType.Warning, new Regex("lightmaps record v2; unitytk reads v3 only.*re-export"));
-            GameObject model = Import(LightmapsFbx.Record(version: 2));
+            LogAssert.Expect(LogType.Warning, new Regex("lightmaps record v3; unitytk reads v4 only.*export the delivery again with pythontk 0.29.0 or later"));
+            GameObject model = Import(LightmapsFbx.Record(version: 3));
             Assert.That(model.GetComponent<LightmapSet>(), Is.Null);
             Assert.That(model.transform.Find(LightmapsImporter.ProbeName), Is.Null);
         }
@@ -543,7 +543,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 string record = LightmapsFbx.Record().Replace($"\"map\": \"{LightmapsFbx.CrateMap}\"", "\"map\": \"Gone_Lightmap.exr\"");
                 LogAssert.Expect(LogType.Warning, new Regex("makes no cubemap: it is not imported readable"));
                 LogAssert.Expect(LogType.Warning, new Regex("5 objects have no second UV set \\(uv2\\).*left unbound: Crate, Floor, Wall, BODY, BODY\\..*second set"));
-                LogAssert.Expect(LogType.Warning, new Regex("colour space is Gamma.*Switch to Linear"));
+                LogAssert.Expect(LogType.Warning, new Regex("color space is Gamma.*Switch to Linear"));
                 LightmapSet set = Assemble(root, record, ColorSpace.Gamma, added);
                 Assert.That(set.receivers, Is.Empty, "no object without lightmap UVs is bound");
                 Assert.That(set.probe, Is.Null, "an unreadable panorama makes no probe");
@@ -575,13 +575,13 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [Test]
-        public void A_record_whose_unit_scale_or_box_cannot_place_the_probe_makes_none_and_registers_no_cube()
+        public void A_record_whose_point_or_box_cannot_place_the_probe_makes_none_and_registers_no_cube()
         {
             Files(readablePanorama: true);
             foreach (var (record, said) in new[]
             {
-                (LightmapsFbx.Record().Replace("\"unit_scale\": 0.01", "\"unit_scale\": 0"), "no positive unit_scale"),
-                (LightmapsFbx.Record().Replace("\"min\": [-500, 0, -400]", "\"min\": [NaN, 0, -400]"), "box has a corner that is no finite point"),
+                (LightmapsFbx.Record().Replace("\"position\": [1, 1.5, -2]", "\"position\": [1, NaN, -2]"), "probe has no finite position"),
+                (LightmapsFbx.Record().Replace("\"min\": [-5, 0, -4]", "\"min\": [NaN, 0, -4]"), "box has a corner that is no finite point"),
             })
             {
                 var added = new List<Object>();

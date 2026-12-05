@@ -78,7 +78,8 @@ RECORD = dict(
     canvas=(-0.8, 1.2, -0.6, 0.45),
     source_ramp=0.75,
 )
-GROUND_OFFSET = 0.01  # ShadowPlaneModel.GroundOffset, times the plane's unit (1)
+#: The lift above the ground, in meters (ShadowPlaneModel.GroundLift, times the plane's unit, 1).
+GROUND_LIFT = ptk.ShadowRecord.GROUND_LIFT
 CONTACT = (0.0, 0.0, 0.0)
 
 #: Source cases the verifier drives (name -> world position). "overhead" sits
@@ -769,7 +770,7 @@ def _expected_placement(light=None, direction=None):
     centre, along, across = m.placement(RECORD["canvas"])
     yaw = math.degrees(math.atan2(m.bearing[0], m.bearing[1]))
     return (
-        (centre[0], RECORD["ground"] + GROUND_OFFSET, centre[1]),
+        (centre[0], RECORD["ground"] + GROUND_LIFT, centre[1]),
         yaw,
         (max(1e-4, across), 1.0, max(1e-4, along)),
     )

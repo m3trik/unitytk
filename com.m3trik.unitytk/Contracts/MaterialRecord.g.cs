@@ -154,7 +154,7 @@ public static partial class MaterialRecord
         {
             /// <summary>Linear RGBA, each 0-1; A is the opacity.</summary>
             public double[] baseColorFactor;
-            /// <summary>The colour map (sRGB); its alpha is the opacity.</summary>
+            /// <summary>The color map (sRGB); its alpha is the opacity.</summary>
             public TextureInfo baseColorTexture;
             /// <summary>0 dielectric to 1 metal.</summary>
             public double? metallicFactor;
@@ -307,7 +307,7 @@ public static partial class MaterialRecord
         public sealed class Extensions
         {
             /// <summary>
-            /// Shows its base colour and opacity alone: no light, reflection or emission
+            /// Shows its base color and opacity alone: no light, reflection or emission
             /// (metallic 0 and roughness 1 for a reader that lights it anyway).
             /// </summary>
             public Unlit KHR_materials_unlit;

@@ -34,13 +34,11 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         const string Recipe = "M3trik.Unitytk.Samples.ShadowPlane.ShadowPlaneDemoRecipe, M3trik.Unitytk.Samples.ShadowPlane.Editor";
         const string Scratch = "Assets/UnitytkShadowPlaneSampleTests";
 
-        /// <summary>The record's unit: the recipe's scene is in centimeters.</summary>
-        const double Unit = 0.01;
+        /// <summary>The fade's source ramp, in meters: the record's, the contract's one centimeter.</summary>
+        const double SourceRamp = ShadowPlaneModel.SourceRamp;
 
-        /// <summary>The fade's source ramp, in meters: the rig's one unit (the record's 1).</summary>
-        const double SourceRamp = 1.0 * Unit;
-
-        /// <summary>One plane as the recipe's rig made it, its lengths the record's (centimeters).</summary>
+        /// <summary>One plane as the recipe's rig made it, its lengths the record's (meters, whatever
+        /// unit the scene was made in).</summary>
         sealed class Want
         {
             public string plane, target, source, contact;
@@ -65,13 +63,13 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         static readonly Want[] Planes =
         {
             new Want { plane = "Box_Lamp_shadow", target = "Box", source = "Lamp", contact = "Box_Lamp_contact_loc",
-                       type = LightType.Point, radius = 42.426407, height = 60.0, fadeHeight = 120.0,
+                       type = LightType.Point, radius = 0.42426407, height = 0.6, fadeHeight = 1.2,
                        canvas = new[] { -0.20659, 1.164003, -0.582001, 0.582001 } },
             new Want { plane = "Chair_Sun_shadow", target = "Chair", source = "Sun", contact = "Chair_Sun_contact_loc",
-                       type = LightType.Directional, radius = 35.355339, height = 90.0, fadeHeight = 180.0,
+                       type = LightType.Directional, radius = 0.35355339, height = 0.9, fadeHeight = 1.8,
                        canvas = new[] { -0.349778, 1.149028, -0.574515, 0.574515 } },
             new Want { plane = "Awning_Lamp_shadow", target = "Awning", source = "Lamp", contact = "Awning_Lamp_contact_loc",
-                       type = LightType.Point, radius = 62.64982, height = 118.0, fadeHeight = 236.0,
+                       type = LightType.Point, radius = 0.6264982, height = 1.18, fadeHeight = 2.36,
                        canvas = new[] { -0.097411, 0.709269, -0.476083, 0.502088 } },
         };
 
@@ -175,12 +173,12 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 Assert.That(plane.CanMarch, Is.True, $"{want.plane}: a map the shader marches");
                 Assert.That(plane.horizonHash, Is.Not.Empty, $"{want.plane}: the delivered geometry's hash, stamped");
 
-                // The record's lengths, in meters.
-                Assert.That(plane.radius, Is.EqualTo((float)(want.radius * Unit)).Within(1e-6f), $"{want.plane}: radius");
-                Assert.That(plane.height, Is.EqualTo((float)(want.height * Unit)).Within(1e-6f), $"{want.plane}: height");
-                Assert.That(plane.fadeHeight, Is.EqualTo((float)(want.fadeHeight * Unit)).Within(1e-6f), $"{want.plane}: fade height");
-                Assert.That(plane.unit, Is.EqualTo((float)Unit), $"{want.plane}: the record's unit");
-                Assert.That(plane.sourceRamp, Is.EqualTo((float)SourceRamp).Within(1e-9f), $"{want.plane}: the record's source ramp, in metres");
+                // The record's lengths, in meters, landed as meters at the import's defaults.
+                Assert.That(plane.radius, Is.EqualTo((float)want.radius).Within(1e-6f), $"{want.plane}: radius");
+                Assert.That(plane.height, Is.EqualTo((float)want.height).Within(1e-6f), $"{want.plane}: height");
+                Assert.That(plane.fadeHeight, Is.EqualTo((float)want.fadeHeight).Within(1e-6f), $"{want.plane}: fade height");
+                Assert.That(plane.unit, Is.EqualTo(1f), $"{want.plane}: the model's units per meter");
+                Assert.That(plane.sourceRamp, Is.EqualTo((float)SourceRamp).Within(1e-9f), $"{want.plane}: the record's source ramp, in meters");
                 Assert.That(plane.canvas, Is.EqualTo(want.UnityCanvas), $"{want.plane}: the record's canvas, in Unity's terms");
                 Assert.That((plane.intensity, plane.falloffPower, plane.maxStretch, plane.ground),
                             Is.EqualTo(((float)Intensity, (float)FalloffPower, (float)MaxStretch, (float)Ground)), $"{want.plane}: its terms");
@@ -213,7 +211,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 ShadowPlane plane = planes[want.plane];
                 plane.ApplyNow();
                 Vector3 c = plane.contact.position;
-                double r = want.radius * Unit, h = want.height * Unit, fadeHeight = want.fadeHeight * Unit;
+                double r = want.radius, h = want.height, fadeHeight = want.fadeHeight;
                 double lx, ly, lz;
                 if (want.type == LightType.Directional)
                 {
@@ -234,9 +232,9 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 m.Placement(canvas.x, canvas.y, canvas.z, canvas.w, out double cx, out double cz, out double along, out double across);
                 Vector3 at = plane.transform.position;
                 Assert.That(new Vector2(at.x, at.z), Is.EqualTo(new Vector2((float)cx, (float)cz)).Using(Vector2EqualityComparer(1e-4f)),
-                            $"{want.plane}: centred where the model places it");
-                Assert.That(at.y, Is.EqualTo((float)(Ground + ShadowPlaneModel.GroundOffset * Unit)).Within(1e-5f),
-                            $"{want.plane}: on the ground, lifted a hundredth of the record's unit");
+                            $"{want.plane}: centered where the model places it");
+                Assert.That(at.y, Is.EqualTo((float)(Ground + ShadowPlaneModel.GroundLift * plane.unit)).Within(1e-6f),
+                            $"{want.plane}: on the ground, lifted a tenth of a millimeter");
                 Extents(plane, new Vector3((float)m.bearingX, 0f, (float)m.bearingZ), out float a, out float w);
                 Assert.That(a, Is.EqualTo((float)along).Within(1e-3f), $"{want.plane}: its length along the bearing");
                 Assert.That(w, Is.EqualTo((float)across).Within(1e-3f), $"{want.plane}: its width across it");
@@ -267,7 +265,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 Bounds after = plane.GetComponent<Renderer>().bounds;
                 Assert.That(new Vector2(after.center.x, after.center.z),
                             Is.EqualTo(new Vector2(before.center.x, before.center.z)).Using(Vector2EqualityComparer(1e-4f)),
-                            $"{want.plane}: centred where the DCC put it ({after.center} for {before.center})");
+                            $"{want.plane}: centered where the DCC put it ({after.center} for {before.center})");
                 Assert.That(new Vector2(after.size.x, after.size.z),
                             Is.EqualTo(new Vector2(before.size.x, before.size.z)).Using(Vector2EqualityComparer(1e-3f)),
                             $"{want.plane}: its footprint the DCC's ({after.size} for {before.size})");
@@ -326,7 +324,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 
                 Assert.That((w2, h2), Is.EqualTo((width, height)), $"{want.plane}: the image's size");
                 Assert.That((plane.horizonSize, plane.horizonSpans), Is.EqualTo((MapSize, MapSpans)), $"{want.plane}: the layout");
-                // The producer baked in centimeters, Unity in meters: the layout scales by the record's unit.
+                // The producer baked in its scene's unit and stated the layout in meters, as Unity bakes it.
                 float scale = Mathf.Max(Mathf.Abs(bounds.x), Mathf.Abs(bounds.y), Mathf.Abs(bounds.z), Mathf.Abs(bounds.w));
                 Assert.That((plane.horizonBounds - bounds).magnitude, Is.LessThan(1e-5f * scale),
                             $"{want.plane}: the footprint's bounds, {plane.horizonBounds} for {bounds}");
@@ -454,7 +452,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 int darker = 0, lighter = 0;
                 for (int i = 0; i < lit.Length; i++)
                 {
-                    int d = Grey(without[i]) - Grey(lit[i]);
+                    int d = Gray(without[i]) - Gray(lit[i]);
                     if (d > 2) darker++;
                     else if (d < -2) lighter++;
                 }
@@ -500,7 +498,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             p.horizonBounds.x, p.horizonBounds.y, p.horizonBounds.z, p.horizonBounds.w,
         };
 
-        static int Grey(Color32 c) => (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+        static int Gray(Color32 c) => (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
 
         /// <summary>What <paramref name="camera"/> draws now, every plane placed first: its pixels, bottom row first.</summary>
         Color32[] Render(Camera camera)

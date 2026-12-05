@@ -9,6 +9,7 @@ using System.IO;
 using System.Text;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
+using static M3trik.Unitytk.Kernel.FbxRecords;
 
 /// <summary>
 /// The <c>data_export</c> carriers' channels read off a model's binary FBX
@@ -35,13 +36,11 @@ using UnityEditor;
 /// <remarks>
 /// Prior art: no Unity API reads a model's user properties outside its import, and
 /// the FBX SDK (Autodesk's license) is not in a Unity project, so this walks the
-/// binary records as pythontk's <c>FbxFile</c> does, by the same precedence.
+/// binary records as pythontk's <c>FbxFile</c> does (the kernel's
+/// <see cref="FbxRecords"/>), by the same precedence.
 /// </remarks>
 public static class CarrierFile
 {
-    /// <summary>The 23 bytes every binary FBX starts with.</summary>
-    static readonly byte[] MAGIC = Encoding.ASCII.GetBytes("Kaydara FBX Binary  \0\x1a\0");
-
     /// <summary>FBX splits an object's name from its class with these two bytes.</summary>
     const byte NAME_END = 0, CLASS_START = 1;
 
@@ -147,13 +146,6 @@ public static class CarrierFile
         _length = info.Length;
         _rootValues = rootValues;
         return _channels = found;
-    }
-
-    /// <summary>One record's header: where it ends, its properties' span, its name.</summary>
-    struct Head
-    {
-        public long end, props, propsLength;
-        public string name;
     }
 
     /// <summary>One carrier Model of the Objects section: its id, its name, its channels in row order.</summary>
@@ -262,134 +254,6 @@ public static class CarrierFile
             if (c.Count >= 3 && c[0] is byte[] kind && kind.Length == 2 && kind[0] == 'O' && kind[1] == 'O'
                 && c[1] is long child && c[2] is long parent && ids.Contains(child) && models.Contains(parent))
                 nested.Add(child);
-        }
-    }
-
-    /// <summary>
-    /// The record at <paramref name="pos"/> (moved past it), or false at the
-    /// NULL record that ends a list. A record that ends before it starts or
-    /// past <paramref name="limit"/> -- its parent's end, or the file's -- is a
-    /// truncated or corrupt file.
-    /// </summary>
-    static bool Next(Source file, ref long pos, bool wide, long limit, out Head head)
-    {
-        head = default;
-        int size = wide ? 24 : 12;
-        long end = wide ? (long)file.UInt64(pos) : file.UInt32(pos);
-        long propsLength = wide ? (long)file.UInt64(pos + 16) : file.UInt32(pos + 8);
-        int nameLength = file.Byte(pos + size);
-        if (end == 0) return false;
-        if (end <= pos || end > limit)
-            throw new FormatException("a truncated or corrupt FBX record");
-        head = new Head
-        {
-            end = end,
-            props = pos + size + 1 + nameLength,
-            propsLength = propsLength,
-            name = Encoding.ASCII.GetString(file.Bytes(pos + size + 1, nameLength)),
-        };
-        pos = end;
-        return true;
-    }
-
-    /// <summary>The records nested in <paramref name="parent"/>, before the NULL record that closes them.</summary>
-    static IEnumerable<Head> Children(Source file, Head parent, bool wide)
-    {
-        long pos = parent.props + parent.propsLength;
-        long sentinel = (wide ? 24 : 12) + 1;
-        while (pos < parent.end - sentinel && Next(file, ref pos, wide, parent.end, out var child))
-            yield return child;
-    }
-
-    /// <summary>
-    /// The record's leading <c>L</c> / <c>I</c> / <c>S</c> properties, a string
-    /// as its bytes -- up to the first property of any other type (pythontk
-    /// <c>FbxMedia._scalars</c>): ids, names and a <c>P</c> row's head and
-    /// string value are all at the head.
-    /// </summary>
-    static List<object> Scalars(Source file, Head record)
-    {
-        var found = new List<object>();
-        long pos = record.props, end = record.props + record.propsLength;
-        if (end > record.end) throw new FormatException("a truncated or corrupt FBX record");
-        while (pos < end)
-        {
-            char kind = (char)file.Byte(pos);
-            if (kind == 'L' && pos + 9 <= end) { found.Add(file.Int64(pos + 1)); pos += 9; }
-            else if (kind == 'I' && pos + 5 <= end) { found.Add((int)file.UInt32(pos + 1)); pos += 5; }
-            else if (kind == 'S' && pos + 5 <= end)
-            {
-                long size = file.UInt32(pos + 1);
-                if (pos + 5 + size > end) throw new FormatException("a truncated or corrupt FBX string");
-                found.Add(file.Bytes(pos + 5, (int)size));
-                pos += 5 + size;
-            }
-            else break;
-        }
-        return found;
-    }
-
-    /// <summary>
-    /// The file, read through one window that moves forward with the walk:
-    /// the records it visits lie in file order, so most reads are in the
-    /// window already, and what it skips (a mesh's arrays, an embedded map) is
-    /// never read at all.
-    /// </summary>
-    sealed class Source : IDisposable
-    {
-        readonly FileStream _stream;
-        readonly byte[] _window = new byte[1 << 16];
-        long _start;
-        int _count;
-
-        public readonly long Length;
-
-        public Source(string path)
-        {
-            _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
-            Length = _stream.Length;
-        }
-
-        public void Dispose() => _stream.Dispose();
-
-        /// <summary>The window's offset of <paramref name="count"/> bytes at
-        /// <paramref name="pos"/>, read in when they are not there yet.</summary>
-        int At(long pos, int count)
-        {
-            if (pos < 0 || count < 0 || pos + count > Length)
-                throw new FormatException("a truncated or corrupt FBX record");
-            if (pos < _start || pos + count > _start + _count)
-            {
-                _stream.Position = _start = pos;
-                _count = 0;
-                int read;
-                while (_count < _window.Length && (read = _stream.Read(_window, _count, _window.Length - _count)) > 0)
-                    _count += read;
-                if (_count < count) throw new FormatException("a truncated FBX file");
-            }
-            return (int)(pos - _start);
-        }
-
-        public byte Byte(long pos) => _window[At(pos, 1)];
-        public uint UInt32(long pos) => BitConverter.ToUInt32(_window, At(pos, 4));
-        public ulong UInt64(long pos) => BitConverter.ToUInt64(_window, At(pos, 8));
-        public long Int64(long pos) => BitConverter.ToInt64(_window, At(pos, 8));
-
-        public byte[] Bytes(long pos, int count)
-        {
-            var bytes = new byte[count];
-            if (count <= _window.Length)
-            {
-                Buffer.BlockCopy(_window, At(pos, count), bytes, 0, count);
-                return bytes;
-            }
-            if (pos + count > Length) throw new FormatException("a truncated or corrupt FBX string");
-            _stream.Position = pos;
-            int done = 0, read;
-            while (done < count && (read = _stream.Read(bytes, done, count - done)) > 0)
-                done += read;
-            if (done < count) throw new FormatException("a truncated FBX file");
-            return bytes;
         }
     }
 

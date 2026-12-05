@@ -77,7 +77,7 @@ namespace M3trik.Unitytk.ShadowPlane
         [SerializeField, HideInInspector] Transform spaceBound;
 
         // ------------------------------------------------------------- Shape
-        [Header("Shape (metres)")]
+        [Header("Shape (meters)")]
         [Tooltip("The target's footprint radius: half its footprint's diagonal.")]
         [Min(0f)] public float radius = 0.5f;
 
@@ -111,18 +111,18 @@ namespace M3trik.Unitytk.ShadowPlane
         [Tooltip("The target's rise off the ground at which its shadow has faded out.")]
         [Min(0f)] public float fadeHeight = 2f;
 
-        [Tooltip("The source's height over the contact at which the shadow is all in, in metres: the " +
-                 "fade ramps in from none with the source at the contact's height (a producer's rig " +
-                 "unit: 0.01 for a centimetre rig).")]
-        [Min(1e-6f)] public float sourceRamp = 1f;
+        [Tooltip("The source's height over the contact at which the shadow is all in: the fade " +
+                 "ramps in from none with the source at the contact's height (a delivery's: one " +
+                 "centimeter).")]
+        [Min(1e-6f)] public float sourceRamp = (float)ShadowPlaneModel.SourceRamp;
 
-        [Tooltip("Metres per unit of the scene the plane was authored in (0.01 for centimetres): " +
-                 "the plane lifts a hundredth of it off the ground.")]
+        [Tooltip("The model's units per meter (1 at Unity's import defaults): the plane lifts " +
+                 "a tenth of a millimeter, so many of them, off the ground.")]
         [Min(1e-6f)] public float unit = 1f;
 
         // ------------------------------------------------------------- Source
         [Header("Source")]
-        [Tooltip("A Point or Spot light's diameter, in metres: the penumbra (0: a sharp edge).")]
+        [Tooltip("A Point or Spot light's diameter, in meters: the penumbra (0: a sharp edge).")]
         [Min(0f)] public float sourceSize;
 
         [Tooltip("A Directional light's angular diameter, in degrees: the penumbra (the sun: 0.53).")]
@@ -144,10 +144,10 @@ namespace M3trik.Unitytk.ShadowPlane
         public int horizonSpans = 2;
 
         [Tooltip("The footprint the map covers, (a0, a1, b0, b1) along Frame A and Frame B from " +
-                 "the contact, in metres.")]
+                 "the contact, in meters.")]
         public Vector4 horizonBounds = new Vector4(-1f, 1f, -1f, 1f);
 
-        [Tooltip("The height above the ground a 16-bit value of 65535 stands for, in metres.")]
+        [Tooltip("The height above the ground a 16-bit value of 65535 stands for, in meters.")]
         public float horizonHeightScale = 1f;
 
         [Tooltip("The footprint's first axis (bearing zero), in the contact's local frame.")]
@@ -439,8 +439,8 @@ namespace M3trik.Unitytk.ShadowPlane
 
         /// <summary>
         /// Place the plane at <paramref name="m"/>, in the SPACE's frame
-        /// (<see cref="SpaceToWorld"/>): centered on its <see cref="canvas"/>, lifted a
-        /// hundredth of a <see cref="unit"/> above the ground; yaw = atan2(bearing.x,
+        /// (<see cref="SpaceToWorld"/>): centered on its <see cref="canvas"/>, lifted
+        /// <see cref="ShadowPlaneModel.GroundLift"/> meters (in <see cref="unit"/>s) above the ground; yaw = atan2(bearing.x,
         /// bearing.z), so local +Z runs along the bearing and local +X across it -- a
         /// Z-up quad's +Y along it instead (<see cref="ZUpPlaneAxes"/>); scaled to the
         /// canvas's extents over the mesh's own size. The result goes through the
@@ -461,7 +461,7 @@ namespace M3trik.Unitytk.ShadowPlane
             float acrossScale = Mathf.Max(1e-4f, (float)across / size.x);
             float alongScale = Mathf.Max(1e-4f, (float)along / (zUp ? size.y : size.z));
             Matrix4x4 inSpace = Matrix4x4.TRS(
-                new Vector3((float)cx, (float)(ground + ShadowPlaneModel.GroundOffset * unit), (float)cz),
+                new Vector3((float)cx, (float)(ground + ShadowPlaneModel.GroundLift * unit), (float)cz),
                 rotation,
                 zUp ? new Vector3(acrossScale, alongScale, 1f) : new Vector3(acrossScale, 1f, alongScale));
             Matrix4x4 parentToWorld = transform.parent != null

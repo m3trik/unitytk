@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------------
 // The ShadowPlane feature's editor part (M3trik.Unitytk.ShadowPlane.Editor): the
-// import half of a delivery's ``shadows`` record (shadows v3), published by
+// import half of a delivery's ``shadows`` record (shadows v4), published by
 // the producers' ShadowRig onto the shared ``data_export`` carrier. The record
 // is read through its generated shape (ShadowRecord.g.cs, beside this file) at
 // the version pythontk declares alone: another version, or a record that fails
@@ -15,7 +15,7 @@
 //     source and its contact found by name (RecordNames: exact, else the
 //     namespace-stripped leaf; a tie stays unbound and is reported), a source
 //     node holding a Light taken as that Light and a bare one given a switched-
-//     off stand-in Light, the record's lengths in meters (times unit_scale), its
+//     off stand-in Light, the record's lengths (meters) as the import's locals, its
 //     angles in degrees and its frame vectors in Unity's axes. The delivered
 //     horizon map -- a file the FBX embeds, which the carrier (IModelMedia)
 //     extracts beside the model and reimports once -- is bound from the model's
@@ -88,7 +88,7 @@ namespace M3trik.Unitytk.ShadowPlane
         const string Tag = "ShadowPlane";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 2;
+        const uint VERSION = 3;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -218,12 +218,6 @@ namespace M3trik.Unitytk.ShadowPlane
         {
             Shape.Payload payload = records.Read(
                 UnitytkRecords.Shadows, json, ShadowRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
-            if (payload != null && !(payload.unit_scale.Value > 0 && payload.unit_scale.Value < double.PositiveInfinity))
-            {
-                ImportLog.Warning(assetPath, $"the {UnitytkRecords.Shadows} record states a unit scale of {payload.unit_scale.Value}, " +
-                                             "so its shadow planes cannot be sized -- re-export the file from a current DCC exporter.");
-                payload = null;
-            }
             if (payload == null || payload.planes.Count == 0)
             {
                 // Channel absent, emptied or refused -- drop stale planes so the prefab
@@ -266,8 +260,8 @@ namespace M3trik.Unitytk.ShadowPlane
             var standIns = new Dictionary<Transform, Light>();
             var wiredPlanes = new List<ShadowPlane>();
             var missing = new List<string>();
-            // One record length (the file's own unit, unit_scale meters) as the import's locals.
-            double u = (frame ?? GltfFrame.Default).Units(1.0, payload.unit_scale.Value);
+            // One meter of the record as the import's locals.
+            double u = (frame ?? GltfFrame.Default).Meters(1.0);
             Material shared = null;
 
             for (int i = 0; i < payload.planes.Count; i++)
@@ -356,8 +350,8 @@ namespace M3trik.Unitytk.ShadowPlane
         }
 
         /// <summary>
-        /// Copy the record into the plane: each length times <paramref name="u"/> (one record
-        /// length in the import's locals), the angle in degrees, the frame and the canvas in Unity's axes.
+        /// Copy the record into the plane: each length times <paramref name="u"/> (one meter of
+        /// the record in the import's locals), the angle in degrees, the frame and the canvas in Unity's axes.
         /// </summary>
         static void Fill(ShadowPlane plane, Shape.Plane rec, double u, Transform contact, Light light, Texture2D map,
                          string assetPath)
@@ -377,8 +371,8 @@ namespace M3trik.Unitytk.ShadowPlane
             if (!(ramp > 0 && ramp < double.PositiveInfinity))
             {
                 ImportLog.Warning(assetPath, $"shadow plane '{rec.name}' states a source ramp of {ramp} (it must be over 0), so " +
-                                             "it fades in over one unit of the record -- re-export the file from a current DCC exporter.");
-                ramp = 1.0;
+                                             $"it fades in over {ShadowPlaneModel.SourceRamp} m -- re-export the file from a current DCC exporter.");
+                ramp = ShadowPlaneModel.SourceRamp;
             }
             plane.sourceRamp = (float)(ramp * u);
             plane.sourceSize = (float)(rec.source_size.Value * u);
