@@ -1,6 +1,8 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-05 -- Changed: the handoff block's generated `data` description names one GLB address (`com.m3trik.unitytk/Contracts/HandoffBlock.g.cs`).** A GLB's records ride its `data_export` node, at the FBX's address; regenerated from pythontk's declaration. No behavior changes.
+
 - **2026-12-05 -- Changed: the Lightmaps sample's probe files are OpenEXR (`Samples~/Lightmaps/Lightmaps.fbx`).** The exporter writes a delivery's probe, its environment and its highlight copies as `.exr`, the format of the lightmaps, where it wrote `.hdr`; the sample is exported again from its recipe, its record naming `Lightmaps_Probe_Lights.exr` and its siblings. No C# changes: the import finds the panorama by the record's name and reads it through Unity's own texture importer, and a file exported before still imports.
 
 - **2026-12-05 -- Tests: a version 1 articulation record is refused with the cure its message names (`tests/test_articulated_rig_runtime.py` `test_16`).** The refusal has said "export the delivery again" since the records version 4 change; the live half still looked for "re-export", and only the receipt runs it.

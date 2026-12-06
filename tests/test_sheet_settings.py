@@ -28,11 +28,12 @@ A03,Selecting 'Back' triggers step A05,,
 """
 
 
-def write_glb(path, nodes, animations=(), records=None, carried=None):
+def write_glb(path, nodes, animations=(), records=None, carried=None, released=None):
     """A GLB of *nodes* (``[(name, [child indices])]``) and named *animations*, no binary chunk; *records*
-    (``{key: record}``) ride its root extras, as a converted delivery carries them, and *carried* (``{key:
-    record}``) a ``data_export`` carrier's user properties as JSON text, as FBX2glTF transcribes them before the
-    conversion carries them."""
+    (``{key: record}``) ride a ``data_export`` node at the scene's root, each its JSON text, as a delivered GLB
+    carries them; *carried* (``{key: record}``) a ``data_export`` carrier's user properties as JSON text, as
+    FBX2glTF transcribes them before the conversion carries them; *released* (``{key: record}``) the root
+    extras, where a file written before 2026-12-05 holds them."""
     gltf = {
         "asset": {"version": "2.0"},
         "scenes": [{"nodes": [0]}],
@@ -40,7 +41,10 @@ def write_glb(path, nodes, animations=(), records=None, carried=None):
         "animations": [{"name": a, "channels": [], "samplers": []} for a in animations],
     }
     if records:
-        gltf["extras"] = dict(records)
+        gltf["nodes"].append({"name": "data_export", "extras": {k: json.dumps(v) for k, v in records.items()}})
+        gltf["scenes"][0]["nodes"].append(len(gltf["nodes"]) - 1)
+    if released:
+        gltf["extras"] = dict(released)
     if carried:
         props = {k: {"type": "eFbxString", "value": json.dumps(v)} for k, v in carried.items()}
         gltf["nodes"].append({"name": "data_export", "extras": {"fromFBX": {"userProperties": props}}})
@@ -125,10 +129,10 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         self.assertEqual(SheetCheck.check(sheet=sheet, delivery=glb)["items"], [])
 
     def test_a_glb_delivery_reads_its_records_as_an_fbx_delivery_does(self):
-        """A GLB delivery carries its records in its root extras (pythontk's conversion writes them there), and
-        the plan read none of them: no take's description or step, and a record it could not read unsaid. Each is
-        read as an FBX's is, in the version ``SceneRecords`` declares alone; another is refused with the same
-        sentence. Added: 2026-12-04"""
+        """A GLB delivery carries its records on its ``data_export`` node (pythontk's conversion writes them
+        there; a file written before, in its root extras), and the plan read none of them: no take's description
+        or step, and a record it could not read unsaid. Each is read as an FBX's is, in the version
+        ``SceneRecords`` declares alone; another is refused with the same sentence. Added: 2026-12-04"""
         import pythontk as ptk
 
         spec = ptk.SceneRecords

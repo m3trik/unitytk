@@ -79,7 +79,7 @@ namespace M3trik.Unitytk.Contracts
                 public string part;
                 /// <summary>
                 /// Where the file holds it, in its carrier's addresses ('data_export.lightmaps',
-                /// 'extras.lightmaps', 'rendering.keyLight'); empty for the file's own content.
+                /// 'rendering.keyLight'); empty for the file's own content.
                 /// </summary>
                 public List<string> data;
                 /// <summary>What the part makes of the approved scene, field by field.</summary>
