@@ -400,7 +400,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(sun.enabled, Is.False);
         }
 
-        // Shadows Off is on by default, a hand-off's record saying nothing of it: what it took is said where it binds.
+        // Shadows Off is on by default, the rendering record saying nothing of it: what it took is said where it binds.
         [Test]
         public void Apply_says_its_sets_mapped_renderers_cast_no_realtime_shadow_as_they_bind()
         {

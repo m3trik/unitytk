@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.Looks
     /// <remarks>
     /// Prior art: a URP project's look is a Volume with a profile asset a person builds by hand
     /// (Tonemapping, Color Adjustments), and the profile keeps a component only once it is saved
-    /// inside the asset; Unity's tone mappers are not the approved hand-off's (<see cref="LookCurve"/>).
+    /// inside the asset; Unity's tone mappers are not the approved look's (<see cref="LookCurve"/>).
     /// A delivery's look is data its rendering record states, so it rides the model as a component
     /// (<see cref="SceneLook"/>) that shows it through the pipeline's own seam
     /// (<see cref="IRenderPipelineHost.Display"/>), made fresh each time, nothing saved to lose.

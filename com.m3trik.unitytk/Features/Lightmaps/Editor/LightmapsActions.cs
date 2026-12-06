@@ -160,7 +160,7 @@ namespace M3trik.Unitytk.Lightmaps
                 if (live && set.isActiveAndEnabled) set.Refresh();
                 if (live ? set.Bound : set.isActiveAndEnabled && (clear || !set.StandsDown)) bound += Bindable(set);
                 if (live) switchedOff.AddRange(set.SwitchedOff.Where(light => light != null).Select(light => light.name));
-                // Shadows Off is on by default, whatever a hand-off's record says: what it holds is said here.
+                // Shadows Off is on by default, whatever the rendering record says: what it holds is said here.
                 if (live && set.Bound && set.shadowsOff)
                     foreach (LightmapSet.Receiver receiver in set.receivers)
                         if (receiver != null && receiver.renderer != null) unshadowed.Add(receiver.renderer);

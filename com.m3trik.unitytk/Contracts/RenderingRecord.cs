@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 
 namespace M3trik.Unitytk.Contracts
 {
@@ -21,8 +22,8 @@ namespace M3trik.Unitytk.Contracts
     /// (<c>RenderingPolicy</c>) where the file states none.
     /// </summary>
     /// <remarks>
-    /// Prior art: none to adopt: the record is the hand-off's own (pythontk's <c>HandoffRecord.rendering_record</c>),
-    /// read by its generated reader as every record is (<see cref="UnitytkRecords.Read{T}"/>).
+    /// Prior art: none to adopt: the record is pythontk's own (<c>HandoffRecord.rendering_record</c>), read by its
+    /// generated reader as every record is (<see cref="UnitytkRecords.Read{T}"/>).
     /// </remarks>
     public static partial class RenderingRecord
     {
@@ -57,19 +58,13 @@ namespace M3trik.Unitytk.Contracts
 
         /// <summary>
         /// The section <paramref name="section"/> names, where the record states it: an empty one states it, each
-        /// setting the policy's.
+        /// setting the policy's. Read off the generated shape's field of that name (the generator names each field
+        /// by its key), so a section the declaration adds is read with no line here.
         /// </summary>
         static IDictionary<string, object> Section(Shape.Payload record, string section)
-        {
-            if (record == null) return null;
-            return section switch
-            {
-                RenderingPolicy.Renderer.Section => record.renderer,
-                RenderingPolicy.Environment.Section => record.environment,
-                RenderingPolicy.KeyLight.Section => record.keyLight,
-                RenderingPolicy.LightmappedMaterials.Section => record.lightmappedMaterials,
-                _ => null,
-            };
-        }
+            => record == null || string.IsNullOrEmpty(section)
+                ? null
+                : typeof(Shape.Payload).GetField(section, BindingFlags.Public | BindingFlags.Instance)?.GetValue(record)
+                    as IDictionary<string, object>;
     }
 }

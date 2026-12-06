@@ -259,16 +259,16 @@ render pipeline's own Lit materials, with no shader of unitytk's and nothing to 
   it reads neither. Keep a probed model unrotated: a reflection probe and its box
   stay aligned to the world axes (**Validate Scene Lightmaps** names a rotated one). Scaling it is fine:
   the set sizes the probe's box by the instance's scale whenever it binds.
-- **The scene it lands in is held to the approved lighting, where the hand-off says so.** A bake already
-  holds every light, so a hand-off states two rules of a lightmapped file (its `rendering` record:
-  `keyLight.disabledWhen`, `environment.source`); the import sets the set's two switches as it states
+- **The scene it lands in is held to the approved lighting, where the `rendering` record says so.** A bake
+  already holds every light, so the record states two rules of a lightmapped file
+  (`keyLight.disabledWhen`, `environment.source`); the import sets the set's two switches as it states
   them (a set added by hand has both off), and the set keeps each while it binds, giving it back as it
   releases, as its switch is turned off, and around every save, so a saved scene holds none of it. **Lights Off**: a realtime light that
   lights the mapped renderers and nothing else (by its Culling Mask and, short of a directional light, its
   range) is switched off, and **Apply Scene Lightmaps** says which; a light that also lights anything no map lights (a
   new scene's sun over a tool or a hand) is kept, and **Validate Scene Lightmaps** names it. **Environment**:
   the light the probe's panorama gives a surface facing each way (spherical harmonics the import works out)
-  is the scene's ambient light, and the probe's cubemap its default reflection, at the hand-off's
+  is the scene's ambient light, and the probe's cubemap its default reflection, at the record's
   `probeIntensity`, in place of the scene's sky. Measured on a production room: a new scene's sun lit
   every mapped wall a second time, and its sky lit the unmapped parts (doors, tools) at a tenth to a
   twentieth of the room's own light, so the room read as too bright.
@@ -279,8 +279,8 @@ render pipeline's own Lit materials, with no shader of unitytk's and nothing to 
   door that moves, a tool) keeps its shadows. The switch is the set's, as Lights Off is: a change made to one
   held renderer is that renderer's own (a save writes it, and it shows once the set lets go), and the set
   holds it again as it binds.
-- **A baked surface reflects as its bake allows**, where the hand-off states it (its
-  `rendering.lightmappedMaterials`; a file that states none keeps its materials on Lit). Its reflection's
+- **A baked surface reflects as its bake allows**, where the `rendering` record states it (its
+  `lightmappedMaterials`; a file that states none keeps its materials on Lit). Its reflection's
   scale (`envMapIntensity`) is the delivery's own reflection probe's intensity, which Unity hands each
   renderer the probe reaches, per draw. On URP the import also puts each material a map lights on
   `unitytk/Baked Lit`, which the feature's URP door makes on import from the project's own URP Lit: Lit
