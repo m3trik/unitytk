@@ -13,7 +13,7 @@ using UnityEngine;
 namespace M3trik.Unitytk.Carrier.Tests
 {
     /// <summary>
-    /// The carrier feature: it provides the records, media and import-settings
+    /// The carrier feature: it provides the records and media
     /// contracts, and its records audit lists every record a reader would refuse.
     /// </summary>
     public class RecordsTests
@@ -23,42 +23,6 @@ namespace M3trik.Unitytk.Carrier.Tests
         {
             Assert.That(Provided.One<IRecordSource>(), Is.InstanceOf<CarrierRecords>());
             Assert.That(Provided.One<IModelMedia>(), Is.InstanceOf<CarrierRecords>());
-            Assert.That(Provided.One<IModelImportSettings>(), Is.InstanceOf<CarrierRecords>());
-        }
-
-        [Test]
-        public void A_model_is_on_a_detection_pass_only_while_a_setting_asked_of_it_is_off()
-        {
-            // A model of the project's own (OBJ, which Unity imports through its ModelImporter).
-            const string folder = "Assets/UnitytkCarrierTests";
-            const string model = folder + "/tri.obj";
-            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "UnitytkCarrierTests");
-            File.WriteAllLines(model, new[] { "v 0 0 0", "v 1 0 0", "v 0 1 0", "f 1 2 3" });
-            try
-            {
-                AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);
-                var importer = (ModelImporter)AssetImporter.GetAtPath(model);
-                IModelImportSettings[] sources = { new PureModelImportSettings(), new CarrierRecords() };
-                foreach (IModelImportSettings settings in sources)
-                {
-                    Assert.That(settings.IsDetectionPass(model, importer), Is.False, $"{settings.GetType().Name}: nothing asked");
-                    Assert.That(settings.IsDetectionPass(model, null), Is.False, $"{settings.GetType().Name}: no model importer");
-                }
-                Assume.That(importer.resampleCurves, Is.True, "Unity's default");
-                var pure = new PureModelImportSettings();
-                pure.RequestSparseCurves(model);
-                Assert.That(pure.SparseCurves, Is.EquivalentTo(new[] { model }), "the stand-in keeps what was asked");
-                Assert.That(pure.IsDetectionPass(model, importer), Is.False, "...and applies nothing to wait on");
-                var carrier = new CarrierRecords();
-                carrier.RequestSparseCurves(model);
-                Assert.That(carrier.IsDetectionPass(model, importer), Is.True, "unresampled curves asked, and still resampled");
-                importer.resampleCurves = false;  // what the reimport applies
-                Assert.That(carrier.IsDetectionPass(model, importer), Is.False, "every setting asked is on");
-            }
-            finally
-            {
-                AssetDatabase.DeleteAsset(folder);  // the request is dropped with its model
-            }
         }
 
         [Test]
@@ -122,7 +86,7 @@ namespace M3trik.Unitytk.Carrier.Tests
                 ("data_export.1a", false), ("Lamp_geo", false), (null, false),
             };
             foreach (var c in names)
-                Assert.That(CarrierFile.IsCarrier(c.name), Is.EqualTo(c.carrier), c.name ?? "null");
+                Assert.That(DeliveryFile.IsCarrier(c.name), Is.EqualTo(c.carrier), c.name ?? "null");
 
             var root = new GameObject("Model");
             try
@@ -165,9 +129,9 @@ namespace M3trik.Unitytk.Carrier.Tests
                 nested.transform.SetParent(group.transform);
                 var own = new GameObject(CarrierImport.CARRIER);
                 own.transform.SetParent(root.transform);
-                Assert.That(CarrierFile.IsSceneCarrier(own.name, true), Is.True);
-                Assert.That(CarrierFile.IsSceneCarrier("Module|data_export", true), Is.False);
-                Assert.That(CarrierFile.IsSceneCarrier("MOD:data_export", true), Is.False);
+                Assert.That(DeliveryFile.IsSceneCarrier(own.name, true), Is.True);
+                Assert.That(DeliveryFile.IsSceneCarrier("Module|data_export", true), Is.False);
+                Assert.That(DeliveryFile.IsSceneCarrier("MOD:data_export", true), Is.False);
 
                 foreach (var order in new[] { new[] { nested, own }, new[] { own, nested } })
                 {

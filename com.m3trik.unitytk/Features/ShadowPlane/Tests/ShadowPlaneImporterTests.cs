@@ -64,6 +64,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             public bool Asks;
             public string[] Folders;
             public bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, System.Func<string, bool> holds = null) => Asks;
+            public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, System.Func<string, bool> holds = null) => Asks;
             public bool HoldsCurrent(string assetPath, string name) => false;
             public string MediaFolder(string assetPath) => Folders[0];
             public string[] MediaFolders(string assetPath) => Folders;

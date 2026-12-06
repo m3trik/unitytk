@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Core.Tests
             Probe read = UnitytkRecords.Read("shadows", "{not json", 1, r => { called = true; return Keep(r); }, "a.fbx", out string refusal);
             Assert.That(read, Is.Null);
             Assert.That(called, Is.False);
-            Assert.That(refusal, Does.StartWith("'a.fbx' carries a shadows record that is not JSON ("));
+            Assert.That(refusal, Does.StartWith("'a.fbx' carries the shadows record, which is not JSON ("));
             Assert.That(refusal, Does.EndWith("export the delivery again from a current DCC exporter."));
         }
 
@@ -94,7 +94,7 @@ namespace M3trik.Unitytk.Core.Tests
                 "c.fbx", out string refusal);
             Assert.That(read, Is.Null);
             Assert.That(refusal, Is.EqualTo(
-                "'c.fbx' carries a lightmaps record v1 that fails its declared shape (bad field), " +
+                "'c.fbx' carries the lightmaps record v1, which fails its declared shape (bad field), " +
                 "so it is not read -- export the delivery again from a current DCC exporter."));
         }
 

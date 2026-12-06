@@ -24,58 +24,58 @@ using System.Globalization;
 public static partial class RenderEffectsRecord
 {
     /// <summary>The `render_effects` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     /// <summary>The `render_effects` record's declared shape (RenderEffectsRecord).</summary>
     public static class Shape
     {
         /// <summary>
-        /// The `render_effects` record's payload: which nodes and materials carry an animated
-        /// effect, and the colors their curves scale.
+        /// The `render_effects` record's payload: each channel's curve per take, and the
+        /// settings those curves scale.
         /// </summary>
         public sealed class Payload
         {
             /// <summary>The record's schema version (SceneRecords.VISIBILITY.version).</summary>
             public int? version;
-            /// <summary>One per node that carries an animated effect.</summary>
+            /// <summary>One per node whose effects have settings (a highlight's color stops).</summary>
             public List<Track> tracks;
-            /// <summary>One per material whose emission is animated; absent when none is.</summary>
+            /// <summary>One per material whose emission has settings; absent when none has.</summary>
             public List<Material> materials;
+            /// <summary>
+            /// Each channel's curve, take by take in the order of the takes: a channel no take
+            /// in play states is at rest (visibility 1, opacity 1, highlight 0, emission and
+            /// tint the material's own).
+            /// </summary>
+            public List<Curve> curves;
 
             /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
             public static Payload Read(object value)
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Payload", "version", "tracks");
-                Wire.NotNull(o, "Payload", "version", "tracks", "materials");
+                Wire.NotNull(o, "Payload", "version", "tracks", "materials", "curves");
                 return new Payload
                 {
                     version = Wire.Int(o, "version"),
                     tracks = Wire.Objs(o, "tracks", Track.Read),
                     materials = Wire.Objs(o, "materials", Material.Read),
+                    curves = Wire.Objs(o, "curves", Curve.Read),
                 };
             }
         }
 
         /// <summary>
-        /// One node's effects: which channels its subtree carries, and the highlight's color
-        /// stops.
+        /// One node's effect settings: the highlight's color stops. A node whose curves need no
+        /// setting has no entry.
         /// </summary>
         public sealed class Track
         {
             /// <summary>
-            /// The node's name as its host names it: the join key to its curves (by the leaf
-            /// after the last ':'). The node a curve plays on is its proxy's parent wherever
-            /// the file carries the proxy; only a track with no proxy joins a node by this
-            /// name, the exact name first, then the one node of its leaf, a tie never guessed.
+            /// The node's name as its host names it, as its curves' 'target' names it: a reader
+            /// joins a node by it, the exact name first, then the one node of its leaf (after
+            /// the last ':'), a tie never guessed.
             /// </summary>
             public string node;
-            /// <summary>
-            /// The channels the node carries, each a curve on the transport: 'visibility'
-            /// (stepped: shown at 1, hidden at 0), 'opacity' (the subtree's materials' alpha,
-            /// 0..1) and 'highlight' (an added glow, 0..1).
-            /// </summary>
-            public List<string> channels;
             /// <summary>The highlight's color at 1.0, linear RGB; absent for the default (white).</summary>
             public double[] highlight_color;
             /// <summary>The highlight's color at 0.0, linear RGB; absent for the default (black).</summary>
@@ -85,12 +85,11 @@ public static partial class RenderEffectsRecord
             public static Track Read(object value)
             {
                 if (!(value is IDictionary<string, object> o)) return null;
-                Wire.Require(o, "Track", "node", "channels");
-                Wire.NotNull(o, "Track", "node", "channels", "highlight_color", "highlight_color_dim");
+                Wire.Require(o, "Track", "node");
+                Wire.NotNull(o, "Track", "node", "highlight_color", "highlight_color_dim");
                 return new Track
                 {
                     node = Wire.Str(o, "node"),
-                    channels = Wire.Strs(o, "channels"),
                     highlight_color = Wire.Nums(o, "highlight_color", 3),
                     highlight_color_dim = Wire.Nums(o, "highlight_color_dim", 3),
                 };
@@ -98,8 +97,8 @@ public static partial class RenderEffectsRecord
         }
 
         /// <summary>
-        /// One material whose emission is animated: the channels name it, each curve rides the
-        /// transport (a weight 0..1; a tint channel 0 or more).
+        /// One material's emission settings: what its curves (a weight 0..1; a tint channel 0
+        /// or more) and its named states scale.
         /// </summary>
         public sealed class Material
         {
@@ -109,12 +108,6 @@ public static partial class RenderEffectsRecord
             /// ':' joins.
             /// </summary>
             public string material;
-            /// <summary>
-            /// The material's animated channels: 'emission', its emission's weight 0..1;
-            /// 'tint_r', 'tint_g', 'tint_b', the tint its emission color is multiplied by (the
-            /// three together, linear RGB).
-            /// </summary>
-            public List<string> channels;
             /// <summary>
             /// The emission's named states (a tint and a weight each), for a runtime that
             /// switches them by name; absent when it has none.
@@ -141,12 +134,11 @@ public static partial class RenderEffectsRecord
             public static Material Read(object value)
             {
                 if (!(value is IDictionary<string, object> o)) return null;
-                Wire.Require(o, "Material", "material", "channels");
-                Wire.NotNull(o, "Material", "material", "channels", "states", "emission_color", "emission_strength", "tint");
+                Wire.Require(o, "Material", "material");
+                Wire.NotNull(o, "Material", "material", "states", "emission_color", "emission_strength", "tint");
                 return new Material
                 {
                     material = Wire.Str(o, "material"),
-                    channels = Wire.Strs(o, "channels"),
                     states = Wire.Objs(o, "states", State.Read),
                     emission_color = Wire.Nums(o, "emission_color", 3),
                     emission_strength = Wire.Num(o, "emission_strength"),
@@ -182,6 +174,56 @@ public static partial class RenderEffectsRecord
                     name = Wire.Str(o, "name"),
                     tint = Wire.Nums(o, "tint", 3),
                     weight = Wire.Num(o, "weight"),
+                };
+            }
+        }
+
+        /// <summary>
+        /// One channel's curve in one take: its keys in seconds from the take's start, pinned
+        /// at both of the take's ends.
+        /// </summary>
+        public sealed class Curve
+        {
+            /// <summary>
+            /// The take that plays it, as an audio cue names its clip: the file's take of that
+            /// name, matched ignoring case; '' in a file with no shots, whose one take is the
+            /// clip.
+            /// </summary>
+            public string clip;
+            /// <summary>
+            /// What it animates: a node, as its host names it, for a node channel; a material,
+            /// as the delivered material is named, for a material channel. Joined by name: the
+            /// exact name first, then the one of its leaf (after the last ':'), a tie never
+            /// guessed.
+            /// </summary>
+            public string target;
+            /// <summary>
+            /// The channel: a node's 'visibility' (shown at 1, hidden at 0), 'opacity' (its
+            /// subtree's materials' alpha, 0..1) or 'highlight' (an added glow, 0..1); a
+            /// material's 'emission' (its emission's weight, 0..1) or 'tint_r', 'tint_g',
+            /// 'tint_b' (the tint its emission color is multiplied by, linear RGB).
+            /// </summary>
+            public string channel;
+            /// <summary>
+            /// [seconds from the take's start, value, interpolation] per key, in time order
+            /// from 0: the interpolation, 'step' or 'linear', is the segment's after the key
+            /// (the value held, or met linearly at the next key); two keys at one time are a
+            /// jump. The first key is at 0 and the last at the take's end.
+            /// </summary>
+            public IList<object> keys;
+
+            /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
+            public static Curve Read(object value)
+            {
+                if (!(value is IDictionary<string, object> o)) return null;
+                Wire.Require(o, "Curve", "clip", "target", "channel", "keys");
+                Wire.NotNull(o, "Curve", "clip", "target", "channel", "keys");
+                return new Curve
+                {
+                    clip = Wire.Str(o, "clip"),
+                    target = Wire.Str(o, "target"),
+                    channel = Wire.Str(o, "channel"),
+                    keys = Wire.Elements(o, "keys"),
                 };
             }
         }

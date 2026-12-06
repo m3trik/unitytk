@@ -1180,11 +1180,11 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         (``UnitytkRecords.Read``), so the plan and the import disagreed without a line saying why."""
         fbx = write_delivery(
             os.path.join(self.create_temp_dir(), "d.fbx"),
-            records={"audio": '{"version": 3, "cues": ['},
+            records={"render_effects": '{"version": 3, "tracks": ['},
         )
         self.assertEqual(
             list(DeliveryIndex.from_fbx(fbx).issues),
-            ["d.fbx: the delivery's audio record is not JSON: nothing of it is read; export the delivery again"],
+            ["d.fbx: the delivery's render_effects record is not JSON: nothing of it is read; export the delivery again"],
         )
 
     def test_a_version_that_is_no_whole_number_is_named_as_the_file_writes_it(self):
@@ -1192,21 +1192,21 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         version 3 only"; as a boolean, "is version True"; and 4.5 said to update unitytk where Unity's reader
         says to export again. It is named as the file writes it, and only a whole number above this
         reader's is newer. No version, a value that is no record, and no text read as before."""
-        audio = ptk.SceneRecords.AUDIO
-        only = f"and this reads version {audio.version} only: nothing of it is read; "
+        effects = ptk.SceneRecords.VISIBILITY
+        only = f"and this reads version {effects.version} only: nothing of it is read; "
         again, update = "export the delivery again", "update unitytk to read it"
         cases = {
-            json.dumps({"version": str(audio.version)}): f'is version "{audio.version}" {only}{again}',
+            json.dumps({"version": str(effects.version)}): f'is version "{effects.version}" {only}{again}',
             json.dumps({"version": True}): f"is version true {only}{again}",
-            json.dumps({"version": audio.version + 1.5}): f"is version {audio.version + 1.5} {only}{again}",
-            json.dumps({"cues": []}): f"states no version {only}{again}",
+            json.dumps({"version": effects.version + 1.5}): f"is version {effects.version + 1.5} {only}{again}",
+            json.dumps({"tracks": []}): f"states no version {only}{again}",
             "[]": f"states no version {only}{again}",
-            json.dumps({"version": audio.version + 1}): f"is version {audio.version + 1} {only}{update}",
+            json.dumps({"version": effects.version + 1}): f"is version {effects.version + 1} {only}{update}",
         }
         for text, said in cases.items():
             with self.subTest(text):
-                self.assertEqual(DeliveryIndex._accepted({"audio": text})[1], [f"the delivery's audio record {said}"])
-        self.assertEqual(DeliveryIndex._accepted({"audio": ""})[1], [])
+                self.assertEqual(DeliveryIndex._accepted({effects.key: text})[1], [f"the delivery's {effects.key} record {said}"])
+        self.assertEqual(DeliveryIndex._accepted({effects.key: ""})[1], [])
 
     def test_a_delivered_record_its_shape_refuses_is_refused_as_unitys_reader_refuses_it(self):
         """An animation record with no ``fps`` planned its steps from the shots it listed, while Unity's reader
@@ -1234,7 +1234,7 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         )
 
     def test_a_delivered_record_of_another_version_is_refused_and_said(self):
-        """An older exporter's delivery planned as one with no steps, descriptions, keyed behaviors, voiced steps or
+        """An older exporter's delivery planned as one with no steps, descriptions, keyed behaviors or
         states, said nowhere, and the plan's issues blamed the sheet ("no step plays the take ..."). Each record
         is read in the version ``SceneRecords`` declares alone; another is refused and said, with its fix.
         Added: 2026-12-04"""
@@ -1244,19 +1244,16 @@ class DeliveryIndexTestCase(UnityTkTestCase):
             shots=[{"clip": "A02", "description": "The door opens"}],
             version=spec.SHOTS.version - 1,
             records={
-                "audio": json.dumps({"version": spec.AUDIO.version - 1, "cues": [], "media": {}}),
                 "render_effects": json.dumps({"version": spec.VISIBILITY.version + 1, "materials": []}),
             },
         )
         index = DeliveryIndex.from_fbx(fbx)
-        self.assertEqual((index.descriptions, index.voiced, index.states), ({}, {}, {}), "still read as absent")
+        self.assertEqual((index.descriptions, index.states), ({}, {}), "still read as absent")
         self.assertEqual(
             list(index.issues),
             [
                 f"d.fbx: the delivery's animation record is version {spec.SHOTS.version - 1} and this reads "
                 f"version {spec.SHOTS.version} only: nothing of it is read; export the delivery again",
-                f"d.fbx: the delivery's audio record is version {spec.AUDIO.version - 1} and this reads "
-                f"version {spec.AUDIO.version} only: nothing of it is read; export the delivery again",
                 f"d.fbx: the delivery's render_effects record is version {spec.VISIBILITY.version + 1} and this "
                 f"reads version {spec.VISIBILITY.version} only: nothing of it is read; update unitytk to read it",
             ],
@@ -1264,15 +1261,14 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         current = write_delivery(
             os.path.join(self.create_temp_dir(), "c.fbx"),
             records={
-                "audio": json.dumps({"version": spec.AUDIO.version, "cues": [], "media": {}}),
                 "render_effects": json.dumps({"version": spec.VISIBILITY.version, "tracks": [], "materials": []}),
             },
         )
         self.assertEqual(DeliveryIndex.from_fbx(current).issues, (), "the declared versions say nothing")
 
     def test_each_delivered_record_is_accepted_once(self):
-        """One decision per record: the audio and render_effects records were accepted with the rest, then
-        again where their fields were read. Added: 2026-12-04"""
+        """One decision per record: the render_effects record was accepted with the rest, then
+        again where its fields were read, and the sounds' record, no plan's business, is not read at all. Added: 2026-12-04"""
         spec = ptk.SceneRecords
         fbx = write_delivery(
             os.path.join(self.create_temp_dir(), "d.fbx"),
@@ -1293,7 +1289,7 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         with unittest.mock.patch.object(spec, "accepted", side_effect=counted):
             index = DeliveryIndex.from_fbx(fbx)
         self.assertEqual(index.descriptions, {"A02": "The door opens"})
-        self.assertEqual(sorted(held), ["animation", "audio", "render_effects"])
+        self.assertEqual(sorted(held), ["animation", "render_effects"])
 
     def test_a_carrier_named_as_an_import_or_a_module_names_it_is_no_node_and_its_record_is_read(
         self,
@@ -1927,66 +1923,6 @@ class RolesTestCase(UnityTkTestCase):
                 {"behavior": "x", "detect": ["^x$"], "roles": ["juggles"]}
             ).ok
         )
-
-
-class DeliveredVoiceTestCase(UnityTkTestCase):
-    """The user (2026-12-01): B12's narration echoed, its line reworded since its take was keyed (another name, other
-    bytes). A delivery declares the audio each step's build keyed into its takes; the reader joins those names to the
-    take cues and carries them on the step's voice row, which Unity leaves."""
-
-    def _record(self, cues):
-        return ptk.SceneRecords.AUDIO.encode(
-            {"version": ptk.SceneRecords.AUDIO.version, "cues": cues, "media": {}}
-        )
-
-    def test_a_steps_keyed_audio_names_its_take_cues_and_no_other(self):
-        from unitytk.sheets.delivery_index import DeliveryIndex
-
-        def cue(clip, sound):
-            return {"clip": clip, "sound": sound, "time": 0.0, "offset": 0.0, "stop": 1.0}
-
-        text = self._record([cue("B12", "b12_selectthesolenoid.wav"), cue("B12", "click.wav"),
-                             cue("A01_1", "A01-Grab The Keys.wav"), cue("C01", "c01_line.wav")])
-        voiced = DeliveryIndex._voiced(
-            json.loads(text),
-            {"B12": "B12", "A01_1": "A01", "C01": "C01"},
-            {"B12": ["B12_SelectTheSolenoid"], "A01": ["a01_grabthekeys"]},
-        )
-        self.assertEqual(voiced, {"B12": ["b12_selectthesolenoid"], "A01": ["A01-Grab The Keys"]},
-                         "the keyed voice by any case or punctuation; an effect cue, and a step that keyed none, name nothing")
-        self.assertEqual(DeliveryIndex._voiced(None, {}, {}), {}, "no audio record: nothing")
-
-    def test_the_voice_row_carries_what_its_step_delivered(self):
-        from unitytk.sheets._plan_reading import _ReadingPass
-        from unitytk.sheets.sheet_plan import PlanStep
-
-        plan_steps = [PlanStep(id="B12"), PlanStep(id="B13")]
-        steps = [unittest.mock.Mock(made=[{"word": "voice"}, {"word": "advance"}]),
-                 unittest.mock.Mock(made=[{"word": "voice"}])]
-        actions = ptk.ManifestActions.built_in()
-        _ReadingPass._add_made(plan_steps, steps, actions, {"B12": ("b12_selectthesolenoid",)})
-        voice = next(a for a in plan_steps[0].actions if a.behavior == "voice")
-        self.assertEqual(voice.fields.get("delivered"), ["b12_selectthesolenoid"])
-        self.assertNotIn("delivered", next(a for a in plan_steps[0].actions if a.behavior == "advance").fields)
-        self.assertNotIn("delivered", plan_steps[1].actions[0].fields, "a step that delivered none carries none")
-
-    def test_another_grouping_and_a_subset_keep_what_each_step_delivered(self):
-        """``with_suffixes`` and ``subset`` rebuilt the index without its ``voiced``. Added: 2026-12-04"""
-        index = DeliveryIndex([p for p, _ in NODES], [], "d.fbx", voiced={"A01": ["a01_open"]})
-        for other in (index.with_suffixes(["GRP", "GEO"]), index.subset(["CABINET", "CABINET|DOOR_GRP"])):
-            self.assertEqual(other.voiced, {"A01": ("a01_open",)})
-
-    def test_a_plan_read_by_its_own_build_suffixes_carries_what_a_step_delivered(self):
-        """A reading naming build suffixes (a project's settings) regroups the delivery, which dropped its
-        ``voiced``: no voice row carried ``delivered``, and Unity played the narration twice. Added: 2026-12-04"""
-        sheet = os.path.join(self.create_temp_dir(), "cells.csv")
-        with open(sheet, "w", encoding="utf-8", newline="") as fh:
-            fh.write("Step,Step Name,Voice,Action,Target,Settings\nA01,Open,Open it.,,,\n,,,highlight,DOOR_GRP,\n")
-        index = DeliveryIndex([p for p, _ in NODES], [], "d.fbx", voiced={"A01": ["a01_open"]})
-        reading = ReadingSpec.load("interactive").with_names({"suffixes": ["GRP", "GEO"]})
-        plan = SheetPlan.from_sheet(sheet, index, mapping="interactive", reading=reading)
-        voice = next(a for a in plan.steps[0].actions if a.behavior == "voice")
-        self.assertEqual(voice.fields.get("delivered"), ["a01_open"])
 
 
 if __name__ == "__main__":

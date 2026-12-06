@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,6 +22,43 @@ namespace M3trik.Unitytk.Shots
     /// </remarks>
     public static class ShotsActions
     {
+        /// <summary>
+        /// Give the placed <paramref name="model"/> the shots its delivery carries: what the import of an FBX does by itself,
+        /// for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. Its root gets a
+        /// <see cref="ShotList"/> of them, one it has written again. A shot is a clip: one that is a stretch of a longer clip
+        /// (a USD's, whose file is one timeline) has no entry. An imported FBX's model is left alone. Run it again after the
+        /// file is exported again.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var record = records.Read(UnitytkRecords.Animation, records.Record(path, UnitytkRecords.Animation), AnimationRecord.CurrentVersion,
+                                      AnimationRecord.Shape.Payload.Read, "Shots", path);
+            if (record == null) return false;
+            List<TakeSpan> whole = ModelTakes.Of(path, records).FindAll(s => s.start <= s.slack && s.length >= s.clip.length - s.slack);
+            List<Shot> entries = ShotsImporter.Resolve(record.shots, whole, take => false, out _, out _);
+            var shots = root.GetComponent<ShotList>();
+            if (shots != null ? Stated(shots.entries).SequenceEqual(Stated(entries)) : entries.Count == 0) return false;
+            string action = $"list its delivery's {Counted.Of(entries.Count, "shot")}";
+            if (shots != null ? ctx != null && !ctx.ShouldChange(shots, action)
+                              : ctx != null && !ctx.ShouldCreate(OpContextEdits.Key(root, typeof(ShotList)), action)) return true;
+            if (shots == null) shots = ctx.AddComponent<ShotList>(root);
+            shots.entries = entries;
+            ctx.Edited(shots);
+            return true;
+        }
+
+        // What each entry says, for one list held against another.
+        static IEnumerable<(AnimationClip clip, string text)> Stated(IEnumerable<Shot> entries)
+            => entries.Select(s => (s.clip, s.description + "\n" + string.Join("\n", s.metadata.Select(m => m.key + "=" + m.json))));
+
         /// <summary>
         /// Give <paramref name="clip"/> a shot entry on <paramref name="target"/>'s
         /// <see cref="ShotList"/> (added when it has none): how a project with no DCC
@@ -72,7 +113,7 @@ namespace M3trik.Unitytk.Shots
         // delivers through a prefab of the project's own (a variant of the model).
         static bool Delivered(GameObject target, ShotList shots)
         {
-            if (PrefabUtility.IsPartOfModelPrefab(target)) return true;
+            if (PrefabUtility.IsPartOfModelPrefab(target) || Imports.ModelOf(target, out _) == target) return true;
             if (shots == null) return false;
             var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(shots);
             return source != null && source != shots && PrefabUtility.IsPartOfModelPrefab(source);

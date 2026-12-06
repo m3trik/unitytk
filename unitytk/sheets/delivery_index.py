@@ -127,10 +127,10 @@ class _DeliveryIndexInternal:
     @staticmethod
     def _specs() -> Tuple[Any, ...]:
         """The records a plan reads off a delivery, as ``SceneRecords`` declares them: the takes' shots
-        (``animation``), their sounds (``audio``) and the lights' states (``render_effects``)."""
+        (``animation``) and the lights' states (``render_effects``)."""
         import pythontk as ptk
 
-        return (ptk.SceneRecords.SHOTS, ptk.SceneRecords.AUDIO, ptk.SceneRecords.VISIBILITY)
+        return (ptk.SceneRecords.SHOTS, ptk.SceneRecords.VISIBILITY)
 
     @classmethod
     def _accepted(cls, records: Mapping[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
@@ -245,11 +245,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
         issues: Iterable[str] = (),
         worn: Optional[Mapping[str, Iterable[str]]] = None,
         states: Optional[Mapping[str, Iterable[str]]] = None,
-        voiced: Optional[Mapping[str, Iterable[str]]] = None,
     ):
         self.issues: Tuple[str, ...] = tuple(issues)
-        # {step: sound names}: the take cues that are a copy of the step's own narration, as the delivery declares it.
-        self.voiced: Dict[str, Tuple[str, ...]] = {s: tuple(n) for s, n in (voiced or {}).items()}
         self.worn: Dict[str, Tuple[str, ...]] = {p: tuple(m) for p, m in (worn or {}).items()}
         self.states: Dict[str, Tuple[str, ...]] = {
             str(m).rsplit(":", 1)[-1]: tuple(s) for m, s in (states or {}).items()
@@ -352,7 +349,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
     @classmethod
     def _read(cls, read: Mapping[str, Any]) -> Dict[str, Any]:
         """What a delivery's records give a plan, as :meth:`__init__` takes it (``descriptions``, ``steps``,
-        ``keyed``, ``states``, ``voiced``): *read* is ``{channel: record}``, each record a reader has accepted
+        ``keyed``, ``states``): *read* is ``{channel: record}``, each record a reader has accepted
         already (:meth:`_accepted`, ``MeshConvert.glb_record``) -- one decision per record, never made again
         here; a record it lacks states nothing."""
         import pythontk as ptk
@@ -360,7 +357,6 @@ class DeliveryIndex(_DeliveryIndexInternal):
         descriptions: Dict[str, str] = {}
         steps: Dict[str, str] = {}
         keyed: Dict[str, List[Tuple[str, str]]] = {}
-        heard: Dict[str, List[str]] = {}  # {step: the audio its build keyed into its takes}
         shots = read.get(ptk.SceneRecords.SHOTS.key)
         for shot in (shots.get("shots") if isinstance(shots, dict) else None) or []:
             if not isinstance(shot, dict) or not shot.get("clip"):
@@ -382,39 +378,12 @@ class DeliveryIndex(_DeliveryIndexInternal):
                         and entry.get("behavior")
                     ):
                         keyed.setdefault(legal, []).append((entry["name"], entry["behavior"]))
-                        if entry.get("kind") == "audio":
-                            heard.setdefault(legal, []).append(entry["name"])
         return {
             "descriptions": descriptions,
             "steps": steps,
             "keyed": keyed,
             "states": cls._states(read.get(ptk.SceneRecords.VISIBILITY.key)),
-            "voiced": cls._voiced(read.get(ptk.SceneRecords.AUDIO.key), steps, heard),
         }
-
-    @staticmethod
-    def _voiced(record: Any, steps: Mapping[str, str], heard: Mapping[str, List[str]]) -> Dict[str, List[str]]:
-        """``{step: sound names}``: the cues of the ``audio`` record *record* (as a reader accepted it; ``None``:
-        none) in a step's takes whose sound is audio the step's build keyed (*heard*), names compared ignoring
-        case and punctuation (a host may normalize a track's name); each by the sound's name without its
-        extension, as an engine names the clip it imports."""
-
-        def plain(name: str) -> str:
-            return re.sub(r"[^0-9a-z]", "", str(name).lower())
-
-        if not isinstance(record, dict):
-            return {}
-        by_take = {str(take).lower(): step for take, step in steps.items()}
-        keyed = {step: {plain(n) for n in names} for step, names in heard.items()}
-        out: Dict[str, List[str]] = {}
-        for cue in record.get("cues") or []:
-            if not isinstance(cue, dict):
-                continue
-            step = by_take.get(str(cue.get("clip") or "").lower())
-            stem = Path(str(cue.get("sound") or "")).stem
-            if step and stem and plain(stem) in keyed.get(step, ()) and stem not in out.get(step, []):
-                out.setdefault(step, []).append(stem)
-        return out
 
     @staticmethod
     def _states(record: Any) -> Dict[str, Tuple[str, ...]]:
@@ -539,7 +508,6 @@ class DeliveryIndex(_DeliveryIndexInternal):
             issues=self.issues,
             worn=self.worn,
             states=self.states,
-            voiced=self.voiced,
         )
         args.update(changed)
         return type(self)(**args)
@@ -709,14 +677,10 @@ class DeliveryIndex(_DeliveryIndexInternal):
             "keyed": {},
             "worn": {},
             "states": {},
-            "voiced": {},
         }
         for index in indexes:
             for key, into in joined.items():
-                if key in (
-                    "keyed",
-                    "voiced",
-                ):  # a step two files state entries for keeps both files'
+                if key == "keyed":  # a step two files state entries for keeps both files'
                     for step, pairs in getattr(index, key).items():
                         into[step] = tuple(
                             dict.fromkeys(into.get(step, ()) + tuple(pairs))

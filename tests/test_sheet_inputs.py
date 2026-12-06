@@ -165,24 +165,17 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
             ],
         )
 
-    #: A delivery's records as a GLB carries them: the take's step, whose build keyed its voice, the voice's cue
-    #: and the lamp's states.
+    #: A delivery's records as a GLB carries them: the take's step, and the lamp's states.
     @staticmethod
     def _glb_records():
         import pythontk as ptk
 
         spec = ptk.SceneRecords
-        voice = {"name": "A02_Open", "behavior": "voice", "mode": "key", "kind": "audio"}
         return {
             spec.SHOTS.key: {
                 "version": spec.SHOTS.version,
                 "fps": 30.0,
-                "shots": [{"clip": "A02", "description": "The door opens", "metadata": {"step": "A02", "behaviors": [voice]}}],
-            },
-            spec.AUDIO.key: {
-                "version": spec.AUDIO.version,
-                "cues": [{"clip": "A02", "sound": "A02_Open.wav", "time": 0.0, "offset": 0.0, "stop": 1.0}],
-                "media": {},
+                "shots": [{"clip": "A02", "description": "The door opens", "metadata": {"step": "A02"}}],
             },
             spec.VISIBILITY.key: {
                 "version": spec.VISIBILITY.version,
@@ -200,9 +193,8 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
             },
         }
 
-    def test_a_glb_delivery_reads_its_voice_and_its_lights_states(self):
-        """A GLB's ``audio`` and ``render_effects`` records give what an FBX's do: the voice a step's build keyed
-        into its take, and each material's states. Added: 2026-12-04"""
+    def test_a_glb_delivery_reads_its_lights_states(self):
+        """A GLB's ``render_effects`` record gives what an FBX's does: each material's states. Added: 2026-12-04"""
         glb = write_glb(
             os.path.join(self.create_temp_dir(), "d.glb"),
             [("CABINET", [1]), ("DOOR_GRP", [])],
@@ -211,8 +203,8 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         )
         index = DeliveryIndex.from_file(glb)
         self.assertEqual(
-            (index.voiced, index.states, index.issues),
-            ({"A02": ("A02_Open",)}, {"lamp_mat": ("off", "amber")}, ()),
+            (index.states, index.issues),
+            ({"lamp_mat": ("off", "amber")}, ()),
         )
 
     def test_a_glb_converted_before_the_carry_reads_its_carriers_records(self):
@@ -227,11 +219,10 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         index = DeliveryIndex.from_file(glb)
         self.assertNotIn("CABINET|data_export", index.paths)
         self.assertEqual(
-            (index.descriptions, index.steps, index.voiced, index.states, index.issues),
+            (index.descriptions, index.steps, index.states, index.issues),
             (
                 {"A02": "The door opens"},
                 {"A02": "A02"},
-                {"A02": ("A02_Open",)},
                 {"lamp_mat": ("off", "amber")},
                 (),
             ),
@@ -247,7 +238,7 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         del records[spec.key]["fps"]
         glb = write_glb(os.path.join(self.create_temp_dir(), "d.glb"), [("CABINET", [])], ["A02"], records=records)
         index = DeliveryIndex.from_file(glb)
-        self.assertEqual((index.descriptions, index.steps, index.voiced), ({}, {}, {}))
+        self.assertEqual((index.descriptions, index.steps), ({}, {}))
         self.assertEqual(
             list(index.issues),
             [

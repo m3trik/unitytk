@@ -94,18 +94,30 @@ public static partial class AnimationRecord
             /// bookkeeping on a shot stays in the scene.
             /// </summary>
             public IDictionary<string, object> metadata;
+            /// <summary>
+            /// Where the take starts, in seconds on the scene's timeline (its frame over 'fps':
+            /// frame 1 is 1/fps), stated only in a file that holds no takes: a USD, whose one
+            /// timeline a reader cuts here, at the time code seconds times the stage's
+            /// timeCodesPerSecond. Absent wherever the file's take is the timing. A stand-in
+            /// until OpenUSD states takes (pythontk's upstream patch 'OpenUSD: no takes').
+            /// </summary>
+            public double? start;
+            /// <summary>Where the take ends, in seconds on the scene's timeline; stated with 'start'.</summary>
+            public double? end;
 
             /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
             public static Shot Read(object value)
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Shot", "clip");
-                Wire.NotNull(o, "Shot", "clip", "description", "metadata");
+                Wire.NotNull(o, "Shot", "clip", "description", "metadata", "start", "end");
                 return new Shot
                 {
                     clip = Wire.Str(o, "clip"),
                     description = Wire.Str(o, "description"),
                     metadata = Wire.Dict(o, "metadata"),
+                    start = Wire.Num(o, "start"),
+                    end = Wire.Num(o, "end"),
                 };
             }
         }

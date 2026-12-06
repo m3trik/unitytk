@@ -5,15 +5,17 @@ using UnityEditor;
 namespace M3trik.Unitytk.Kernel.Tests
 {
     /// <summary>
-    /// The import gate: an FBX, in any case, is a delivery; any other asset, or
-    /// none, is not.
+    /// The import gate: an FBX, a GLB or a USDZ, in any case, is a delivery; any other
+    /// asset, or none, is not.
     /// </summary>
     public class ImportsTests
     {
         [TestCase("Assets/Models/shot.fbx")]
         [TestCase("Assets/Models/SHOT.FBX")]
         [TestCase("Assets/Models/shot.Fbx")]
-        public void An_fbx_is_a_delivery(string assetPath)
+        [TestCase("Assets/Models/shot.glb")]
+        [TestCase("Assets/Models/shot.USDZ")]
+        public void A_file_that_carries_its_records_is_a_delivery(string assetPath)
             => Assert.That(Imports.IsDelivery(assetPath), Is.True);
 
         [TestCase("Assets/Models/shot.obj")]

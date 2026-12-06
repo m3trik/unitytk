@@ -2,8 +2,8 @@
 // The record carrier's readers during an import (the carrier feature's editor
 // part, M3trik.Unitytk.Carrier.Editor): a data_export node's channels by the
 // precedence pythontk reads them by, a model's media folder and the embedded
-// files a channel names, and the model importer settings a channel asks for,
-// applied after the batch (UnitytkImportConfigurator). Its provider,
+// files a channel names, extracted after the batch (UnitytkImportConfigurator)
+// or as an action asks. Its provider,
 // CarrierRecords, serves every importer through them. Every record's key and
 // the one way a record is read are the core's (Core/UnitytkRecords.cs).
 // ----------------------------------------------------------------------------
@@ -16,21 +16,22 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// The carrier's readers during an import: a <c>data_export</c> node's channels,
-/// a model's media folder and its embedded files, and the model importer settings
-/// a channel asks for, applied after the batch with one reimport
-/// (<see cref="ApplyPendingImportSettings"/>, from <see cref="UnitytkImportConfigurator"/>).
+/// The carrier's readers during an import: a <c>data_export</c> node's channels, and
+/// a model's media folder and its embedded files, extracted after the batch
+/// (<see cref="ApplyPending"/>, from <see cref="UnitytkImportConfigurator"/>) or as an
+/// action asks for them (<see cref="ExtractEmbeddedFiles"/>).
 /// The carrier feature's provider (<see cref="M3trik.Unitytk.Carrier.CarrierRecords"/>)
-/// serves every importer through them, as the records, media and import-settings
-/// contracts; the global name is kept, since verifiers and project scripts name it.
+/// serves every importer through them, as the records and media contracts; the
+/// global name is kept, since verifiers and project scripts name it.
 /// </summary>
 /// <remarks>
 /// Prior art: Unity hands a model's user properties to
-/// <c>OnPostprocessGameObjectWithUserProperties</c> and extracts its embedded media
-/// with <c>ModelImporter.ExtractTextures</c>, which writes over a same-named file in
-/// place; a reimport is legal only from <c>OnPostprocessAllAssets</c>. This keeps the
-/// carrier precedence pythontk reads by, and a folder of the model's own so an
-/// extraction never takes another file's GUID.
+/// <c>OnPostprocessGameObjectWithUserProperties</c>; its
+/// <c>ModelImporter.ExtractTextures</c> writes over a same-named file in place, takes no
+/// sound out of FBX's own slot for one (measured, 6000.3) and reads no other format, so
+/// the files come out through the core's reader (<see cref="DeliveryFile"/>) into
+/// a folder of the model's own, where an extraction never takes another file's GUID. A
+/// reimport is legal only from <c>OnPostprocessAllAssets</c>.
 /// </remarks>
 public static class CarrierImport
 {
@@ -44,7 +45,7 @@ public static class CarrierImport
     }
 
     /// <summary>The scene's own carrier node: <c>data_export</c>, no namespace, at the
-    /// root of the file (<see cref="CarrierFile.IsSceneCarrier"/>).</summary>
+    /// root of the file (<see cref="DeliveryFile.IsSceneCarrier"/>).</summary>
     public const string CARRIER = PersistedStrings.Carrier;
 
     /// <summary>
@@ -56,22 +57,22 @@ public static class CarrierImport
     /// <c>NS:data_export</c> per referenced module (or a grouped module's own-named
     /// <c>data_export</c> under its group) beside the scene's own, in whatever
     /// order the writer put them: the scene's own wins
-    /// (<see cref="CarrierFile.IsSceneCarrier"/>: the root-level one, a top-level
+    /// (<see cref="DeliveryFile.IsSceneCarrier"/>: the root-level one, a top-level
     /// child of the model) -- the first of them, as pythontk keeps it
     /// (<c>FbxMedia._applied_channels</c>) and <see cref="CarrierFile"/> -- and a
     /// module's is kept only where the scene's carries no such channel, the first
     /// met. Unity hands the nodes over before it parents the model's hierarchy, so
     /// an own-named node is the scene's only where the file's root carrier holds
     /// <paramref name="value"/> too (<see cref="CarrierFile.AtRoot"/>, which reads
-    /// the file's hierarchy). A node that is no carrier (<see cref="CarrierFile.IsCarrier"/>:
+    /// the file's hierarchy). A node that is no carrier (<see cref="DeliveryFile.IsCarrier"/>:
     /// an artist's custom attribute of a record's name) is never read, on any channel.
     /// </summary>
     public static void Collect(
         Dictionary<string, string> pending, string assetPath, GameObject carrier, string value)
     {
-        if (carrier == null || !CarrierFile.IsCarrier(carrier.name)) return;
+        if (carrier == null || !DeliveryFile.IsCarrier(carrier.name)) return;
         var parent = carrier.transform.parent;
-        bool own = CarrierFile.IsSceneCarrier(carrier.name, parent == null || parent.parent == null)
+        bool own = DeliveryFile.IsSceneCarrier(carrier.name, parent == null || parent.parent == null)
                    && CarrierFile.AtRoot(assetPath, value);
         if (pending.TryGetValue(assetPath, out var held)
             && (!own || (held != null && _fromOwn.TryGetValue(held, out _))))
@@ -94,38 +95,16 @@ public static class CarrierImport
         string[] names, object[] values, string attr, out string value)
         => UnitytkRecords.TryGetProperty(names, values, attr, out value);
 
-    // ---- Per-asset import-settings scoping -------------------------------
+    // ---- Embedded media --------------------------------------------------
     //
-    // Channel DETECTION needs no importer settings: FBX user properties reach
-    // OnPostprocessGameObjectWithUserProperties even with Unity's defaults
-    // (verified against a live batch 6000.3). So unitytk never touches a model
-    // importer up front; a channel importer that discovers it needs a setting
-    // REQUESTS it here for that one asset, and the pending set is applied
-    // (with a single reimport of just that asset) after the import batch.
-    // Unrelated FBX are never modified, and nothing is ever switched OFF —
-    // the user's own import settings are left exactly as they had them.
+    // Nothing here touches a model's import settings: a channel needs no setting of
+    // Unity's importer (FBX user properties reach OnPostprocessGameObjectWithUserProperties
+    // with Unity's defaults, verified against a live batch 6000.3), so a user's own stay
+    // exactly as they had them.
 
-    static readonly HashSet<string> _needSparseCurves = new HashSet<string>();
-    static readonly HashSet<string> _needExtractedTextures = new HashSet<string>();
+    // Each model asked for, with the files its channels named.
+    static readonly Dictionary<string, List<string>> _toExtract = new Dictionary<string, List<string>>(StringComparer.Ordinal);
     static bool _applying;
-
-    /// <summary>This asset needs sparse (unresampled) curves — the opacity
-    /// fade windows live in the gaps between keys.</summary>
-    public static void RequestSparseCurves(string assetPath)
-        => _needSparseCurves.Add(assetPath);
-
-    /// <summary>This asset references media a channel needs that is not in
-    /// the project. Unity holds an FBX's EMBEDDED media only once extracted
-    /// -- never as sub-assets, and stock import binds none (measured: Built-in
-    /// import 2026-08-25 / 2026-09-02; 2022.3 and 6000.3, 2026-10-05) -- so
-    /// the batch end extracts them beside the model and reimports it once;
-    /// the by-name lookup then finds the loose file. ExtractTextures reports
-    /// success for an FBX that embeds nothing too (measured), so the reimport
-    /// waits on the folder actually changing: a missing loose PNG can't loop.
-    /// A channel importer normally asks through
-    /// <see cref="RequestEmbeddedFiles"/>.</summary>
-    public static void RequestTextureExtraction(string assetPath)
-        => _needExtractedTextures.Add(assetPath);
 
     // Model versions (path, write time, size) this PROJECT already asked to
     // have extracted, each with the files its extraction produced: a name the
@@ -279,16 +258,17 @@ public static class CarrierImport
 
     /// <summary>
     /// The channels of the model at <paramref name="assetPath"/> name these
-    /// files, which its FBX embeds (the DCC Scene Exporter puts every file a
-    /// record names inside: pythontk FbxMedia.embed_dependencies). Ask for
-    /// them to be extracted into the model's media folder -- beside it, unless
-    /// it shares its folder (<see cref="MediaFolder"/>; <see cref="RequestTextureExtraction"/>)
-    /// -- when the model does not hold one: <paramref name="holds"/> says, for
+    /// files, which the delivery embeds (a record's every file rides inside it).
+    /// Unity holds an FBX's embedded media only once extracted -- never as sub-assets,
+    /// and stock import binds none (measured: 2022.3 and 6000.3, 2026-10-05). Ask for
+    /// them to be extracted after the import batch into the model's media folder --
+    /// beside it, unless it shares its folder (<see cref="MediaFolder"/>) --
+    /// when the model does not hold one: <paramref name="holds"/> says, for
     /// an importer with a rule of its own (the audio importer's content
     /// digests), else <see cref="HoldsCurrent"/> -- its own copy there, no
     /// older than the model; an older one is a re-export's. Where the files
     /// land is the extraction's to decide, from the names that land
-    /// (<see cref="ApplyPendingImportSettings"/>): never over a file the
+    /// (<see cref="ApplyPending"/>): never over a file the
     /// model did not extract. A name with no extension matches the file of
     /// that stem (an audio cue's sound names its file, extension included).
     /// Once per version of the model (and media folder) per project, and once
@@ -326,7 +306,32 @@ public static class CarrierImport
                      + (media == folder ? "" : "|" + media);
         if (!stale || !RememberRequest(assetPath, key))
             return false;
-        RequestTextureExtraction(assetPath);
+        Ask(assetPath, asked);
+        return true;
+    }
+
+    // Each channel of one import names its own files.
+    static void Ask(string assetPath, List<string> names)
+    {
+        if (!_toExtract.TryGetValue(assetPath, out var held)) _toExtract[assetPath] = held = new List<string>();
+        foreach (var name in names)
+            if (!held.Contains(name)) held.Add(name);
+    }
+
+    /// <summary>
+    /// <see cref="RequestEmbeddedFiles"/>, extracted now: for an action on a placed model, outside any import, so
+    /// whatever the version asked before. A model Unity's FBX importer makes is reimported once, as a batch's end does
+    /// it; another importer's is left as it is. True when one of the files was not held.
+    /// </summary>
+    public static bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null)
+    {
+        holds = holds ?? (n => HoldsCurrent(assetPath, n));
+        var missing = new List<string>();
+        foreach (var name in names)
+            if (!string.IsNullOrEmpty(name) && !holds(name)) missing.Add(name);
+        if (missing.Count == 0 || !File.Exists(assetPath)) return false;
+        Ask(assetPath, missing);
+        ApplyPending();
         return true;
     }
 
@@ -354,7 +359,7 @@ public static class CarrierImport
 
     /// <summary>
     /// Where the embedded media of the model at <paramref name="assetPath"/> are
-    /// extracted: beside it when it is the only FBX in its folder, else in a
+    /// extracted: beside it when it is the only delivery in its folder, else in a
     /// folder of its own beside it, <c>&lt;model&gt;_Media</c>, and there once
     /// it has one. Records name their files by file name, and two deliverables
     /// in one folder can name different files alike -- a standard and a moody
@@ -362,7 +367,7 @@ public static class CarrierImport
     /// the second bound the first's, its walls sampling another bake's cells
     /// (2026-10-19). A model that comes to share its folder moves its media on
     /// its next import; so does one whose media would land beside it on a
-    /// file it did not extract (<see cref="ApplyPendingImportSettings"/>).
+    /// file it did not extract (<see cref="ApplyPending"/>).
     /// </summary>
     public static string MediaFolder(string assetPath)
     {
@@ -370,9 +375,14 @@ public static class CarrierImport
         return SharesFolder(assetPath) || Directory.Exists(own) ? own : FolderOf(assetPath);
     }
 
-    /// <summary>The model's folder of its own, <c>&lt;model&gt;_Media</c>, beside it.</summary>
+    /// <summary>The model's folder of its own, <c>&lt;model&gt;_Media</c>, beside it: a GLB's or a USDZ's with its
+    /// extension in the name, so one scene delivered in two formats keeps two.</summary>
     static string OwnMediaFolder(string assetPath)
-        => FolderOf(assetPath) + "/" + Path.GetFileNameWithoutExtension(assetPath) + MEDIA_FOLDER_SUFFIX;
+    {
+        string extension = Path.GetExtension(assetPath);
+        string format = string.Equals(extension, ".fbx", StringComparison.OrdinalIgnoreCase) ? "" : extension.Replace('.', '_');
+        return FolderOf(assetPath) + "/" + Path.GetFileNameWithoutExtension(assetPath) + format + MEDIA_FOLDER_SUFFIX;
+    }
 
     static string FolderOf(string assetPath)
         => (Path.GetDirectoryName(assetPath) ?? "").Replace('\\', '/');
@@ -417,14 +427,11 @@ public static class CarrierImport
             && importer.userData.StartsWith(EXTRACTED_BY, StringComparison.Ordinal))
             return true;
         string dir = FolderOf(fileAssetPath);
-        string folder = Path.GetFileName(dir);
-        if (!folder.EndsWith(MEDIA_FOLDER_SUFFIX, StringComparison.Ordinal)) return false;
-        string stem = folder.Substring(0, folder.Length - MEDIA_FOLDER_SUFFIX.Length);
         string parent = FolderOf(dir);
-        if (!Directory.Exists(parent)) return false;
+        if (!dir.EndsWith(MEDIA_FOLDER_SUFFIX, StringComparison.Ordinal) || !Directory.Exists(parent)) return false;
         foreach (var path in Directory.GetFiles(parent))
             if (Imports.IsDelivery(path)
-                && string.Equals(Path.GetFileNameWithoutExtension(path), stem, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(OwnMediaFolder(path.Replace('\\', '/')), dir, StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
     }
@@ -491,7 +498,7 @@ public static class CarrierImport
         return media == folder ? new[] { folder } : new[] { media, folder };
     }
 
-    /// <summary>True when another FBX sits in the folder of <paramref name="assetPath"/>.</summary>
+    /// <summary>True when another delivery sits in the folder of <paramref name="assetPath"/>.</summary>
     static bool SharesFolder(string assetPath)
     {
         string folder = Path.GetDirectoryName(assetPath);
@@ -545,10 +552,9 @@ public static class CarrierImport
 
     /// <summary>
     /// Extract the embedded media of the model at <paramref name="assetPath"/>
-    /// -- the only FBX in its folder, with no folder of its own -- beside it,
-    /// never over a file it did not extract. Unity's extraction writes every
-    /// embedded file, a material's own maps too (which no record names), in
-    /// place, keeping the GUID of a file already there: another model's
+    /// -- the only delivery in its folder, with no folder of its own -- beside it,
+    /// never over a file it did not extract. Written in place, a file takes
+    /// the GUID of one already there: another model's
     /// door.wav or a library's wood.png would take the model's bytes for
     /// everything bound to it. So the files land first in a folder of the
     /// model's own, <c>&lt;model&gt;_Media</c>, where they are imported (the
@@ -562,18 +568,12 @@ public static class CarrierImport
     /// done, for the log; null when nothing changed. Each file it leaves the
     /// model is added to <paramref name="wrote"/>.
     /// </summary>
-    static string ExtractBeside(ModelImporter mi, string assetPath, List<string> wrote)
+    static string ExtractBeside(string assetPath, List<string> names, List<string> wrote)
     {
         string beside = FolderOf(assetPath);
         string staging = OwnMediaFolder(assetPath);
-        AssetDatabase.CreateFolder(beside, Path.GetFileName(staging));
-        if (!mi.ExtractTextures(staging) || FolderState(staging).Count == 0)
-        {
-            AssetDatabase.DeleteAsset(staging);  // it embeds nothing: no folder of its own
-            return null;
-        }
-        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        var landed = new List<string>(FolderState(staging).Keys);
+        List<string> landed = ExtractInto(staging, assetPath, names);
+        if (landed.Count == 0) return null;
         foreach (var path in landed)
         {
             string there = FileIn(beside, Path.GetFileName(path));
@@ -686,50 +686,66 @@ public static class CarrierImport
         return true;
     }
 
-    /// <summary>The files of <paramref name="after"/> that <paramref name="before"/>
-    /// lacked, or held otherwise: what was written between them.</summary>
-    static List<string> Written(Dictionary<string, string> before, Dictionary<string, string> after)
+    /// <summary>
+    /// Write the files the delivery at <paramref name="assetPath"/> embeds into <paramref name="folder"/> (made where
+    /// missing, and not at all where nothing lands) and import them: each of <paramref name="names"/>, one with no
+    /// extension by its stem, and every one of an FBX's, whose materials Unity's import binds to loose files beside it
+    /// alone, named in no record. A file already there with the same bytes is left. Returns each that landed, by asset path.
+    /// </summary>
+    static List<string> ExtractInto(string folder, string assetPath, List<string> names)
     {
-        var written = new List<string>();
-        foreach (var pair in after)
-            if (!before.TryGetValue(pair.Key, out var was) || was != pair.Value)
-                written.Add(pair.Key);
-        return written;
+        var landed = new List<string>();
+        DeliveryFile file = CarrierFile.At(assetPath);
+        if (file == null) return landed;
+        bool every = assetPath.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase);
+        foreach (string name in file.Files)
+        {
+            if (!every && !names.Exists(n => Named(n, name))) continue;
+            byte[] bytes = file.Bytes(name);
+            string path = folder + "/" + name;
+            if (File.Exists(path) && bytes.AsSpan().SequenceEqual(File.ReadAllBytes(path))) continue;
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(path, bytes);
+            landed.Add(path);
+        }
+        if (landed.Count > 0) AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        return landed;
     }
 
+    // Whether a record's name denotes the file, ignoring case: by its stem where the name has no extension.
+    static bool Named(string name, string file)
+        => string.Equals(Path.GetFileName(name), Path.HasExtension(name) ? file : Path.GetFileNameWithoutExtension(file),
+                         StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>True while *importer*'s current settings can't yet satisfy the
-    /// asset's requested channels — i.e. this pass is detection-only and a
-    /// configured reimport is coming. Curve-rewriting importers skip their
-    /// work on such a pass rather than transform resampled data.</summary>
-    public static bool IsDetectionPass(string assetPath, AssetImporter importer)
-    {
-        var mi = importer as ModelImporter;
-        if (mi == null) return false;
-        if (_needSparseCurves.Contains(assetPath) && mi.resampleCurves)
-            return true;
-        return false;
-    }
-
-    /// <summary>Apply every pending request; called from
+    /// <summary>Extract for every model asked for; called from
     /// <c>UnitytkImportConfigurator.OnPostprocessAllAssets</c> (after the
-    /// import batch, when reimporting is legal). Reimports only assets whose
-    /// settings actually changed, so a configured asset never loops.</summary>
-    public static void ApplyPendingImportSettings()
+    /// import batch, when reimporting is legal). Reimports only a model whose
+    /// files actually changed, so one that holds them never loops.</summary>
+    public static void ApplyPending()
     {
-        if (_needSparseCurves.Count == 0 && _needExtractedTextures.Count == 0)
-            return;
+        if (_toExtract.Count == 0) return;
 
-        // SaveAndReimport below re-enters this method via the nested import's
-        // own OnPostprocessAllAssets (whose detection re-requests the asset —
-        // harmless: its settings now satisfy, so the entry purges next time).
-        // The guard keeps the loop flat instead of one nesting level per
-        // pending asset.
+        // The reimport below re-enters this method via the nested import's
+        // own OnPostprocessAllAssets. The guard keeps the loop flat instead of
+        // one nesting level per pending asset.
         if (_applying) return;
         _applying = true;
         try
         {
-            ApplyPending();
+            // One asset's failure (a file locked mid-extraction) is said and the
+            // next goes on: an exception here stranded every asset after it.
+            foreach (var pair in new Dictionary<string, List<string>>(_toExtract))
+            {
+                _toExtract.Remove(pair.Key);
+                try
+                {
+                    Extract(pair.Key, pair.Value);
+                }
+                catch (Exception e)
+                {
+                    ImportLog.Warning(pair.Key, $"its embedded media were not extracted -- {e.GetType().Name}: {e.Message}");
+                }
+            }
         }
         finally
         {
@@ -737,90 +753,40 @@ public static class CarrierImport
         }
     }
 
-    static void ApplyPending()
+    static void Extract(string assetPath, List<string> names)
     {
-        var paths = new HashSet<string>(_needSparseCurves);
-        paths.UnionWith(_needExtractedTextures);
-        // One asset's failure (a file locked mid-extraction) is said and the
-        // next goes on: an exception here stranded every asset after it.
-        foreach (var assetPath in paths)
+        // Into the model's media folder (beside it, unless it shares its folder or has
+        // one of its own: MediaFolder), so each importer's by-name search finds the
+        // file on the reimport this triggers -- beside it through a folder of its own,
+        // so nothing it did not extract is written over (ExtractBeside). The files are
+        // imported before the model: reimported first, it would miss them by name and
+        // request a second round (measured).
+        if (AssetImporter.GetAtPath(assetPath) == null) return;
+        string folder = MediaFolder(assetPath);
+        string done;
+        var wrote = new List<string>();
+        _extracting = assetPath;
+        try
         {
-            try
+            if (folder == FolderOf(assetPath))
+                done = ExtractBeside(assetPath, names, wrote);
+            else
             {
-                ApplyPendingTo(assetPath);
+                wrote.AddRange(ExtractInto(folder, assetPath, names));
+                done = wrote.Count > 0 ? $"its embedded media extracted into '{folder}' (its folder of its own)" : null;
             }
-            catch (Exception e)
-            {
-                ImportLog.Warning(assetPath, "its pending import settings were not "
-                                             + $"applied -- {e.GetType().Name}: {e.Message}");
-            }
+            // Before the reimport: the import that follows reads the memo.
+            RememberWritten(assetPath, wrote);
         }
-    }
-
-    static void ApplyPendingTo(string assetPath)
-    {
-        bool wantSparse = _needSparseCurves.Remove(assetPath);
-        bool wantTextures = _needExtractedTextures.Remove(assetPath);
-        var mi = AssetImporter.GetAtPath(assetPath) as ModelImporter;
-        if (mi == null) return;
-
-        var enabled = new List<string>();
-        if (wantTextures)
+        finally
         {
-            // Into the model's media folder (beside it, unless it shares
-            // its folder or has one of its own: MediaFolder), so each
-            // importer's by-name search finds the file on the
-            // reimport this triggers -- beside it through a folder of its
-            // own, so nothing it did not extract is written over
-            // (ExtractBeside). The files are imported before the model:
-            // reimported first, it would miss them by name and request a
-            // second round (measured). ExtractTextures returns true for an
-            // FBX that embeds nothing as well (measured), so the folder
-            // itself says whether there is anything to redo.
-            string folder = MediaFolder(assetPath);
-            string done;
-            var wrote = new List<string>();
-            _extracting = assetPath;
-            try
-            {
-                if (folder == FolderOf(assetPath))
-                    done = ExtractBeside(mi, assetPath, wrote);
-                else
-                {
-                    bool created = !AssetDatabase.IsValidFolder(folder);
-                    if (created)
-                        AssetDatabase.CreateFolder(FolderOf(folder), Path.GetFileName(folder));
-                    var before = FolderState(folder);
-                    bool extracted = mi.ExtractTextures(folder);
-                    if (extracted)
-                        wrote.AddRange(Written(before, FolderState(folder)));
-                    extracted &= wrote.Count > 0;
-                    if (created && !extracted)
-                        AssetDatabase.DeleteAsset(folder);  // it embeds nothing: no folder of its own
-                    if (extracted)
-                        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-                    done = extracted
-                        ? $"its embedded media extracted into '{folder}' (its folder of its own)"
-                        : null;
-                }
-                // Before the reimport: the import that follows reads the memo.
-                RememberWritten(assetPath, wrote);
-            }
-            finally
-            {
-                _extracting = null;
-            }
-            if (done != null) enabled.Add(done);
+            _extracting = null;
         }
-        if (wantSparse && mi.resampleCurves)
-        {
-            mi.resampleCurves = false;
-            enabled.Add("unresampled curves (Resample Curves off)");
-        }
-        if (enabled.Count == 0) return;
-
-        ImportLog.Info(assetPath, string.Join(" + ", enabled) + " -- this asset only; reimporting it once.");
-        mi.SaveAndReimport();
+        if (done == null) return;
+        // Unity's own model import binds the files by name, so it runs again; another importer's binds none of them.
+        bool again = AssetImporter.GetAtPath(assetPath) is ModelImporter;
+        ImportLog.Info(assetPath, done + (again ? " -- reimporting it once." : "."));
+        if (again) AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
     }
 
     /// <summary>

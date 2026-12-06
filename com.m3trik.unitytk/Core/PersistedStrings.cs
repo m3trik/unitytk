@@ -19,11 +19,5 @@ namespace M3trik.Unitytk.Core
 
         /// <summary>The memo of models whose embedded files were requested once (in Library, rebuilt with it).</summary>
         public const string EmbeddedRequestedMemo = "Library/unitytk/embedded_requested.txt";
-
-        /// <summary>The function an AnimationEvent that starts a sound calls (the Animation Audio player's): saved in every clip that cues one, delivered or authored in Unity.</summary>
-        public const string PlayAudioFunction = "PlayAudio";
-
-        /// <summary>The function an AnimationEvent that stops a sound calls (the Animation Audio player's): saved beside its <see cref="PlayAudioFunction"/>.</summary>
-        public const string StopAudioFunction = "StopAudio";
     }
 }

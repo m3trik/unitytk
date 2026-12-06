@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using M3trik.Unitytk.Kernel;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -32,7 +33,7 @@ namespace M3trik.Unitytk.Interaction
     /// </remarks>
     [AddComponentMenu("unitytk/Interaction/Clip Player")]
     [DisallowMultipleComponent]
-    public sealed class ClipPlayer : MonoBehaviour
+    public sealed class ClipPlayer : MonoBehaviour, ITakeSource
     {
         /// <summary>A clip the player plays, and the holdables it moves.</summary>
         [Serializable]
@@ -549,6 +550,7 @@ namespace M3trik.Unitytk.Interaction
                         if (lent != null) lent.Reclaim();
                     if (layer.worker != null) layer.worker.StopWork();
                 }
+            TakeClock.Remove(this);
             _layers.Clear();
             _queued.Clear();
             if (_graph.IsValid()) _graph.Destroy();
@@ -559,6 +561,19 @@ namespace M3trik.Unitytk.Interaction
                     else DestroyImmediate(mask);
                 }
             _masks.Clear();
+        }
+
+        // What a delivery's takes carry beside their motion follows these (a TakePlayer on the model): each clip a layer over
+        // those before, which changes what it animates and leaves the rest as they have it.
+        void ITakeSource.Playing(List<PlayingTake> into)
+        {
+            for (int i = 0; i < _layers.Count; i++)
+            {
+                PlayingTake take = PlayingTake.At(_layers[i].entry.clip, _layers[i].playable.GetTime(), 1f, i, false);
+                take.ended = _layers[i].done;
+                take.overlaid = true;
+                into.Add(take);
+            }
         }
 
         void Update() => Advance(unscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
@@ -574,6 +589,7 @@ namespace M3trik.Unitytk.Interaction
             var output = AnimationPlayableOutput.Create(_graph, "clips", Animator);
             output.SetSourcePlayable(_mixer);
             _graph.Play();
+            TakeClock.Add(this);
         }
     }
 }

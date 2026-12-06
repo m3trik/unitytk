@@ -7,7 +7,7 @@ namespace M3trik.Unitytk.Core
     /// Which node each name of a record is: the one rule every reader of a delivery
     /// resolves a record's names by (the lightmaps record's objects, the shadows
     /// record's planes, sources and contacts, the articulation record's joints and
-    /// grabbed parts, a render effect's node where the file carries no proxy).
+    /// grabbed parts, a render effect's node).
     /// </summary>
     /// <remarks>
     /// A name matches exactly, else by its leaf (<see cref="Leaf"/>: the name after the

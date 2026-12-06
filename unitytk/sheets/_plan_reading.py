@@ -119,13 +119,11 @@ class _ReadingPass:
         )
 
     @staticmethod
-    def _add_made(plan_steps, steps, actions, voiced=None) -> None:
+    def _add_made(plan_steps, steps, actions) -> None:
         """Each step's own rows (its ``made``: ``placard``, ``voice``, ``advance``, pythontk's
         ``ManifestActions.step_rows``) after the rows its sheet writes, each with its chip and its
         sentence: the kit builds them as any row, and the window shows each as a chip. A step's
-        ``voice`` row carries its narration's words and file (``voice``, ``sound``) and the take cues the delivery
-        declares a copy of its narration
-        (``fields["delivered"]``, :attr:`DeliveryIndex.voiced`): the step's row plays it, those are left."""
+        ``voice`` row carries its narration's words and file (``voice``, ``sound``)."""
         from pythontk.core_utils.engines.shots.manifest.manifest_actions import ManifestActions
         from unitytk.sheets.sheet_plan import PlanAction
 
@@ -148,9 +146,6 @@ class _ReadingPass:
                     for name in ("voice", "sound"):
                         if (plan_step.fields or {}).get(name):
                             action.fields[name] = plan_step.fields[name]
-                delivered = (voiced or {}).get(plan_step.id)
-                if word == "voice" and delivered:
-                    action.fields["delivered"] = list(delivered)
                 plan_step.actions.append(action)
 
     def _bind(
@@ -647,7 +642,7 @@ class _SheetPlanInternal:
             {ptk.StrUtils.to_legal_name(r.upper()) for r in retired},
         )
         plan_steps = [reader.step(step) for step in steps]
-        _ReadingPass._add_made(plan_steps, steps, ((template or {}).get("columns") or {}).get("actions") or {}, index.voiced)
+        _ReadingPass._add_made(plan_steps, steps, ((template or {}).get("columns") or {}).get("actions") or {})
         plan_issues = list(index.issues) + [
             f"no step plays the take {t}: play it from its row, or have the artist remove it"
             for t in index.takes

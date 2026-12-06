@@ -1,7 +1,9 @@
 // ----------------------------------------------------------------------------
-// A model's FBX file read off its own bytes (the kernel's): Kaydara's binary
-// records, walked as pythontk's FbxFile walks them, and the unit the file's
-// header states -- what an import's frame reads with Convert Units off.
+// A model's FBX file read off its own bytes: Kaydara's binary records, walked as
+// pythontk's FbxFile walks them, and the unit the file's header states -- what an
+// import's frame reads with Convert Units off. Engine-free, so the editor, a
+// player and `dotnet test` read a file alike (DeliveryFile reads a delivery's
+// records and files through it).
 // ----------------------------------------------------------------------------
 using System;
 using System.Collections.Generic;
@@ -10,7 +12,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace M3trik.Unitytk.Kernel
+namespace M3trik.Unitytk.Core
 {
     /// <summary>
     /// A model's FBX file read off its own bytes: Kaydara's binary records (32-bit
@@ -211,7 +213,7 @@ namespace M3trik.Unitytk.Kernel
         /// </summary>
         public sealed class Source : IDisposable
         {
-            readonly FileStream _stream;
+            readonly Stream _stream;
             readonly byte[] _window = new byte[1 << 16];
             long _start;
             int _count;
@@ -221,9 +223,15 @@ namespace M3trik.Unitytk.Kernel
 
             /// <summary>The file at <paramref name="path"/>, opened for reading (shared with its writers).</summary>
             public Source(string path)
+                : this(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
             {
-                _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
-                Length = _stream.Length;
+            }
+
+            /// <summary>The file <paramref name="stream"/> holds, from its start: it can seek, and is closed with this.</summary>
+            public Source(Stream stream)
+            {
+                _stream = stream;
+                Length = stream.Length;
             }
 
             /// <inheritdoc/>

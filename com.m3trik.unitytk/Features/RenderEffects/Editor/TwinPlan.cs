@@ -23,19 +23,24 @@ namespace M3trik.Unitytk.RenderEffects
         /// <param name="root">Where to look.</param>
         /// <param name="on">The Fade's and Highlight's states a node holds (<see cref="OwnStates"/> where null: its
         /// components; a dry run adds the ones it planned).</param>
-        internal static List<(Material material, TwinState state)> Needed(Transform root, Func<Transform, TwinState> on = null)
+        /// <param name="planned">The tracks a dry run planned, each the material it animates and where it is looked for.</param>
+        internal static List<(Material material, TwinState state)> Needed(Transform root, Func<Transform, TwinState> on = null,
+                                                                          IEnumerable<(Material material, Transform scope)> planned = null)
         {
             on = on ?? OwnStates;
-            var tracks = Tracks(root);
+            List<(Material material, Transform scope)> tracks = Tracks(root).ConvertAll(t => (t.material, RenderEffect.ScopeOf(t)));
+            if (planned != null) tracks.AddRange(planned);
             var needed = new List<(Material, TwinState)>();
             var seen = new HashSet<(Material, TwinState)>();
-            foreach (Renderer renderer in Renderers(root, on))
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
-                TwinState over = Over(renderer.transform, on);
+                Transform node = renderer.transform;
+                TwinState over = Over(node, on);
                 foreach (Material material in renderer.sharedMaterials)
                 {
                     if (material == null) continue;
-                    TwinState all = over | (Tracked(tracks, material, renderer.transform) ? TwinState.Emitting : 0);
+                    bool tracked = tracks.Exists(t => t.material == material && node.IsChildOf(t.scope));
+                    TwinState all = over | (tracked ? TwinState.Emitting : 0);
                     for (int sub = (int)all; sub > 0; sub = (sub - 1) & (int)all)
                     {
                         TwinState state = MaterialWriter.Normalized((TwinState)sub);
@@ -59,14 +64,6 @@ namespace M3trik.Unitytk.RenderEffects
                 if (root.IsChildOf(scope) || scope.IsChildOf(root)) tracks.Add(track);
             }
             return tracks;
-        }
-
-        // Whether a track animates material on the renderer at node: one whose scope holds it.
-        static bool Tracked(List<EmissionTrack> tracks, Material material, Transform node)
-        {
-            foreach (EmissionTrack track in tracks)
-                if (track.material == material && node.IsChildOf(RenderEffect.ScopeOf(track))) return true;
-            return false;
         }
 
         /// <summary>
@@ -95,26 +92,6 @@ namespace M3trik.Unitytk.RenderEffects
                 if (EffectExempt.On(t)) break;
             }
             return over;
-        }
-
-        // Every renderer under a Fade or Highlight at or under the root, and every one in a
-        // track's scope wearing its material.
-        static List<Renderer> Renderers(Transform root, Func<Transform, TwinState> on)
-        {
-            var renderers = new List<Renderer>();
-            var met = new HashSet<Renderer>();
-            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
-                if (Over(renderer.transform, on) != 0 && met.Add(renderer)) renderers.Add(renderer);
-            foreach (EmissionTrack track in Tracks(root))
-            {
-                if (track.material == null) continue;
-                // Its renderers in its scope and under the root.
-                Transform scope = RenderEffect.ScopeOf(track);
-                foreach (Renderer renderer in (scope.IsChildOf(root) ? scope : root).GetComponentsInChildren<Renderer>(true))
-                    if (System.Array.IndexOf(renderer.sharedMaterials, track.material) >= 0 && met.Add(renderer))
-                        renderers.Add(renderer);
-            }
-            return renderers;
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -2816,7 +2817,8 @@ namespace M3trik.Unitytk.Manifests
             return assessment;
         }
 
-        // One pass of the build over the plan, dry or live: the kits, then each ready row, then the kits.
+        // One pass of the build over the plan, dry or live: what the delivery's records state that its importer did not give its
+        // model (a GLB's, a USDZ's), the kits, then each ready row, then the kits.
         // An assessment walks a locked step too, so the step still says what it holds; a build leaves it.
         static void Run(SheetPlan.Shape.Payload plan, ManifestScene scene, ManifestAssessment assessment, OpContext ctx, IEnumerable<string> only,
                         bool assessing)
@@ -2826,6 +2828,8 @@ namespace M3trik.Unitytk.Manifests
             scene.Begin(assessment, ctx, only, assessing || scene.Manifest == null ? null : scene.Manifest.locked);
             try
             {
+                foreach (GameObject root in scene.Roots)
+                    if (Imports.ModelOf(root, out _) != null) PlacedRecords.Attach(root, ctx);
                 foreach (IManifestKit kit in kits) kit.Begin(scene, ctx);
                 int at = 0, done = 0;
                 foreach (var step in plan.steps)

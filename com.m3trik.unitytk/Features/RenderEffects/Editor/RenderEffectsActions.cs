@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
@@ -9,7 +11,8 @@ namespace M3trik.Unitytk.RenderEffects
 {
     /// <summary>
     /// The Render Effects feature's actions, in Unity's terms: key a fade or a pulse on a
-    /// clip, and prepare the twins a hierarchy's effects instance. Each takes an optional
+    /// clip, give a placed model what its delivery carries, and prepare the twins a
+    /// hierarchy's effects instance. Each takes an optional
     /// <see cref="OpContext"/>: a dry run plans what the run makes, a menu's run is one undo
     /// step, and none just runs. A second run of each with the same arguments changes nothing.
     /// </summary>
@@ -25,6 +28,52 @@ namespace M3trik.Unitytk.RenderEffects
         public const string LossCode = "render_effects.loss";
         /// <summary>The issue raised where no render-pipeline host serves the pipeline.</summary>
         public const string NoHostCode = "render_effects.no_host";
+        /// <summary>The issue raised for an effect a delivery carries that its model has no node or material for.</summary>
+        public const string UnplacedCode = "render_effects.unplaced";
+
+        /// <summary>
+        /// Give the placed <paramref name="model"/> the render effects its delivery carries: what the import of an FBX does
+        /// by itself, for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. The
+        /// nodes and materials it animates get their components, the model's root a <see cref="RenderEffectsPlayer"/> of
+        /// the curves (<see cref="DeliveredEffects"/>), and the twins their materials need are made
+        /// (<see cref="PrepareMaterials(GameObject, string, OpContext)"/>) in one table beside the file, which every scene
+        /// that places it shares. What is there already is brought up to date, and a model that has it all, an imported
+        /// FBX's among them, is left alone. Run it again after the file is exported again.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var record = records.Read(UnitytkRecords.RenderEffects, records.Record(path, UnitytkRecords.RenderEffects),
+                                      RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, "RenderEffects", path);
+            if (record == null) return false;
+            var parts = new AskedEffectParts(ctx);
+            var problems = new List<string>();
+            List<EffectCurve> curves = DeliveredEffects.Place(root.transform, record, ModelTakes.Of(path, records), RenderPipelineHosts.Current,
+                                                              parts, problems);
+            foreach (string problem in problems) ctx.Raise(UnplacedCode, $"'{path}': {problem}", location: path);
+            bool changed = parts.Asked;
+            var player = root.GetComponent<RenderEffectsPlayer>();
+            if (player != null ? !player.curves.SequenceEqual(curves) : curves.Count > 0)
+            {
+                changed = true;
+                const string action = "play its delivery's render effects in time with its takes";
+                if (player != null ? ctx == null || ctx.ShouldChange(player, action)
+                                   : ctx == null || ctx.ShouldCreate(OpContextEdits.Key(root, typeof(RenderEffectsPlayer)), action))
+                {
+                    if (player == null) player = ctx.AddComponent<RenderEffectsPlayer>(root);
+                    DeliveredEffects.Attach(root, curves);
+                    ctx.Edited(player);
+                }
+            }
+            return PrepareMaterials(root, TablePath(path, Path.GetFileNameWithoutExtension(path)), ctx, parts.planned) > 0 || changed;
+        }
 
         /// <summary>
         /// Key a fade on <paramref name="target"/>'s <see cref="Fade"/> (added where it has
@@ -763,6 +812,10 @@ namespace M3trik.Unitytk.RenderEffects
         /// <exception cref="ArgumentNullException"><paramref name="root"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="root"/> is an imported model's own.</exception>
         public static int PrepareMaterials(GameObject root, string assetPath = null, OpContext ctx = null)
+            => PrepareMaterials(root, assetPath, ctx, new List<(PlannedObject at, Material material)>());
+
+        // tracks: those a dry run planned under root, which are not there to find.
+        static int PrepareMaterials(GameObject root, string assetPath, OpContext ctx, List<(PlannedObject at, Material material)> tracks)
         {
             if (root == null) throw new ArgumentNullException(nameof(root));
             string owner = AssetDatabase.GetAssetPath(root);
@@ -779,7 +832,7 @@ namespace M3trik.Unitytk.RenderEffects
             foreach (EmissionTrack track in TwinPlan.Tracks(root.transform))
                 if (!effects.Contains(track)) effects.Add(track);
             Dictionary<Transform, TwinState> unmade = Unmade(root.transform, ctx);
-            if (effects.Count == 0 && unmade.Count == 0) return 0;
+            if (effects.Count == 0 && unmade.Count == 0 && tracks.Count == 0) return 0;
             TwinState On(Transform node) => TwinPlan.OwnStates(node) | (unmade.TryGetValue(node, out TwinState more) ? more : 0);
 
             MaterialTwins table = null;
@@ -792,7 +845,7 @@ namespace M3trik.Unitytk.RenderEffects
             const string WriteTable = "write the twins' table";
             bool planned = table != null || ctx.Planned("write", path, WriteTable);  // the table exists, or its write is asked once
             var losses = new List<string>();
-            foreach (var (material, state) in TwinPlan.Needed(root.transform, On))
+            foreach (var (material, state) in TwinPlan.Needed(root.transform, On, tracks.ConvertAll(t => (t.material, RenderEffect.ScopeOf(t.at.Parent)))))
             {
                 if (Covered(effects, table, material, state, out Material held) && !Writable(held)) continue;
                 Material wanted = MaterialWriter.Twin(material, state, host, losses);
@@ -844,25 +897,26 @@ namespace M3trik.Unitytk.RenderEffects
             if (planned)
             {
                 string give = $"give it the twins '{Path.GetFileNameWithoutExtension(path)}'";
-                var takers = new List<(string at, string kind, RenderEffect effect, GameObject node)>();
+                var takers = new List<(string at, string kind, RenderEffect effect)>();
                 foreach (RenderEffect effect in effects)
-                    if (effect.twins == null) takers.Add((OpContextEdits.Label(effect.gameObject), effect.GetType().Name, effect, null));
+                    if (effect.twins == null) takers.Add((OpContextEdits.Label(effect.gameObject), effect.GetType().Name, effect));
                 foreach (var pair in unmade)
                 {
-                    if ((pair.Value & TwinState.Blended) != 0) takers.Add((OpContextEdits.Label(pair.Key.gameObject), nameof(Fade), null, pair.Key.gameObject));
-                    if ((pair.Value & TwinState.Glowing) != 0) takers.Add((OpContextEdits.Label(pair.Key.gameObject), nameof(Highlight), null, pair.Key.gameObject));
+                    if ((pair.Value & TwinState.Blended) != 0) takers.Add((OpContextEdits.Label(pair.Key.gameObject), nameof(Fade), null));
+                    if ((pair.Value & TwinState.Glowing) != 0) takers.Add((OpContextEdits.Label(pair.Key.gameObject), nameof(Highlight), null));
                 }
+                foreach (var track in tracks) takers.Add((track.at.Path, nameof(EmissionTrack), null));
                 takers.Sort((a, b) =>
                 {
                     int by = string.CompareOrdinal(a.at, b.at);
                     return by != 0 ? by : string.CompareOrdinal(a.kind, b.kind);
                 });
-                foreach (var (_, _, effect, node) in takers)
+                foreach (var (at, _, effect) in takers)
                 {
                     count++;
                     if (effect == null)
                     {
-                        ctx.ShouldChange(node, give);  // a dry run's: the effect is only planned, named as its live run names it
+                        ctx.ShouldChange(at, give);  // a dry run's: the effect is only planned, named as its live run names it
                         continue;
                     }
                     if ((ctx == null || ctx.ShouldChange(effect, give)) && table != null)
@@ -929,12 +983,12 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         static string TablePath(GameObject root)
+            => TablePath(root.scene.IsValid() && !string.IsNullOrEmpty(root.scene.path) ? root.scene.path : AssetDatabase.GetAssetPath(root), root.name);
+
+        static string TablePath(string beside, string name)
         {
-            string beside = root.scene.IsValid() && !string.IsNullOrEmpty(root.scene.path)
-                ? root.scene.path
-                : AssetDatabase.GetAssetPath(root);
             string folder = string.IsNullOrEmpty(beside) ? "Assets" : Path.GetDirectoryName(beside).Replace('\\', '/');
-            return $"{folder}/{root.name} Twins.asset";
+            return $"{folder}/{name} Twins.asset";
         }
     }
 }

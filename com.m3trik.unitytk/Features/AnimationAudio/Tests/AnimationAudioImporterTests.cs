@@ -1,26 +1,23 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-using M3trik.Unitytk.Testing;
 namespace M3trik.Unitytk.AnimationAudio.Tests
 {
     /// <summary>
-    /// The importer writes each delivered cue into the clip cut from its take as
-    /// PlayAudio and StopAudio AnimationEvents, at the cue's seconds from the clip's
-    /// start, the sound's AudioClip their object: a real import of a two-take ASCII
-    /// FBX (contiguous shots, a sound across the cut stopped at it and played on from
-    /// its offset in the next, a sound trimmed at the head), through a reimport, a
-    /// renamed and a split clip; never in the importer's Events tab, whose own events
-    /// stay beside them; and a v2 record refused with its fix.
+    /// The importer gives the model a player of its delivery's cues, each in the clip cut from its take at the cue's
+    /// seconds from the clip's start: a real import of a two-take ASCII FBX (contiguous shots, a sound across the cut
+    /// stopped at it and played on from its offset in the next, a sound trimmed at the head), through a reimport, a
+    /// renamed and a split clip; no clip is changed, what the project adds stays, and a v2 record is refused with its fix.
     /// </summary>
     public class AnimationAudioImporterTests
     {
@@ -48,86 +45,70 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             AssetDatabase.ImportAsset(Folder + "/door.wav", ImportAssetOptions.ForceSynchronousImport);
             AssetDatabase.ImportAsset(Folder + "/chime.wav", ImportAssetOptions.ForceSynchronousImport);
             File.WriteAllText(Model, TwoTakeFbx.Write("audio", record), new UTF8Encoding(false));
-            AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            Reimport();
         }
 
-        static Dictionary<string, AnimationClip> Clips()
-            => AssetDatabase.LoadAllAssetsAtPath(Model).OfType<AnimationClip>()
-                            .Where(c => !c.name.StartsWith("__preview__"))
-                            .ToDictionary(c => c.name);
+        static void Reimport() => AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+
+        static AnimationAudioPlayer Player() => AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponent<AnimationAudioPlayer>();
 
         static AudioClip Sound(string file) => AssetDatabase.LoadAssetAtPath<AudioClip>(Folder + "/" + file);
 
-        // A clip's events as (function, sound, time, float), times rounded to the sample.
-        static (string fn, string sound, float time, float value)[] Events(AnimationClip clip)
-            => AnimationUtility.GetAnimationEvents(clip)
-                               .Select(e => (e.functionName,
-                                             e.objectReferenceParameter != null ? e.objectReferenceParameter.name : null,
-                                             Round(e.time), Round(e.floatParameter)))
-                               .ToArray();
+        // The model's cues as (clip, sound, time, offset, stop), times rounded to a thousandth.
+        static (string clip, string sound, float time, float offset, float stop)[] Cues()
+            => Player().cues.Select(Plain).ToArray();
+
+        static (string, string, float, float, float) Plain(AnimationCue cue)
+            => (cue.clip.name, cue.sound.name, Round(cue.time), Round(cue.offset), Round(cue.stop));
 
         static float Round(float v) => Mathf.Round(v * 1000f) / 1000f;
 
-        const string Play = PersistedStrings.PlayAudioFunction;
-        const string Stop = PersistedStrings.StopAudioFunction;
-
-        static readonly (string, string, float, float)[] IntroCues =
+        static readonly (string, string, float, float, float)[] Delivered =
         {
-            (Play, "door", 0.25f, 0.1f), (Stop, "door", 0.75f, 0f), (Play, "chime", 1.5f, 0f), (Stop, "chime", 2f, 0f),
+            ("Intro", "door", 0.25f, 0.1f, 0.75f), ("Intro", "chime", 1.5f, 0f, 2f), ("Outro", "chime", 0f, 0.5f, 1f),
         };
-
-        static readonly (string, string, float, float)[] OutroCues = { (Play, "chime", 0f, 0.5f), (Stop, "chime", 1f, 0f) };
 
         [Test]
         public void Each_cue_lands_in_its_takes_clip_at_its_seconds_with_its_sound()
         {
             Import(Record);
-            var clips = Clips();
-            Assert.That(Events(clips["Intro"]), Is.EqualTo(IntroCues),
-                        "a sound across the cut stops at Intro's end; one trimmed at the head starts 0.1 s in");
-            Assert.That(Events(clips["Outro"]), Is.EqualTo(OutroCues),
-                        "the take named ignoring case; the cut sound plays on from its offset and stops on its own");
-            var play = AnimationUtility.GetAnimationEvents(clips["Outro"])[0];
-            Assert.That(play.objectReferenceParameter, Is.EqualTo(Sound("chime.wav")), "the project's AudioClip asset");
-            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponent<AnimationAudioPlayer>(), Is.Not.Null,
-                        "the model's root gets the player its Animator's events reach");
+            Assert.That(Cues(), Is.EqualTo(Delivered),
+                        "the take named ignoring case; a sound across the cut stops at Intro's end and plays on in Outro from " +
+                        "its offset; one trimmed at the head starts 0.1 s in");
+            Assert.That(Player().cues[2].sound, Is.EqualTo(Sound("chime.wav")), "the project's AudioClip asset");
+            foreach (AnimationCue cue in Player().cues)
+                Assert.That(AssetDatabase.GetAssetPath(cue.clip), Is.EqualTo(Model), "the model's own clip");
+            Assert.That(Player().GetComponent<AudioSource>().playOnAwake, Is.False);
+            Assert.That(Player().GetComponent<AudioSource>().spatialBlend, Is.EqualTo(1f), "heard where the model is");
         }
 
         [Test]
-        public void The_cues_survive_a_reimport_and_never_enter_the_events_tab()
+        public void No_clip_is_changed_and_a_reimport_writes_the_cues_afresh()
         {
             Import(Record);
-            AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
-            var clips = Clips();
-            Assert.That(Events(clips["Intro"]), Is.EqualTo(IntroCues), "written afresh, not doubled");
-            Assert.That(Events(clips["Outro"]), Is.EqualTo(OutroCues));
-            var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
-            Assert.That(importer.clipAnimations, Is.Empty, "the import wrote no clip list into the .meta");
-            Assert.That(importer.defaultClipAnimations.SelectMany(c => c.events), Is.Empty,
-                        "the Events tab Unity shows holds none of the delivered cues");
+            Reimport();
+            Assert.That(Cues(), Is.EqualTo(Delivered), "not doubled");
+            Assert.That(AssetDatabase.LoadAllAssetsAtPath(Model).OfType<AnimationClip>().SelectMany(AnimationUtility.GetAnimationEvents), Is.Empty);
+            Assert.That(((ModelImporter)AssetImporter.GetAtPath(Model)).clipAnimations, Is.Empty, "the import wrote no clip list into the .meta");
         }
 
         [Test]
-        public void An_events_tab_event_stays_beside_the_delivered_cues()
+        public void What_the_project_adds_to_a_placed_model_stays_through_a_reimport_that_retimes_the_delivered()
         {
             Import(Record);
-            var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
-            var cuts = importer.defaultClipAnimations;
-            var outro = cuts.Single(c => c.takeName == "Outro");
-            // The Events tab states time as a fraction of the clip: 0.75 of 2 s is 1.5 s.
-            outro.events = new[]
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Model));
+            try
             {
-                new AnimationEvent { time = 0.75f, functionName = Play, objectReferenceParameter = Sound("door.wav") },
-            };
-            importer.clipAnimations = cuts;
-            importer.SaveAndReimport();
-
-            var events = Events(Clips()["Outro"]);
-            Assert.That(events, Is.EqualTo(new[] { (Play, "chime", 0f, 0.5f), (Stop, "chime", 1f, 0f), (Play, "door", 1.5f, 0f) }),
-                        "Unity's own event kept, in time order with the delivered");
-            importer = (ModelImporter)AssetImporter.GetAtPath(Model);
-            Assert.That(importer.clipAnimations.Single(c => c.takeName == "Outro").events.Select(e => e.functionName),
-                        Is.EqualTo(new[] { Play }), "the Events tab holds only what was authored there");
+                var player = placed.GetComponent<AnimationAudioPlayer>();
+                Assert.That(AnimationAudioActions.AddCue(player, player.cues[0].clip, Sound("door.wav"), 1f), Is.True);
+                Import("{\"version\": 3, \"cues\": [{\"clip\": \"Outro\", \"sound\": \"door.wav\", \"time\": 0.5, \"offset\": 0, \"stop\": 1}]}");
+                Assert.That(player.cues.Select(Plain), Is.EqualTo(new[] { ("Outro", "door", 0.5f, 0f, 1f) }), "the source's, as it states them now");
+                Assert.That(player.added.Select(Plain), Is.EqualTo(new[] { ("Intro", "door", 1f, 0f, 0f) }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(placed);
+            }
         }
 
         [Test]
@@ -139,7 +120,7 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             cuts.Single(c => c.takeName == "Outro").name = "Outro Loop";
             importer.clipAnimations = cuts;
             importer.SaveAndReimport();
-            Assert.That(Events(Clips()["Outro Loop"]), Is.EqualTo(OutroCues));
+            Assert.That(Cues().Last(), Is.EqualTo(("Outro Loop", "chime", 0f, 0.5f, 1f)));
         }
 
         [Test]
@@ -150,18 +131,13 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             var cuts = importer.defaultClipAnimations.ToList();
             var outro = cuts.Single(c => c.takeName == "Outro");
             float first = outro.firstFrame;  // 60: the take's start at 30 samples a second
-            var a = Copy(outro, "Outro A", first, first + 15f);       // 0-0.5 s of the take
-            var b = Copy(outro, "Outro B", first + 15f, first + 60f); // 0.5-2 s
             cuts.Remove(outro);
-            cuts.Add(a);
-            cuts.Add(b);
+            cuts.Add(Copy(outro, "Outro A", first, first + 15f));        // 0-0.5 s of the take
+            cuts.Add(Copy(outro, "Outro B", first + 15f, first + 60f));  // 0.5-2 s
             importer.clipAnimations = cuts.ToArray();
             importer.SaveAndReimport();
-            var clips = Clips();
-            Assert.That(Events(clips["Outro A"]), Is.EqualTo(new[] { (Play, "chime", 0f, 0.5f), (Stop, "chime", 0.5f, 0f) }),
-                        "the part the sound runs past stops it at its end");
-            Assert.That(Events(clips["Outro B"]), Is.EqualTo(new[] { (Play, "chime", 0f, 1f), (Stop, "chime", 0.5f, 0f) }),
-                        "the next part plays it on from where it had reached");
+            Assert.That(Cues().Skip(2), Is.EqualTo(new[] { ("Outro A", "chime", 0f, 0.5f, 0.5f), ("Outro B", "chime", 0f, 1f, 0.5f) }),
+                        "the part the sound runs past stops it at its end; the next plays it on from where it had reached");
         }
 
         static ModelImporterClipAnimation Copy(ModelImporterClipAnimation from, string name, float first, float last)
@@ -171,13 +147,22 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             };
 
         [Test]
-        public void A_version_2_record_is_refused_with_its_fix_and_writes_no_cues()
+        public void A_version_2_record_is_refused_with_its_fix_and_gives_no_player()
         {
             LogAssert.Expect(LogType.Warning, new Regex("audio record v2; unitytk reads v3 only.*export the delivery again"));
             Import("{\"version\": 2, \"fps\": 30.0, \"events\": [{\"clip\": \"Intro\", \"frame\": 12, \"name\": \"door\"}]}");
-            Assert.That(Clips().Values.SelectMany(AnimationUtility.GetAnimationEvents), Is.Empty);
-            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponent<AnimationAudioPlayer>() == null,
-                        "no cues, no player");
+            Assert.That(Player() == null);
+        }
+
+        [Test]
+        public void A_model_that_imports_no_animation_says_so_and_gets_no_player()
+        {
+            Import(Record);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
+            importer.importAnimation = false;
+            LogAssert.Expect(LogType.Warning, new Regex("carries 3 audio cue\\(s\\) but imports no animation.*Import Animation on"));
+            importer.SaveAndReimport();
+            Assert.That(Player() == null);
         }
 
         [Test]
@@ -186,7 +171,7 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             LogAssert.Expect(LogType.Warning, new Regex("no AudioClip found for 'gone.wav'"));
             Import("{\"version\": 3, \"cues\": [{\"clip\": \"Intro\", \"sound\": \"gone.wav\", \"time\": 0.5, \"offset\": 0, \"stop\": 1}," +
                    " {\"clip\": \"Intro\", \"sound\": \"door.wav\", \"time\": 1, \"offset\": 0, \"stop\": 1.5}]}");
-            Assert.That(Events(Clips()["Intro"]), Is.EqualTo(new[] { (Play, "door", 1f, 0f), (Stop, "door", 1.5f, 0f) }));
+            Assert.That(Cues(), Is.EqualTo(new[] { ("Intro", "door", 1f, 0f, 1.5f) }));
         }
 
         // -- the sound a cue binds, and the extraction it asks for ----------------------
@@ -212,7 +197,7 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             var model = new FileInfo(Model);
             string version = Model + "|" + model.LastWriteTimeUtc.Ticks + "|" + model.Length;
             return File.Exists(PersistedStrings.EmbeddedRequestedMemo)
-                   && File.ReadAllLines(PersistedStrings.EmbeddedRequestedMemo).Any(l => l.Split('	')[0] == version);
+                   && File.ReadAllLines(PersistedStrings.EmbeddedRequestedMemo).Any(l => l.Split('\t')[0] == version);
         }
 
         [Test]
@@ -223,60 +208,79 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Import(Record);  // writes the project's clips
             LogAssert.Expect(LogType.Warning, new Regex("no AudioClip found for 'chime.wav'"));
             Import(MediaRecord(DigestOf(Folder + "/door.wav"), new string('0', 64)));
-            Assert.That(Events(Clips()["Intro"]), Is.EqualTo(new[] { (Play, "door", 0.25f, 0f), (Stop, "door", 0.75f, 0f) }),
+            Assert.That(Cues(), Is.EqualTo(new[] { ("Intro", "door", 0.25f, 0f, 0.75f) }),
                         "door.wav hashes to its digest and binds; chime.wav does not, and its cue is left out");
         }
 
         [Test]
         public void A_clip_found_elsewhere_is_not_extracted_again_and_the_memo_outlives_a_session()
         {
-            // Every sound found by its digest: nothing is asked of the FBX.
+            // Every sound found by its digest: nothing is asked of the file.
             Import(Record);
             Import(MediaRecord(DigestOf(Folder + "/door.wav"), DigestOf(Folder + "/chime.wav")));
-            Assert.That(Events(Clips()["Intro"]).Length, Is.EqualTo(4), "both sounds bound");
+            Assert.That(Cues().Length, Is.EqualTo(2), "both sounds bound");
             Assert.That(Asked(), Is.False, "a sound the project holds is never extracted again");
 
             // A sound it lacks is asked for once per version of the model, and the ask is
             // kept in the project's Library -- a later session's reimport asks no more.
-            LogAssert.Expect(LogType.Warning, new Regex("no AudioClip found for 'chime.wav'.*extracting the FBX's embedded audio"));
+            LogAssert.Expect(LogType.Warning, new Regex("no AudioClip found for 'chime.wav'.*extracting the file's embedded audio"));
             Import(MediaRecord(DigestOf(Folder + "/door.wav"), new string('0', 64)));
             Assert.That(Asked(), Is.True, "the version asked, in the Library memo");
             LogAssert.Expect(LogType.Warning, new Regex("no AudioClip found for 'chime.wav'.*add the file to the project"));
-            AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            Reimport();
             Assert.That(Asked(), Is.True, "the same version asks no more, its ask kept");
         }
 
-        // -- the placement, over Unity's own clip and take types ------------------------
+        // -- the placement ----------------------------------------------------------------
 
-        static AnimationAudioImporter.Cue Cue(string clip, float time, float offset, float stop)
-            => new AnimationAudioImporter.Cue { clip = clip, sound = "s.wav", time = time, offset = offset, stop = stop };
-
-        static readonly TakeInfo[] OneTake = { new TakeInfo { name = "Take 001", startTime = 1f, stopTime = 3f, sampleRate = 30f } };
-
-        [Test]
-        public void A_shotless_files_cues_play_in_its_one_take_from_where_its_clip_starts()
+        static (float time, float offset, float stop)[] Placed(TakeSpan span, string clip, float time, float offset, float stop)
         {
-            var cut = new ModelImporterClipAnimation { name = "Take 001", takeName = "Take 001", firstFrame = 30f, lastFrame = 90f };
-            var placed = AnimationAudioImporter.Place(new[] { Cue("", 0.5f, 0f, 1f) }, cut, OneTake, "Take 001", 2f).Single();
-            Assert.That((placed.time, placed.offset, placed.stop), Is.EqualTo((0.5f, 0f, 1f)));
+            var sound = AudioClip.Create("s", 8000 * 4, 1, 8000, false);
+            span.clip = new AnimationClip { name = "Clip" };
+            try
+            {
+                var record = new AudioRecord.Shape.Payload
+                {
+                    cues = new List<AudioRecord.Shape.Cue>
+                    {
+                        new AudioRecord.Shape.Cue { clip = clip, sound = "s.wav", time = time, offset = offset, stop = stop },
+                    },
+                };
+                return DeliveredCues.Place(record, new[] { span }, _ => sound)
+                                    .Select(c => (Round(c.time), Round(c.offset), Round(c.stop))).ToArray();
+            }
+            finally
+            {
+                Object.DestroyImmediate(span.clip);
+                Object.DestroyImmediate(sound);
+            }
         }
 
         [Test]
-        public void A_cue_naming_no_take_plays_in_no_clip_of_a_file_of_several()
+        public void A_cue_naming_no_take_plays_in_a_files_one_take_and_in_none_of_several()
         {
-            var takes = new[] { OneTake[0], new TakeInfo { name = "Other", startTime = 3f, stopTime = 4f, sampleRate = 30f } };
-            Assert.That(AnimationAudioImporter.Place(new[] { Cue("", 0.5f, 0f, 1f) }, null, takes, "Take 001", 2f), Is.Empty);
+            var one = new TakeSpan { take = "Take 001", only = true, length = 2f, slack = 1f / 60f };
+            Assert.That(Placed(one, "", 0.5f, 0f, 1f), Is.EqualTo(new[] { (0.5f, 0f, 1f) }));
+            one.only = false;
+            Assert.That(Placed(one, "", 0.5f, 0f, 1f), Is.Empty);
         }
 
         [Test]
-        public void A_cue_heard_nowhere_in_a_trimmed_clip_is_left_out()
+        public void A_trimmed_clip_plays_a_cue_on_from_where_it_had_reached_and_leaves_out_one_heard_nowhere_in_it()
         {
             // The take's 0.5-1 s, trimmed in the Animation tab: a cue over 1.2-1.6 s misses it.
-            var cut = new ModelImporterClipAnimation { name = "Trim", takeName = "Take 001", firstFrame = 45f, lastFrame = 60f };
-            Assert.That(AnimationAudioImporter.Place(new[] { Cue("", 1.2f, 0f, 1.6f) }, cut, OneTake, "Trim", 0.5f), Is.Empty);
-            var kept = AnimationAudioImporter.Place(new[] { Cue("", 0.2f, 0.1f, 0.9f) }, cut, OneTake, "Trim", 0.5f).Single();
-            Assert.That((Round(kept.time), Round(kept.offset), Round(kept.stop)), Is.EqualTo((0f, 0.4f, 0.4f)),
+            var trim = new TakeSpan { take = "Take 001", only = true, from = 0.5f, length = 0.5f, slack = 1f / 60f };
+            Assert.That(Placed(trim, "Take 001", 1.2f, 0f, 1.6f), Is.Empty);
+            Assert.That(Placed(trim, "Take 001", 0.2f, 0.1f, 0.9f), Is.EqualTo(new[] { (0f, 0.4f, 0.4f) }),
                         "it began 0.3 s before the clip: 0.3 s further into the sound, stopped 0.4 s in");
+        }
+
+        [Test]
+        public void A_take_that_is_a_stretch_of_a_longer_clip_plays_its_cue_inside_that_stretch()
+        {
+            // A USD's one timeline: the take is its 3-5 s.
+            var stretch = new TakeSpan { take = "Outro", start = 3f, length = 2f, slack = 1f / 60f };
+            Assert.That(Placed(stretch, "outro", 0.5f, 0f, 2.5f), Is.EqualTo(new[] { (3.5f, 0f, 5f) }), "and no further than it");
         }
     }
 }

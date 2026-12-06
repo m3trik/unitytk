@@ -2,32 +2,28 @@ using System;
 using System.Collections.Generic;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
-using UnityEditor;
 using UnityEngine;
 
 namespace M3trik.Unitytk.Carrier
 {
     /// <summary>
     /// The record carrier: the <c>data_export</c> node every DCC export writes,
-    /// read during an import off its user properties and afterwards off the FBX
-    /// file itself, the media the FBX embeds, and the import settings a channel
-    /// asks of the model, applied with the media's extraction in one reimport after
-    /// the batch. Provides the records, media and import-settings contracts every
-    /// split feature's importer reads through.
+    /// read during an import off its user properties and otherwise off the delivery's
+    /// file itself (an FBX, a GLB or a USDZ), and the media the file embeds. Provides
+    /// the records and media contracts every feature's importer and actions read through.
     /// </summary>
     /// <remarks>
-    /// Over <see cref="CarrierImport"/> (a node's channels, the media, the import
-    /// settings) and <see cref="CarrierFile"/> (a record read off the file), beside it
+    /// Over <see cref="CarrierImport"/> (a node's channels, the media) and
+    /// <see cref="CarrierFile"/> (a record read off the file), beside it
     /// in this part, whose global names verifiers and project scripts call. Prior art:
     /// Unity's FBX importer hands user properties to
     /// <c>OnPostprocessGameObjectWithUserProperties</c> only during an import, so a
-    /// reader outside one reads the file (<c>CarrierFile</c>, a binary FBX scan);
+    /// reader outside one reads the file (<c>CarrierFile</c>);
     /// no Unity API reads an imported model's user properties back.
     /// </remarks>
     [Provides(typeof(IRecordSource))]
     [Provides(typeof(IModelMedia))]
-    [Provides(typeof(IModelImportSettings))]
-    public sealed class CarrierRecords : IRecordSource, IModelMedia, IModelImportSettings
+    public sealed class CarrierRecords : IRecordSource, IModelMedia
     {
         /// <inheritdoc/>
         public bool TryGetRecord(string[] propertyNames, object[] values, string key, out string json)
@@ -47,6 +43,10 @@ namespace M3trik.Unitytk.Carrier
         /// <inheritdoc/>
         public bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null)
             => CarrierImport.RequestEmbeddedFiles(assetPath, names, holds);
+
+        /// <inheritdoc/>
+        public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null)
+            => CarrierImport.ExtractEmbeddedFiles(assetPath, names, holds);
 
         /// <inheritdoc/>
         public bool HoldsCurrent(string assetPath, string name) => CarrierImport.HoldsCurrent(assetPath, name);
@@ -69,11 +69,5 @@ namespace M3trik.Unitytk.Carrier
 
         /// <inheritdoc/>
         public IEnumerable<string> OwnMediaCopies(string assetPath, string name) => CarrierImport.OwnMediaCopies(assetPath, name);
-
-        /// <inheritdoc/>
-        public void RequestSparseCurves(string assetPath) => CarrierImport.RequestSparseCurves(assetPath);
-
-        /// <inheritdoc/>
-        public bool IsDetectionPass(string assetPath, AssetImporter importer) => CarrierImport.IsDetectionPass(assetPath, importer);
     }
 }

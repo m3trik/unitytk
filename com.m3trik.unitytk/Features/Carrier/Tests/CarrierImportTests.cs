@@ -75,7 +75,7 @@ namespace M3trik.Unitytk.Carrier.Tests
         static void Extract(string model)
         {
             Assert.That(CarrierImport.RequestEmbeddedFiles(model, new[] { Wood }), Is.True, $"{model}: asked");
-            CarrierImport.ApplyPendingImportSettings();
+            CarrierImport.ApplyPending();
         }
 
         [Test]

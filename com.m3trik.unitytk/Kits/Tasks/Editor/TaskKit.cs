@@ -77,8 +77,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         {
             internal const string Tool = "tool", Facing = "facing", Side = "side", SideOf = "side_of", Arrows = "arrows",
                 From = "from", Faces = "faces", Label = "label", Value = "value", Voice = "voice", Placard = "placard", Sound = "sound",
-                Helpers = "helpers", Image = "image", Video = "video",
-                Delivered = "delivered";  // a voice row's: the copies of its line the delivery's takes carry (the sheet reader's)
+                Helpers = "helpers", Image = "image", Video = "video";
         }
 
         /// <summary>
@@ -277,50 +276,16 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         // -- what the build makes around the rows ----------------------------------------------
 
-        // Each step with a sound plays it while it runs (its cue under the task's Voice object);
-        // a sound the scene does not hold is raised, the step built without it. The same line delivered
-        // in a take (the Shot Manifest keys a step's narration onto its first take, its media copy named
-        // by the take) is left to the step, so it plays once, as the step starts: every step's that plays
-        // it, a step this run leaves as it stands (locked, or another than those it builds) by the cue it
-        // has, matched to the takes' cues by name; and the copies the delivery declares its takes carry of each step's
-        // line (each voice row's delivered, as its sheet's reader read the delivery), a row turned off too: off, its step is
-        // silent (AnimationAudioActions.Leave).
+        // Each step with a sound plays it while it runs (its cue under the task's Voice object); a sound the scene does not
+        // hold is raised, the step built without it. A step whose voice is a row of its own is built by its row
+        // (VoiceBehavior), and has none where that is off.
         internal static void BuildVoices(SheetPlan.Shape.Payload plan, ManifestScene scene, OpContext ctx)
         {
-            string owner = VoiceName(scene);
-            var voiced = new List<AudioClip>();
             foreach (var step in plan.steps)
             {
-                string file = step.Field(Fields.Sound);
-                if (string.IsNullOrEmpty(file)) continue;
-                bool rowed = MadeRows(step, scene);
-                // A step whose voice is a row of its own: built by its row (VoiceBehavior), and none where it is off.
-                if (rowed && (step.actions == null || !step.actions.Exists(a => ManifestBehaviors.Find(a) is VoiceBehavior))) continue;
-                if (!scene.Builds(step.id))
-                {
-                    AudioClip kept = CuedSound(owner, step.id);
-                    if (kept != null) voiced.Add(kept);
-                    continue;
-                }
-                if (rowed)
-                {
-                    AudioClip built = scene.Asset<AudioClip>(file);
-                    if (built != null) voiced.Add(built);
-                    continue;
-                }
-                using (scene.For(step.id))
-                {
-                    AudioClip sound = BuildVoice(step, scene, ctx);
-                    if (sound != null) voiced.Add(sound);
-                }
+                if (!scene.Builds(step.id) || MadeRows(step, scene)) continue;
+                using (scene.For(step.id)) BuildVoice(step, scene, ctx);
             }
-            var delivered = new List<string>();
-            SheetPlan.Shape.Payload read = scene.Manifest != null ? ManifestsActions.Plan(scene.Manifest, out _) ?? plan : plan;  // off rows too
-            foreach (var step in read.steps)
-                foreach (var action in step.actions ?? new List<SheetPlan.Shape.PlanAction>())
-                    if (ManifestBehaviors.Find(action) is VoiceBehavior) delivered.AddRange(action.FieldList(Fields.Delivered) ?? new List<string>());
-            foreach (GameObject root in scene.Roots)
-                if (root != null) AnimationAudio.AnimationAudioActions.Leave(root, voiced, scene.Clips, delivered, ctx);
         }
 
         /// <summary>
@@ -346,31 +311,20 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <param name="step">The step.</param>
         /// <param name="scene">The delivery it is built into.</param>
         /// <param name="ctx">The run's context.</param>
-        /// <returns>Its sound; null where it names none or the scene lacks it.</returns>
-        internal static AudioClip BuildVoice(SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
+        internal static void BuildVoice(SheetPlan.Shape.PlanStep step, ManifestScene scene, OpContext ctx)
         {
             string file = step.Field(Fields.Sound);
-            if (string.IsNullOrEmpty(file)) return null;
+            if (string.IsNullOrEmpty(file)) return;
             AudioClip sound = scene.Asset<AudioClip>(file);
             if (sound == null)
             {
                 ctx.Raise(SoundCode, $"{step.id}: no sound at '{file}': stage it beside the plan", "warning");
-                return null;
+                return;
             }
             string owner = VoiceName(scene);
             AnimationAudio.SoundCue cue = AnimationAudio.AnimationAudioActions.AddSoundCue(owner, step.id, sound, ctx: ctx);
             if (cue != null) scene.EnableDuring(step.id, cue.gameObject, cue, ctx);
             else scene.EnableDuring<AnimationAudio.SoundCue>(step.id, PlannedCue(owner, step.id), ctx);
-            return sound;
-        }
-
-        // The sound step id's cue under owner plays (an earlier build's); null where it has none.
-        static AudioClip CuedSound(string owner, string id)
-        {
-            GameObject root = SceneRoots.Find(owner);
-            Transform node = root == null ? null : root.transform.Find(id);
-            AnimationAudio.SoundCue cue = node == null ? null : node.GetComponent<AnimationAudio.SoundCue>();
-            return cue == null ? null : cue.clip;
         }
 
         // The sound cue AddSoundCue makes for step id under owner, as a dry run that only planned it names it.

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -138,6 +139,83 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             var loose = _stage.Node("Loose");
             Assert.Throws<ArgumentException>(() => RenderEffectsActions.KeyFade(loose, _clip, 0f, 1f));
             Assert.Throws<ArgumentException>(() => RenderEffectsActions.KeyFade(_door, _clip, 1f, 1f), "an empty window");
+        }
+
+        // -- Attach -----------------------------------------------------------------------
+
+        static string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
+
+        // A GLB fading its box and switching its lamp on, placed in the scene; its takes a second each.
+        static GameObject PlacedGlb(float until = 0f)
+        {
+            GameObject model = new GlbDelivery().Node("box", "boxMat").Node("hull", "lampMat", "hullMat").Take("TakeA", 1f).Take("TakeB", 1f)
+                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"TakeA\"}, {\"clip\": \"TakeB\"}]}")
+                .Record("render_effects", EffectsFbx.Stated(new[]
+                {
+                    EffectsFbx.Curve("TakeA", "box", "opacity", false, (0f, 1f), (1f, until)),
+                    EffectsFbx.Curve("TakeB", "lampMat", "emission", false, (0f, 0f), (1f, 1f)),
+                }, "", "{\"material\": \"lampMat\", \"emission_color\": [1.0, 0.5, 0.25], \"emission_strength\": 2.0}"))
+                .Import(Folder + "/effects.glb");
+            return model;
+        }
+
+        [Test]
+        public void Attach_gives_another_importers_model_its_deliverys_effects_and_their_twins()
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(PlacedGlb());
+            _stage.Made(model);
+            Assert.That(model.GetComponentsInChildren<RenderEffect>(true), Is.Empty, "its importer knows nothing of them");
+
+            var plan = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.Attach(model, plan), Is.True);
+            Assert.That(model.GetComponentsInChildren<MonoBehaviour>(true), Is.Empty, "a dry run adds nothing");
+            var live = new OpContext();
+            Assert.That(RenderEffectsActions.Attach(model, live), Is.True);
+            Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
+
+            var player = model.GetComponent<RenderEffectsPlayer>();
+            EffectCurve fade = player.curves.Single(c => c.clip.name == "TakeA" && c.channel == EffectChannel.Opacity);
+            Assert.That(fade.target, Is.SameAs(model.transform.Find("box").GetComponent<Fade>()));
+            Assert.That(fade.curve.Evaluate(0.5f), Is.EqualTo(0.5f).Within(1e-4f));
+            var track = model.transform.Find("data_export/lampMat").GetComponent<EmissionTrack>();
+            Assert.That(track.material, Is.SameAs(model.transform.Find("hull").GetComponent<Renderer>().sharedMaterials[0]));
+            Assert.That(track.strength, Is.EqualTo(2f));
+            Assert.That(track.twins, Is.Not.Null);
+            Assert.That(track.twins.twins.Select(t => (t.original.name, t.state)),
+                        Is.EquivalentTo(new[] { ("boxMat", TwinState.Blended), ("lampMat", TwinState.Emitting) }));
+
+            var again = new OpContext(dryRun: true);
+            Assert.That(RenderEffectsActions.Attach(model, again), Is.False);
+            Assert.That(again.Changes, Is.Empty);
+        }
+
+        [Test]
+        public void Attach_is_undone_by_one_ctrl_z_and_brings_an_exported_again_models_effects_up_to_date()
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(PlacedGlb());
+            _stage.Made(model);
+            Assert.That(OpContext.RunMenu("Attach", ctx => RenderEffectsActions.Attach(model, ctx)), Is.True);
+            Undo.PerformUndo();
+            Assert.That(model.GetComponentsInChildren<MonoBehaviour>(true), Is.Empty);
+            Assert.That(model.transform.Find("data_export").childCount, Is.Zero);
+
+            RenderEffectsActions.Attach(model);
+            PlacedGlb(until: 0.5f);
+            var live = new OpContext();
+            Assert.That(RenderEffectsActions.Attach(model, live), Is.True);
+            Assert.That(live.Changes.Select(c => c.kind), Is.EqualTo(new[] { "change" }), "its player's curves alone");
+            Assert.That(model.GetComponent<RenderEffectsPlayer>().curves[0].curve.Evaluate(1f), Is.EqualTo(0.5f).Within(1e-4f));
+        }
+
+        [Test]
+        public void Attach_leaves_an_fbxs_model_to_its_import()
+        {
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            string model = Folder + "/effects.fbx";
+            File.WriteAllText(model, EffectsFbx.Write(), new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);
+            var placed = _stage.Made((GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model)));
+            Assert.That(RenderEffectsActions.Attach(placed), Is.False);
         }
 
         [Test]

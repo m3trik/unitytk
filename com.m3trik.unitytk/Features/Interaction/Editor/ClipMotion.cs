@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
 using WindowRules = M3trik.Unitytk.Interaction.Interactions.WindowRules;
@@ -10,11 +11,23 @@ namespace M3trik.Unitytk.Interaction
     // as clips leave it (Interactions.PosedAfter).
     internal static class ClipMotion
     {
-        // The paths (from the animator's root) clip moves: a curve whose keys change. A take that keys
-        // every node, most at the pose they hold, moves only those whose values change.
-        internal static HashSet<string> Moving(AnimationClip clip)
+        // What root's take players change in clip (an effect's value, a sound), by path from root: null where no object is.
+        internal static List<(string path, float from, float until)> Changes(GameObject root, AnimationClip clip)
+        {
+            var changes = new List<TakeChange>();
+            foreach (TakePlayer player in root.GetComponents<TakePlayer>()) player.Changes(clip, changes);
+            return changes.ConvertAll(change => (change.node != null && change.node.IsChildOf(root.transform)
+                                                     ? AnimationUtility.CalculateTransformPath(change.node, root.transform) : null,
+                                                 change.from, change.until));
+        }
+
+        // The paths (from root, the animator's) clip moves or its take's effects change: a curve whose keys change. A take
+        // that keys every node, most at the pose they hold, moves only those whose values change.
+        internal static HashSet<string> Moving(GameObject root, AnimationClip clip)
         {
             var paths = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (path, _, _) in Changes(root, clip))
+                if (path != null) paths.Add(path);
             foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip))
             {
                 if (paths.Contains(binding.path)) continue;
@@ -73,29 +86,37 @@ namespace M3trik.Unitytk.Interaction
                 if (clip != null) sampled.Add(clip);
             // What the clips key beside transforms (a fade's alpha), kept first: sampling writes it, and it goes back too.
             posed.KeepValues(root, take != null ? new List<AnimationClip>(sampled) { take } : sampled);
-            foreach (AnimationClip clip in sampled) Sample(root, clip, null, rules);
-            if (take != null) Sample(root, take, seconds, rules);
+            // What the takes carry beside their motion, as a ClipPlayer plays them: each over those before.
+            var playing = new List<PlayingTake>();
+            foreach (AnimationClip clip in sampled) playing.Add(Sample(root, clip, null, rules, playing.Count));
+            if (take != null) playing.Add(Sample(root, take, seconds, rules, playing.Count));
+            posed.Play(root, playing);
             return posed;
         }
 
-        // root posed as clip leaves it (at: that many seconds into its window instead), what it does not move put back.
-        static void Sample(GameObject root, AnimationClip clip, float? at, WindowRules rules)
+        // root posed as clip leaves it (at: that many seconds into its window instead), what it does not move put back; the
+        // clip as it then plays, in layer.
+        static PlayingTake Sample(GameObject root, AnimationClip clip, float? at, WindowRules rules, int layer)
         {
-            HashSet<string> moving = Moving(clip);
+            HashSet<string> moving = Moving(root, clip);
             List<string> tools = Paths(root, Lends(root, clip));
             foreach (string own in tools)
                 moving.RemoveWhere(path => path == own || path.StartsWith(own + "/", StringComparison.Ordinal));
-            Vector2 window = ClipWindow.Of(clip, tools, rules);
+            Vector2 window = ClipWindow.Of(clip, tools, rules, Changes(root, clip));
             var before = new Posed(root);
-            clip.SampleAnimation(root, at.HasValue ? Mathf.Clamp(window.x + at.Value, window.x, window.y) : window.y);
+            float time = at.HasValue ? Mathf.Clamp(window.x + at.Value, window.x, window.y) : window.y;
+            clip.SampleAnimation(root, time);
             before.RestoreExcept(root.transform, moving);
+            PlayingTake take = PlayingTake.At(clip, time, 1f, layer, false);
+            take.overlaid = true;
+            return take;
         }
 
         internal static List<Transform> Moves(GameObject root, AnimationClip clip)
         {
             if (root == null) throw new ArgumentNullException(nameof(root), "name the delivery's root");
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name a clip");
-            var paths = new List<string>(Moving(clip));
+            var paths = new List<string>(Moving(root, clip));
             List<string> tools = Paths(root, Lends(root, clip));
             paths.RemoveAll(path => tools.Exists(own => path == own || path.StartsWith(own + "/", StringComparison.Ordinal)));
             paths.Sort((a, b) => a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b));
@@ -152,8 +173,19 @@ namespace M3trik.Unitytk.Interaction
                     if (kept.part != null && !moved.Contains(AnimationUtility.CalculateTransformPath(kept.part, root))) Put(kept);
             }
 
+            TakePlayer[] _players = Array.Empty<TakePlayer>();
+
+            // Have root's take players show what the takes carry at playing, until Dispose.
+            internal void Play(GameObject root, List<PlayingTake> playing)
+            {
+                _players = root.GetComponents<TakePlayer>();
+                foreach (TakePlayer player in _players) player.Follow(playing);
+            }
+
             public void Dispose()
             {
+                foreach (TakePlayer player in _players)
+                    if (player != null) player.Rest();
                 foreach (var kept in _parts)
                     if (kept.part != null) Put(kept);
                 foreach (var (owner, property, value) in _values)  // each kept before any clip sampled
@@ -179,7 +211,7 @@ namespace M3trik.Unitytk.Interaction
         {
             string own = AnimationUtility.CalculateTransformPath(target, root.transform);
             string best = null;
-            foreach (string path in Moving(clip))
+            foreach (string path in Moving(root, clip))
             {
                 if (path != own && !(own.Length == 0 || path.StartsWith(own + "/", StringComparison.Ordinal))) continue;
                 if (best == null || Depth(path) < Depth(best) || Depth(path) == Depth(best) && string.CompareOrdinal(path, best) < 0) best = path;
@@ -199,6 +231,8 @@ namespace M3trik.Unitytk.Interaction
         {
             var keyed = new HashSet<string>(StringComparer.Ordinal);
             foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(clip)) keyed.Add(binding.path);
+            foreach (var (path, _, _) in Changes(root, clip))
+                if (path != null) keyed.Add(path);
             var rests = new List<Holdable>();
             foreach (Holdable holdable in lends)
                 if (!keyed.Contains(AnimationUtility.CalculateTransformPath(holdable.transform, root.transform))) rests.Add(holdable);
@@ -208,7 +242,7 @@ namespace M3trik.Unitytk.Interaction
         // The holdables under root that clip moves: a curve on it, or under it, whose keys change.
         internal static List<Holdable> Lends(GameObject root, AnimationClip clip)
         {
-            HashSet<string> paths = Moving(clip);
+            HashSet<string> paths = Moving(root, clip);
             var lends = new List<Holdable>();
             foreach (Holdable holdable in root.GetComponentsInChildren<Holdable>(true))
             {

@@ -6,7 +6,7 @@ using M3trik.Unitytk.Kernel;
 namespace M3trik.Unitytk.Contracts
 {
     /// <summary>
-    /// The media a model's FBX embeds (audio, textures) and where its extracted
+    /// The media a model's file embeds (audio, textures) and where its extracted
     /// copies live: its own media folder, beside the model. An importer asks it to
     /// extract the files a record names, and which project files it may bind. The
     /// carrier feature provides it; a test passes <see cref="PureModelMedia"/>.
@@ -20,6 +20,12 @@ namespace M3trik.Unitytk.Contracts
         /// a request was made.
         /// </summary>
         bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null);
+
+        /// <summary>
+        /// <see cref="RequestEmbeddedFiles"/>, extracted now: for an action on a placed model, outside any import; true
+        /// when a request was made.
+        /// </summary>
+        bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null);
 
         /// <summary>Whether the model's media folder holds an extracted copy of <paramref name="name"/> as current as the model.</summary>
         bool HoldsCurrent(string assetPath, string name);
@@ -65,6 +71,9 @@ namespace M3trik.Unitytk.Contracts
     {
         /// <inheritdoc/>
         public bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null) => false;
+
+        /// <inheritdoc/>
+        public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null) => false;
 
         /// <inheritdoc/>
         public bool HoldsCurrent(string assetPath, string name) => false;

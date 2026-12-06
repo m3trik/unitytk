@@ -2,6 +2,7 @@
     "name": "M3trik.Unitytk.Testing",
     "rootNamespace": "M3trik.Unitytk.Testing",
     "references": [
+        "M3trik.Unitytk.Core",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

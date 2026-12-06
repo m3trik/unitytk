@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace M3trik.Unitytk.AnimationAudio
 {
@@ -15,45 +16,87 @@ namespace M3trik.Unitytk.AnimationAudio
     /// none just runs.
     /// </summary>
     /// <remarks>
-    /// Prior art: Unity's own authoring of the same events, the model importer's
-    /// Events tab and the Animation window's event markers, which a person uses by
-    /// hand with no dry run and no way for an agent to call; these write exactly what
-    /// those write (a model's clip: the Events tab, Unity's half of an imported asset;
-    /// a clip of the project's own: the clip), through the kernel's
-    /// <see cref="OpContext"/>.
+    /// Prior art: the inspector's own lists, which a person edits by hand with no dry run and no way for an agent to
+    /// call; these write exactly what those show, through the kernel's <see cref="OpContext"/>.
     /// </remarks>
     public static class AnimationAudioActions
     {
         /// <summary>
-        /// Cue <paramref name="sound"/> in <paramref name="clip"/>: a <c>PlayAudio</c>
-        /// event at <paramref name="time"/>, starting <paramref name="offset"/> seconds
-        /// into the sound, and, with a <paramref name="stop"/>, a <c>StopAudio</c> event
-        /// there. A model's clip gets them in the model importer's Events tab (the
-        /// project's half of an imported asset, kept through every re-export) and is
-        /// reimported; a clip of the project's own gets them in the clip. A clip that
-        /// cues the sound at that time already is left alone, so a second run plans
-        /// nothing. The object whose Animator plays the clip needs an
-        /// <see cref="AnimationAudioPlayer"/> (<see cref="AddPlayer"/>; an imported
-        /// model's root gets one at import).
+        /// Give the placed <paramref name="model"/> the sound cues its delivery carries: what the import of an FBX does by
+        /// itself, for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. The
+        /// sounds the file holds and the project lacks are extracted beside it, and the model's root gets an
+        /// <see cref="AnimationAudioPlayer"/> of the cues (<see cref="DeliveredCues"/>), one it has brought up to date. A
+        /// model that has them already, an imported FBX's among them, is left alone. Run it again after the file is
+        /// exported again.
         /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var media = Provided.One<IModelMedia>();
+            var record = records.Read(UnitytkRecords.Audio, records.Record(path, UnitytkRecords.Audio), AudioRecord.CurrentVersion,
+                                      AudioRecord.Shape.Payload.Read, "AnimationAudio", path);
+            if (record == null || record.cues.Count == 0) return false;
+            var sounds = new DeliveredSounds(path, record, media);
+            List<string> lacking = sounds.Embedded.Where(n => !sounds.Holds(n)).ToList();
+            bool extract = lacking.Count > 0;
+            if (extract && (ctx == null || ctx.ShouldWrite(media.MediaFolder(path), $"extract the {lacking.Count} sound(s) '{path}' carries")))
+            {
+                media.ExtractEmbeddedFiles(path, lacking, sounds.Holds);
+                sounds.Forget();
+                extract = false;
+            }
+            List<AnimationCue> cues = DeliveredCues.Place(record, ModelTakes.Of(path, records), sounds.Of);
+            foreach (string name in extract ? new List<string>() : sounds.Missing)
+                ctx.Raise("unity.audio.no-sound", $"'{path}' cues '{name}', which it does not carry and the project has no AudioClip of: its " +
+                                                  "cues are left out. Add the file beside the model, then run this again.", "warning", path);
+            var player = root.GetComponent<AnimationAudioPlayer>();
+            if (!extract && (player != null ? player.cues.SequenceEqual(cues) : cues.Count == 0)) return lacking.Count > 0;
+            const string action = "play its delivery's sounds in time with its takes";
+            if (player != null ? ctx != null && !ctx.ShouldChange(player, action)
+                               : ctx != null && !ctx.ShouldCreate(OpContextEdits.Key(root, typeof(AnimationAudioPlayer)), action)) return true;
+            if (player == null) player = Add(root, ctx);
+            player.cues = cues;
+            player.Refresh();
+            ctx.Edited(player);
+            return true;
+        }
+
+        /// <summary>
+        /// Cue <paramref name="sound"/> in <paramref name="clip"/>, among the project's own cues of
+        /// <paramref name="player"/> (<see cref="AnimationAudioPlayer.added"/>), which an import keeps. One cued there at
+        /// that time already, delivered or added, is left alone, so a second run plans nothing.
+        /// </summary>
+        /// <param name="player">The player on the model that plays the clip (<see cref="AddPlayer"/>; an imported model with cues has one).</param>
         /// <param name="clip">The clip that plays the sound.</param>
-        /// <param name="sound">The sound.</param>
+        /// <param name="sound">The sound: an AudioClip, or another audio resource, which plays from its start.</param>
         /// <param name="time">When it starts, in seconds from the clip's start.</param>
-        /// <param name="stop">When it stops, in seconds from the clip's start; null: at its end, or when the clip stops playing.</param>
+        /// <param name="stop">When it stops, in seconds from the clip's start; null: at its own end, or when the clip plays no more.</param>
         /// <param name="offset">Where in the sound it starts, in seconds.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it added the cue (in a dry run, would add).</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="clip"/> or <paramref name="sound"/> is null.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="player"/>, <paramref name="clip"/> or <paramref name="sound"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="time"/> is outside the clip,
         /// <paramref name="stop"/> is not after it or past the clip's end, or <paramref name="offset"/> is
         /// negative or past the sound's end.</exception>
-        /// <exception cref="ArgumentException">The model's clip list cuts no clip of that name: reset
-        /// the model's clip list in its Animation tab.</exception>
-        public static bool AddCue(AnimationClip clip, AudioClip sound, float time, float? stop = null,
+        /// <exception cref="ArgumentException"><paramref name="player"/> is an imported model's own, which the next import
+        /// writes again: place the model in a scene or a prefab and name its player there.</exception>
+        public static bool AddCue(AnimationAudioPlayer player, AnimationClip clip, AudioResource sound, float time, float? stop = null,
                                   float offset = 0f, OpContext ctx = null)
         {
+            if (player == null) throw new ArgumentNullException(nameof(player));
             if (clip == null) throw new ArgumentNullException(nameof(clip));
             if (sound == null) throw new ArgumentNullException(nameof(sound));
+            string own = AssetDatabase.GetAssetPath(player);
+            if (Imports.IsDelivery(own))
+                throw new ArgumentException($"'{own}' is an imported model, written again by every import: place it in a scene or " +
+                                            "a prefab, and name its player there.", nameof(player));
             const float slack = 1e-4f;
             if (time < 0f || time > clip.length + slack)
                 throw new ArgumentOutOfRangeException(nameof(time), time,
@@ -61,50 +104,24 @@ namespace M3trik.Unitytk.AnimationAudio
             if (stop.HasValue && (stop.Value <= time || stop.Value > clip.length + slack))
                 throw new ArgumentOutOfRangeException(nameof(stop), stop,
                     $"a cue stops after it starts ({time:F3} s) and no later than the end of '{clip.name}' ({clip.length:F3} s)");
-            if (offset < 0f || offset >= sound.length)
+            float length = sound is AudioClip heard ? heard.length : 0f;
+            if (offset < 0f || (offset > 0f && offset >= length))
                 throw new ArgumentOutOfRangeException(nameof(offset), offset,
-                    $"the offset is a time within '{sound.name}', 0 to {sound.length:F3} s");
-            if (Cues(clip, sound, time)) return false;
-
-            string action = $"cue '{sound.name}' at {time:F3} s of clip '{clip.name}'";
-            string path = AssetDatabase.GetAssetPath(clip);
-            if (!string.IsNullOrEmpty(path) && AssetImporter.GetAtPath(path) is ModelImporter importer)
-            {
-                ModelImporterClipAnimation[] clips = importer.clipAnimations;
-                if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;
-                ModelImporterClipAnimation cut = clips.FirstOrDefault(c => c.name == clip.name);
-                if (cut == null)
-                    throw new ArgumentException(
-                        $"'{path}' cuts no clip named '{clip.name}' in its Animation tab: reset its clip list there, " +
-                        "then add the cue again.", nameof(clip));
-                if (ctx != null && !ctx.ShouldWrite(path, action + " in the model's Events tab")) return true;
-                // The Events tab states each event's time as a fraction of its clip.
-                float length = clip.length > 0f ? clip.length : 1f;
-                var events = new List<AnimationEvent>(cut.events ?? new AnimationEvent[0]);
-                events.AddRange(Pair(sound, time / length, stop / length, offset));
-                cut.events = events.OrderBy(e => e.time).ToArray();
-                importer.clipAnimations = clips;
-                importer.SaveAndReimport();
-                return true;
-            }
-
-            if (ctx == null || ctx.ShouldChange(clip, action))
-            {
-                var events = new List<AnimationEvent>(AnimationUtility.GetAnimationEvents(clip));
-                events.AddRange(Pair(sound, time, stop, offset));
-                AnimationUtility.SetAnimationEvents(clip, events.OrderBy(e => e.time).ToArray());
-                if (ctx == null) EditorUtility.SetDirty(clip);
-            }
+                    $"the offset is a time within '{sound.name}', 0 to {length:F3} s");
+            if (player.cues.Concat(player.added).Any(c => c.clip == clip && c.sound == sound && Mathf.Abs(c.time - time) < slack)) return false;
+            if (ctx != null && !ctx.ShouldChange(player, $"cue '{sound.name}' at {time:F3} s of clip '{clip.name}'")) return true;
+            player.added.Add(new AnimationCue { clip = clip, sound = sound, time = time, offset = offset, stop = stop ?? 0f });
+            player.Refresh();
+            ctx.Edited(player);
             return true;
         }
 
         /// <summary>
         /// Give <paramref name="target"/> an <see cref="AnimationAudioPlayer"/> (and the
-        /// AudioSource whose settings its sounds play with, 3D, when it has none): the
-        /// object whose Animator or Animation plays clips that cue sounds, since Unity
-        /// sends a clip's events there. One that has a player already is left alone.
+        /// AudioSource whose settings its sounds play with, 3D, when it has none), whose own
+        /// cues it then plays (<see cref="AddCue"/>). One that has a player already is left alone.
         /// </summary>
-        /// <param name="target">The object whose Animator or Animation plays the clips.</param>
+        /// <param name="target">The model's root: the object whose Animator or Animation plays the clips, or one above it.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
         /// <returns>Whether it added the player (in a dry run, would add).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
@@ -113,73 +130,16 @@ namespace M3trik.Unitytk.AnimationAudio
             if (target == null) throw new ArgumentNullException(nameof(target));
             if (target.GetComponent<AnimationAudioPlayer>() != null) return false;
             if (ctx == null || ctx.ShouldCreate(OpContextEdits.Key(target, typeof(AnimationAudioPlayer)), "add an Animation Audio Player"))
-            {
-                bool hadSource = target.GetComponent<AudioSource>() != null;
-                ctx.AddComponent<AnimationAudioPlayer>(target);
-                if (!hadSource) AnimationAudioPlayer.Defaults(target.GetComponent<AudioSource>());
-            }
+                Add(target, ctx);
             return true;
         }
 
-        /// <summary>
-        /// Leave the cues of <paramref name="sounds"/> (by name) out of what the player on <paramref name="target"/>
-        /// plays (<see cref="AnimationAudioPlayer.leave"/>): something else plays them (a task's voice line, as its
-        /// step starts), so a delivered cue of the same sound never plays twice. The list becomes exactly these, sorted;
-        /// an object with no player cues no sound, and is left alone. Where a delivery copies a sound under a name of its
-        /// own, name the sounds and the takes instead
-        /// (<see cref="Leave(GameObject, IEnumerable{AudioClip}, IEnumerable{AnimationClip}, OpContext)"/>).
-        /// </summary>
-        /// <param name="target">The object a delivery's player sits on (its model's root).</param>
-        /// <param name="sounds">The sounds played elsewhere, by name.</param>
-        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
-        /// <returns>Whether it changed the list (or would, in a dry run).</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="sounds"/> is null.</exception>
-        public static bool Leave(GameObject target, IEnumerable<string> sounds, OpContext ctx = null)
+        static AnimationAudioPlayer Add(GameObject target, OpContext ctx)
         {
-            if (target == null) throw new ArgumentNullException(nameof(target));
-            if (sounds == null) throw new ArgumentNullException(nameof(sounds));
-            var player = target.GetComponent<AnimationAudioPlayer>();
-            if (player == null) return false;
-            List<string> wanted = sounds.Where(s => !string.IsNullOrEmpty(s)).Distinct().OrderBy(s => s, StringComparer.Ordinal).ToList();
-            if (player.leave.SequenceEqual(wanted)) return false;
-            if (ctx != null && !ctx.ShouldChange(player, $"leave {wanted.Count} sound(s) to what plays them elsewhere")) return true;
-            player.leave = wanted;
-            ctx.Edited(player);
-            return true;
-        }
-
-        /// <summary>
-        /// Leave out of what the player on <paramref name="target"/> plays every sound <paramref name="clips"/> cue that
-        /// is one of <paramref name="sounds"/> (the same clip, or one of the same name) or that <paramref name="delivered"/>
-        /// names (ignoring case): the copies a delivery's takes carry of a line something else plays, as the delivery itself
-        /// declares them (a Shot Manifest keys a step's narration onto its take under a name of its own, and the line may be
-        /// reworded since: neither name nor bytes tell it). So a task's voice line never plays twice; another sound the clips
-        /// cue plays as delivered. The list becomes exactly those names, sorted
-        /// (<see cref="Leave(GameObject, IEnumerable{string}, OpContext)"/>).
-        /// </summary>
-        /// <param name="target">The object a delivery's player sits on (its model's root).</param>
-        /// <param name="sounds">The sounds played elsewhere.</param>
-        /// <param name="clips">The takes the target plays, whose <c>PlayAudio</c> cues are read; null: none (names alone).</param>
-        /// <param name="delivered">The names of the delivery's copies of those lines (a plan's voice rows' <c>delivered</c>); null: none.</param>
-        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
-        /// <returns>Whether it changed the list (or would, in a dry run).</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="sounds"/> is null.</exception>
-        public static bool Leave(GameObject target, IEnumerable<AudioClip> sounds, IEnumerable<AnimationClip> clips, IEnumerable<string> delivered,
-                                 OpContext ctx = null)
-        {
-            if (sounds == null) throw new ArgumentNullException(nameof(sounds));
-            List<AudioClip> played = sounds.Where(s => s != null).ToList();
-            var names = new List<string>(played.Select(s => s.name));
-            var copies = new HashSet<string>((delivered ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrEmpty(n)), StringComparer.OrdinalIgnoreCase);
-            foreach (AnimationClip clip in clips ?? Enumerable.Empty<AnimationClip>())
-            {
-                if (clip == null) continue;
-                foreach (AnimationEvent e in AnimationUtility.GetAnimationEvents(clip))
-                    if (e.functionName == PersistedStrings.PlayAudioFunction && e.objectReferenceParameter is AudioClip cued
-                        && !names.Contains(cued.name) && (played.Contains(cued) || copies.Contains(cued.name)))
-                        names.Add(cued.name);
-            }
-            return Leave(target, names, ctx);
+            bool hadSource = target.GetComponent<AudioSource>() != null;
+            AnimationAudioPlayer player = ctx.AddComponent<AnimationAudioPlayer>(target);
+            if (!hadSource) AnimationAudioPlayer.Defaults(target.GetComponent<AudioSource>());
+            return player;
         }
 
         /// <summary>
@@ -243,37 +203,6 @@ namespace M3trik.Unitytk.AnimationAudio
             made.enabled = startEnabled;
             ctx.Edited(made);
             return made;
-        }
-
-        // Whether the clip cues the sound at the time already (delivered, or authored).
-        static bool Cues(AnimationClip clip, AudioClip sound, float time)
-        {
-            foreach (AnimationEvent e in AnimationUtility.GetAnimationEvents(clip))
-                if (e.functionName == PersistedStrings.PlayAudioFunction && e.objectReferenceParameter == sound
-                    && Mathf.Abs(e.time - time) < 1e-4f)
-                    return true;
-            return false;
-        }
-
-        // A cue's events: PlayAudio at its time (its offset the seconds into the sound),
-        // and StopAudio at its stop when it has one -- the one spelling of a cue, the
-        // importer's delivered cues and these actions' alike.
-        internal static IEnumerable<AnimationEvent> Pair(AudioClip sound, float time, float? stop, float offset)
-        {
-            yield return new AnimationEvent
-            {
-                time = time,
-                functionName = PersistedStrings.PlayAudioFunction,
-                objectReferenceParameter = sound,
-                floatParameter = offset,
-            };
-            if (stop.HasValue)
-                yield return new AnimationEvent
-                {
-                    time = stop.Value,
-                    functionName = PersistedStrings.StopAudioFunction,
-                    objectReferenceParameter = sound,
-                };
         }
     }
 }

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 
