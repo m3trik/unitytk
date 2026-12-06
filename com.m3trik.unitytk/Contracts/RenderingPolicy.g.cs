@@ -3,13 +3,13 @@
 // SceneRecords -- do not edit; run the script after changing a declaration.
 // </auto-generated>
 //
-// The lighting recipe a handoff block publishes under 'rendering' (pythontk
+// The lighting recipe the 'rendering' record states (pythontk
 // HandoffRecord.rendering_values): per section its name, and per setting its
 // name and the policy's value, the one a reader takes where a file states
 // none.
 namespace M3trik.Unitytk.Contracts
 {
-    public static class HandoffRendering
+    public static class RenderingPolicy
     {
         /// <summary>The 'renderer' section.</summary>
         public static class Renderer

@@ -21,7 +21,7 @@ using Entry = LightmapRecord.Shape.Entry;
 using Payload = LightmapRecord.Shape.Payload;
 
 [assembly: ReadsRecord(UnitytkRecords.Lightmaps, typeof(LightmapRecord))]
-[assembly: ReadsRecord(UnitytkRecords.Handoff, typeof(HandoffBlock))]
+[assembly: ReadsRecord(UnitytkRecords.Rendering, typeof(RenderingRecord))]
 [assembly: InternalsVisibleTo("M3trik.Unitytk.Lightmaps.Tests")]
 [assembly: InternalsVisibleTo("M3trik.Unitytk.Lightmaps.URP.Tests")]
 
@@ -43,8 +43,8 @@ namespace M3trik.Unitytk.Lightmaps
     /// types leave them out): Unity picks a renderer's probe by volume, never per
     /// renderer, and has no light that adds its specular alone. A file with no record,
     /// or one the records provider refuses (a v3 record: re-export it), gets no set.
-    /// <para>The file's <c>handoff</c> record, where it carries one, sets how the set holds the scene
-    /// (<see cref="Handoff"/>: its environment rule and level, its lights rule; a file with none leaves
+    /// <para>The file's <c>rendering</c> record, where it carries one, sets how the set holds the scene
+    /// (<see cref="Hold"/>: its environment rule and level, its lights rule; a file with none leaves
     /// each at the set's own default), and, where it states its lightmapped materials, how each surface
     /// its maps light reflects (<see cref="Reflection"/>, <see cref="Reflect"/>): the reflection's scale is
     /// the delivery's own probe's intensity, which Unity hands each renderer it reaches per draw, and each
@@ -87,12 +87,12 @@ namespace M3trik.Unitytk.Lightmaps
         // This model's import, OnPreprocessModel to OnPostprocessModel (one postprocessor
         // per import): the records collected off its carrier.
         readonly Dictionary<string, string> _collected = new Dictionary<string, string>(StringComparer.Ordinal);
-        readonly Dictionary<string, string> _handoff = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly Dictionary<string, string> _rendering = new Dictionary<string, string>(StringComparer.Ordinal);
 
         void OnPreprocessModel()
         {
             _collected.Clear();
-            _handoff.Clear();
+            _rendering.Clear();
         }
 
         void OnPostprocessGameObjectWithUserProperties(GameObject go, string[] names, object[] values)
@@ -100,25 +100,25 @@ namespace M3trik.Unitytk.Lightmaps
             if (!Imports.IsDelivery(assetPath)) return;
             if (Records.TryGetRecord(names, values, UnitytkRecords.Lightmaps, out string json))
                 Records.Collect(_collected, assetPath, go, json);
-            if (Records.TryGetRecord(names, values, UnitytkRecords.Handoff, out string handoff))
-                Records.Collect(_handoff, assetPath, go, handoff);
+            if (Records.TryGetRecord(names, values, UnitytkRecords.Rendering, out string rendering))
+                Records.Collect(_rendering, assetPath, go, rendering);
         }
 
         void OnPostprocessModel(GameObject root)
         {
             _collected.TryGetValue(assetPath, out string json);
-            _handoff.TryGetValue(assetPath, out string handoff);
+            _rendering.TryGetValue(assetPath, out string rendering);
             _collected.Clear();
-            _handoff.Clear();
+            _rendering.Clear();
             if (json == null || !Imports.IsDelivery(assetPath)) return;
             LightmapSet set = Assemble(root, json, assetPath, Records, Media,
                                        (id, made) => context.AddObjectToAsset(id, made),
                                        path => context.DependsOnSourceAsset(path), PlayerSettings.colorSpace,
                                        Imports.Frame(assetImporter as ModelImporter));
-            HandoffBlock.Shape.Payload record = set != null && handoff != null
-                ? Records.Read(UnitytkRecords.Handoff, handoff, HandoffBlock.CurrentVersion, HandoffBlock.Shape.Payload.Read, Tag, assetPath)
+            RenderingRecord.Shape.Payload record = set != null && rendering != null
+                ? Records.Read(UnitytkRecords.Rendering, rendering, RenderingRecord.CurrentVersion, RenderingRecord.Shape.Payload.Read, Tag, assetPath)
                 : null;
-            Handoff(set, record);
+            Hold(set, record);
             if (set != null && Reflection(record, assetPath, out bool byBake, out float scale))
             {
                 RenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline;  // one pipeline: its host and its door's shader
@@ -166,7 +166,7 @@ namespace M3trik.Unitytk.Lightmaps
         {
             if (set.probe != null) set.probe.intensity = scale;
             else if (!Mathf.Approximately(scale, 1f))
-                ImportLog.Warning(assetPath, $"lightmaps: the handoff scales its lightmapped materials' reflection by {scale}, and the " +
+                ImportLog.Warning(assetPath, $"lightmaps: the rendering record scales its lightmapped materials' reflection by {scale}, and the " +
                                              "file has no reflection probe to carry it: they reflect the scene's environment at its own " +
                                              "level. Re-export it with its probe.");
             if (bakedLit == null || host == null) return 0;
@@ -175,7 +175,7 @@ namespace M3trik.Unitytk.Lightmaps
             if (baked == null)
             {
                 ImportLog.Warning(assetPath, $"lightmaps: the {host.Name} pipeline's shader for a baked surface ({bakedLit}) is not made, " +
-                                             $"so the materials its maps light stay on {host.LitShader} and draw none of the handoff's " +
+                                             $"so the materials its maps light stay on {host.LitShader} and draw none of the rendering record's " +
                                              "reflection rule: that shader's import says why. This model imports again once it is made.");
                 return 0;
             }
@@ -191,7 +191,7 @@ namespace M3trik.Unitytk.Lightmaps
                                           $"probe at {scale}" + (byBake ? ", scaled by the bake" : ""));
             else if (projects.Count == 0 && Lit(set))
                 ImportLog.Warning(assetPath, $"lightmaps: no material its maps light is on {host.LitShader}, so none draws the " +
-                                             $"handoff's reflection rule ({baked.name}): put them on {host.LitShader} and reimport.");
+                                             $"rendering record's reflection rule ({baked.name}): put them on {host.LitShader} and reimport.");
             return count;
         }
 
@@ -246,50 +246,50 @@ namespace M3trik.Unitytk.Lightmaps
         }
 
         /// <summary>
-        /// Set <paramref name="set"/> as the file's <c>handoff</c> record <paramref name="record"/> states how it holds
-        /// the scene (<see cref="HandoffRendering"/>; a setting it leaves out takes the policy's value): its environment
+        /// Set <paramref name="set"/> as the file's <c>rendering</c> record <paramref name="record"/> states how it holds
+        /// the scene (<see cref="RenderingPolicy"/>; a setting it leaves out takes the policy's value): its environment
         /// rule (<c>environment.source</c> the probe) and level (<c>probeIntensity</c>), and its lights rule
         /// (<c>keyLight.disabledWhen</c> lightmapped). Null (no set, no record, or one refused): the set keeps its own
         /// defaults.
         /// </summary>
-        internal static void Handoff(LightmapSet set, HandoffBlock.Shape.Payload record)
+        internal static void Hold(LightmapSet set, RenderingRecord.Shape.Payload record)
         {
             if (set == null || record == null) return;
-            const string env = HandoffRendering.Environment.Section, key = HandoffRendering.KeyLight.Section;
-            set.environment = HandoffBlock.States(record, env)
-                              && HandoffBlock.Text(record, env, HandoffRendering.Environment.Source, HandoffRendering.Environment.SourceDefault) == "probe";
-            set.environmentIntensity = Mathf.Max(0f, HandoffBlock.Number(record, env, HandoffRendering.Environment.ProbeIntensity,
-                                                                         HandoffRendering.Environment.ProbeIntensityDefault));
-            set.lightsOff = HandoffBlock.States(record, key)
-                            && HandoffBlock.Text(record, key, HandoffRendering.KeyLight.DisabledWhen, HandoffRendering.KeyLight.DisabledWhenDefault) == "lightmapped";
+            const string env = RenderingPolicy.Environment.Section, key = RenderingPolicy.KeyLight.Section;
+            set.environment = RenderingRecord.States(record, env)
+                              && RenderingRecord.Text(record, env, RenderingPolicy.Environment.Source, RenderingPolicy.Environment.SourceDefault) == "probe";
+            set.environmentIntensity = Mathf.Max(0f, RenderingRecord.Number(record, env, RenderingPolicy.Environment.ProbeIntensity,
+                                                                            RenderingPolicy.Environment.ProbeIntensityDefault));
+            set.lightsOff = RenderingRecord.States(record, key)
+                            && RenderingRecord.Text(record, key, RenderingPolicy.KeyLight.DisabledWhen, RenderingPolicy.KeyLight.DisabledWhenDefault) == "lightmapped";
         }
 
         /// <summary>
-        /// The reflection rule the file's <c>handoff</c> record <paramref name="record"/> states for the surfaces its
+        /// The reflection rule the file's <c>rendering</c> record <paramref name="record"/> states for the surfaces its
         /// maps light (its <c>lightmappedMaterials</c>; a setting it leaves out takes the policy's value): whether they
         /// reflect by their bake (<paramref name="byBake"/>: <c>reflectionNormalization</c> lightmapLuma) and its scale
         /// (<paramref name="scale"/>: <c>envMapIntensity</c>). False where the record states no lightmapped materials (or
         /// there is none): their materials stay as they are. What the package does not draw is said (a warning for a
         /// value other than the ones it draws).
         /// </summary>
-        internal static bool Reflection(HandoffBlock.Shape.Payload record, string assetPath, out bool byBake, out float scale)
+        internal static bool Reflection(RenderingRecord.Shape.Payload record, string assetPath, out bool byBake, out float scale)
         {
             byBake = false;
             scale = 1f;
-            const string mats = HandoffRendering.LightmappedMaterials.Section;
-            if (!HandoffBlock.States(record, mats)) return false;
-            scale = Mathf.Max(0f, HandoffBlock.Number(record, mats, HandoffRendering.LightmappedMaterials.EnvMapIntensity,
-                                                      HandoffRendering.LightmappedMaterials.EnvMapIntensityDefault));
-            string normalization = HandoffBlock.Text(record, mats, HandoffRendering.LightmappedMaterials.ReflectionNormalization,
-                                                     HandoffRendering.LightmappedMaterials.ReflectionNormalizationDefault);
+            const string mats = RenderingPolicy.LightmappedMaterials.Section;
+            if (!RenderingRecord.States(record, mats)) return false;
+            scale = Mathf.Max(0f, RenderingRecord.Number(record, mats, RenderingPolicy.LightmappedMaterials.EnvMapIntensity,
+                                                         RenderingPolicy.LightmappedMaterials.EnvMapIntensityDefault));
+            string normalization = RenderingRecord.Text(record, mats, RenderingPolicy.LightmappedMaterials.ReflectionNormalization,
+                                                        RenderingPolicy.LightmappedMaterials.ReflectionNormalizationDefault);
             byBake = normalization == "lightmapLuma";
             var undrawn = new List<string>();
             if (normalization != "lightmapLuma" && normalization != "none") undrawn.Add($"reflectionNormalization '{normalization}'");
-            string terms = HandoffBlock.Text(record, mats, HandoffRendering.LightmappedMaterials.EnvMapTerms,
-                                             HandoffRendering.LightmappedMaterials.EnvMapTermsDefault);
+            string terms = RenderingRecord.Text(record, mats, RenderingPolicy.LightmappedMaterials.EnvMapTerms,
+                                                RenderingPolicy.LightmappedMaterials.EnvMapTermsDefault);
             if (terms != "specular") undrawn.Add($"envMapTerms '{terms}' (a lightmapped surface reflects its environment's specular alone)");
             if (undrawn.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: the handoff's lightmapped materials state what unitytk does not draw: " +
+                ImportLog.Warning(assetPath, $"lightmaps: the rendering record's lightmapped materials state what unitytk does not draw: " +
                                              $"{string.Join("; ", undrawn)}. They draw as its policy says.");
             return true;
         }

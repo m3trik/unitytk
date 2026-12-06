@@ -279,41 +279,42 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         public void The_records_it_reads_are_declared()
         {
             var read = ReadsRecordAttribute.Read(new[] { typeof(LightmapsImporter).Assembly });
-            Assert.That(read.Keys, Is.EquivalentTo(new[] { UnitytkRecords.Lightmaps, UnitytkRecords.Handoff }), "no materials");
+            Assert.That(read.Keys, Is.EquivalentTo(new[] { UnitytkRecords.Lightmaps, UnitytkRecords.Rendering }), "no materials");
             Assert.That(read[UnitytkRecords.Lightmaps], Is.EqualTo(LightmapRecord.CurrentVersion));
-            Assert.That(read[UnitytkRecords.Handoff], Is.EqualTo(HandoffBlock.CurrentVersion));
+            Assert.That(read[UnitytkRecords.Rendering], Is.EqualTo(RenderingRecord.CurrentVersion));
         }
 
-        static HandoffBlock.Shape.Payload Handoff(string rendering)
+        // The rendering record stating the sections of the JSON object sections, as read.
+        static RenderingRecord.Shape.Payload Rendering(string sections)
         {
-            var record = HandoffBlock.Read("{\"version\": " + HandoffBlock.CurrentVersion + ", \"instructions\": \"Read me.\", " +
-                                           "\"assembly\": [], \"rendering\": " + rendering + "}", "Assets/room.fbx", out string refusal);
+            var record = RenderingRecord.Read("{\"version\": " + RenderingRecord.CurrentVersion + ", " + sections.TrimStart('{'),
+                                              "Assets/room.fbx", out string refusal);
             Assert.That(record, Is.Not.Null, refusal);
             return record;
         }
 
         [Test]
-        public void A_set_holds_the_scene_only_as_its_handoff_says()
+        public void A_set_holds_the_scene_only_as_its_rendering_record_says()
         {
             var node = new GameObject("ROOM");
             try
             {
                 var set = node.AddComponent<LightmapSet>();
                 Assert.That((set.environment, set.lightsOff), Is.EqualTo((false, false)), "a set added by hand leaves the scene alone");
-                LightmapsImporter.Handoff(set, null);
-                Assert.That((set.environment, set.lightsOff), Is.EqualTo((false, false)), "a file with no handoff: the set's own");
+                LightmapsImporter.Hold(set, null);
+                Assert.That((set.environment, set.lightsOff), Is.EqualTo((false, false)), "a file with no record: the set's own");
 
-                LightmapsImporter.Handoff(set, Handoff(
+                LightmapsImporter.Hold(set, Rendering(
                     "{\"environment\": {\"source\": \"probe\", \"probeIntensity\": 0.5}, \"keyLight\": {\"disabledWhen\": \"lightmapped\"}, " +
                     "\"lightmappedMaterials\": {\"envMapIntensity\": 0.25, \"reflectionNormalization\": \"none\"}}"));
                 Assert.That((set.environment, set.environmentIntensity, set.lightsOff), Is.EqualTo((true, 0.5f, true)));
 
-                LightmapsImporter.Handoff(set, Handoff("{\"environment\": {\"source\": \"room\"}, \"keyLight\": {\"disabledWhen\": \"never\"}, " +
-                                                       "\"lightmappedMaterials\": {}}"));
+                LightmapsImporter.Hold(set, Rendering("{\"environment\": {\"source\": \"room\"}, \"keyLight\": {\"disabledWhen\": \"never\"}, " +
+                                                      "\"lightmappedMaterials\": {}}"));
                 Assert.That((set.environment, set.lightsOff), Is.EqualTo((false, false)), "another source, another rule: the scene's own");
-                Assert.That(set.environmentIntensity, Is.EqualTo(HandoffRendering.Environment.ProbeIntensityDefault), "a setting left out: the policy's");
+                Assert.That(set.environmentIntensity, Is.EqualTo(RenderingPolicy.Environment.ProbeIntensityDefault), "a setting left out: the policy's");
 
-                LightmapsImporter.Handoff(set, Handoff("{\"renderer\": {}}"));
+                LightmapsImporter.Hold(set, Rendering("{\"renderer\": {}}"));
                 Assert.That((set.environment, set.lightsOff), Is.EqualTo((false, false)), "sections it leaves out: no rule");
             }
             finally
@@ -323,20 +324,20 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [Test]
-        public void Its_surfaces_reflection_rule_is_the_handoffs_and_none_where_it_states_none()
+        public void Its_surfaces_reflection_rule_is_the_rendering_records_and_none_where_it_states_none()
         {
-            Assert.That(LightmapsImporter.Reflection(null, Model, out _, out _), Is.False, "no handoff: the materials stay as they are");
-            Assert.That(LightmapsImporter.Reflection(Handoff("{\"renderer\": {}}"), Model, out _, out _), Is.False,
+            Assert.That(LightmapsImporter.Reflection(null, Model, out _, out _), Is.False, "no record: the materials stay as they are");
+            Assert.That(LightmapsImporter.Reflection(Rendering("{\"renderer\": {}}"), Model, out _, out _), Is.False,
                         "no lightmapped materials stated: as they are");
-            Assert.That(LightmapsImporter.Reflection(Handoff("{\"lightmappedMaterials\": {\"envMapIntensity\": 0.25, " +
-                                                             "\"reflectionNormalization\": \"none\"}}"), Model,
+            Assert.That(LightmapsImporter.Reflection(Rendering("{\"lightmappedMaterials\": {\"envMapIntensity\": 0.25, " +
+                                                               "\"reflectionNormalization\": \"none\"}}"), Model,
                                                      out bool byBake, out float scale), Is.True);
             Assert.That((byBake, scale), Is.EqualTo((false, 0.25f)), "by its scale alone");
-            Assert.That(LightmapsImporter.Reflection(Handoff("{\"lightmappedMaterials\": {}}"), Model, out byBake, out scale), Is.True);
-            Assert.That((byBake, scale), Is.EqualTo((true, HandoffRendering.LightmappedMaterials.EnvMapIntensityDefault)),
+            Assert.That(LightmapsImporter.Reflection(Rendering("{\"lightmappedMaterials\": {}}"), Model, out byBake, out scale), Is.True);
+            Assert.That((byBake, scale), Is.EqualTo((true, RenderingPolicy.LightmappedMaterials.EnvMapIntensityDefault)),
                         "a setting left out: the policy's (lightmapLuma)");
             LogAssert.Expect(LogType.Warning, new Regex("does not draw: envMapTerms 'full'"));
-            LightmapsImporter.Reflection(Handoff("{\"lightmappedMaterials\": {\"envMapTerms\": \"full\"}}"), Model, out _, out _);
+            LightmapsImporter.Reflection(Rendering("{\"lightmappedMaterials\": {\"envMapTerms\": \"full\"}}"), Model, out _, out _);
         }
 
         [Test]

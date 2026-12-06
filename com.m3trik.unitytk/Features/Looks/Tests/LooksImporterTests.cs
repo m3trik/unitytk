@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace M3trik.Unitytk.Looks.Tests
 {
-    /// <summary>A delivery's handoff record read into its model's look.</summary>
+    /// <summary>A delivery's rendering record read into its model's look.</summary>
     public class LooksImporterTests
     {
         GameObject _root;
@@ -15,8 +15,8 @@ namespace M3trik.Unitytk.Looks.Tests
         [TearDown]
         public void TearDown() => Object.DestroyImmediate(_root);
 
-        static string Record(string rendering) =>
-            "{\"version\": " + HandoffBlock.CurrentVersion + ", \"instructions\": \"Read me.\", \"assembly\": [], \"rendering\": " + rendering + "}";
+        // The rendering record stating the sections of the JSON object sections.
+        static string Record(string sections) => "{\"version\": " + RenderingRecord.CurrentVersion + ", " + sections.TrimStart('{');
 
         [Test]
         public void The_records_renderer_is_the_models_look_and_a_setting_left_out_takes_the_policys()
@@ -29,7 +29,7 @@ namespace M3trik.Unitytk.Looks.Tests
             Object.DestroyImmediate(look);
             look = LooksImporter.Assemble(_root, Record("{\"renderer\": {}}"), "Assets/delivery.fbx", new PureRecordSource());
             Assert.That((look.toneMapping, look.exposure),
-                        Is.EqualTo((HandoffRendering.Renderer.ToneMappingDefault, HandoffRendering.Renderer.ToneMappingExposureDefault)));
+                        Is.EqualTo((RenderingPolicy.Renderer.ToneMappingDefault, RenderingPolicy.Renderer.ToneMappingExposureDefault)));
         }
 
         [Test]

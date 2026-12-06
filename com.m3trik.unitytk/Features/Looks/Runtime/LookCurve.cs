@@ -3,7 +3,7 @@ using UnityEngine;
 namespace M3trik.Unitytk.Looks
 {
     /// <summary>
-    /// The display transforms a delivery's look names (its handoff record's <c>renderer.toneMapping</c>,
+    /// The display transforms a delivery's look names (its rendering record's <c>renderer.toneMapping</c>,
     /// three.js's tone mappings by name): how a linear scene color, at an exposure, shows on a display, and
     /// the same as a lookup table a render pipeline shows its cameras through
     /// (<see cref="Kernel.IRenderPipelineHost.Display"/>). A look beyond these is a table of its own
