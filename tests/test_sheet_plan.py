@@ -621,9 +621,9 @@ class UpstreamTestCase(UnityTkTestCase):
 
 class ContractTestCase(UnityTkTestCase):
     """The plan names no kit's data: a row's words are its fields, a step's values its fields (named by
-    the reading), a kit's plan-wide data its entry of the extensions; each round trips the plan file."""
+    the reading); each round trips the plan file. A kit's own data lives in the manifest that builds it."""
 
-    def test_a_kits_data_rides_the_extensions_as_given_and_round_trips(self):
+    def test_a_rows_and_a_steps_fields_round_trip(self):
         from unitytk.sheets.sheet_plan import PlanAction, PlanStep
 
         use = PlanAction(
@@ -637,16 +637,8 @@ class ContractTestCase(UnityTkTestCase):
             version=SheetPlan.VERSION,
             steps=[PlanStep(id="A01", fields={"voice": "Go."}, actions=[use])],
         )
-        tools = {"tools": {"SCREWDRIVER_GRP": {"tip": [0, 0, 0.12], "travel": False}}}
-        plan.with_extensions({"task": tools, "other_kit": {"anything": [1, "two"]}})
         path = plan.write(os.path.join(self.create_temp_dir(), "plan.json"))
         loaded = SheetPlan.load(path)
-        self.assertEqual(
-            loaded.extensions["task"],
-            tools,
-            "a kit's data as given: that kit reads it",
-        )
-        self.assertEqual(loaded.extensions["other_kit"], {"anything": [1, "two"]})
         self.assertEqual(
             (
                 loaded.steps[0].field("voice"),
@@ -658,12 +650,6 @@ class ContractTestCase(UnityTkTestCase):
             loaded.steps[0].actions[0].field("clip"),
             "A01",
             "a declared field by name too",
-        )
-        self.assertFalse(
-            SheetPlan.validate(
-                {"version": 2, "steps": [], "extensions": {"kit": 3}}
-            ).ok,
-            "an entry is an object",
         )
 
     def test_a_projects_own_group_is_a_field_of_its_row(self):
@@ -1838,7 +1824,7 @@ class ClauseBookTestCase(unittest.TestCase):
 
 
 class ProjectClausesTestCase(UnityTkTestCase):
-    """A project's own clause templates, in a folder beside its settings file: never a per-user one."""
+    """A project's own clause templates, in a folder beside its sheet: never a per-user one."""
 
     def test_project_templates_win_a_built_in_of_their_name_and_change_the_digest(self):
         folder = os.path.join(self.create_temp_dir(), "clauses")

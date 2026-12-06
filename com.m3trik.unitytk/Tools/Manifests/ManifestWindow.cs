@@ -438,7 +438,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // Whether a build may read the sheet again first: it changed since its plan was read, it can be read from here, and the
         // person did not choose to build it as it was read.
         bool MayReadFirst() => _manifest != null && _changed.Length > 0 && WhenSheetChanged != SheetChanged.BuildLoaded
-                               && ManifestsActions.SyncCommand(_manifest).Length > 0;
+                               && ManifestsActions.Readable(_manifest);
 
         // What Build does with a changed sheet, in words: the notice and the Build button's tooltip say it.
         string WhatBuildDoes() => !MayReadFirst() ? "read it again, then Build"
@@ -926,14 +926,15 @@ namespace M3trik.Unitytk.Tools.Manifests
             root.Add(source);
 
             _help = new HelpBox(
-                $"1. Stage the sheet into this project, in a terminal: {ManifestsActions.SyncCommand("<the sheet's settings file>", "<this project>")}. " +
-                "It reads the sheet into a plan and copies it, its delivery and its sounds under Assets; run it again whenever the sheet or the delivery changes.\n" +
-                "2. New... picks the plan: its manifest is made beside it. Settings holds its plan, delivery and scene, the task's " +
-                "settings, what it builds once and each behavior's values for every row. The table is the sheet alone.\n" +
+                "1. Make a manifest (Create > unitytk > Manifest) and, in Settings, Read the Sheet With: its sheet, its template and " +
+                "the delivery's files. Read Again reads the sheet into a plan and stages it, the delivery and the sounds beside the " +
+                "manifest; read it again whenever the sheet or the delivery changes. New... makes one from a plan staged in a terminal.\n" +
+                "2. Settings holds what the sheet is read with, its plan, delivery and scene, the task's settings, what it builds " +
+                "once and each behavior's values for every row. The table is the sheet alone.\n" +
                 "3. Each row shows where it stands in the open scene; hover it for why, select it for its parts. Assess checks again.\n" +
                 "4. Build brings the scene in line with the sheet. Move what it placed and Build again: your adjustments are kept. " +
                 "A row's right-click menu leads with its own fix; a locked step is left as it is.\n" +
-                "It builds what the sheet, its settings file and Settings outline, and nothing else: the delivery's content (models, " +
+                "It builds what the sheet and Settings outline, and nothing else: the delivery's content (models, " +
                 "materials, bakes), the scene's own lights and cameras and the project's settings are out of its scope.",
                 HelpBoxMessageType.Info);
             _help.style.display = DisplayStyle.None;
@@ -1062,12 +1063,13 @@ namespace M3trik.Unitytk.Tools.Manifests
             bool has = _manifest != null;
             menu.Item("Build in a New Scene…", has ? AskReset : (Action)null, tooltip: "Build the manifest anew in a new scene.",
                       hint: ToolShortcuts.Key(ManifestShortcuts.NewSceneId));
-            string sync = has ? ManifestsActions.SyncCommand(_manifest) : "";
-            menu.Item("Read the Sheet Again", sync.Length > 0 ? ReadAgain : (Action)null,
-                      tooltip: "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its command does in a terminal. Then Build.",
+            bool readable = has && ManifestsActions.Readable(_manifest);
+            menu.Item("Read the Sheet Again", readable ? ReadAgain : (Action)null,
+                      tooltip: "Read the manifest's sheet and its delivery's files again, with what Settings keeps to read them with, and stage them here, as its command does in a terminal. Then Build.",
                       hint: ToolShortcuts.Key(ManifestShortcuts.ReadId));
-            menu.Item("Copy the Read Command", sync.Length > 0 ? () => EditorGUIUtility.systemCopyBuffer = sync : (Action)null,
-                      tooltip: "The same, to run in a terminal yourself (python -m pythontk ops apply sheet.sync ...).");
+            menu.Item("Copy the Read Command", readable ? () => EditorGUIUtility.systemCopyBuffer = ManifestsActions.SyncCommand(_manifest) : (Action)null,
+                      tooltip: "The same, to run in a terminal yourself (python -m pythontk ops apply sheet.sync --args @<file>: what Settings " +
+                               "keeps to read it with, in a file in the project's Temp folder while the editor is open).");
             menu.Item("Open Scene", SceneAsset() != null ? OpenScene : (Action)null, tooltip: "Open the scene the manifest builds.");
             menu.Item("Show Asset", has ? () => EditorGUIUtility.PingObject(_manifest) : (Action)null, tooltip: "Show the manifest's asset in the Project window.");
             int edits = has ? ManifestsActions.Revert(_manifest, ctx: new OpContext(dryRun: true)) : 0;  // what Revert drops
@@ -1754,8 +1756,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (_reread != null)
             {
                 _reread.style.display = state.reread ? DisplayStyle.Flex : DisplayStyle.None;
-                _rereadTip = "Read the manifest's sheet, its settings file and its delivery again and stage them here, as its " +
-                             $"command does in a terminal. Then Build.\n\n{state.why}";
+                _rereadTip = "Read the manifest's sheet and its delivery's files again, with what Settings keeps to read them with, and " +
+                             $"stage them here, as its command does in a terminal. Then Build.\n\n{state.why}";
                 _reread.tooltip = ToolShortcuts.Tip(_rereadTip, ManifestShortcuts.ReadId);
             }
             if (_source != null)
@@ -1795,7 +1797,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         public SourceState Source()
         {
             if (_manifest == null) return new SourceState("", "", false, "", "");
-            bool readable = ManifestsActions.SyncCommand(_manifest).Length > 0;
+            bool readable = ManifestsActions.Readable(_manifest);
             string file = ManifestsActions.SheetFile(_manifest);
             bool gone = file.Length > 0 && !File.Exists(file);
             string Cap(string text) => text.Length == 0 ? text : char.ToUpper(text[0]) + text.Substring(1);
@@ -1808,9 +1810,10 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
             else if (_plan == null)
             {
-                level = "error";
+                bool none = _manifest.plan == null;  // a new manifest, not a broken one
+                level = none ? "warn" : "error";
                 why = _refusal ?? "Its plan does not load.";
-                state = "plan does not load";
+                state = none ? "not read yet" : "plan does not load";
             }
             else if (_changed.Length > 0)
             {
@@ -2109,6 +2112,53 @@ namespace M3trik.Unitytk.Tools.Manifests
                                string.Join(",", UsedFamilies()));
         }
 
+        // The manifest's own fields, as its asset's inspector shows them: its files (its plan, delivery and scene), then what its
+        // sheet is read with, kept by the manifest as a scene keeps its own (what Read Again hands its reader). Unread (no plan
+        // that loads): that part open, to be set before the sheet is read; else open only while it names no sheet.
+        VisualElement OwnFields(bool unread)
+        {
+            var header = new VisualElement { name = "task-header" };
+            header.AddToClassList("manifest-detail__header");
+            var own = new SerializedObject(_manifest);
+            void Fields(VisualElement into, params string[] names)
+            {
+                foreach (string name in names)
+                {
+                    SerializedProperty property = own.FindProperty(name);
+                    if (property == null) continue;
+                    var field = new PropertyField(property.Copy()) { name = "task-" + name };
+                    field.Bind(own);
+                    into.Add(field);
+                }
+            }
+            Fields(header, nameof(Manifest.plan), nameof(Manifest.delivery), nameof(Manifest.extras), nameof(Manifest.scene), nameof(Manifest.assetFolder));
+            var readWith = new Foldout
+            {
+                name = "read-with", text = "Read the Sheet With", value = unread || string.IsNullOrEmpty(_manifest.sheet),
+                viewDataKey = unread ? null : "unitytk.Manifest.readWith",  // unread: open, whatever was kept
+                tooltip = "The sheet and what it is read with: its template, the template's options, the delivery's files and its own " +
+                          "names. Kept in this manifest; Read Again reads the sheet with them.",
+            };
+            Fields(readWith, nameof(Manifest.sheet), nameof(Manifest.sheetFolder), nameof(Manifest.mapping), nameof(Manifest.options),
+                   nameof(Manifest.sources), nameof(Manifest.extraSources), nameof(Manifest.names), nameof(Manifest.renamed), nameof(Manifest.retired));
+            header.Add(readWith);
+            return header;
+        }
+
+        // The detail of a manifest whose plan does not load (none yet, or one this editor no longer reads): its own fields, so
+        // a course is set up here (its sheet and what it is read with) and read (Read Again) with no terminal.
+        void Unread()
+        {
+            var top = Row();
+            var said = new Label($"Settings  •  {_manifest.name}");
+            said.AddToClassList("manifest-detail__head");
+            top.Add(said);
+            top.Add(new VisualElement { style = { flexGrow = 1 } });
+            top.Add(new Button(() => EditorGUIUtility.PingObject(_manifest)) { text = "Show Asset", tooltip = "Show the manifest's asset in the Project window." });
+            _detail.Add(top);
+            _detail.Add(OwnFields(unread: true));
+        }
+
         // The Settings panel: its header (the manifest's own files: its plan, delivery and scene), what its build said, a card each
         // task setting the task builds once (the rig, the debug tools: its state, what it is, its settings, what it built), the
         // values the whole task builds by (each kit's), each behavior the plan uses with its switch, its eye, its settings for
@@ -2130,20 +2180,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 top.Add(new Button(() => EditorGUIUtility.PingObject(_manifest)) { text = "Show Asset", tooltip = "Show the manifest's asset in the Project window." });
             _detail.Add(top);
             if (_manifest == null) return;
-
-            // The header: the manifest's own files, as its asset's inspector shows them.
-            var header = new VisualElement { name = "task-header" };
-            header.AddToClassList("manifest-detail__header");
-            var own = new SerializedObject(_manifest);
-            foreach (string name in new[] { nameof(Manifest.plan), nameof(Manifest.delivery), nameof(Manifest.extras), nameof(Manifest.scene), nameof(Manifest.sheet), nameof(Manifest.assetFolder) })
-            {
-                SerializedProperty property = own.FindProperty(name);
-                if (property == null) continue;
-                var field = new PropertyField(property.Copy()) { name = "task-" + name };
-                field.Bind(own);
-                header.Add(field);
-            }
-            _detail.Add(header);
+            _detail.Add(OwnFields(unread: false));
             ManifestAssessment.Step shared = _assessed?.shared;
             if (shared != null)
             {

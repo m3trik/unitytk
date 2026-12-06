@@ -934,7 +934,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 var manifest = ScriptableObject.CreateInstance<Manifest>();
                 manifest.settings.Add(settings);
                 made.AddRange(new Object[] { root, settings, manifest });
-                var plan = SheetPlan.Read("{\"version\": 5, \"source\": {\"sheet\": \"" + name + ".csv\"}, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                var plan = SheetPlan.Read("{\"version\": 6, \"source\": {\"sheet\": \"" + name + ".csv\"}, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                           "{\"behavior\": \"teleport\", \"text\": \"User is teleported facing the door\", \"fields\": {\"facing\": \"DOOR_GRP\"}}]}]}",
                                           name, out string refusal);
                 Assert.That(refusal, Is.Null);

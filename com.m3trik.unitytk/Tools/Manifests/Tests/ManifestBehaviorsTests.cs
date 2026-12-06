@@ -14,22 +14,21 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 {
     /// <summary>
     /// The extension model across two kits (<see cref="ManifestBehaviors"/>): the feature's test kit and this
-    /// assembly's (<see cref="ToolTestKit"/>), each with its own behaviors, settings and data in one plan. Each kit
-    /// takes part where a row is its own, builds by its own data, owns its behaviors' settings, and runs its own
-    /// setups of a fresh scene alone.
+    /// assembly's (<see cref="ToolTestKit"/>), each with its own behaviors in one plan and its own settings and data in
+    /// one manifest. Each kit takes part where a row is its own, builds by its own data, owns its behaviors' settings,
+    /// and runs its own setups of a fresh scene alone.
     /// </summary>
     public class ManifestBehaviorsTests
     {
         const string PrefabPath = "Assets/ManifestBehaviorsTests delivery.prefab";
 
         const string Both =
-            "{\"version\": 5, \"extensions\": {\"test\": {\"root\": \"Feature Kit Root\"}, \"tool_test\": {\"holder\": \"Tool Kit Holder\"}}, " +
-            "\"steps\": [{\"id\": \"S01\", \"actions\": [" +
+            "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_marker\", \"text\": \"A marker goes\", \"settings\": {\"show\": \"Hide\"}}]}]}";
 
         const string FeatureOnly =
-            "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}]}";
+            "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}]}";
 
         static int _ownKit, _named, _withContext, _misnamed;  // the setups below, run
 
@@ -131,7 +130,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void A_family_unlinked_from_a_shared_setting_builds_by_its_own_and_the_linked_by_the_one_group_value()
         {
             const string Rows =
-                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_swing_shut\", \"text\": \"A swings shut\", \"targets\": [\"A\"]}," +
                 "{\"behavior\": \"test_press\", \"text\": \"Press A\", \"targets\": [\"A\"]}," +
                 "{\"behavior\": \"test_swing_open\", \"text\": \"A swings open\", \"targets\": [\"A\"], \"settings\": {\"tint\": \"#00FF00\"}}]}]}";
@@ -194,6 +193,9 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
+                // Each kit's own data, in its settings the manifest keeps (the plan carries none of a kit's).
+                ((TestSettings)ManifestsActions.AddSettings(manifest, typeof(TestSettings))).root = "Feature Kit Root";
+                ((ToolTestSettings)ManifestsActions.AddSettings(manifest, typeof(ToolTestSettings))).holderName = "Tool Kit Holder";
                 var scene = new ManifestScene(_root, new AnimationClip[0]) { Manifest = manifest };
                 ManifestAssessment built = ManifestsActions.Build(plan, scene, new OpContext());
                 Assert.That(built.rows.All(r => r.state == ManifestAssessment.State.Ready), built.Summary());

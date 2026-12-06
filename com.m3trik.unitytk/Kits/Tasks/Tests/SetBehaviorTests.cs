@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             if (flash != null) own.Add($"\"flash\": \"{flash}\"");
             if (intensity != null) own.Add($"\"flashIntensity\": \"{intensity}\"");
             string settings = own.Count == 0 ? "" : ", \"settings\": {" + string.Join(", ", own) + "}";
-            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            var plan = SheetPlan.Read("{\"version\": 6, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                       $"{{\"behavior\": \"set\", \"text\": \"The solenoid LED turns {state}\", \"targets\": [\"{target}\"], " +
                                       $"\"fields\": {{\"state\": \"{state}\"}}{settings}}}]}}]}}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);

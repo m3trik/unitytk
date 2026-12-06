@@ -18,7 +18,7 @@
 - **A shown thing has a span** (its step, or until a named step starts), carried by the row that shows it.
 - **A row a build cannot do says so**: `Check` returns what is wrong with its fix (a state the delivery lacks, a slot inside what it places); never a silent skip, a guess or a default that hides it.
 - **A second build changes nothing, and a person's adjustment survives every build.**
-- **A task is its settings file.** What a build names or keys (its top-level objects, a placed spot's key) goes by what stays across versions of the task's inputs: the settings file, a node's path under the delivery. Never a sheet's or a delivery's file name: a renamed sheet or a dated re-export is the same task.
+- **A task is its manifest.** What a build names or keys (its top-level objects, a placed spot's key) goes by what stays across versions of the task's inputs: its plan's name, a node's path under the delivery. Never a sheet's or a delivery's file name: a renamed sheet or a dated re-export is the same task.
 - **The kit assumes no one task**: its defaults fit any project, a project's choices are its manifest's settings, and a client's name, path or content never enters the package.
 
 **Proof**: the sample task built and played through as a user would (`TaskSampleTests`): `python -m pythontk ops run unity_package.compile`, then `python unitytk/tests/run_tests.py --edit-mode -k M3trik.Unitytk.Kits.Tasks`.

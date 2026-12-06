@@ -80,7 +80,8 @@ namespace M3trik.Unitytk.Manifests
             Upgrade(manifest);
             if (manifest.plan == null)
             {
-                refusal = "the manifest names no plan: set its Plan (the JSON the sheet's reader writes)";
+                refusal = "the manifest has no plan yet: name its Sheet in Settings and Read Again, which stages one (or set Plan " +
+                          "to one a terminal staged)";
                 return null;
             }
             string path = AssetDatabase.GetAssetPath(manifest.plan);
@@ -177,11 +178,10 @@ namespace M3trik.Unitytk.Manifests
         // The plan asset at path, read; a sheet itself (a CSV picked where its plan goes) is refused with how to stage it.
         static SheetPlan.Shape.Payload Read(TextAsset plan, string path, out string refusal)
         {
-            if (IsSheet(path))
+            if (path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             {
-                refusal = $"'{path}' is a sheet, not its plan: stage it from its settings file " +
-                          $"({SyncCommand("<its settings file>", ProjectFolder, Path.GetDirectoryName(path).Replace('\\', '/'))}), " +
-                          "then set Plan to the plan it writes";
+                refusal = $"'{path}' is a sheet, not its plan: name it as the manifest's Sheet (Settings) and Read Again, " +
+                          "which stages its plan and sets Plan to it";
                 return null;
             }
             return SheetPlan.Read(plan.text, path, out refusal);
@@ -252,22 +252,68 @@ namespace M3trik.Unitytk.Manifests
             if (known != null) return known;
             if (ctx != null && !ctx.ShouldWrite(path, "make the plan's manifest")) return null;
             var made = ScriptableObject.CreateInstance<Manifest>();
-            made.plan = plan;
-            // Read against several files (a delivery, then its extras, named in order), the first is its delivery.
+            Take(made, plan, planPath, read, ctx);
+            AssetDatabase.CreateAsset(made, path);
+            return made;
+        }
+
+        // Give manifest plan (read, at planPath) and, where it says none yet, what the plan says: its delivery the model in
+        // the plan's folder (else the project) with the file name the plan was read against (read against several, named in
+        // order, the first is its delivery and each other one found an extra), its scene <plan>.unity beside it, and what
+        // the sheet was read with (the plan's inputs) where it names no sheet. A delivery not in the project is raised.
+        static void Take(Manifest manifest, TextAsset plan, string planPath, SheetPlan.Shape.Payload read, OpContext ctx)
+        {
+            manifest.plan = plan;
             string folder = Path.GetDirectoryName(planPath).Replace('\\', '/');
             string[] files = DeliveryFiles(read.source != null ? read.source.delivery : null);
-            made.delivery = files.Length > 0 ? Model(files[0], folder) : null;
-            for (int i = 1; i < files.Length; i++)
+            if (manifest.delivery == null)
             {
-                GameObject extra = Model(files[i], folder);
-                if (extra != null) made.extras.Add(extra);
+                manifest.delivery = files.Length > 0 ? Model(files[0], folder) : null;
+                for (int i = 1; i < files.Length; i++)
+                {
+                    GameObject extra = Model(files[i], folder);
+                    if (extra != null && !manifest.extras.Contains(extra)) manifest.extras.Add(extra);
+                }
             }
-            made.scene = stem + ".unity";
-            AssetDatabase.CreateAsset(made, path);
-            if (made.delivery == null)
+            if (string.IsNullOrEmpty(manifest.scene)) manifest.scene = Stem(planPath) + ".unity";
+            if (string.IsNullOrEmpty(manifest.sheet)) ReadWith(manifest, read.source?.inputs);
+            if (manifest.delivery == null)
                 ctx.Raise(ManifestCode, $"no model named '{(files.Length > 0 ? files[0] : "")}' is in the project: " +
                                         "import the delivery, then set the manifest's Delivery");
-            return made;
+        }
+
+        // Keep in manifest what its plan says the sheet was read with (its source's inputs, as the project reaches each
+        // path): what reading it again is handed. A list or an object the reader was given becomes the manifest's own.
+        static void ReadWith(Manifest manifest, IDictionary<string, object> inputs)
+        {
+            if (inputs == null) return;
+            string Text(string name) => inputs.TryGetValue(name, out object value) && value is string text ? text : "";
+            List<string> Texts(string name)
+                => inputs.TryGetValue(name, out object value) && value is IEnumerable<object> list
+                    ? list.OfType<string>().ToList() : new List<string>();
+            List<Manifest.Value> Values(string name)
+            {
+                var values = new List<Manifest.Value>();
+                if (!inputs.TryGetValue(name, out object value) || !(value is IDictionary<string, object> named)) return values;
+                foreach (var pair in named)
+                    values.Add(new Manifest.Value
+                    {
+                        name = pair.Key,
+                        value = pair.Value is IEnumerable<object> list ? string.Join(", ", list) :
+                                pair.Value is bool flag ? (flag ? "true" : "false") :
+                                Convert.ToString(pair.Value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                    });
+                return values;
+            }
+            manifest.sheet = Text("sheet");
+            if (Text("mapping").Length > 0) manifest.mapping = Text("mapping");
+            manifest.options = Values("options");
+            manifest.sources = Texts("deliveries");
+            manifest.extraSources = Texts("extras");
+            manifest.names = Values("names");
+            manifest.renamed = Values("aliases");
+            manifest.retired = Texts("retired");
+            manifest.sheetFolder = Text("base");
         }
 
         /// <summary>
@@ -423,7 +469,7 @@ namespace M3trik.Unitytk.Manifests
         const string UnnamedAction = "the staged copy of a model its manifest builds no more, with its media folder (staging again brings it back)";
 
         // The staged copy of was, a model the manifest moves off: its path where it was staged beside the plan (the reader's
-        // copy of a file the settings name, which staging again brings back); null for a model of the project's own
+        // copy of a delivery's file the manifest names, which staging again brings back); null for a model of the project's own
         // elsewhere, which is never touched. It goes with its media folder once nothing open places it.
         static string Staged(Manifest manifest, GameObject was)
         {
@@ -477,23 +523,26 @@ namespace M3trik.Unitytk.Manifests
         // -- what the plan was read from ---------------------------------------------------------
 
         /// <summary>
-        /// Whether what the manifest's plan was read from has changed since: the sheet's settings file,
-        /// the sheet itself or the project's own clause templates (their digests, kept in the plan), or a
-        /// delivery file beside the settings that is newer than, and differs from, its staged copy beside the plan. False where the plan
-        /// does not say where it was read from (<see cref="SheetFile"/>): nothing can be told.
+        /// Whether what the manifest's plan was read from has changed since: what the manifest reads its sheet with (its
+        /// Settings, against the inputs the plan records), its sheet or the project's own clause templates (their digests,
+        /// kept in the plan), or one of its delivery's files (<see cref="Manifest.sources"/>,
+        /// <see cref="Manifest.extraSources"/>) that is newer than, and differs from, its staged copy beside the plan. A
+        /// sheet read from a URL is not compared (what it serves is read again only when asked). False where the manifest
+        /// names no sheet, or its sheet's file is not found (<see cref="SheetFile"/>): nothing can be told.
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="why">What changed, in a sentence; where nothing did but not all of it could be told (a file another program
-        /// holds, a settings file this editor cannot read), what was left unchecked and why; empty when nothing changed.</param>
+        /// holds), what was left unchecked and why; empty when nothing changed.</param>
         public static bool Stale(Manifest manifest, out string why)
         {
             why = "";
             SheetPlan.Shape.Payload plan = Plan(manifest, out _);
-            string file = SheetFile(manifest, plan);
-            if (plan == null || plan.source == null || string.IsNullOrEmpty(file) || !File.Exists(file)) return false;
+            string sheet = Reach(manifest?.sheet);
+            if (plan == null || plan.source == null || sheet.Length == 0) return false;
+            if (!IsUrl(sheet) && !File.Exists(sheet)) return false;
             try
             {
-                return Changed(manifest, plan, file, ref why);
+                return Changed(manifest, plan, sheet, ref why);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
@@ -503,81 +552,117 @@ namespace M3trik.Unitytk.Manifests
         }
 
         // Stale's comparison, over files that can be read.
-        static bool Changed(Manifest manifest, SheetPlan.Shape.Payload plan, string file, ref string why)
+        static bool Changed(Manifest manifest, SheetPlan.Shape.Payload plan, string sheet, ref string why)
         {
-            if (IsSheet(file)) return Differs(file, plan.source.sheet_digest, "sheet", ref why);
-            if (Differs(file, plan.source.settings_digest, "sheet's settings", ref why)) return true;
-            SheetSettings.Shape.Payload settings = SettingsOf(file, out string unread);
-            if (settings == null)
+            if (ReadOtherwise(manifest, plan, ref why)) return true;
+            if (!IsUrl(sheet) && Differs(sheet, plan.source.sheet_digest, "sheet", ref why)) return true;
+            string clauses = string.IsNullOrEmpty(plan.source.clauses) ? ClausesFolder : plan.source.clauses;
+            if (ClausesDigest(Path.Combine(SheetFolder(manifest), clauses)) != (plan.source.clauses_digest ?? ""))
             {
-                why = $"the sheet's settings ({Path.GetFileName(file)}) cannot be read here ({unread}): its sheet, its clause templates " +
-                      "and its delivery's files are unchecked";
-                return false;
-            }
-            string folder = Path.GetDirectoryName(file);
-            if (!string.IsNullOrEmpty(settings.sheet) && !settings.sheet.Contains("://")
-                && Differs(Path.Combine(folder, settings.sheet), plan.source.sheet_digest, "sheet", ref why)) return true;
-            if (!string.IsNullOrEmpty(plan.source.clauses)
-                && ClausesDigest(Path.Combine(folder, plan.source.clauses)) != (plan.source.clauses_digest ?? ""))
-            {
-                why = $"the sheet's clause templates ({plan.source.clauses}) changed since the plan was read";
+                why = $"the project's clause templates ({clauses}) changed since the plan was read";
                 return true;
             }
             string planPath = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
             string staged = string.IsNullOrEmpty(planPath) ? "" : Path.GetDirectoryName(planPath);
-            foreach (List<string> files in new[] { settings.deliveries, settings.extras })
+            foreach (string name in manifest.sources.Concat(manifest.extraSources))
             {
-                if (files == null) continue;
-                foreach (string name in files)
-                {
-                    string source = string.IsNullOrEmpty(name) ? "" : Path.Combine(folder, name);
-                    string copy = string.IsNullOrEmpty(source) || string.IsNullOrEmpty(staged) ? "" : Path.Combine(staged, Path.GetFileName(source));
-                    if (!File.Exists(source) || !File.Exists(copy)) continue;
-                    if (File.GetLastWriteTimeUtc(source) <= File.GetLastWriteTimeUtc(copy)) continue;  // staged since: the same file
-                    if (Same(source, copy)) continue;
-                    why = $"the delivery's file {Path.GetFileName(source)} changed since it was staged";
-                    return true;
-                }
+                string source = Reach(name);
+                string copy = source.Length == 0 || IsUrl(source) || staged.Length == 0 ? "" : Path.Combine(staged, Path.GetFileName(source));
+                if (copy.Length == 0 || !File.Exists(source) || !File.Exists(copy)) continue;
+                if (File.GetLastWriteTimeUtc(source) <= File.GetLastWriteTimeUtc(copy)) continue;  // staged since: the same file
+                if (Same(source, copy)) continue;
+                why = $"the delivery's file {Path.GetFileName(source)} changed since it was staged";
+                return true;
             }
             return false;
         }
 
-        /// <summary>
-        /// Where the manifest's sheet settings file (or its sheet) is, as a full path: the manifest's own
-        /// <see cref="Manifest.sheet"/>, else the path its plan was staged with; a path that is not rooted
-        /// is the project folder's. Empty where neither says.
-        /// </summary>
-        /// <param name="manifest">The manifest.</param>
-        public static string SheetFile(Manifest manifest) => manifest == null ? "" : SheetFile(manifest, Plan(manifest, out _));
-
-        // The settings file a plan that does not load (a version this editor no longer reads) says it was read from: its
-        // source's settings, read leniently, so reading it again can mend it; empty where its text says none.
-        static string SourceOfUnread(Manifest manifest)
+        // Whether the manifest reads its sheet with other inputs than its plan was read with (its source's inputs, which a
+        // staging records): a template, an option or a delivery's file changed in Settings since. A plan that records none
+        // (read before inputs were recorded, or not staged) tells nothing.
+        static bool ReadOtherwise(Manifest manifest, SheetPlan.Shape.Payload plan, ref string why)
         {
-            if (manifest.plan == null) return "";
+            if (plan.source.inputs == null || plan.source.inputs.Count == 0) return false;
+            var read = ScriptableObject.CreateInstance<Manifest>();  // the plan's inputs in the manifest's own shape
+            read.hideFlags = HideFlags.HideAndDontSave;
             try
             {
-                return M3trik.Unitytk.Core.Json.Parse(manifest.plan.text ?? "", false) is IDictionary<string, object> tree
-                       && tree.TryGetValue("source", out object source) && source is IDictionary<string, object> from
-                       && from.TryGetValue("settings", out object settings) && settings is string file ? file : "";
+                ReadWith(read, plan.source.inputs);
+                Dictionary<string, string> now = Given(ReadArguments(manifest)), then = Given(ReadArguments(read));
+                foreach (var (name, field) in InputFields)
+                {
+                    now.TryGetValue(name, out string mine);
+                    then.TryGetValue(name, out string its);
+                    if (string.Equals(mine ?? "", its ?? "", Paths.Contains(name) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
+                    why = $"the manifest's {field} changed since its plan was read";
+                    return true;
+                }
+                return false;
             }
-            catch (FormatException)
+            finally
             {
-                return "";
+                UnityEngine.Object.DestroyImmediate(read);
             }
         }
 
-        // A sheet itself, not its settings file: a CSV (a settings file is JSON under any name).
-        static bool IsSheet(string file) => file.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
-
-        static string SheetFile(Manifest manifest, SheetPlan.Shape.Payload plan)
+        // The reader's arguments given as name=value, by name.
+        static Dictionary<string, string> Given(IEnumerable<string> arguments)
         {
-            if (manifest == null) return "";
-            string named = manifest.sheet;
-            if (string.IsNullOrEmpty(named)) named = plan == null || plan.source == null ? SourceOfUnread(manifest) : plan.source.settings;
-            if (string.IsNullOrEmpty(named)) return "";
-            return Path.GetFullPath(Path.IsPathRooted(named) ? named : Path.Combine(ProjectFolder, named));
+            var given = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string argument in arguments ?? Enumerable.Empty<string>())
+            {
+                int at = argument.IndexOf('=');
+                if (at > 0) given[argument.Substring(0, at)] = argument.Substring(at + 1);
+            }
+            return given;
         }
+
+        // The inputs a sheet is read with, by the reader's argument names, and the manifest's field each is kept in (as
+        // Settings labels it).
+        static readonly (string name, string field)[] InputFields =
+        {
+            ("sheet", "Sheet"), ("mapping", "Mapping"), ("options", "Options"), ("deliveries", "Sources"),
+            ("extras", "Extra Sources"), ("names", "Names"), ("aliases", "Renamed"), ("retired", "Retired"),
+            ("base", "Sheet Folder"),
+        };
+
+        // The inputs that hold paths, compared as Windows compares them (case aside).
+        static readonly HashSet<string> Paths = new HashSet<string> { "sheet", "deliveries", "extras", "base" };
+
+        /// <summary>
+        /// Where the manifest's sheet is (<see cref="Manifest.sheet"/>), as a full path: a path not full is the project
+        /// folder's. Empty where it names none, or names a URL.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        public static string SheetFile(Manifest manifest)
+        {
+            string sheet = Reach(manifest?.sheet);
+            return IsUrl(sheet) ? "" : sheet;
+        }
+
+        // The folder the files the manifest's sheet names are read from: its own (sheetFolder), else its sheet's, else
+        // (a URL's) the project's, as the reader takes them (run in the project's folder).
+        static string SheetFolder(Manifest manifest)
+        {
+            string own = Reach(manifest.sheetFolder);
+            if (own.Length > 0) return own;
+            string sheet = SheetFile(manifest);
+            return sheet.Length > 0 ? Path.GetDirectoryName(sheet).Replace('\\', '/') : ProjectFolder;
+        }
+
+        // The folder of a project's own clause templates, beside the sheet, as the reader names it.
+        const string ClausesFolder = "clauses";
+
+        // A path or URL a manifest names, as the reader is handed it: a URL as written, a path made full from the project's
+        // folder (with forward slashes); empty where it names none.
+        static string Reach(string named)
+        {
+            named = (named ?? "").Trim();
+            if (named.Length == 0 || IsUrl(named)) return named;
+            return Path.GetFullPath(Path.IsPathRooted(named) ? named : Path.Combine(ProjectFolder, named)).Replace('\\', '/');
+        }
+
+        static bool IsUrl(string named) => named.Contains("://");
 
         // This project's folder (the one holding Assets), with forward slashes.
         static string ProjectFolder => Path.GetDirectoryName(Path.GetFullPath(Application.dataPath)).Replace('\\', '/');
@@ -585,54 +670,137 @@ namespace M3trik.Unitytk.Manifests
         // The sheet reader's operation that stages a sheet into a project, and its arguments in order: as its catalog
         // (unitytk/operations.json) declares them, which test_sheet_sync.py holds these to.
         internal const string SyncOperation = "sheet.sync";
-        internal static readonly string[] SyncArguments = { "settings", "project", "folder" };
+        internal static readonly string[] SyncArguments =
+            { "sheet", "project", "folder", "name", "mapping", "options", "deliveries", "extras", "names", "aliases", "retired", "base" };
 
         /// <summary>
-        /// The command that reads the manifest's sheet again and stages it into this project, beside its
-        /// plan (the sheet's reader's <c>sheet.sync</c>, run in a terminal); empty where the manifest does
-        /// not say where its sheet's settings file is.
+        /// The command that reads the manifest's sheet again and stages it into this project (the sheet's reader's
+        /// <c>sheet.sync</c>, run in a terminal), with what the manifest keeps to read it with: beside its plan, or beside
+        /// the manifest where it has none yet. Those inputs go in one JSON file it writes in the project's <c>Temp</c> folder
+        /// (gone with the editor), handed over as <c>--args @file</c>, which every shell passes whole. The command Read
+        /// Again runs. Empty where the manifest names no sheet.
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         public static string SyncCommand(Manifest manifest)
-            => SyncOf(manifest, out string settings, out string folder) ? SyncCommand(settings, ProjectFolder, folder) : "";
-
-        // What the manifest's sheet is read again from and staged to: its settings file and its plan's folder; false where
-        // it does not say where its settings file is.
-        static bool SyncOf(Manifest manifest, out string settings, out string folder)
         {
-            settings = SheetFile(manifest).Replace('\\', '/');
-            folder = "";
-            if (settings.Length == 0 || IsSheet(settings)) return false;
-            string plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
-            folder = string.IsNullOrEmpty(plan) ? "" : Path.GetDirectoryName(plan).Replace('\\', '/');
-            return true;
+            List<string> arguments = ReadCommand(manifest);
+            return arguments == null ? "" : SyncProgram + " " + SheetReader.CommandLine(arguments);
+        }
+
+        /// <summary>Whether the manifest names its sheet (a path or a URL), so <see cref="ReadAgain"/> and its command can read it.</summary>
+        /// <param name="manifest">The manifest.</param>
+        public static bool Readable(Manifest manifest) => Reach(manifest?.sheet).Length > 0;
+
+        // The reader's arguments that read the manifest's sheet again: sheet.sync with its inputs (ReadValues) in one JSON file
+        // in the project's Temp folder, written here, one per manifest. JSON given as name=value lost its quotes to
+        // PowerShell 5.1, a Windows default; a file's path passes any shell whole. Null where it names no sheet.
+        static List<string> ReadCommand(Manifest manifest)
+        {
+            Dictionary<string, object> values = ReadValues(manifest);
+            if (values == null) return null;
+            string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(manifest));
+            string file = $"{ProjectFolder}/Temp/unitytk/read-{(string.IsNullOrEmpty(guid) ? "manifest" : guid)}.json";
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, Core.Json.Write(values));
+            return new List<string> { "-m", "pythontk", "ops", "apply", SyncOperation, "--args", "@" + file };
         }
 
         /// <summary>
         /// The command that reads a sheet and stages it into a project (the sheet's reader's <c>sheet.sync</c>, run in a
         /// terminal), each argument given where it is not empty.
         /// </summary>
-        /// <param name="settings">The sheet's settings file.</param>
+        /// <param name="sheet">The sheet: a CSV's path or its URL.</param>
         /// <param name="project">The project's folder.</param>
         /// <param name="folder">The asset folder to stage it to; empty: the reader's own.</param>
-        public static string SyncCommand(string settings, string project, string folder = "")
+        public static string SyncCommand(string sheet, string project, string folder = "")
+            => SyncProgram + " " + SheetReader.CommandLine(SyncArgs(new Dictionary<string, string>
+            {
+                ["sheet"] = sheet, ["project"] = project, ["folder"] = folder,
+            }));
+
+        // What the reader is handed to read the manifest's sheet again, by SyncArguments' names, each typed as it takes it (a
+        // path made full, a list or an object, a switch as JSON's): staged beside its plan under the plan's name, or beside the
+        // manifest under its own where it has no plan yet; an empty Mapping is the reader's default template (which the plan
+        // records), anything else empty is left out (the reader's default). Null where it names no sheet.
+        static Dictionary<string, object> ReadValues(Manifest manifest)
         {
-            var command = new System.Text.StringBuilder(SyncProgram);
-            foreach (string argument in SyncArgs(settings, project, folder))
-                command.Append(' ').Append(argument.Contains("=") ? $"\"{argument}\"" : argument);
-            return command.ToString();
+            string sheet = Reach(manifest?.sheet);
+            if (sheet.Length == 0) return null;
+            string plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
+            string own = AssetDatabase.GetAssetPath(manifest);
+            string at = plan.Length > 0 ? plan : own;
+            string mapping = (manifest.mapping ?? "").Trim();
+            var values = new Dictionary<string, object>
+            {
+                ["sheet"] = sheet,
+                ["project"] = ProjectFolder,
+                ["folder"] = at.Length == 0 ? "" : Path.GetDirectoryName(at).Replace('\\', '/'),
+                ["name"] = plan.Length > 0 ? Path.GetFileName(Stem(plan)) : own.Length > 0 ? OwnName(own) : "",
+                ["mapping"] = mapping.Length > 0 ? mapping : Manifest.DefaultMapping,
+                ["options"] = ObjectOf(manifest.options, value =>
+                    string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) ? true :
+                    string.Equals(value, "false", StringComparison.OrdinalIgnoreCase) ? false : (object)value),
+                ["deliveries"] = ListOf(manifest.sources.Select(Reach)),
+                ["extras"] = ListOf(manifest.extraSources.Select(Reach)),
+                ["names"] = ObjectOf(manifest.names, value => value),
+                ["aliases"] = ObjectOf(manifest.renamed, value => value),
+                ["retired"] = ListOf(manifest.retired),
+                ["base"] = Reach(manifest.sheetFolder),
+            };
+            foreach (string name in values.Keys.ToList())
+                if (values[name] == null || values[name] is string text && text.Length == 0) values.Remove(name);
+            return values;
+        }
+
+        // The reader's arguments (SyncArgs) that read the manifest's sheet again (ReadValues, a list or an object written as
+        // JSON): what Stale compares. Null where it names no sheet.
+        internal static List<string> ReadArguments(Manifest manifest)
+        {
+            Dictionary<string, object> values = ReadValues(manifest);
+            return values == null ? null : SyncArgs(values.ToDictionary(each => each.Key, each => each.Value as string ?? Core.Json.Write(each.Value)));
+        }
+
+        // The name a manifest with no plan yet stages its plan under: its asset's (course.manifest.asset, as Create names
+        // one: course), so two manifests of one sheet beside each other keep a plan each.
+        static string OwnName(string manifestPath)
+        {
+            string name = Path.GetFileNameWithoutExtension(manifestPath);
+            return name.EndsWith(".manifest", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - ".manifest".Length) : name;
+        }
+
+        // Texts as a list, each trimmed and the empty left out; null where none is left.
+        static List<string> ListOf(IEnumerable<string> texts)
+        {
+            var list = texts.Select(text => (text ?? "").Trim()).Where(text => text.Length > 0).ToList();
+            return list.Count == 0 ? null : list;
+        }
+
+        // Named values as an object in name order, each value made by make (suffixes, apart by commas, a list of them); null
+        // where none is named.
+        static SortedDictionary<string, object> ObjectOf(List<Manifest.Value> values, Func<string, object> make)
+        {
+            var named = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (Manifest.Value each in values)
+            {
+                string name = (each?.name ?? "").Trim();
+                if (name.Length == 0) continue;
+                string value = (each.value ?? "").Trim();
+                named[name] = name == "suffixes"
+                    ? value.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList<object>()
+                    : make(value);
+            }
+            return named.Count == 0 ? null : named;
         }
 
         // The program the reader runs in, and its arguments for sheet.sync after it: each of SyncArguments given as
         // name=value where its value is not empty. What the window runs and what it shows to copy are the same.
         const string SyncProgram = "python";
 
-        static List<string> SyncArgs(string settings, string project, string folder)
+        static List<string> SyncArgs(IReadOnlyDictionary<string, string> values)
         {
             var arguments = new List<string> { "-m", "pythontk", "ops", "apply", SyncOperation };
-            string[] values = { settings, project, folder };
-            for (int i = 0; i < SyncArguments.Length; i++)
-                if (!string.IsNullOrEmpty(values[i])) arguments.Add(SyncArguments[i] + "=" + values[i]);
+            foreach (string name in SyncArguments)
+                if (values.TryGetValue(name, out string value) && !string.IsNullOrEmpty(value)) arguments.Add(name + "=" + value);
             return arguments;
         }
 
@@ -643,11 +811,13 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>
         /// Read the manifest's sheet again and stage it into this project, beside its plan: runs the sheet reader's
-        /// <c>sheet.sync</c> (<see cref="SyncCommand(Manifest)"/>) as a person would in a terminal, then imports what it
-        /// staged (the plan, the delivery, the steps' files), so a build builds the sheet as it now reads. The scene
-        /// is not touched: <see cref="Build(Manifest, OpContext, IEnumerable{string})"/> does that. Where the reader
-        /// cannot be run (no Python on the path, the automation not installed), or it refuses the sheet, that is
-        /// raised (<see cref="ReadCode"/>) with what it printed, and nothing is imported.
+        /// <c>sheet.sync</c> (<see cref="SyncCommand(Manifest)"/>) as a person would in a terminal, with what the manifest
+        /// keeps to read it with, then imports what it staged (the plan, the delivery, the steps' files), so a build
+        /// builds the sheet as it now reads. A manifest with no plan yet has it staged beside it, under its own name, and takes it (its
+        /// delivery and scene too, where it names none). The scene is not touched:
+        /// <see cref="Build(Manifest, OpContext, IEnumerable{string})"/> does that. Where the reader cannot be run (no
+        /// Python on the path, the automation not installed), or it refuses the sheet, that is raised
+        /// (<see cref="ReadCode"/>) with what it printed, and nothing is imported.
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="ctx">The run's context: asked before the plan is written (a dry run plans it); what the reader said of the sheet is raised through it.</param>
@@ -656,15 +826,38 @@ namespace M3trik.Unitytk.Manifests
         public static bool ReadAgain(Manifest manifest, OpContext ctx = null)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest), "name the manifest");
-            if (!SyncOf(manifest, out string settings, out string folder))
+            if (!Readable(manifest))
             {
-                ctx.Raise(ReadCode, "the manifest does not say where its sheet's settings file is: set its Sheet (the Manifest window's Settings), then read it again");
+                ctx.Raise(ReadCode, "the manifest names no sheet: set its Sheet (the Manifest window's Settings), then read it again");
                 return false;
             }
             string plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
             if (ctx != null && !ctx.ShouldWrite(plan.Length > 0 ? plan : ProjectFolder, ReadAction)) return false;
-            var arguments = SyncArgs(settings, ProjectFolder, folder);
-            return Read(SheetReader.Run(SyncProgram, arguments, ProjectFolder, ctx), SyncCommand(settings, ProjectFolder, folder), ctx);
+            List<string> arguments = ReadCommand(manifest);
+            SheetReader.Result result = SheetReader.Run(SyncProgram, arguments, ProjectFolder, ctx);
+            if (!Read(result, SyncProgram + " " + SheetReader.CommandLine(arguments), ctx)) return false;
+            if (manifest.plan == null) TakeStaged(manifest, result, ctx);
+            return true;
+        }
+
+        // Give a manifest with no plan the one its reader just staged (the outcome's plan file), as Create gives one.
+        internal static void TakeStaged(Manifest manifest, SheetReader.Result result, OpContext ctx)
+        {
+            string written = SheetReader.Outcome(result.printed)?.result is IDictionary<string, object> made
+                             && made.TryGetValue("plan", out object file) && file is string path ? path : "";
+            string full = written.Length == 0 ? "" : Path.GetFullPath(written).Replace('\\', '/');
+            string asset = full.StartsWith(ProjectFolder + "/", StringComparison.OrdinalIgnoreCase) ? full.Substring(ProjectFolder.Length + 1) : "";
+            var plan = asset.Length == 0 ? null : AssetDatabase.LoadAssetAtPath<TextAsset>(asset);
+            SheetPlan.Shape.Payload read = plan == null ? null : Read(plan, asset, out _);
+            if (read == null)
+            {
+                ctx.Raise(ReadCode, $"the reader staged no plan this editor reads ({(written.Length > 0 ? written : "it named none")}): " +
+                                    "set the manifest's Plan to the plan it wrote");
+                return;
+            }
+            if (ctx != null && !ctx.ShouldChange(manifest, "take the plan its sheet was staged into")) return;
+            Take(manifest, plan, asset, read, ctx);
+            ctx.Edited(manifest);
         }
 
         // What a reader's run came to, said: its issues raised as the reader rated them, the staged files imported where it
@@ -782,27 +975,6 @@ namespace M3trik.Unitytk.Manifests
                 stream.CopyTo(bytes);
                 return bytes.ToArray();
             }
-        }
-
-        // A settings file as its declaration reads it (SheetSettings); null where it is not one this editor reads, unread
-        // saying why (not JSON, not its shape, another version).
-        static SheetSettings.Shape.Payload SettingsOf(string file, out string unread)
-        {
-            unread = null;
-            SheetSettings.Shape.Payload read;
-            try
-            {
-                read = SheetSettings.Shape.Payload.Read(
-                    Core.Json.Parse(new System.Text.UTF8Encoding(false).GetString(Bytes(file)).TrimStart('\uFEFF'), false));
-            }
-            catch (FormatException e)
-            {
-                unread = e.Message;
-                return null;
-            }
-            if (read == null) unread = "no JSON object";
-            else if (read.version != SheetSettings.CurrentVersion) unread = $"version {read.version}; this editor reads {SheetSettings.CurrentVersion}";
-            return unread == null ? read : null;
         }
 
         /// <summary>

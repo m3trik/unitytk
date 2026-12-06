@@ -39,7 +39,7 @@ class _ReadingPass:
         template: The sheet's mapping template (the headers its issues name).
         aliases: ``{phrase: node}`` where words name a node no rule finds.
         step_ids: Every step's ID in sheet order, for the jumps.
-        base: The settings folder each step's sound is relative to.
+        base: The folder each step's sound is relative to (the inputs' base, else the sheet's).
         retired: The step IDs the project retired (legal-named), which a jump never goes to.
     """
 

@@ -1,8 +1,9 @@
 # !/usr/bin/python
 # coding=utf-8
-"""Tests for ``unitytk.sheets.SheetSync``: a sheet's settings file staged into a Unity project (its
-plan, its delivery's files and its sounds), only what differs written, and the plan stamped with
-what it was read from."""
+"""Tests for ``unitytk.sheets.SheetSync``: a sheet staged into a Unity project with what it is read with
+(its template, its options, its delivery: the arguments a manifest hands over, no settings file), its plan,
+its delivery's files and its sounds, only what differs written, and the plan stamped with what it was read
+from."""
 
 import hashlib
 import json
@@ -41,24 +42,22 @@ class SheetSyncTestCase(UnityTkTestCase):
             nodes=[("CABINET", "Null"), ("CABINET|DOOR_GRP", "Null")],
             takes=["A01"],
         )
-        self.settings = self.source / "door.json"
-        self.settings.write_text(
-            json.dumps(
-                {
-                    "version": 1,
-                    "sheet": "door.csv",
-                    "mapping": "interactive",
-                    "deliveries": ["cabinet.fbx"],
-                }
-            ),
-            encoding="utf-8",
-        )
+        # What a manifest hands the staging: the sheet, its template and its delivery, as full paths.
+        self.inputs = {
+            "sheet": str(self.source / "door.csv"),
+            "mapping": "interactive",
+            "deliveries": [str(self.source / "cabinet.fbx")],
+        }
         self.project = work / "Project"
         (self.project / "Assets").mkdir(parents=True)
         (self.project / "ProjectSettings").mkdir()
 
+    def sync(self, **kwargs):
+        """Stage the sheet with :attr:`inputs` into the project, as a manifest's Read Again does."""
+        return SheetSync.sync(project=str(self.project), **dict(self.inputs, **kwargs))
+
     def test_a_sync_stages_the_plan_and_the_delivery_and_a_second_writes_nothing(self):
-        result = SheetSync.sync(str(self.settings), str(self.project))
+        result = self.sync()
         folder = self.project / "Assets" / "door"
         self.assertEqual(Path(result["folder"]), folder)
         self.assertEqual(
@@ -83,10 +82,6 @@ class SheetSyncTestCase(UnityTkTestCase):
         self.assertEqual(
             plan.source.sheet_digest, hashlib.sha256(SHEET.encode("utf-8")).hexdigest()
         )
-        self.assertEqual(
-            plan.source.settings_digest,
-            hashlib.sha256(self.settings.read_bytes()).hexdigest(),
-        )
         (self.source / "door.csv").write_bytes(
             SHEET.replace("\n", "\r\n").encode("utf-8")
         )
@@ -97,20 +92,37 @@ class SheetSyncTestCase(UnityTkTestCase):
         )
         (self.source / "door.csv").write_text(SHEET, encoding="utf-8", newline="")
         self.assertEqual(
-            plan.source.settings,
-            "../sheets/door.json",
-            "how the project reaches the settings file",
+            plan.source.inputs,
+            {
+                "sheet": "../sheets/door.csv",
+                "mapping": "interactive",
+                "deliveries": ["../sheets/cabinet.fbx"],
+            },
+            "what it was read with, each path as the project reaches it, a value left at its default left out",
         )
-
-        again = SheetSync.sync(str(self.settings), str(self.project))
+        self.assertNotIn("settings", plan.source.to_dict(), "no settings file is named")
+        self.assertEqual(
+            plan.source.name,
+            "door",
+            "the name it was staged under: what a kit names its objects by, kept when the sheet is renamed",
+        )
+        again = self.sync()
         self.assertEqual(
             (again["written"], again["unchanged"]),
             ([], 2),
             "what is there already is left alone",
         )
+        renamed = self.source / "door - PM v2.csv"
+        renamed.write_text(SHEET, encoding="utf-8", newline="")
+        kept = SheetPlan.load(self.sync(sheet=str(renamed), name="door")["plan"])
+        self.assertEqual(
+            (kept.source.name, kept.source.sheet),
+            ("door", "door - PM v2.csv"),
+            "a renamed sheet staged under its plan's name (as its manifest reads it again) keeps the name",
+        )
 
     def test_a_changed_sheet_rewrites_the_plan_alone_and_a_dry_run_only_plans_it(self):
-        SheetSync.sync(str(self.settings), str(self.project))
+        self.sync()
         plan_file = self.project / "Assets" / "door" / "door.plan.json"
         before = plan_file.read_bytes()
         (self.source / "door.csv").write_text(
@@ -118,37 +130,70 @@ class SheetSyncTestCase(UnityTkTestCase):
         )
 
         dry = ptk.OpContext(dry_run=True)
-        planned = SheetSync.sync(str(self.settings), str(self.project), ctx=dry)
+        planned = self.sync(ctx=dry)
         self.assertEqual(
             planned["written"], [str(plan_file)], "the delivery did not change"
         )
         self.assertEqual(plan_file.read_bytes(), before, "a dry run writes nothing")
         self.assertEqual([c.kind for c in dry.changes], ["write"])
 
-        SheetSync.sync(str(self.settings), str(self.project))
+        self.sync()
         self.assertIn("Door close", plan_file.read_text(encoding="utf-8"))
 
     def test_a_folder_is_named_under_assets_and_a_folder_that_is_no_project_is_refused(
         self,
     ):
-        result = SheetSync.sync(
-            str(self.settings), str(self.project), folder="Assets/Tasks/Door"
-        )
+        result = self.sync(folder="Assets/Tasks/Door")
         self.assertTrue(
             (self.project / "Assets" / "Tasks" / "Door" / "door.plan.json").is_file()
         )
         self.assertEqual(Path(result["plan"]).name, "door.plan.json")
         with self.assertRaisesRegex(ValueError, "not under the project's Assets"):
-            SheetSync.sync(str(self.settings), str(self.project), folder="Library/Door")
+            self.sync(folder="Library/Door")
         with self.assertRaisesRegex(ValueError, "is no Unity project"):
-            SheetSync.sync(str(self.settings), str(self.source))
+            SheetSync.sync(project=str(self.source), **self.inputs)
+
+    def test_a_sheet_read_from_a_url_is_staged_under_the_name_given(self):
+        """A URL's last part is no file's name (``export?format=csv``), and its plan was staged under it. Added:
+        2026-12-06"""
+        with self.assertRaisesRegex(ValueError, "name="):
+            self.sync(sheet="https://example.com/export?format=csv")
+
+    def test_the_manifests_command_hands_its_inputs_over_in_one_file(self):
+        """The Manifest window's command (ManifestsActions.SyncCommand) gives the reader its inputs in one JSON
+        file (``--args @file``), typed as the manifest writes them: a JSON value in a ``name=value`` pair was
+        mangled by PowerShell 5.1, which drops the quotes inside an argument. Added: 2026-12-06"""
+        import contextlib
+        import io
+
+        values = dict(
+            self.inputs,
+            project=str(self.project),
+            folder="Assets/Course",
+            name="course",
+            options={"audio": "narrate"},
+            names={"suffixes": ["GRP", "GEO"]},
+        )
+        file = Path(self.create_temp_dir()) / "read.json"
+        file.write_text(json.dumps(values), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ptk.OperationCatalog.cli(
+                ["apply", "sheet.sync", "--args", f"@{file}", "--provider", "unitytk.operations"]
+            )
+        self.assertEqual(code, 0, out.getvalue())
+        plan = json.loads(
+            (self.project / "Assets/Course/course.plan.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            (plan["source"]["name"], plan["source"]["inputs"]["options"]),
+            ("course", {"audio": "narrate"}),
+        )
 
     def test_a_steps_sound_is_staged_at_its_path_and_one_outside_the_folder_is_refused(
         self,
     ):
-        settings = json.loads(self.settings.read_text(encoding="utf-8"))
-        settings["options"] = {"audio": "narrate"}
-        self.settings.write_text(json.dumps(settings), encoding="utf-8")
+        self.inputs["options"] = {"audio": "narrate"}
         (self.source / "door.csv").write_text(
             "Step,Step Contents,Asset Names,Animation Clip Names,Voice Support,Audio Files\n"
             "A01,Selecting the door triggers Door open Animation,DOOR_GRP,A01,Open the door.,a01_take.wav\n"
@@ -159,7 +204,7 @@ class SheetSyncTestCase(UnityTkTestCase):
         (self.source / "recordings").mkdir()
         (self.source / "recordings" / "a01_take.wav").write_bytes(b"RIFF")
 
-        result = SheetSync.sync(str(self.settings), str(self.project))
+        result = self.sync()
         staged = self.project / "Assets" / "door" / "recordings" / "a01_take.wav"
         self.assertEqual(
             staged.read_bytes(),
@@ -190,9 +235,9 @@ class SheetSyncTestCase(UnityTkTestCase):
         }
         with mock.patch.object(SheetPlan, "from_sheet", outside):
             with self.assertRaisesRegex(
-                ValueError, "lies outside the settings file's folder"
+                ValueError, "lies outside the sheet's folder"
             ):
-                SheetSync.sync(str(self.settings), str(self.project))
+                self.sync()
         self.assertEqual(
             {
                 p: p.read_bytes()
@@ -206,9 +251,7 @@ class SheetSyncTestCase(UnityTkTestCase):
     def test_a_voiced_step_with_no_sound_yet_is_said_with_the_render_that_makes_it(self):
         # Measured 2026-11-25 on a private task: every narration file was keyed by an engine pin since bumped, so
         # every voice line read as not narrated, and staging made a silent task without a word.
-        settings = json.loads(self.settings.read_text(encoding="utf-8"))
-        settings["options"] = {"audio": "narrate"}
-        self.settings.write_text(json.dumps(settings), encoding="utf-8")
+        self.inputs["options"] = {"audio": "narrate"}
         (self.source / "door.csv").write_text(
             "Step,Step Contents,Asset Names,Animation Clip Names,Voice Support\n"
             "A01,Selecting the door triggers Door open Animation,DOOR_GRP,A01,Open the door.\n"
@@ -217,7 +260,7 @@ class SheetSyncTestCase(UnityTkTestCase):
             newline="",
         )
         ctx = ptk.OpContext()
-        result = SheetSync.sync(str(self.settings), str(self.project), ctx=ctx)
+        result = self.sync(ctx=ctx)
         self.assertEqual(result["silent"], ["A01"], "the voiced step alone")
         said = [i for i in ctx.issues if i.code == SheetSync.SILENT_CODE]
         self.assertEqual(len(said), 1, "said once, however many steps")
@@ -225,10 +268,9 @@ class SheetSyncTestCase(UnityTkTestCase):
         self.assertIn("A01", said[0].message)
         self.assertEqual(said[0].fix.op, "narration.render", "its fix is the render that makes the line")
 
-        settings["options"] = {}
-        self.settings.write_text(json.dumps(settings), encoding="utf-8")
+        self.inputs["options"] = {}
         quiet = ptk.OpContext()
-        self.assertEqual(SheetSync.sync(str(self.settings), str(self.project), ctx=quiet)["silent"], [])
+        self.assertEqual(self.sync(ctx=quiet)["silent"], [])
         self.assertEqual([i for i in quiet.issues if i.code == SheetSync.SILENT_CODE], [], "a sheet that does not narrate expects no sound")
 
     def test_two_delivery_files_of_one_name_are_refused_before_anything_is_written(
@@ -240,13 +282,11 @@ class SheetSyncTestCase(UnityTkTestCase):
             nodes=[("ARROWS", "Null")],
             takes=[],
         )
-        settings = json.loads(self.settings.read_text(encoding="utf-8"))
-        settings["extras"] = ["older/cabinet.fbx"]
-        self.settings.write_text(json.dumps(settings), encoding="utf-8")
+        self.inputs["extras"] = [str(self.source / "older" / "cabinet.fbx")]
         with self.assertRaisesRegex(
             ValueError, "two of the delivery's files are named cabinet.fbx"
         ):
-            SheetSync.sync(str(self.settings), str(self.project))
+            self.sync()
         self.assertEqual(
             list((self.project / "Assets").iterdir()), [], "nothing staged"
         )
@@ -270,7 +310,7 @@ class SheetSyncTestCase(UnityTkTestCase):
         ).read_text(encoding="utf-8")
         operation = re.search(r'SyncOperation = "([^"]+)"', source).group(1)
         arguments = re.findall(
-            r'"(\w+)"', re.search(r"SyncArguments = \{([^}]*)\}", source).group(1)
+            r'"(\w+)"', re.search(r"SyncArguments\s*=\s*\{([^}]*)\}", source).group(1)
         )
         catalog = json.loads(
             (Path(__file__).resolve().parents[1] / "unitytk/operations.json").read_text(
@@ -280,3 +320,19 @@ class SheetSyncTestCase(UnityTkTestCase):
         declared = next(o for o in catalog["operations"] if o["id"] == operation)
         self.assertEqual(operation, "sheet.sync")
         self.assertEqual(arguments, list(declared["args"]["properties"]))
+
+    def test_the_unity_manifests_default_template_is_the_readers(self):
+        """A manifest whose Mapping is empty hands the reader its default template (Manifest.DefaultMapping): the
+        reader's own, so the template its plan records is the one it names, and the plan is not stale forever.
+        Added: 2026-12-06"""
+        import re
+
+        from unitytk.sheets import SheetInputs
+
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "com.m3trik.unitytk/Features/Manifests/Editor/Manifest.cs"
+        ).read_text(encoding="utf-8")
+        found = re.search(r'DefaultMapping = "([^"]+)"', source)
+        self.assertIsNotNone(found, "Manifest.DefaultMapping is declared")
+        self.assertEqual(found.group(1), SheetInputs.read({"sheet": "x.csv"}).mapping)

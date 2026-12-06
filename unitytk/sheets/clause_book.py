@@ -5,7 +5,7 @@
 See :mod:`unitytk.sheets.clause_spec` for a template's shape. The book tries its templates in
 ``order`` (then name) and the first whose regex matches the whole row reads it; a row none
 matches is one the plan reports as ``unread``. The templates are the built-in ones and a project's
-own (a folder beside its settings file), never a per-user folder, so a sheet reads the same on every
+own (a `clauses` folder beside its sheet), never a per-user folder, so a sheet reads the same on every
 machine; :meth:`ClauseBook.digest` says which of a project's own a plan was read with.
 """
 
@@ -139,7 +139,7 @@ class ClauseBook(_ClauseBookInternal):
         reads the same on every machine, and nothing is written.
 
         Parameters:
-            folder: A project's own templates (its settings file's :attr:`SheetSettings.clauses`); None or a folder
+            folder: A project's own templates (`clauses` beside its sheet: :meth:`SheetInputs.clauses_path`); None or a folder
                 that does not exist: none.
 
         Raises:

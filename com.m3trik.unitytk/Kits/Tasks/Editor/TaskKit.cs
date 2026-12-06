@@ -44,9 +44,6 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>A step nothing moves on: its <c>advance</c> row is off and no row of it offers a choice.</summary>
         public const string WayOnCode = "unity.task.way_on";
 
-        /// <summary>The plan's extension for the kit (<see cref="Extension"/>) holds data the kit does not read.</summary>
-        public const string ExtensionCode = "unity.task.extension";
-
         /// <summary>The issue a spot the kit places raises where none does its job (no spot on the floor sees what a teleport faces).</summary>
         public const string SpotCode = "unity.task.spot";
 
@@ -64,26 +61,6 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>The value the plan gives a question's right answer (an <c>option</c> row's <c>value</c>).</summary>
         public const string Correct = "correct";
-
-        /// <summary>
-        /// The kit's name in a plan's extensions (<see cref="SheetPlan.Extension"/>): what a sheet's settings file would give
-        /// the kit (its <c>extensions.task</c>). The kit reads nothing there, and says what it finds
-        /// (<see cref="ExtensionCode"/>): a behavior builds the ideal setup, and what a person adjusts from it (a tool's tip
-        /// offset, its travel time, a spot) is adjusted in the scene, on the part, and kept by the manifest.
-        /// </summary>
-        public const string Extension = "task";
-
-        // Say what the plan's extension for the kit holds, which the kit does not read: once a run, as it begins.
-        internal static void SayUnread(SheetPlan.Shape.Payload plan, OpContext ctx)
-        {
-            IDictionary<string, object> data = plan.Extension(Extension);
-            if (data == null) return;
-            foreach (string key in data.Keys)
-                ctx.Raise(ExtensionCode, key == "tools"
-                    ? "the settings file's task tools are not read: a tool rigged off its work is adjusted on the tool after a build " +
-                      "(its Holdable's Tip Position and Tip Rotation), which the manifest keeps; take them out of the settings file"
-                    : $"the settings file's task extension holds '{key}', which the kit does not read: take it out");
-        }
 
         // How the kit wires a step's rows, by number: raised when it comes to wire the same rows another way (2: a cue
         // at what the user acts on is switched by a TargetCue, where the step switched it itself; 4: a highlight at a group
@@ -143,7 +120,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>
         /// The name of the sequence <paramref name="plan"/>'s steps run in, in the scene's top level:
-        /// <c>Task (&lt;task&gt;)</c>, or <c>Task</c> for a plan that names no task (its settings file, else its sheet)
+        /// <c>Task (&lt;task&gt;)</c>, or <c>Task</c> for a plan that names no task (its name, else its sheet)
         /// (<see cref="TaskNames.sequence"/>).
         /// </summary>
         /// <param name="plan">The plan.</param>
@@ -157,7 +134,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>
         /// The name of <paramref name="plan"/>'s placard, in the scene's top level: <c>Placard (&lt;task&gt;)</c>,
-        /// or <c>Placard</c> for a plan that names no task (its settings file, else its sheet) (<see cref="TaskNames.placard"/>).
+        /// or <c>Placard</c> for a plan that names no task (its name, else its sheet) (<see cref="TaskNames.placard"/>).
         /// </summary>
         /// <param name="plan">The plan.</param>
         /// <param name="settings">The task's settings (null: the defaults).</param>
@@ -170,7 +147,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>
         /// The name of <paramref name="plan"/>'s picture-in-picture, in the scene's top level: <c>PiP (&lt;task&gt;)</c>,
-        /// or <c>PiP</c> for a plan that names no task (its settings file, else its sheet) (<see cref="TaskNames.pip"/>).
+        /// or <c>PiP</c> for a plan that names no task (its name, else its sheet) (<see cref="TaskNames.pip"/>).
         /// </summary>
         /// <param name="plan">The plan.</param>
         /// <param name="settings">The task's settings (null: the defaults).</param>
@@ -183,7 +160,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>
         /// The name of the top-level object holding <paramref name="plan"/>'s step sounds: <c>Voice (&lt;task&gt;)</c>,
-        /// or <c>Voice</c> for a plan that names no task (its settings file, else its sheet) (<see cref="TaskNames.voice"/>).
+        /// or <c>Voice</c> for a plan that names no task (its name, else its sheet) (<see cref="TaskNames.voice"/>).
         /// </summary>
         /// <param name="plan">The plan.</param>
         /// <param name="settings">The task's settings (null: the defaults).</param>
@@ -197,7 +174,7 @@ namespace M3trik.Unitytk.Kits.Tasks
         /// <summary>
         /// The name of the scene's top-level object holding the viewpoints the kit places (a row that
         /// <see cref="TaskBehaviorAttribute.Teleports"/> and says only what the user faces):
-        /// <c>Viewpoints (&lt;task&gt;)</c>, or <c>Viewpoints</c> for a plan that names no task (its settings file, else its sheet)
+        /// <c>Viewpoints (&lt;task&gt;)</c>, or <c>Viewpoints</c> for a plan that names no task (its name, else its sheet)
         /// (<see cref="TaskNames.viewpoints"/>).
         /// </summary>
         /// <param name="plan">The plan.</param>
@@ -247,7 +224,7 @@ namespace M3trik.Unitytk.Kits.Tasks
 
         /// <summary>
         /// The name of the debug panel <see cref="AddDebugTools(SheetPlan.Shape.Payload, TaskSettings, OpContext)"/> makes,
-        /// in the scene's top level: <c>Debug (&lt;task&gt;)</c>, or <c>Debug</c> for a plan that names no task (its settings file, else its sheet)
+        /// in the scene's top level: <c>Debug (&lt;task&gt;)</c>, or <c>Debug</c> for a plan that names no task (its name, else its sheet)
         /// (<see cref="TaskNames.debug"/>).
         /// </summary>
         /// <param name="plan">The plan.</param>
@@ -285,14 +262,14 @@ namespace M3trik.Unitytk.Kits.Tasks
             return string.IsNullOrEmpty(own) ? name(new TaskNames()) : own;
         }
 
-        // The name of a top-level object the task makes: <what> (<task>), the task named by its settings file (what
-        // its manifest and plan are named by too), else by its sheet; <what> for a plan that names neither. Never by the sheet
-        // where a settings file is: a sheet renamed or replaced is the same task, and a build finds what it made by name.
+        // The name of a top-level object the task makes: <what> (<task>), the task named by its plan's name (what its
+        // manifest is named by too), else by its sheet; <what> for a plan that names neither. Never by the sheet where the
+        // plan has a name: a sheet renamed or replaced is the same task, and a build finds what it made by name.
         static string Owned(SheetPlan.Shape.Payload plan, string what)
         {
             string task = plan == null || plan.source == null ? null
-                : !string.IsNullOrEmpty(plan.source.settings) ? plan.source.settings : plan.source.sheet;
-            return string.IsNullOrEmpty(task) ? what : $"{what} ({System.IO.Path.GetFileNameWithoutExtension(task)})";
+                : !string.IsNullOrEmpty(plan.source.name) ? plan.source.name : System.IO.Path.GetFileNameWithoutExtension(plan.source.sheet ?? "");
+            return string.IsNullOrEmpty(task) ? what : $"{what} ({task})";
         }
 
         static SheetPlan.Shape.Payload PlanOf(ManifestScene scene)

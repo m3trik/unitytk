@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         [Test]
         public void A_placard_row_with_no_text_still_makes_the_tasks_placard()
         {
-            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Look around.\"}, \"actions\": [" +
+            var plan = SheetPlan.Read("{\"version\": 6, \"steps\": [{\"id\": \"A01\", \"fields\": {\"voice\": \"Look around.\"}, \"actions\": [" +
                                       "{\"behavior\": \"placard\", \"chip\": \"Placard\", \"text\": \"The placard shows the step's page\"}]}]}", "task", out string refusal);
             Assert.That(refusal, Is.Null);
             var root = new GameObject("delivery");
@@ -60,7 +60,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
         static SheetPlan.Shape.Payload Plan(string steps)
         {
-            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [" + steps + "]}", "test plan", out string refusal);
+            var plan = SheetPlan.Read("{\"version\": 6, \"steps\": [" + steps + "]}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
             return plan;
         }

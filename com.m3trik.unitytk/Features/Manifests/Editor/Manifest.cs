@@ -5,9 +5,12 @@ using UnityEngine.Serialization;
 namespace M3trik.Unitytk.Manifests
 {
     /// <summary>
-    /// What a sheet builds in this project, as one asset: its plan (the sheet as read), the
-    /// delivery the plan is built into (the model and any extra files beside it), the scene that
-    /// holds the result, the steps a person locked, and each kit's own settings. The Manifest
+    /// What a sheet builds in this project, as one asset: what the sheet is read with (the sheet, its
+    /// template's choice, the delivery's files and its own names: kept here, as a scene keeps its own,
+    /// never in a file beside the sheet), its plan (the sheet as read), the delivery the plan is built
+    /// into (the model and any extra files beside it), the scene that holds the result, the steps a
+    /// person locked, and each kit's own settings. The built scene is made from it (and made anew on a
+    /// reset), so what a person sets is kept here, not in that scene. The Manifest
     /// window (Tools > unitytk > Manifest) opens on one; Create > unitytk > Manifest makes one, as
     /// <see cref="ManifestsActions.Create"/> does from a plan.
     /// </summary>
@@ -30,8 +33,41 @@ namespace M3trik.Unitytk.Manifests
         [FormerlySerializedAs("soundFolder")]
         public string assetFolder = "";
 
-        [Tooltip("The sheet's settings file (or the sheet), as a path: what the plan is read from again when the sheet changes. Empty: not known here.")]
+        [Tooltip("The sheet: a CSV's path (from the project's folder, or a full one) or its URL. What the plan is read from again when " +
+                 "the sheet changes (Read Again). Empty: not known here.")]
         public string sheet = "";
+
+        [Tooltip("Where the files the sheet names are read from (its recordings, its narration, the project's own clause templates in " +
+                 "clauses/), a folder's path from the project's folder or a full one. Empty: the sheet's folder (a URL's: the project's).")]
+        public string sheetFolder = "";
+
+        /// <summary>The template a sheet is read with where <see cref="mapping"/> names none: the reader's own default.</summary>
+        public const string DefaultMapping = "interactive";
+
+        [Tooltip("The sheet's mapping template, by name: a built-in one (interactive, linear, default) or one of your own mapping " +
+                 "presets. Empty: interactive.")]
+        public string mapping = DefaultMapping;
+
+        [Tooltip("The template's option values, by name (audio: narrate).")]
+        public List<Value> options = new List<Value>();
+
+        [Tooltip("The delivery's files the sheet is read against (FBX or GLB), in order, where they are written (a path from the " +
+                 "project's folder, or a full one): what reading the sheet again stages into the project beside the plan.")]
+        public List<string> sources = new List<string>();
+
+        [Tooltip("Files whose nodes join the delivery but whose takes no step plays (an older delivery's arrows, its viewpoints), " +
+                 "where they are written: staged beside the delivery's.")]
+        public List<string> extraSources = new List<string>();
+
+        [Tooltip("The delivery's own name rules over the template's reading's: inline, viewpoint and arrow (regular expressions), " +
+                 "and suffixes (the node-name endings its builds use, apart by commas).")]
+        public List<Value> names = new List<Value>();
+
+        [Tooltip("Nodes renamed since the sheet was written: the old name, then the new one. A row naming the old reads the new.")]
+        public List<Value> renamed = new List<Value>();
+
+        [Tooltip("Step IDs retired, as the sheet writes them: no step carries one again, no jump goes to one.")]
+        public List<string> retired = new List<string>();
 
         [Tooltip("The steps a build leaves as they are, by ID (locked in the Manifest window).")]
         public List<string> locked = new List<string>();
@@ -200,7 +236,7 @@ namespace M3trik.Unitytk.Manifests
             [Tooltip("Its name.")]
             public string name = "";
 
-            [Tooltip("Its value, as text (a number in invariant form, a colour as its four numbers r,g,b,a, or #RRGGBBAA; a choice by its name).")]
+            [Tooltip("Its value, as text (a number in invariant form, a color as its four numbers r,g,b,a, or #RRGGBBAA; a choice by its name).")]
             public string value = "";
 
             // The value named name in list; null where it has none.

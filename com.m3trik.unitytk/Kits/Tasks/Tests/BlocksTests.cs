@@ -23,7 +23,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         // A plan of steps, each its ID and its rows.
         static SheetPlan.Shape.Payload Plan(params (string id, string[] rows)[] steps)
         {
-            string json = "{\"version\": 5, \"steps\": [" +
+            string json = "{\"version\": 6, \"steps\": [" +
                           string.Join(", ", steps.Select(s => $"{{\"id\": \"{s.id}\", \"actions\": [{string.Join(", ", s.rows)}]}}")) + "]}";
             SheetPlan.Shape.Payload plan = SheetPlan.Read(json, "blocks", out string refusal);
             Assert.That(refusal, Is.Null, json);

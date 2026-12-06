@@ -132,24 +132,26 @@ class SheetConverterTestCase(UnityTkTestCase):
         self.assertIn(("B03", 2), left, "no phrase reads the jig")
         self.assertEqual(self.result["file"], self.out)
 
-    def test_a_sheet_settings_file_names_the_sheet_and_its_delivery(self):
-        import json
+    def test_the_sheets_inputs_read_it_as_its_scene_keeps_them(self):
+        """What a sheet is read with arrives as arguments (no settings file): a node the sheet still calls by its
+        old name is read through its alias. Revised 2026-12-06, when the settings file left the project (its
+        alias then named a node no row wrote, so it proved nothing)."""
+        renamed = os.path.join(self.dir, "renamed.csv")
+        with open(renamed, "w", encoding="utf-8", newline="") as fh:
+            fh.write(SHEET.replace("the door", "the hatch"))
+        out = os.path.join(self.dir, "by_inputs.csv")
 
-        task = os.path.join(self.dir, "task.json")
-        with open(task, "w", encoding="utf-8") as fh:
-            json.dump(
-                {
-                    "version": 1,
-                    "sheet": "task.csv",
-                    "mapping": "default",
-                    "deliveries": ["cabinet.fbx"],
-                },
-                fh,
-            )
-        out = os.path.join(self.dir, "by_task.csv")
-        _sentences(out=out, settings=task)
-        with open(out, encoding="utf-8", newline="") as fh:
-            self.assertEqual(list(csv.reader(fh)), self.rows)
+        def a02():
+            with open(out, encoding="utf-8", newline="") as fh:
+                rows = list(csv.reader(fh))
+            return [r[rows[0].index("Asset Names")] for r in rows if "hatch" in ",".join(r)]
+
+        unread = _sentences(renamed, self.fbx, out)
+        self.assertIn(("A02", 1), {(i["step"], i["row"]) for i in unread["left"]}, "no node is called the hatch")
+        self.assertEqual(a02(), ["", ""])
+        read = _sentences(renamed, self.fbx, out, aliases={"HATCH": "DOOR_GRP"})
+        self.assertNotIn("A02", {i["step"] for i in read["left"]})
+        self.assertEqual(a02(), ["DOOR", "DOOR"], "the hatch, read through its alias")
         with self.assertRaisesRegex(ValueError, "sheet="):
             _sentences(out=out)
 
@@ -311,10 +313,9 @@ class CellColumnsTestCase(UnityTkTestCase):
             fh.write("Step,Step Contents,Asset Names,Animation Clip Names\n"
                      "A01,Pressing the door a while triggers Door Open Animation,DOOR,A01\n")
         write_delivery(os.path.join(folder, "task.fbx"), takes=["A01"])
-        with open(os.path.join(folder, "task.json"), "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "sheet": "task.csv", "mapping": "default", "deliveries": ["task.fbx"]}, fh)
         out = os.path.join(folder, "cells.csv")
-        result = SheetConverter.convert(settings=os.path.join(folder, "task.json"), out=out)
+        task = dict(sheet=os.path.join(folder, "task.csv"), delivery=os.path.join(folder, "task.fbx"), mapping="default")
+        result = SheetConverter.convert(out=out, **task)
         with open(out, encoding="utf-8", newline="") as fh:
             rows = list(csv.reader(fh))
         use = dict(zip(rows[0], next(r for r in rows if "use" in r)))
@@ -328,7 +329,7 @@ class CellColumnsTestCase(UnityTkTestCase):
                        "settings": {"useTrigger": "TimedPress", "hold": "2"},
                        "detect": [r"^pressing\s+(?P<targets>.+?)\s+a\s+while\s+triggers\s+(?P<phrase>.+?)\s+animation$"]},
                       fh)
-        result = SheetConverter.convert(settings=os.path.join(folder, "task.json"), out=out)
+        result = SheetConverter.convert(out=out, **task)
         with open(out, encoding="utf-8", newline="") as fh:
             rows = list(csv.reader(fh))
         use = dict(zip(rows[0], next(r for r in rows if "use" in r)))

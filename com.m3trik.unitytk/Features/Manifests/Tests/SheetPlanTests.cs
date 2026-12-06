@@ -12,7 +12,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void Read_reads_a_plan_of_its_version()
         {
             var plan = SheetPlan.Read(
-                "{\"version\": 5, \"source\": {\"sheet\": \"s.csv\", \"delivery\": \"d.fbx\"}, \"steps\": [" +
+                "{\"version\": 6, \"source\": {\"sheet\": \"s.csv\", \"delivery\": \"d.fbx\"}, \"steps\": [" +
                 "{\"id\": \"A01\", \"name\": \"Open\", \"fields\": {\"voice\": \"Open it.\"}, \"actions\": [" +
                 "{\"behavior\": \"use\", \"text\": \"Selecting the door triggers Door open Animation\", " +
                 "\"targets\": [\"CABINET|DOOR_GRP\"], \"clip\": \"A01\", \"fields\": {\"tool\": \"TOOLS|KEY_GRP\"}}]}]}",
@@ -29,8 +29,8 @@ namespace M3trik.Unitytk.Manifests.Tests
         [TestCase("not json", "is not JSON")]
         [TestCase("[1, 2]", "is not a sheet plan (no JSON object)")]
         [TestCase("{\"version\": 1}", "is not a sheet plan")]
-        [TestCase("{\"version\": 1, \"steps\": []}", "is a version 1 plan; this editor reads 5 only")]
-        [TestCase("{\"version\": 5, \"steps\": [{\"actions\": []}]}", "is not a sheet plan")]
+        [TestCase("{\"version\": 1, \"steps\": []}", "is a version 1 plan; this editor reads 6 only")]
+        [TestCase("{\"version\": 6, \"steps\": [{\"actions\": []}]}", "is not a sheet plan")]
         public void Read_refuses_what_is_no_plan_of_its_version_whole(string json, string says)
         {
             Assert.That(SheetPlan.Read(json, "plan.json", out string refusal), Is.Null);
@@ -39,21 +39,18 @@ namespace M3trik.Unitytk.Manifests.Tests
         }
 
         [Test]
-        public void A_rows_fields_and_a_kits_extension_are_read_by_name()
+        public void A_rows_fields_are_read_by_name()
         {
             var plan = SheetPlan.Read(
-                "{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                 "{\"behavior\": \"point\", \"text\": \"Arrows point at the latches\", \"targets\": [\"A\", \"B\"], " +
-                "\"fields\": {\"arrows\": [\"ARROWS|A\", \"\"], \"phrase\": \"the latches\"}}]}], " +
-                "\"extensions\": {\"some_kit\": {\"speed\": 2}}}", "plan.json", out string refusal);
+                "\"fields\": {\"arrows\": [\"ARROWS|A\", \"\"], \"phrase\": \"the latches\"}}]}]}", "plan.json", out string refusal);
             Assert.That(refusal, Is.Null);
             var action = plan.steps[0].actions[0];
             Assert.That(action.FieldList("arrows"), Is.EqualTo(new[] { "ARROWS|A", "" }), "one per target, empty where none");
             Assert.That(action.Field("arrows"), Is.Null, "a list is no text");
             Assert.That(action.FieldList("phrase"), Is.EqualTo(new[] { "the latches" }), "a text is a list of one");
             Assert.That((action.Field("absent"), plan.steps[0].Field("absent")), Is.EqualTo(((string)null, (string)null)));
-            Assert.That(plan.Extension("some_kit")["speed"], Is.EqualTo(2.0));
-            Assert.That(plan.Extension("other_kit"), Is.Null);
 
             action.SetField("clip", "A01");
             action.SetField("label", "Next");
@@ -61,8 +58,6 @@ namespace M3trik.Unitytk.Manifests.Tests
             Assert.That((action.clip, action.Field("label"), action.Field("phrase")), Is.EqualTo(("A01", "Next", (string)null)),
                         "a declared field by its name, any other in the row's fields");
             Assert.That(SheetPlan.DeclaredFields, Is.EquivalentTo(new[] { "clip", "to" }));
-            Assert.That(SheetPlan.Read("{\"version\": 5, \"steps\": [], \"extensions\": {\"kit\": 3}}", "p", out refusal), Is.Null,
-                        "a kit's entry is an object");
         }
     }
 }

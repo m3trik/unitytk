@@ -123,16 +123,6 @@ namespace M3trik.Unitytk.Manifests
         }
 
         /// <summary>
-        /// The kit <paramref name="kit"/>'s own data for the whole plan (its entry of <c>extensions</c>, as the project's
-        /// settings file gives it, which that kit alone reads); null where the plan carries none.
-        /// </summary>
-        /// <param name="plan">The plan.</param>
-        /// <param name="kit">The kit's name (its settings file key).</param>
-        public static IDictionary<string, object> Extension(this Shape.Payload plan, string kit)
-            => plan != null && plan.extensions != null && !string.IsNullOrEmpty(kit) && plan.extensions.TryGetValue(kit, out object data)
-                ? data as IDictionary<string, object> : null;
-
-        /// <summary>
         /// The plan <paramref name="json"/> holds, read through its declared shape, when it
         /// is of <see cref="CurrentVersion"/>; else null, and <paramref name="refusal"/> says
         /// why and what to do (text that is not JSON, another version, a plan that fails its
@@ -192,6 +182,7 @@ namespace M3trik.Unitytk.Manifests
         }
 
         // What every refusal says to do: stage the plan again from its sheet, as the sheet's reader's sync does.
-        static string Again => "stage it again from its sheet: " + ManifestsActions.SyncCommand("<its settings file>", "<this project>");
+        static string Again => "stage it again from its sheet: Read Again on its manifest, or in a terminal " +
+                               ManifestsActions.SyncCommand("<the sheet>", "<this project>");
     }
 }

@@ -218,7 +218,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
             frame, shown, properties}``); none where the delivery was not read
             for them.
         aliases: ``{old name: new name}`` for renamed nodes: :meth:`find` reads
-            an old name as its new one (a project's sheet settings hold them).
+            an old name as its new one (what the sheet is read with names them).
         suffixes: The build suffixes an object name drops (:data:`SUFFIXES` if
             None): a project naming its nodes ``DOOR_MSH`` states ``["MSH"]``.
         issues: What the delivery could not be read for, each a sentence with its fix (its keys: then
@@ -293,7 +293,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         for obj, tops in self.objects.items():
             self._by_object.setdefault(obj.casefold(), []).extend(tops)
         self._renamed = {old.casefold(): new for old, new in self.aliases.items()}
-        # Each name a sheet may write for a node, as the delivery (or the settings' aliases) spells it.
+        # Each name a sheet may write for a node, as the delivery (or its aliases) spells it.
         self._spelled: Dict[str, List[str]] = {}
         for name in [self._leaf(p) for p in self.paths] + list(self.aliases):
             spelled = self._spelled.setdefault(name.casefold(), [])
@@ -569,7 +569,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
 
     def _lookup(self, node: str, tolerant: bool) -> List[str]:
         """:meth:`named` (*tolerant*: :meth:`find`), a renamed node's old name followed to its new one; a
-        name met twice on the way (an alias cycle, which :class:`SheetSettings` refuses) names nothing."""
+        name met twice on the way (an alias cycle, which :class:`SheetInputs` refuses) names nothing."""
         seen = set()
         while node:
             found = self._exact(node) or (self._object(node) if tolerant else [])

@@ -4,8 +4,8 @@
 
 A clause is one row of a step ("Selecting the door triggers Door open Animation") read as one of
 the plan's behaviors (``use``), its regex's named groups filling the action's fields. Templates are
-data: built in under ``sheets/clauses/``, and a project's own in a folder beside its settings file
-(:attr:`SheetSettings.clauses`), winning a built-in of its name, so a project words its sheet its own
+data: built in under ``sheets/clauses/``, and a project's own in a ``clauses`` folder beside its sheet
+(:meth:`SheetInputs.clauses_path`), winning a built-in of its name, so a project words its sheet its own
 way without code.
 
 A named group fills the action field of its name, or of its name before a ``_<n>`` suffix (``tool``

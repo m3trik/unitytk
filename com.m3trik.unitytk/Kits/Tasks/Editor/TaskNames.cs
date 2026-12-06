@@ -5,8 +5,8 @@ namespace M3trik.Unitytk.Kits.Tasks
 {
     /// <summary>
     /// The names of the objects a task's build makes in the scene's top level (<see cref="TaskSettings.names"/>),
-    /// each followed by its task's name, its settings file's (<c>Task (task)</c>; the sheet's where it was staged with
-    /// none), so a sheet renamed or replaced is the same task, and the name of a
+    /// each followed by its task's name, its plan's (<c>Task (task)</c>; the sheet's for a plan not staged), so a
+    /// sheet renamed or replaced is the same task, and the name of a
     /// viewpoint the build places for a step (<see cref="viewpoint"/>, then the step's ID).
     /// </summary>
     [Serializable]

@@ -20,7 +20,7 @@ import csv
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
 import pythontk as ptk
 
@@ -916,37 +916,55 @@ class SheetCheck(_SheetCheckInternal):
         delivery: str = "",
         mapping: str = DEFAULT_TEMPLATE,
         takes: str = "",
-        settings: str = "",
+        options: Optional[Mapping[str, Any]] = None,
+        extras: Sequence[str] = (),
+        names: Optional[Mapping[str, Any]] = None,
+        aliases: Optional[Mapping[str, str]] = None,
+        retired: Sequence[str] = (),
+        base: str = "",
         ctx: Optional["ptk.OpContext"] = None,
     ) -> Dict[str, Any]:
         """Check a build sheet: alone, or against its delivery (the FBX or GLB), naming each problem's cell and
-        fix; optionally write the take list the artist builds from.
+        fix; optionally write the take list the artist builds from. The sheet is read with what its scene keeps
+        (:class:`SheetInputs`: each argument below but *takes*), the project's own clause templates beside it.
 
         Parameters:
-            sheet: The sheet (CSV path or URL); empty where *settings* names it.
+            sheet: The sheet (CSV path or URL).
             delivery: The delivery's FBX or GLB; empty checks the sheet alone.
             mapping: The template's name (``interactive``, ``linear``, ``default`` or a user's).
             takes: Where to write the take list (CSV); empty writes none.
-            settings: A sheet settings file (:class:`SheetSettings`): its sheet, delivery, template, names,
-                clause templates and retired IDs, in place of *sheet*, *delivery* and *mapping*.
+            options: The template's option values.
+            extras: Files whose nodes join the delivery but whose takes no step plays.
+            names: The delivery's own name rules over the template's reading's.
+            aliases: Renamed nodes, ``{old name: new name}``.
+            retired: Retired step IDs, as the sheet writes them.
+            base: Where the files the sheet names are read from; empty: the sheet's folder.
             ctx: Asked before the take list is written: a dry run writes nothing.
 
         Returns:
             :meth:`to_dict`, plus ``report`` (:meth:`text`) and ``takes_file`` where one was written.
 
         Raises:
-            ValueError: Neither *sheet* nor *settings* names a sheet.
+            ValueError: No sheet is named, or the inputs do not hold (:meth:`SheetInputs.read`).
         """
-        if settings:
-            from unitytk.sheets.sheet_settings import SheetSettings
+        if not sheet:
+            raise ValueError("name the sheet to check: sheet=<csv or URL>")
+        from unitytk.sheets.sheet_inputs import SheetInputs
 
-            result = SheetSettings.load(settings).check()
-        elif sheet:
-            result = cls.run(sheet, delivery or None, mapping=mapping)
-        else:
-            raise ValueError(
-                "name the sheet to check: sheet=<csv>, or settings=<sheet settings file>"
-            )
+        inputs = SheetInputs.read(
+            {
+                "sheet": sheet,
+                "mapping": mapping,
+                "options": options,
+                "deliveries": [delivery] if delivery else [],
+                "extras": list(extras or ()),
+                "names": names,
+                "aliases": aliases,
+                "retired": list(retired or ()),
+                "base": base,
+            }
+        )
+        result = inputs.check(alone=not (delivery or extras))
         out = result.to_dict()
         out["report"] = result.text()
         if takes:

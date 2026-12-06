@@ -1,13 +1,14 @@
 # !/usr/bin/python
 # coding=utf-8
-"""Tests for ``unitytk.sheets.SheetSettings``: a task's settings file (its sheet, template,
-deliveries, name patterns, renamed nodes and retired step IDs), the delivery its FBX files make
-together, and the plan and check it reads."""
+"""Tests for ``unitytk.sheets.SheetInputs``: what a sheet is read with (its template, its delivery's files,
+the delivery's own name patterns, renamed nodes and retired step IDs: values its scene keeps, no file), the
+delivery its files make together, and the plan and check it reads."""
 
 import hashlib
 import json
 import os
 import struct
+from pathlib import Path
 import sys
 
 try:
@@ -18,7 +19,7 @@ except ImportError:
 
 from test_sheet_plan import write_delivery
 
-from unitytk.sheets import SheetSettings, DeliveryIndex, SheetCheck, SheetPlan
+from unitytk.sheets import SheetInputs, DeliveryIndex, SheetCheck, SheetPlan
 
 SHEET = """Step,Step Contents,Asset Names,Animation Clip Names
 A01,"User is teleported to USER_POS_1, facing the door","USER_POS_1
@@ -97,14 +98,18 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
 
     def test_a_projects_delivery_keeps_what_each_node_wears_and_its_lights_states(self):
         """``DeliveryIndex.merged`` left out ``worn`` and ``states``, and a project's delivery is always merged
-        (``SheetSettings.index``): ``sheet.check settings=``, ``sheet.sync`` and the Manifest window's read-again
-        never saw a light's states. Added: 2026-11-26"""
+        (``SheetInputs.index``): ``sheet.check``, ``sheet.sync`` and the Manifest window's read-again never saw a
+        light's states. Added: 2026-11-26"""
         from unittest import mock
 
         folder = self.create_temp_dir()
-        path = os.path.join(folder, "task.json")
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "sheet": "task.csv", "deliveries": ["a.fbx"], "extras": ["b.fbx"]}, fh)
+        inputs = SheetInputs.read(
+            {
+                "sheet": os.path.join(folder, "task.csv"),
+                "deliveries": [os.path.join(folder, "a.fbx")],
+                "extras": [os.path.join(folder, "b.fbx")],
+            }
+        )
         files = {
             "a.fbx": DeliveryIndex(["CABINET", "CABINET|LAMP_GRP"], [], "a.fbx", worn={"CABINET|LAMP_GRP": ["AC:lamp_mat"]},
                                    states={"lamp_mat": ["off", "amber"]}),
@@ -112,13 +117,13 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
                                    states={"led_mat": ["off", "green"]}),
         }
         with mock.patch.object(DeliveryIndex, "from_file", side_effect=lambda p: files[os.path.basename(p)]):
-            index = SheetSettings.load(path).index()
+            index = inputs.index()
         self.assertEqual((index.states_of("CABINET|LAMP_GRP"), index.states_of("PANEL|LED_GRP")),
                          (["off", "amber"], ["off", "green"]))
 
     def test_a_glb_delivery_is_read_by_the_plan_and_the_check(self):
         """``SheetPlan.from_sheet`` and ``sheet.check delivery=`` read every delivery as an FBX, so a GLB failed in
-        the FBX reader (a settings file's read either). Added: 2026-11-26"""
+        the FBX reader (a project's read either). Added: 2026-11-26"""
         folder = self.create_temp_dir()
         glb = write_glb(os.path.join(folder, "d.glb"), [("CABINET", [1]), ("DOOR_GRP", [])])
         sheet = os.path.join(folder, "s.csv")
@@ -326,7 +331,7 @@ class DeliveryIndexMergedTestCase(UnityTkTestCase):
         )
 
 
-class SheetSettingsTestCase(UnityTkTestCase):
+class SheetInputsTestCase(UnityTkTestCase):
     def setUp(self):
         super().setUp()
         self.dir = self.create_temp_dir()
@@ -340,24 +345,19 @@ class SheetSettingsTestCase(UnityTkTestCase):
             nodes=[("VIEWS", "Null"), ("VIEWS|USER_POS_1", "Null")],
             takes=["USER_POS_BOB"],
         )
-        self.path = os.path.join(self.dir, "task.json")
-        with open(self.path, "w", encoding="utf-8") as fh:
-            json.dump(
-                {
-                    "version": 1,
-                    "sheet": "task.csv",
-                    "mapping": "interactive",
-                    "deliveries": ["assembly.fbx"],
-                    "extras": ["views.fbx"],
-                    "names": {"viewpoint": "^(VIEW_|USER_POS_)"},
-                    "aliases": {"OLD_DOOR": "DOOR"},
-                    "retired": ["A05"],
-                },
-                fh,
-            )
-        self.task = SheetSettings.load(self.path)
+        # What a scene keeps and hands over: full paths.
+        self.values = {
+            "sheet": os.path.join(self.dir, "task.csv"),
+            "mapping": "interactive",
+            "deliveries": [os.path.join(self.dir, "assembly.fbx")],
+            "extras": [os.path.join(self.dir, "views.fbx")],
+            "names": {"viewpoint": "^(VIEW_|USER_POS_)"},
+            "aliases": {"OLD_DOOR": "DOOR"},
+            "retired": ["A05"],
+        }
+        self.task = SheetInputs.read(self.values)
 
-    def test_the_settings_read_their_files_beside_them(self):
+    def test_the_inputs_read_their_files_where_they_name_them(self):
         self.assertEqual(self.task.sheet_path(), os.path.join(self.dir, "task.csv"))
         index = self.task.index()
         self.assertEqual(index.name, "assembly.fbx, views.fbx")
@@ -366,6 +366,65 @@ class SheetSettingsTestCase(UnityTkTestCase):
             index.takes,
             ("A02",),
             "an extra file's nodes join the delivery, its takes no step plays",
+        )
+
+    def test_a_path_not_full_is_read_from_the_current_folder_and_the_sheets_files_beside_the_sheet(self):
+        """No settings file anchors a path any more: one not full is the current folder's (a manifest hands
+        over full ones), and the files a sheet names are read beside the sheet, or under its base."""
+        here = os.getcwd()
+        os.chdir(self.dir)
+        try:
+            task = SheetInputs.read({"sheet": "task.csv", "deliveries": ["assembly.fbx"]})
+            self.assertEqual(task.sheet_path(), os.path.abspath(os.path.join(self.dir, "task.csv")))
+            self.assertEqual(task.delivery_paths(), [os.path.abspath(os.path.join(self.dir, "assembly.fbx"))])
+        finally:
+            os.chdir(here)
+        self.assertEqual(str(self.task.folder()), self.dir, "the sheet's own folder")
+        elsewhere = self.create_temp_dir()
+        self.assertEqual(str(SheetInputs.read(dict(self.values, base=elsewhere)).folder()), os.path.abspath(elsewhere))
+        self.assertEqual(SheetInputs.read({"sheet": "https://example.com/sheet.csv"}).folder(), Path.cwd(), "a URL has no folder")
+
+    def test_a_path_through_a_link_is_kept_as_named(self):
+        """A sheet reached through a junction or a link was read as its target's path, so the path its staged plan
+        recorded no longer matched the one its manifest names, and the plan read as changed. Added: 2026-12-06"""
+        real = Path(self.create_temp_dir())
+        (real / "task.csv").write_text("Step,Step Contents\n", encoding="utf-8")
+        link = Path(self.create_temp_dir()) / "link"
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(real), str(link))
+        else:
+            os.symlink(real, link, target_is_directory=True)
+        try:
+            inputs = SheetInputs.read({"sheet": str(link / "task.csv")})
+            self.assertEqual(
+                (inputs.sheet_path(), inputs.folder()), (str(link / "task.csv"), link)
+            )
+            self.assertEqual(
+                inputs.reached_from(link.parent / "Project")["sheet"], "../link/task.csv"
+            )
+        finally:
+            os.rmdir(link) if os.name == "nt" else os.unlink(link)
+
+    def test_what_a_staged_plan_records_is_each_path_as_the_project_reaches_it(self):
+        project = os.path.join(self.dir, "Project")
+        self.assertEqual(
+            self.task.reached_from(project),
+            {
+                "sheet": "../task.csv",
+                "mapping": "interactive",
+                "deliveries": ["../assembly.fbx"],
+                "extras": ["../views.fbx"],
+                "names": {"viewpoint": "^(VIEW_|USER_POS_)"},
+                "aliases": {"OLD_DOOR": "DOOR"},
+                "retired": ["A05"],
+            },
+        )
+        self.assertEqual(
+            SheetInputs.read({"sheet": "https://example.com/sheet.csv"}).reached_from(project),
+            {"sheet": "https://example.com/sheet.csv", "mapping": "interactive"},
+            "a URL as it is; the template always; a value at its default left out",
         )
 
     def test_an_extra_file_keeps_what_could_not_be_read_of_it(self):
@@ -450,12 +509,13 @@ class SheetSettingsTestCase(UnityTkTestCase):
             (["UNIT|DOOR_MSH"], []),
         )
 
-    def test_a_projects_clause_templates_beside_its_file_read_its_sheet_and_the_plan_says_so(
+    def test_a_projects_clause_templates_beside_its_sheet_read_it_and_the_plan_says_so(
         self,
     ):
-        """A project's own wording lives beside its settings file (``clauses/``), so its sheet reads the same
-        on every machine, and the plan's digest of its templates changes with them."""
-        before = self.task.plan().source.clauses_digest
+        """A project's own wording lives beside its sheet (``clauses/``), so its sheet reads the same on every
+        machine, and the plan's digest of its templates changes with them."""
+        before = self.task.plan().source
+        self.assertEqual((before.clauses, before.clauses_digest), ("", ""), "none yet: the plan names no folder")
         os.makedirs(os.path.join(self.dir, "clauses"))
         with open(
             os.path.join(self.dir, "clauses", "back.json"), "w", encoding="utf-8"
@@ -476,9 +536,7 @@ class SheetSettingsTestCase(UnityTkTestCase):
         self.assertEqual(
             (back.behavior, back.field("label"), back.to), ("go_back", "Back", "A05")
         )
-        self.assertTrue(
-            plan.source.clauses_digest and plan.source.clauses_digest != before
-        )
+        self.assertTrue(plan.source.clauses_digest)
         self.assertEqual(plan.source.clauses_digest, self.task.book().digest())
         # What a reader with the folder in hand makes again (the manifest's Stale): a line per file, its
         # name and its own digest, line endings aside.
@@ -499,47 +557,34 @@ class SheetSettingsTestCase(UnityTkTestCase):
         self.assertEqual(self.task.reading().names["suffixes"], ["MSH"])
         for names in ({"suffixes": "MSH"}, {"viewpoint": "("}, {"arrows": "^A_"}):
             with self.subTest(names=names):
-                with open(self.path, "w", encoding="utf-8") as fh:
-                    json.dump({"version": 1, "sheet": "task.csv", "names": names}, fh)
                 with self.assertRaisesRegex(ValueError, "names"):
-                    SheetSettings.load(self.path)
+                    SheetInputs.read(dict(self.values, names=names))
 
-    def test_each_kits_data_is_carried_into_the_plan(self):
-        self.task.extensions = {"task": {"tools": {"KEY": {"travel": False}}}}
-        self.assertEqual(
-            self.task.plan().extensions,
-            {"task": {"tools": {"KEY": {"travel": False}}}},
+    def test_the_operation_checks_a_sheet_with_its_inputs(self):
+        out = SheetCheck.check(
+            sheet=self.values["sheet"],
+            delivery=self.values["deliveries"][0],
+            extras=self.values["extras"],
+            names=self.values["names"],
+            aliases=self.values["aliases"],
+            retired=self.values["retired"],
         )
-
-    def test_the_operation_checks_a_task_by_its_settings_file(self):
-        out = SheetCheck.check(settings=self.path)
         self.assertTrue(
             any("retired" in i["reason"] for i in out["items"]), out["report"]
         )
-        with self.assertRaisesRegex(ValueError, "settings="):
+        with self.assertRaisesRegex(ValueError, "sheet="):
             SheetCheck.check()
 
     def test_an_alias_cycle_is_refused_naming_it(self):
         """``{"A": "B", "B": "A"}`` recursed until Python gave up, wherever a name was looked up. Added: 2026-11-26"""
-        with open(self.path, "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "sheet": "task.csv", "aliases": {"A": "B", "b": "A", "OLD": "NEW"}}, fh)
         with self.assertRaisesRegex(ValueError, r"aliases: A -> B -> A goes round in a cycle: map each old name to a name the delivery has"):
-            SheetSettings.load(self.path)
+            SheetInputs.read(dict(self.values, aliases={"A": "B", "b": "A", "OLD": "NEW"}))
 
-    def test_a_file_of_another_version_is_refused_naming_the_fix(self):
-        with open(self.path, "w", encoding="utf-8") as fh:
-            json.dump({"version": 9, "sheet": "task.csv"}, fh)
-        with self.assertRaisesRegex(ValueError, "version"):
-            SheetSettings.load(self.path)
-
-    def test_a_key_nothing_reads_is_refused_naming_where_a_kits_data_goes(self):
-        # A real task's file kept its tool fits under a top-level "tools", which nothing read: the screwdriver
-        # worked sideways and no check said why.
-        with open(self.path, "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "sheet": "task.csv", "tools": {"WRENCH": {"tip": [0, 0, 0.1]}}, "_note": "kept"}, fh)
-        with self.assertRaisesRegex(ValueError, r"'tools'.*extensions"):
-            SheetSettings.load(self.path)
-        with open(self.path, "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "sheet": "task.csv", "_note": "kept",
-                       "extensions": {"task": {"tools": {"WRENCH": {"tip": [0, 0, 0.1]}}}}}, fh)
-        self.assertEqual(SheetSettings.load(self.path).extensions["task"]["tools"]["WRENCH"]["tip"], [0, 0, 0.1])
+    def test_a_value_no_input_names_is_refused_naming_the_inputs(self):
+        """A settings file's ``extensions`` (each kit's own data) and a real task's top-level ``tools`` were read by
+        nothing; a kit's data lives in the manifest that builds it. A value no input names is refused, naming
+        what a sheet is read with."""
+        for stray in ({"extensions": {"task": {}}}, {"tools": {"WRENCH": {"tip": [0, 0, 0.1]}}}):
+            with self.subTest(stray=stray):
+                with self.assertRaisesRegex(ValueError, r"no input a sheet is read with: give aliases, base, deliveries"):
+                    SheetInputs.read(dict(self.values, **stray))
