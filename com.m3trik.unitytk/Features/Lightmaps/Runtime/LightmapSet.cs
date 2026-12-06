@@ -28,8 +28,8 @@ namespace M3trik.Unitytk.Lightmaps
     /// switches the probe off. The mode is the scene's (one scene reads its lightmaps in
     /// one): it stays as the set left it. No material or property block is touched: the
     /// pipeline's own Lit reads the lightmaps and the probe.
-    /// <para>Bound, it can also hold the scene to the two rules a baked delivery's hand-off
-    /// states, each a switch of its own (off on a set added by hand; its import sets each as the
+    /// <para>Bound, it can also hold the scene to the two rules a baked delivery's <c>rendering</c>
+    /// record states, each a switch of its own (off on a set added by hand; its import sets each as the
     /// record says), each given back as it releases, as its switch is turned off, and around every
     /// save of a scene (<see cref="ISaveSuspended"/>): the light its probe captured is the scene's
     /// ambient light and default reflection (<see cref="environment"/>: a part no map lights is lit
@@ -69,7 +69,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// its own (the Lighting Data Asset) and empties on every scene load: a lightmap
     /// made elsewhere has no Unity API to keep it. This holds the bindings and puts them
     /// back through those same native fields whenever it is enabled.</para>
-    /// <para>The two rules are a hand-off's (its <c>rendering</c> block, where a file has
+    /// <para>The two rules are the <c>rendering</c> record's (where a file has
     /// lightmaps: <c>environment.source</c> the probe, <c>keyLight.disabledWhen</c>
     /// lightmapped), the same every reader of a delivery follows, so a model shows in any
     /// scene as it was approved. Unity's own baked workflow keeps them by baking: a Baked
@@ -127,18 +127,18 @@ namespace M3trik.Unitytk.Lightmaps
         [Tooltip("While the set binds, the light its probe captured is the scene's ambient light and its default reflection, " +
                  "so a part no map lights is lit by the room the maps were baked in, not by the scene's sky. Given back as it " +
                  "releases, once turned off, and around every save. Off: the scene's own environment lights those parts. Its " +
-                 "import sets it as the hand-off's rendering.environment.source says.")]
+                 "import sets it as the rendering record's environment.source says.")]
         public bool environment;
 
-        [Tooltip("How bright the probe's light is as the scene's environment (1: as captured): the hand-off's " +
-                 "rendering.environment.probeIntensity.")]
+        [Tooltip("How bright the probe's light is as the scene's environment (1: as captured): the rendering " +
+                 "record's environment.probeIntensity.")]
         [Min(0f)]
         public float environmentIntensity = 1f;
 
         [Tooltip("While the set binds, each realtime light that lights its mapped renderers and nothing else is switched off " +
                  "(the maps already hold the light), and switched back on as it releases, once turned off, and around every " +
-                 "save. A light that also lights anything else is kept. Its import sets it as the hand-off's " +
-                 "rendering.keyLight.disabledWhen says.")]
+                 "save. A light that also lights anything else is kept. Its import sets it as the rendering " +
+                 "record's keyLight.disabledWhen says.")]
         public bool lightsOff;
 
         [Tooltip("While the set binds, the renderers its maps light cast and receive no realtime shadow: the maps hold the " +

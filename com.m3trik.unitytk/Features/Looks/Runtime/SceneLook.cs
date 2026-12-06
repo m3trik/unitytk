@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.Looks
     /// A look on a scene object: while enabled in a scene, the game cameras it names (every one by default)
     /// show the scene through its tone mapping at its exposure, or through a lookup table of its own, in place
     /// of the project's own (through the render pipeline's host, <see cref="IRenderPipelineHost.Display"/>; a
-    /// pipeline that reads no lookup table, Built-in, shows none, as its import says). The import puts one on a model whose handoff record states a look;
+    /// pipeline that reads no lookup table, Built-in, shows none, as its import says). The import puts one on a model whose rendering record states a look;
     /// a person changes its values here, or takes it off for the project's own look.
     /// </summary>
     /// <remarks>
@@ -27,11 +27,11 @@ namespace M3trik.Unitytk.Looks
     [AddComponentMenu("unitytk/Looks/Scene Look")]
     public sealed class SceneLook : MonoBehaviour, ISaveSuspended
     {
-        [Tooltip("The tone mapping, by three.js's name (ACESFilmic, Linear, None): the handoff record's renderer.toneMapping. " +
+        [Tooltip("The tone mapping, by three.js's name (ACESFilmic, Linear, None): the rendering record's renderer.toneMapping. " +
                  "A table of its own, below, takes its place.")]
         public string toneMapping = LookCurve.AcesFilmic;
 
-        [Tooltip("The exposure the scene shows at, before tone mapping (or before its own table): the handoff record's " +
+        [Tooltip("The exposure the scene shows at, before tone mapping (or before its own table): the rendering record's " +
                  "renderer.toneMappingExposure.")]
         [Min(0f)]
         public float exposure = 1f;

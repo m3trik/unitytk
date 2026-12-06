@@ -3,10 +3,10 @@
 // SceneRecords -- do not edit; run the script after changing a declaration.
 // </auto-generated>
 //
-// The `handoff` record's payload as pythontk declares it (HandoffBlock): one
-// class per declared object, a field per key. Read takes the parsed JSON tree
-// -- an object as IDictionary<string, object>, an array as IList<object>, a
-// number as double -- and reads as pythontk validates: a required key left
+// The `rendering` record's payload as pythontk declares it (RenderingRecord):
+// one class per declared object, a field per key. Read takes the parsed JSON
+// tree -- an object as IDictionary<string, object>, an array as IList<object>,
+// a number as double -- and reads as pythontk validates: a required key left
 // out, a null the shape does not admit, a value that is not of its type (an
 // array or object that is something else, an integer with a fraction or past
 // an int's range, an item of a list of objects that is not one), a tuple of
@@ -22,123 +22,62 @@ using System.Globalization;
 
 namespace M3trik.Unitytk.Contracts
 {
-    public static partial class HandoffBlock
+    public static partial class RenderingRecord
     {
-        /// <summary>The `handoff` record's schema version: the one read.</summary>
-        public const int CurrentVersion = 3;
+        /// <summary>The `rendering` record's schema version: the one read.</summary>
+        public const int CurrentVersion = 1;
 
-        /// <summary>The `handoff` record's declared shape (HandoffBlock).</summary>
+        /// <summary>The `rendering` record's declared shape (RenderingRecord).</summary>
         public static class Shape
         {
             /// <summary>
-            /// The `handoff` block: how to read the file, the approved scene part by part, and the
-            /// lighting it was approved under (:meth:`HandoffRecord.block`).
+            /// The `rendering` record: the lighting the scene was approved under, by section
+            /// (:meth:`HandoffRecord.rendering_record`) -- the reference viewer's recipe
+            /// (:attr:`HandoffRecord.RENDERING_POLICY`) with the export's choices laid over it, the
+            /// settings the file's content uses.
             /// </summary>
             public sealed class Payload
             {
-                /// <summary>The block's schema version (HandoffRecord.VERSION).</summary>
+                /// <summary>The record's schema version (SceneRecords.RENDERING.version).</summary>
                 public int? version;
-                /// <summary>How to read the file and its blocks, for a reader holding nothing else.</summary>
-                public string instructions;
-                /// <summary>The approved scene, part by part, then the lighting.</summary>
-                public List<HandoffPart> assembly;
                 /// <summary>
-                /// The lighting recipe by section -- {section: {setting: value}}, each value a
-                /// number, a vector of numbers (colors linear RGB) or an identifier -- the settings
-                /// this file's content uses (one without lightmaps states none of the lightmapped
-                /// materials'); the assembly's lighting rows say what each means.
+                /// The tone mapping: {setting: value}, each value a number, a vector of numbers
+                /// (colors linear RGB) or an identifier; the note's lighting rows say what each
+                /// means.
                 /// </summary>
-                public IDictionary<string, object> rendering;
-                /// <summary>What a reader may ignore; absent when there is nothing to say.</summary>
-                public HandoffExtras extras;
+                public IDictionary<string, object> renderer;
+                /// <summary>
+                /// The ambient and reflected light: {setting: value}, each value a number, a vector
+                /// of numbers (colors linear RGB) or an identifier; the note's lighting rows say
+                /// what each means.
+                /// </summary>
+                public IDictionary<string, object> environment;
+                /// <summary>
+                /// The one directional light: {setting: value}, each value a number, a vector of
+                /// numbers (colors linear RGB) or an identifier; the note's lighting rows say what
+                /// each means.
+                /// </summary>
+                public IDictionary<string, object> keyLight;
+                /// <summary>
+                /// How a lightmapped surface is lit: {setting: value}, each value a number, a
+                /// vector of numbers (colors linear RGB) or an identifier; the note's lighting rows
+                /// say what each means; absent in a file without lightmaps.
+                /// </summary>
+                public IDictionary<string, object> lightmappedMaterials;
 
                 /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
                 public static Payload Read(object value)
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
-                    Wire.Require(o, "Payload", "version", "instructions", "assembly", "rendering");
-                    Wire.NotNull(o, "Payload", "version", "instructions", "assembly", "rendering", "extras");
+                    Wire.Require(o, "Payload", "version");
+                    Wire.NotNull(o, "Payload", "version", "renderer", "environment", "keyLight", "lightmappedMaterials");
                     return new Payload
                     {
                         version = Wire.Int(o, "version"),
-                        instructions = Wire.Str(o, "instructions"),
-                        assembly = Wire.Objs(o, "assembly", HandoffPart.Read),
-                        rendering = Wire.Dict(o, "rendering", objectValues: true),
-                        extras = Wire.Obj(o, "extras", HandoffExtras.Read),
-                    };
-                }
-            }
-
-            /// <summary>
-            /// One part of the approved scene: where the file holds it and what it makes of the
-            /// scene.
-            /// </summary>
-            public sealed class HandoffPart
-            {
-                /// <summary>The part: 'geometry', 'materials', a record's key, or a lighting setting's name.</summary>
-                public string part;
-                /// <summary>
-                /// Where the file holds it, in its carrier's addresses ('data_export.lightmaps',
-                /// 'extras.lightmaps', 'rendering.keyLight'); empty for the file's own content.
-                /// </summary>
-                public List<string> data;
-                /// <summary>What the part makes of the approved scene, field by field.</summary>
-                public string spec;
-
-                /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
-                public static HandoffPart Read(object value)
-                {
-                    if (!(value is IDictionary<string, object> o)) return null;
-                    Wire.Require(o, "HandoffPart", "part", "data", "spec");
-                    Wire.NotNull(o, "HandoffPart", "part", "data", "spec");
-                    return new HandoffPart
-                    {
-                        part = Wire.Str(o, "part"),
-                        data = Wire.Strs(o, "data"),
-                        spec = Wire.Str(o, "spec"),
-                    };
-                }
-            }
-
-            /// <summary>What a reader may ignore.</summary>
-            public sealed class HandoffExtras
-            {
-                /// <summary>Where the file came from.</summary>
-                public HandoffSource source;
-
-                /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
-                public static HandoffExtras Read(object value)
-                {
-                    if (!(value is IDictionary<string, object> o)) return null;
-                    Wire.NotNull(o, "HandoffExtras", "source");
-                    return new HandoffExtras
-                    {
-                        source = Wire.Obj(o, "source", HandoffSource.Read),
-                    };
-                }
-            }
-
-            /// <summary>Where the file came from: provenance, never identity.</summary>
-            public sealed class HandoffSource
-            {
-                /// <summary>The application that wrote it, by its lowercase name.</summary>
-                public string application;
-                /// <summary>That application's version.</summary>
-                public string version;
-                /// <summary>The scene file it was written from.</summary>
-                public string scene;
-
-                /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
-                public static HandoffSource Read(object value)
-                {
-                    if (!(value is IDictionary<string, object> o)) return null;
-                    Wire.Require(o, "HandoffSource", "application");
-                    Wire.NotNull(o, "HandoffSource", "application", "version", "scene");
-                    return new HandoffSource
-                    {
-                        application = Wire.Str(o, "application"),
-                        version = Wire.Str(o, "version"),
-                        scene = Wire.Str(o, "scene"),
+                        renderer = Wire.Dict(o, "renderer"),
+                        environment = Wire.Dict(o, "environment"),
+                        keyLight = Wire.Dict(o, "keyLight"),
+                        lightmappedMaterials = Wire.Dict(o, "lightmappedMaterials"),
                     };
                 }
             }

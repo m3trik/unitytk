@@ -28,10 +28,10 @@ namespace M3trik.Unitytk.Looks.Tests
         }
 
         [Test]
-        public void The_handoffs_default_tone_mapping_is_one_it_shows_by_the_same_name()
+        public void The_rendering_records_default_tone_mapping_is_one_it_shows_by_the_same_name()
         {
-            Assert.That(LookCurve.AcesFilmic, Is.EqualTo(HandoffRendering.Renderer.ToneMappingDefault), "the record's spelling");
-            Assert.That(LookCurve.Knows(HandoffRendering.Renderer.ToneMappingDefault));
+            Assert.That(LookCurve.AcesFilmic, Is.EqualTo(RenderingPolicy.Renderer.ToneMappingDefault), "the record's spelling");
+            Assert.That(LookCurve.Knows(RenderingPolicy.Renderer.ToneMappingDefault));
         }
 
         [Test]

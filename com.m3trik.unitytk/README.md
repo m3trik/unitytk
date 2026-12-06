@@ -20,7 +20,7 @@ off the binary FBX itself in `OnPreprocessModel` (`CarrierFile`, by pythontk's r
 |---|---|---|
 | `animation` | JSON `{version: 2, shots:[{clip, description, metadata}]}` — per shot what a clip cannot hold: `clip` is the name of the file's take for that shot (one take per shot, spanning its range), `description` and `metadata` (any JSON values by key) are optional; a v1 record is refused (re-export) | `ShotList` |
 | `lightmaps` | JSON `{version: 4, objects:[{name, map, scaleOffset, hierarchy}], probe:{map, position, box}}` -- each baked object's map, read through its second UV set, and its rect in it; every length in meters, +Y up; `probe` optional, `box` `{min, max}` or null for an open scene. The probe's `environment` and `highlights` are optional extensions only some readers use, not read here (see [Lightmaps](#lightmaps)); a v3 record is refused (export the delivery again with pythontk 0.29.0 or later) | `LightmapsImporter`, `LightmapSet` |
-| `handoff` | JSON `{version: 3, instructions, assembly:[...], rendering:{renderer:{toneMapping, toneMappingExposure}, environment, keyLight, lightmappedMaterials}}` -- the file's approved scene and the lighting it was approved under; read here: `rendering.renderer` (the look), and for a lightmapped file `environment.source` and `probeIntensity`, `keyLight.disabledWhen` (its Lightmap Set) and `lightmappedMaterials.envMapIntensity` and `reflectionNormalization` (its lightmapped materials); the rest is the web viewer's | `LooksImporter`, `SceneLook`; `LightmapsImporter`, `LightmapSet` |
+| `rendering` | JSON `{version: 1, renderer:{toneMapping, toneMappingExposure}, environment, keyLight, lightmappedMaterials}` -- the lighting the file was approved under, by section, each section only where the file's content uses it; read here: `renderer` (the look), and for a lightmapped file `environment.source` and `probeIntensity`, `keyLight.disabledWhen` (its Lightmap Set) and `lightmappedMaterials.envMapIntensity` and `reflectionNormalization` (its lightmapped materials); the rest is the web viewer's | `LooksImporter`, `SceneLook`; `LightmapsImporter`, `LightmapSet` |
 | `audio` | JSON `{version: 3, cues:[{clip, sound, time, offset, stop}], media:{sound: sha256}}` — per clip (`clip`: the name of the file's take for it, one per shot; `""` in a file with no shots, whose one take is the clip) each sound it plays: `sound` the delivered audio file's name, extension included; `time` and `stop` in seconds from the clip's start; `offset` seconds into the sound (a sound a cut divides plays on from where it had reached); `media` (optional: written by the exporters' dependency pass, so none in a raw export) the SHA-256 of each audio file the FBX embeds, by its sound; v1 and v2 are refused (re-export) | `AnimationAudioImporter` (PlayAudio / StopAudio events in the clips), `AnimationAudioPlayer` |
 | `materials` | JSON: literal glTF 2.0 -- `{version: 2, asset, extensionsUsed, materials:[{name, pbrMetallicRoughness:{baseColorFactor, baseColorTexture, metallicFactor, roughnessFactor, metallicRoughnessTexture}, normalTexture, occlusionTexture, emissiveTexture, emissiveFactor, alphaMode, alphaCutoff, doubleSided, extensions:{KHR_materials_unlit, KHR_materials_emissive_strength}}], textures, images:[{uri}], samplers}` -- a glTF document holding only its materials, each `name` the FBX material it describes, each image by the file name the FBX embeds it under, metal and roughness packed in glTF's layout, a map's UV transform as `KHR_texture_transform`; a v1 record (the flat shape) is refused (re-export) | `MaterialsImporter` (on import, see [Materials](#materials)) |
 | `render_effects` | JSON `{version: 2, tracks:[{node, channels, highlight_color, highlight_color_dim}], materials:[{material, channels, emission_color, emission_strength}]}` — per node the channels its subtree carries (`visibility`, `opacity`, `highlight`, the colors linear and optional), per material an animated `emission` (its curve a weight from 0 to 1 on `emission_color` x `emission_strength`, glTF's `emissiveFactor` and `KHR_materials_emissive_strength`); no curve: each rides the file's curve transport, a child transform `<target>__<channel>` (marked `curveProxy`, its `scale.x` the curve) of its node, or of the carrier for a material, in each take; v1 is refused (re-export) | `RenderEffectsImporter` (see [Render effects](#render-effects)): `Fade`, `Highlight`, `EmissionTrack` |
@@ -259,16 +259,16 @@ render pipeline's own Lit materials, with no shader of unitytk's and nothing to 
   it reads neither. Keep a probed model unrotated: a reflection probe and its box
   stay aligned to the world axes (**Validate Scene Lightmaps** names a rotated one). Scaling it is fine:
   the set sizes the probe's box by the instance's scale whenever it binds.
-- **The scene it lands in is held to the approved lighting, where the hand-off says so.** A bake already
-  holds every light, so a hand-off states two rules of a lightmapped file (its `handoff` record:
-  `keyLight.disabledWhen`, `environment.source`); the import sets the set's two switches as it states
+- **The scene it lands in is held to the approved lighting, where the `rendering` record says so.** A bake
+  already holds every light, so the record states two rules of a lightmapped file
+  (`keyLight.disabledWhen`, `environment.source`); the import sets the set's two switches as it states
   them (a set added by hand has both off), and the set keeps each while it binds, giving it back as it
   releases, as its switch is turned off, and around every save, so a saved scene holds none of it. **Lights Off**: a realtime light that
   lights the mapped renderers and nothing else (by its Culling Mask and, short of a directional light, its
   range) is switched off, and **Apply Scene Lightmaps** says which; a light that also lights anything no map lights (a
   new scene's sun over a tool or a hand) is kept, and **Validate Scene Lightmaps** names it. **Environment**:
   the light the probe's panorama gives a surface facing each way (spherical harmonics the import works out)
-  is the scene's ambient light, and the probe's cubemap its default reflection, at the hand-off's
+  is the scene's ambient light, and the probe's cubemap its default reflection, at the record's
   `probeIntensity`, in place of the scene's sky. Measured on a production room: a new scene's sun lit
   every mapped wall a second time, and its sky lit the unmapped parts (doors, tools) at a tenth to a
   twentieth of the room's own light, so the room read as too bright.
@@ -279,8 +279,8 @@ render pipeline's own Lit materials, with no shader of unitytk's and nothing to 
   door that moves, a tool) keeps its shadows. The switch is the set's, as Lights Off is: a change made to one
   held renderer is that renderer's own (a save writes it, and it shows once the set lets go), and the set
   holds it again as it binds.
-- **A baked surface reflects as its bake allows**, where the hand-off states it (its
-  `rendering.lightmappedMaterials`; a file that states none keeps its materials on Lit). Its reflection's
+- **A baked surface reflects as its bake allows**, where the `rendering` record states it (its
+  `lightmappedMaterials`; a file that states none keeps its materials on Lit). Its reflection's
   scale (`envMapIntensity`) is the delivery's own reflection probe's intensity, which Unity hands each
   renderer the probe reaches, per draw. On URP the import also puts each material a map lights on
   `unitytk/Baked Lit`, which the feature's URP door makes on import from the project's own URP Lit: Lit

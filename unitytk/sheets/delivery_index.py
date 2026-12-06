@@ -436,7 +436,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         """Read a GLB's nodes (by path, from its top level down) and its animations as the takes, through
         pythontk's ``GlbReader``; a node holding a mesh is a ``Mesh``, a camera a ``Camera``. Its records give
         what an FBX's do (:meth:`_read`), each read -- and accepted, once -- where the GLB holds it
-        (``MeshConvert.glb_record``: the root's ``extras``, else the converted carrier's); a record a reader
+        (``MeshConvert.glb_record``: its ``data_export`` node's, else the converted carrier's); a record a reader
         refuses is read as absent and said in :attr:`issues`."""
         import pythontk as ptk
 

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace M3trik.Unitytk.Looks
 {
     /// <summary>
-    /// The display transforms a delivery's look names (its handoff record's <c>renderer.toneMapping</c>,
+    /// The display transforms a delivery's look names (its rendering record's <c>renderer.toneMapping</c>,
     /// three.js's tone mappings by name): how a linear scene color, at an exposure, shows on a display, and
     /// the same as a lookup table a render pipeline shows its cameras through
     /// (<see cref="Kernel.IRenderPipelineHost.Display"/>). A look beyond these is a table of its own
@@ -12,7 +12,7 @@ namespace M3trik.Unitytk.Looks
     /// <remarks>
     /// Prior art: Unity's own tone mappers are not three.js's. URP's ACES is the reference transform,
     /// darker in the shadows than three.js r169's (Stephen Hill's fit, its input scaled by exposure / 0.6)
-    /// that a hand-off is approved under: gray 0.18 shows at 0.37 against 0.50 (sRGB), 1.0 at 0.95 against
+    /// that a delivery is approved under: gray 0.18 shows at 0.37 against 0.50 (sRGB), 1.0 at 0.95 against
     /// 0.89; HDRP's custom curve is HDRP's alone. A table of the named curve, shown through the pipeline's
     /// own color lookup, is the approved curve exactly, in any pipeline that has one.
     /// </remarks>
