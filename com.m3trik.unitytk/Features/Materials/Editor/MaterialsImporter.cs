@@ -74,7 +74,7 @@ namespace M3trik.Unitytk.Materials
         const string Tag = "Materials";
 
         /// <summary>Bump to reimport every model when the mapping changes.</summary>
-        const uint VERSION = 4;
+        const uint VERSION = 5;
 
         /// <summary>After every Unity description preprocessor, so this one writes last.</summary>
         public override int GetPostprocessOrder() => ImportOrder.AfterMaterialDescriptions;

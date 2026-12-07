@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace M3trik.Unitytk.Kernel.Tests
     /// Standard and Unlit shaders (in any project: they are always there), URP's Lit
     /// and Unlit (in the URP project; inconclusive in a Built-in one), and HDRP's row
     /// against stand-in shaders holding HDRP Lit's and Unlit's property names (no
-    /// project here has HDRP). Each row: the base colour, the mask with its occlusion,
+    /// project here has HDRP), and the glTF and USD importers' shaders the same way. Each row: the base colour, the mask with its occlusion,
     /// the normal map, emission above 1, the three alpha modes, double-sided, unlit,
     /// the UV transform, a complete state (nothing an earlier mapping left survives),
     /// and no write where there is no host or shader; and per row the effects' twins
@@ -48,6 +49,17 @@ namespace M3trik.Unitytk.Kernel.Tests
             var encoded = MaterialColor.Encode(linear);
             Assert.That(new[] { stored.r, stored.g, stored.b, stored.a },
                         Is.EqualTo(new[] { encoded.r, encoded.g, encoded.b, encoded.a }).Within(1e-4f), why);
+        }
+
+        // What a property shows, linear: Unity converts a color on upload in a Linear project, but not one its shader
+        // flags [HDR], which is shown as stored (rendered 2026-12-06: URP Lit's _EmissionColor at 0.25 shows 0.25, Standard's,
+        // which has no flag, shows 0.05).
+        static void AssertShows(Material m, string property, Color linear, string why)
+        {
+            bool hdr = (m.shader.GetPropertyFlags(m.shader.FindPropertyIndex(property)) & ShaderPropertyFlags.HDR) != 0;
+            Color stored = m.GetColor(property);
+            Color shown = hdr && QualitySettings.activeColorSpace == ColorSpace.Linear ? stored : MaterialColor.Decode(stored);
+            Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { linear.r, linear.g, linear.b }).Within(1e-3f), why);
         }
 
         // -- Built-in --------------------------------------------------------------------
@@ -112,7 +124,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             var glow = new Color(4f, 2f, 0.5f, 1f);
             var map = Map("Glow_Emissive");
             MaterialWriter.Write(m, new LitSurface { emission = glow, emissionMap = map }, RenderPipelineHosts.BuiltIn);
-            AssertColour(m.GetColor("_EmissionColor"), glow, "the HDR colour, factor x strength");
+            AssertShows(m, "_EmissionColor", glow, "the HDR colour, factor x strength");
             Assert.That(m.GetColor("_EmissionColor").r, Is.GreaterThan(1f), "above 1 kept");
             Assert.That(m.GetTexture("_EmissionMap"), Is.SameAs(map));
             Assert.That(m.IsKeywordEnabled("_EMISSION"), Is.True);
@@ -248,7 +260,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(m.GetTexture("_BumpMap"), Is.SameAs(normal));
             Assert.That(m.IsKeywordEnabled("_NORMALMAP"), Is.True);
             Assert.That(m.IsKeywordEnabled("_EMISSION"), Is.True);
-            Assert.That(m.GetColor("_EmissionColor").r, Is.GreaterThan(1f), "emission above 1 kept");
+            AssertShows(m, "_EmissionColor", surface.emission, "shown as it is stated, above 1 too");
             Assert.That(m.renderQueue, Is.EqualTo((int)RenderQueue.Geometry));
         }
 
@@ -294,16 +306,14 @@ namespace M3trik.Unitytk.Kernel.Tests
         const string HdrpLit = "Hidden/UnitytkTests/HDRP Lit Stand-in";
         const string HdrpUnlit = "Hidden/UnitytkTests/HDRP Unlit Stand-in";
 
-        static void StandIn(string name, string properties)
+        // Its keywords declared, as the real shader's are: a material holds no keyword its shader lacks.
+        static void StandIn(string name, string properties, params string[] keywords)
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
             string file = $"{Folder}/{Path.GetFileName(name).Replace(' ', '_')}.shader";
             File.WriteAllText(file, $"Shader \"{name}\" {{ Properties {{ {properties} }} SubShader {{ Pass {{ CGPROGRAM\n" +
                                     "#pragma vertex vert\n#pragma fragment frag\n" +
-                                    // Its keywords declared, as HDRP's are: a material holds no keyword its shader lacks.
-                                    "#pragma shader_feature_local _MASKMAP\n#pragma shader_feature_local _NORMALMAP\n" +
-                                    "#pragma shader_feature_local _NORMALMAP_TANGENT_SPACE\n#pragma shader_feature_local _EMISSIVE_COLOR_MAP\n" +
-                                    "#pragma shader_feature_local _ALPHATEST_ON\n#pragma shader_feature_local _DOUBLESIDED_ON\n" +
+                                    string.Concat(keywords.Select(k => "#pragma shader_feature_local " + k + "\n")) +
                                     "float4 vert(float4 v : POSITION) : SV_POSITION { return v; }\n" +
                                     "fixed4 frag() : SV_Target { return 1; }\nENDCG } } }");
             AssetDatabase.ImportAsset(file, ImportAssetOptions.ForceSynchronousImport);
@@ -318,10 +328,12 @@ namespace M3trik.Unitytk.Kernel.Tests
                 "_AORemapMin (\"f\", Float) = 0.2 _AORemapMax (\"f\", Float) = 0.8 _NormalMap (\"t\", 2D) = \"bump\" {} " +
                 "_NormalScale (\"f\", Float) = 1 [HDR] _EmissiveColor (\"c\", Color) = (0,0,0,1) _EmissiveColorMap (\"t\", 2D) = \"white\" {} " +
                 "_UseEmissiveIntensity (\"f\", Float) = 1 _AlphaCutoffEnable (\"f\", Float) = 0 _AlphaCutoff (\"f\", Float) = 0.5 " +
-                "_CullMode (\"f\", Float) = 2 _DoubleSidedEnable (\"f\", Float) = 0");
+                "_CullMode (\"f\", Float) = 2 _DoubleSidedEnable (\"f\", Float) = 0",
+                "_MASKMAP", "_NORMALMAP", "_NORMALMAP_TANGENT_SPACE", "_EMISSIVE_COLOR_MAP", "_ALPHATEST_ON", "_DOUBLESIDED_ON");
             StandIn(HdrpUnlit,
                 "_UnlitColor (\"c\", Color) = (1,1,1,1) _UnlitColorMap (\"t\", 2D) = \"white\" {} _AlphaCutoffEnable (\"f\", Float) = 0 " +
-                "_AlphaCutoff (\"f\", Float) = 0.5 _CullMode (\"f\", Float) = 2 _DoubleSidedEnable (\"f\", Float) = 0");
+                "_AlphaCutoff (\"f\", Float) = 0.5 _CullMode (\"f\", Float) = 2 _DoubleSidedEnable (\"f\", Float) = 0",
+                "_ALPHATEST_ON", "_DOUBLESIDED_ON");
             Assert.That(Shader.Find(HdrpLit), Is.Not.Null, "the stand-in imported");
             return new PureRenderPipelineHost("HDRP-like") { Lit = LitTable.HighDefinition.WithShaders(HdrpLit, HdrpUnlit) };
         }
@@ -353,7 +365,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(m.GetTexture("_NormalMap"), Is.SameAs(normal));
             Assert.That(m.GetFloat("_NormalScale"), Is.EqualTo(0.7f).Within(1e-6f));
             Assert.That(m.IsKeywordEnabled("_NORMALMAP") && m.IsKeywordEnabled("_NORMALMAP_TANGENT_SPACE"), Is.True);
-            Assert.That(m.GetColor("_EmissiveColor").r, Is.GreaterThan(1f), "emission above 1 kept");
+            AssertShows(m, "_EmissiveColor", surface.emission, "shown as it is stated, above 1 too");
             Assert.That(m.GetFloat("_UseEmissiveIntensity"), Is.EqualTo(0f), "the colour carries the intensity");
             Assert.That(m.IsKeywordEnabled("_EMISSIVE_COLOR_MAP"), Is.False, "a keyword for the map alone, and it has none");
             Assert.That(m.GetFloat("_AlphaCutoffEnable"), Is.EqualTo(1f));
@@ -430,7 +442,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             Color stored = original.GetColor("_Color");
             Assert.That(twin.GetColor("_Color").a, Is.EqualTo(stored.a * 0.5f).Within(1e-5f), "the original's alpha times the fade");
             Assert.That(twin.GetColor("_Color").r, Is.EqualTo(stored.r).Within(1e-5f), "its colour kept");
-            AssertColour(twin.GetColor("_EmissionColor"), new Color(2f, 1f, 0f, 1f), "the emission, linear, encoded");
+            AssertShows(twin, "_EmissionColor", new Color(2f, 1f, 0f, 1f), "the emission given");
             Assert.That(original.GetColor("_Color").a, Is.EqualTo(stored.a), "the original untouched");
         }
 
@@ -540,6 +552,149 @@ namespace M3trik.Unitytk.Kernel.Tests
             Material faded = Made(MaterialWriter.Twin(validated, TwinState.Blended, host));
             Assert.That(faded.IsKeywordEnabled("_EMISSION"), Is.False, "no emission shown, none stated");
             Assert.That(faded.globalIlluminationFlags, Is.EqualTo(MaterialGlobalIlluminationFlags.EmissiveIsBlack), "as a write states none");
+        }
+
+        // A glow at half its weight read brighter than half, and a blue one pale: the writer stored an emission encoded where
+        // the shader shows it as stored.
+        [Test]
+        public void An_emission_shows_as_given_whether_its_shader_converts_the_colour_or_not()
+        {
+            var glow = new Color(0.25f, 0.5f, 3f, 1f);
+            foreach (string flag in new[] { "", "[HDR] " })
+            {
+                string name = "Hidden/UnitytkTests/Emission " + (flag == "" ? "Plain" : "HDR") + " Stand-in";
+                StandIn(name, "_BaseColor (\"c\", Color) = (1,1,1,1) " + flag + "_EmissionColor (\"c\", Color) = (0,0,0,1)", "_EMISSION");
+                var host = new PureRenderPipelineHost { Lit = LitTable.Universal };
+                var original = Made(new Material(Shader.Find(name)) { name = "Lamp" });
+                var twin = Made(MaterialWriter.Twin(original, TwinState.Glowing, host));
+                MaterialWriter.SetTwinValues(twin, original, host, 1f, glow);
+                AssertShows(twin, "_EmissionColor", glow, name);
+                Color read = MaterialWriter.EmissionOf(twin, host);
+                Assert.That(new[] { read.r, read.g, read.b }, Is.EqualTo(new[] { glow.r, glow.g, glow.b }).Within(1e-3f), name + ": read back as given");
+            }
+        }
+
+        // A leaf cut out of its card faded by its cutoff, not its opacity: below it the whole card was clipped away, and
+        // alpha-to-coverage dropped the rest.
+        [Test]
+        public void A_cut_out_material_fades_with_its_shape_kept()
+        {
+            var host = Universal();
+            var leaf = Written(new LitSurface { alpha = LitAlpha.Mask, alphaCutoff = 0.4f, baseMap = Map("Leaf") }, host);
+            Assert.That(leaf.GetFloat("_AlphaToMask"), Is.EqualTo(1f), "premise: a cut surface covers by its alpha");
+            var faded = Made(MaterialWriter.Twin(leaf, TwinState.Blended, host));
+            Assert.That(faded.GetFloat("_AlphaToMask"), Is.EqualTo(0f), "a blended one does not (URP's own inspector's rule)");
+            MaterialWriter.SetTwinValues(faded, leaf, host, 0.25f, null);
+            Assert.That(faded.GetFloat("_Cutoff"), Is.EqualTo(0.1f).Within(1e-5f), "its cutoff fades with its opacity: the same shape");
+            MaterialWriter.SetTwinValues(faded, leaf, host, 1f, null);
+            Assert.That(faded.GetFloat("_Cutoff"), Is.EqualTo(0.4f).Within(1e-5f));
+        }
+
+        // -- the shaders a project's glTF and USD importers give a model -----------------------
+
+        const string GltfLit = "Hidden/UnitytkTests/glTF Lit Stand-in";
+        const string UsdLit = "Hidden/UnitytkTests/USD Preview Stand-in";
+
+        // glTF's own names, as the glTF importers' shaders spell them (glTFast 6.21's graph: each flag and keyword as there).
+        static Material Gltf()
+        {
+            StandIn(GltfLit,
+                "[MainColor] baseColorFactor (\"c\", Color) = (1,1,1,1) [MainTexture] baseColorTexture (\"t\", 2D) = \"white\" {} " +
+                "[HDR] emissiveFactor (\"c\", Color) = (0,0,0,1) emissiveTexture (\"t\", 2D) = \"white\" {}", "_EMISSIVE", "_EMISSION");
+            return new Material(Shader.Find(GltfLit)) { name = "Lamp" };
+        }
+
+        // UsdPreviewSurface's, as Unity's USD importer spells them: its colors [HDR], its opacity a value of its own, and a
+        // map's UsdUVTexture scale and bias beside it, the emission's strength in the scale.
+        static Material Usd()
+        {
+            StandIn(UsdLit,
+                "[HDR] _DiffuseColor (\"c\", Color) = (1,1,1,1) _DiffuseColorMap (\"t\", 2D) = \"white\" {} " +
+                "_DiffuseTextureScale (\"v\", Vector) = (1,1,1,1) _DiffuseTextureBias (\"v\", Vector) = (0,0,0,0) " +
+                "[HDR] _EmissiveColor (\"c\", Color) = (0,0,0,1) _EmissiveColorMap (\"t\", 2D) = \"white\" {} " +
+                "_EmissiveTextureScale (\"v\", Vector) = (1,1,1,1) _EmissiveTextureBias (\"v\", Vector) = (0,0,0,0) " +
+                "_Opacity (\"f\", Float) = 1", "_EMISSION");
+            return new Material(Shader.Find(UsdLit)) { name = "Lamp" };
+        }
+
+        // LEDs and highlights stayed dark on a GLB's model: the pipeline's table names none of its shader's slots.
+        [Test]
+        public void A_gltf_importers_material_glows_emits_and_fades_by_the_standards_names()
+        {
+            var host = new PureRenderPipelineHost { Lit = LitTable.Universal };
+            var original = Made(Gltf());
+            var map = Map("Lamp_Emissive");
+            original.SetColor("baseColorFactor", new Color(0.5f, 0.5f, 0.5f, 0.8f));
+            original.SetColor("emissiveFactor", new Color(0.5f, 0.25f, 0f, 1f));
+            original.SetTexture("emissiveTexture", map);
+            Assert.That(MaterialWriter.EmissionOf(original, host), Is.EqualTo(Color.black), "its keyword off: it emits nothing");
+            original.EnableKeyword("_EMISSIVE");
+            Assert.That(MaterialWriter.EmissionOf(original, host).r, Is.EqualTo(0.5f).Within(1e-4f), "its factor, as the shader shows it");
+            Assert.That(MaterialWriter.EmissionMapped(original, host), Is.True);
+
+            var losses = new List<string>();
+            var glowing = Made(MaterialWriter.Twin(original, TwinState.Blended | TwinState.Glowing, host, losses));
+            Assert.That(losses, Is.Empty, string.Join("; ", losses));
+            Assert.That(glowing.IsKeywordEnabled("_EMISSIVE"), Is.True, "its shader's own switch");
+            Assert.That(glowing.GetTexture("emissiveTexture"), Is.Null, "the map set aside");
+            MaterialWriter.SetTwinValues(glowing, original, host, 0.5f, new Color(0f, 0f, 2f, 1f), 1f);
+            AssertShows(glowing, "emissiveFactor", new Color(0f, 0f, 2f, 1f), "the glow given");
+            Assert.That(glowing.GetColor("baseColorFactor").a, Is.EqualTo(0.4f).Within(1e-4f), "its opacity times the fade");
+            Assert.That(glowing.GetColor("baseColorFactor").g, Is.EqualTo(MaterialWriter.NeutralColor.g).Within(1e-4f), "neutral as asked");
+
+            var emitting = Made(MaterialWriter.Twin(original, TwinState.Emitting, host));
+            Assert.That(emitting.GetTexture("emissiveTexture"), Is.SameAs(map), "an emission keeps its map");
+            StandIn("Hidden/UnitytkTests/glTF Unswitched Stand-in", "[HDR] emissiveFactor (\"c\", Color) = (0.5,0,0,1)");
+            var unswitched = Made(new Material(Shader.Find("Hidden/UnitytkTests/glTF Unswitched Stand-in")));
+            Assert.That(MaterialWriter.EmissionOf(unswitched, host).r, Is.EqualTo(0.5f).Within(1e-4f), "a shader with no such switch emits without one");
+            // The glTF importer's shader for the Built-in pipeline switches its emission by Standard's keyword.
+            StandIn("Hidden/UnitytkTests/glTF Built-in Stand-in", "baseColorFactor (\"c\", Color) = (1,1,1,1) [HDR] emissiveFactor (\"c\", Color) = (0.5,0,0,1)", "_EMISSION");
+            var standard = Made(new Material(Shader.Find("Hidden/UnitytkTests/glTF Built-in Stand-in")));
+            Assert.That(MaterialWriter.EmissionOf(standard, host), Is.EqualTo(Color.black), "off");
+            Assert.That(Made(MaterialWriter.Twin(standard, TwinState.Glowing, host)).IsKeywordEnabled("_EMISSION"), Is.True, "on");
+            var dark = Made(Gltf());
+            Assert.That(Made(MaterialWriter.Twin(dark, TwinState.Blended, host)).IsKeywordEnabled("_EMISSIVE"), Is.False, "none shown, none stated");
+        }
+
+        [Test]
+        public void A_usd_importers_material_glows_emits_and_fades_by_the_standards_names()
+        {
+            var host = new PureRenderPipelineHost { Lit = LitTable.Universal };
+            var original = Made(Usd());
+            var map = Map("Lamp_Emissive");
+            var paint = Map("Lamp_Diffuse");
+            original.SetTexture("_DiffuseColorMap", paint);
+            original.SetVector("_DiffuseTextureScale", new Vector4(0.5f, 0.6f, 0.7f, 1f));
+            original.SetFloat("_Opacity", 0.8f);
+            original.SetColor("_EmissiveColor", Color.white);
+            original.SetTexture("_EmissiveColorMap", map);
+            original.SetVector("_EmissiveTextureScale", new Vector4(4f, 2f, 1f, 1f));
+            original.SetVector("_EmissiveTextureBias", new Vector4(0.1f, 0.1f, 0.1f, 0f));
+            Color own = MaterialWriter.EmissionOf(original, host);
+            Assert.That(new[] { own.r, own.g, own.b }, Is.EqualTo(new[] { 4f, 2f, 1f }).Within(1e-4f), "its map's scale is its strength");
+
+            var losses = new List<string>();
+            var emitting = Made(MaterialWriter.Twin(original, TwinState.Emitting, host, losses));
+            MaterialWriter.SetTwinValues(emitting, original, host, 1f, own);
+            Assert.That(emitting.GetTexture("_EmissiveColorMap"), Is.SameAs(map), "an emission keeps its map");
+            Color shown = emitting.GetColor("_EmissiveColor") * (Color)emitting.GetVector("_EmissiveTextureScale");
+            Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { 4f, 2f, 1f }).Within(1e-3f), "its own emission shows as delivered, once");
+
+            var glowing = Made(MaterialWriter.Twin(original, TwinState.Blended | TwinState.Glowing, host, losses));
+            Assert.That(losses, Is.Empty, string.Join("; ", losses));
+            MaterialWriter.SetTwinValues(glowing, original, host, 0.5f, new Color(0f, 0f, 2f, 1f), 1f);
+            AssertShows(glowing, "_EmissiveColor", new Color(0f, 0f, 2f, 1f), "the glow given");
+            Assert.That(glowing.GetTexture("_EmissiveColorMap"), Is.Null, "the map set aside");
+            Assert.That(glowing.GetVector("_EmissiveTextureScale"), Is.EqualTo(Vector4.one), "its scale with it");
+            Assert.That(glowing.GetVector("_EmissiveTextureBias"), Is.EqualTo(Vector4.zero), "and its bias");
+            Assert.That(glowing.GetFloat("_Opacity"), Is.EqualTo(0.4f).Within(1e-4f), "its opacity, a value of its own, times the fade");
+            AssertShows(glowing, "_DiffuseColor", MaterialColor.Decode(MaterialWriter.NeutralColor), "the same gray its other shaders show");
+            Assert.That(glowing.GetTexture("_DiffuseColorMap"), Is.Null);
+            Assert.That(glowing.GetVector("_DiffuseTextureScale"), Is.EqualTo(Vector4.one), "its map's scale set aside with it");
+            MaterialWriter.SetTwinValues(glowing, original, host, 1f, new Color(0f, 0f, 2f, 1f));
+            Assert.That(glowing.GetTexture("_DiffuseColorMap"), Is.SameAs(paint), "and back with it");
+            Assert.That(glowing.GetVector("_DiffuseTextureScale"), Is.EqualTo(original.GetVector("_DiffuseTextureScale")));
+            Assert.That(original.GetTexture("_EmissiveColorMap"), Is.SameAs(map), "the original untouched");
         }
 
         [Test]

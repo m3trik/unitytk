@@ -159,7 +159,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 Material lit = renderer.sharedMaterial;
                 Assert.That(lit.name, Is.EqualTo("Sphere_MAT (Glowing)"));
                 Assert.That(lit.GetTexture(host.Lit.EmissionMap), Is.Null, "the map set aside while it glows");
-                Stage.AssertRgb(MaterialColor.Decode(lit.GetColor(host.Lit.EmissionColor)), new Color(0.2f, 0.6f, 1f),
+                Stage.AssertRgb(MaterialColor.Get(lit, host.Lit.EmissionColor), new Color(0.2f, 0.6f, 1f),
                                 "over a map, the glow alone");
                 glow.intensity = 0f;
                 glow.Apply();
@@ -196,7 +196,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 weight.Apply();
                 Material on = renderer.sharedMaterials[lamp];
                 Assert.That(on.name, Is.EqualTo(Lamp + " (Emitting)"));
-                Stage.AssertRgb(MaterialColor.Decode(on.GetColor(host.Lit.EmissionColor)), new Color(1f, 0.8f, 0.3f),
+                Stage.AssertRgb(MaterialColor.Get(on, host.Lit.EmissionColor), new Color(1f, 0.8f, 0.3f),
                                 "the record's color x strength 1 x weight 1");
                 Assert.That(renderer.sharedMaterials[1 - lamp], Is.SameAs(slots[1 - lamp]), "the body keeps its material");
                 weight.weight = 0f;

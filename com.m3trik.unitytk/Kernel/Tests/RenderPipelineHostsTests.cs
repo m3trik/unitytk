@@ -256,6 +256,36 @@ namespace M3trik.Unitytk.Kernel.Tests
         }
 
         [Test]
+        public void A_shader_graphs_material_blends_in_the_built_in_pipeline_by_the_graphs_own_switch()
+        {
+            // The properties a Shader Graph's Built-in target gives a material that may override its surface (a USD importer's).
+            var shader = ShaderUtil.CreateShaderAsset(
+                "Shader \"Hidden/UnitytkTests/GraphSurface\" { Properties { _BUILTIN_Surface (\"s\", Float) = 0 _BUILTIN_Blend (\"b\", Float) = 1 " +
+                "_BUILTIN_SrcBlend (\"s\", Float) = 1 _BUILTIN_DstBlend (\"d\", Float) = 0 _BUILTIN_ZWrite (\"z\", Float) = 1 } " +
+                "SubShader { Pass { CGPROGRAM\n#pragma vertex v\n#pragma fragment f\n#pragma shader_feature_local _BUILTIN_SURFACE_TYPE_TRANSPARENT\n" +
+                "float4 v(float4 p : POSITION) : SV_POSITION { return p; }\nfixed4 f() : SV_Target { return 1; }\nENDCG } } }", false);
+            var material = new Material(shader);
+            try
+            {
+                Assert.That(RenderPipelineHosts.BuiltIn.SetBlended(material, true), Is.True);
+                Assert.That((material.GetFloat("_BUILTIN_Surface"), material.GetFloat("_BUILTIN_Blend"), material.GetFloat("_BUILTIN_SrcBlend"),
+                             material.GetFloat("_BUILTIN_DstBlend"), material.GetFloat("_BUILTIN_ZWrite")),
+                            Is.EqualTo((1f, 0f, (float)BlendMode.SrcAlpha, (float)BlendMode.OneMinusSrcAlpha, 0f)), "transparent, by alpha");
+                Assert.That(material.IsKeywordEnabled("_BUILTIN_SURFACE_TYPE_TRANSPARENT"), Is.True);
+                Assert.That(material.renderQueue, Is.EqualTo((int)RenderQueue.Transparent));
+                Assert.That(RenderPipelineHosts.BuiltIn.SetBlended(material, false), Is.True);
+                Assert.That((material.GetFloat("_BUILTIN_Surface"), material.GetFloat("_BUILTIN_SrcBlend"), material.GetFloat("_BUILTIN_DstBlend"),
+                             material.GetFloat("_BUILTIN_ZWrite")), Is.EqualTo((0f, (float)BlendMode.One, (float)BlendMode.Zero, 1f)), "opaque again");
+                Assert.That(material.IsKeywordEnabled("_BUILTIN_SURFACE_TYPE_TRANSPARENT"), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+                Object.DestroyImmediate(shader);
+            }
+        }
+
+        [Test]
         public void A_shader_with_a_mode_but_its_blending_written_in_its_passes_has_no_built_in_blend_switch()
         {
             // A custom shader that exposes _Mode alone, its blend hard-coded: the switch is

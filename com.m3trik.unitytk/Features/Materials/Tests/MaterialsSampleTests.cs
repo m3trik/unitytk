@@ -169,9 +169,8 @@ namespace M3trik.Unitytk.Materials.Tests
         {
             var table = Table();
             var glow = Material("Glow_MAT");
-            var stored = glow.GetColor(table.EmissionColor);
-            var expected = MaterialColor.Encode(new Color(4f, 2f, 0.8f, 1f));
-            Assert.That(new[] { stored.r, stored.g, stored.b }, Is.EqualTo(new[] { expected.r, expected.g, expected.b }).Within(1e-3f),
+            Color shown = MaterialColor.Get(glow, table.EmissionColor);
+            Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { 4f, 2f, 0.8f }).Within(1e-3f),
                         "emissionColor (1, 0.5, 0.2) x emission 4: KHR_materials_emissive_strength");
             Assert.That(glow.IsKeywordEnabled(table.EmissionKeyword), Is.True);
         }

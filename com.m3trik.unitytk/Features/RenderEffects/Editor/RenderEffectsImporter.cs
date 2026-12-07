@@ -48,7 +48,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// What this import writes, versioned: Unity reimports every model it processed when the number changes. Raise it
         /// when what the import writes changes.
         /// </summary>
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         /// <summary>
         /// After every importer that writes or swaps a model's materials (the material

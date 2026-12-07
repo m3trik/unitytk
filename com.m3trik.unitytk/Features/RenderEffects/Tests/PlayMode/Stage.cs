@@ -102,7 +102,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         public Color BaseColor(Material material) => material.GetColor(Table.BaseColor);
 
         /// <summary>The emission a material shows, linear (its color decoded).</summary>
-        public Color Emission(Material material) => MaterialColor.Decode(material.GetColor(Table.EmissionColor));
+        public Color Emission(Material material) => MaterialColor.Get(material, Table.EmissionColor);
 
         public Texture EmissionMap(Material material) => material.GetTexture(Table.EmissionMap);
 

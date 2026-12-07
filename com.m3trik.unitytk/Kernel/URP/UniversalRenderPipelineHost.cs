@@ -93,6 +93,8 @@ namespace M3trik.Unitytk.Kernel.URP
             SetIfPresent(material, "_SrcBlendAlpha", (float)BlendMode.One);
             SetIfPresent(material, "_DstBlendAlpha", (float)(blended ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
             SetIfPresent(material, "_ZWrite", blended ? 0f : 1f);
+            // Alpha to coverage is a cut surface's alone (BaseShaderGUI's rule): a blended one would lose what its alpha does not cover.
+            SetIfPresent(material, "_AlphaToMask", clipped && !blended ? 1f : 0f);
             if (blended) material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             else material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.DisableKeyword("_ALPHAPREMULTIPLY_ON");

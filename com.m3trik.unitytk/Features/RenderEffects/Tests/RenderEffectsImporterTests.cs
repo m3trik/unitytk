@@ -270,7 +270,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 Material lit = Part("hull").sharedMaterials[0];
                 Assert.That(lit.name, Is.EqualTo(signal.name + " (Emitting)"));
                 var host = RenderPipelineHosts.Current;
-                Stage.AssertRgb(MaterialColor.Decode(lit.GetColor(host.Lit.EmissionColor)), new Color(1f, 0.5f, 0.25f),
+                Stage.AssertRgb(MaterialColor.Get(lit, host.Lit.EmissionColor), new Color(1f, 0.5f, 0.25f),
                                 "the record's color x strength 2 x weight 0.5");
                 Assert.That(Part("hull").sharedMaterials[1], Is.SameAs(hullMat), "the other slot keeps its material");
 

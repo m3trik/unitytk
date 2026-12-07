@@ -38,7 +38,7 @@ namespace M3trik.Unitytk.Indicators.Tests
             Assert.That(plain.shader, Is.SameAs(Shader.Find(host.LitShader)), "the pipeline's own Lit, by its host's name");
             Assert.That(plain.name, Is.EqualTo("Ring"));
             // An emission is linear light, which a color as stored is not (walk19: the arrow came out lighter than the ring).
-            Assert.That(plain.GetColor(host.Lit.EmissionColor), Is.EqualTo(MaterialColor.Decode(new Color(1f, 0.5f, 0f, 1f))).Using(ColorEqualityComparer.Instance),
+            Assert.That(MaterialColor.Get(plain, host.Lit.EmissionColor), Is.EqualTo(MaterialColor.Decode(new Color(1f, 0.5f, 0f, 1f))).Using(ColorEqualityComparer.Instance),
                         "glowing its colour as it is, in linear light, as a highlight writes its own");
             Assert.That(plain.GetColor(host.Lit.BaseColor), Is.EqualTo(Color.black), "nothing lit over it");
             if (host.Lit.Smoothness != null && plain.HasProperty(host.Lit.Smoothness))

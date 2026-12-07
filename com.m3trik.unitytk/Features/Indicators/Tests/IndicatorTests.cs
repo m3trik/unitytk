@@ -351,7 +351,7 @@ namespace M3trik.Unitytk.Indicators.Tests
             marker.sides = 12;
             marker.Show();
             IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
-            Assert.That(marker.ring.GetComponent<MeshRenderer>().sharedMaterial.GetColor(host.Lit.EmissionColor),
+            Assert.That(MaterialColor.Get(marker.ring.GetComponent<MeshRenderer>().sharedMaterial, host.Lit.EmissionColor),
                         Is.EqualTo(MaterialColor.Decode(Color.green)).Using(ColorEqualityComparer.Instance), "glowing the colour asked");
             Assert.That(marker.ring.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.EqualTo(24), "its sides, an outer and an inner point each");
             Assert.That(marker.ring.position.y, Is.EqualTo(-0.5f + 0.02f).Within(1e-4f), "lifted off the floor as asked");
@@ -415,7 +415,7 @@ namespace M3trik.Unitytk.Indicators.Tests
             indicator.transform.SetParent(_target.transform, false);
             indicator.Show();
             Material arrow = indicator.arrow.GetComponent<MeshRenderer>().sharedMaterial;
-            Assert.That(arrow.GetColor(host.Lit.EmissionColor), Is.EqualTo(MaterialColor.Decode(highlight)).Using(ColorEqualityComparer.Instance),
+            Assert.That(MaterialColor.Get(arrow, host.Lit.EmissionColor), Is.EqualTo(MaterialColor.Decode(highlight)).Using(ColorEqualityComparer.Instance),
                         "the arrow glows it as it is, in linear light, as the highlight does");
             Assert.That(arrow.GetColor(host.Lit.BaseColor), Is.EqualTo(Color.black).Using(ColorEqualityComparer.Instance), "nothing lit over it");
 
@@ -423,7 +423,7 @@ namespace M3trik.Unitytk.Indicators.Tests
             marker.transform.SetParent(_target.transform, false);
             Assert.That(marker.color, Is.EqualTo(highlight), "the ring's the same");
             marker.Show();
-            Assert.That(marker.ring.GetComponent<MeshRenderer>().sharedMaterial.GetColor(host.Lit.EmissionColor),
+            Assert.That(MaterialColor.Get(marker.ring.GetComponent<MeshRenderer>().sharedMaterial, host.Lit.EmissionColor),
                         Is.EqualTo(MaterialColor.Decode(highlight)).Using(ColorEqualityComparer.Instance), "and glows it as the arrow does");
         }
     }

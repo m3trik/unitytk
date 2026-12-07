@@ -397,7 +397,9 @@ by hand, **Tools → unitytk → Render Effects → Prepare Materials**, on the 
 where twins are missing).
 
 **Pipelines.** Built-in and URP, through their hosts' blend switches and their rows of the kernel's table
-(`LitTable`). HDRP's row names its emission slots, so a twin there sets an emissive map aside and writes
+(`LitTable`). A GLB's or a USDZ's model keeps the materials its importer made: two more rows name their slots
+(glTF's own, as glTFast's shaders spell them, and UsdPreviewSurface's, as Unity's USD importer's does), so it
+fades, glows and emits as an FBX's does. HDRP's row names its emission slots, so a twin there sets an emissive map aside and writes
 its emission color; its blend switch belongs to an HDRP host, which no door registers yet, so in an HDRP
 project no twin is made: an effect shows only as hidden at 0, said once at import.
 
@@ -420,7 +422,7 @@ batching, Unity's inspectors and every pipeline tool keep working.
 | `baseColorFactor`, `baseColorTexture` | the base color (linear, stored sRGB-encoded) and base map; its alpha the opacity |
 | `metallicRoughnessTexture` (roughness G, metal B), `occlusionTexture` (R), the factors | one **mask** in Unity's layout, R metal, G occlusion, B 1, A smoothness, the factors baked in: Standard's and URP Lit's metallic map and occlusion map, HDRP Lit's mask map. Repacked at import into a texture the import owns (a sub-asset of the model, rebuilt with it), which depends on its source images |
 | `normalTexture` (+ `scale`) | the normal map (imported as one on its first import) and its strength |
-| `emissiveFactor` x `KHR_materials_emissive_strength` | the HDR emission color, above 1 kept, and the emission map |
+| `emissiveFactor` x `KHR_materials_emissive_strength` | the HDR emission color, above 1 kept (linear where the shader flags it `[HDR]`, as URP Lit's is, which Unity shows as stored), and the emission map |
 | `alphaMode` OPAQUE / MASK / BLEND, `alphaCutoff` | opaque; cut out at the cutoff; blended through the host's blend switch (Built-in Fade, URP Transparent) |
 | `doubleSided` | both faces (URP `_Cull`, HDRP `_DoubleSidedEnable`); Built-in's Standard draws front faces alone, said |
 | `KHR_materials_unlit` | the pipeline's Unlit (Built-in's four `Unlit/*`; theirs take no tint over a map, said) |

@@ -99,6 +99,9 @@ namespace M3trik.Unitytk.Materials.Tests
             return host.Lit;
         }
 
+        static void AssertShown(Color shown, Color linear, string why)
+            => Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { linear.r, linear.g, linear.b }).Within(1e-3f), why);
+
         static void AssertColour(Color stored, Color linear, string why)
         {
             var encoded = MaterialColor.Encode(linear);
@@ -136,7 +139,7 @@ namespace M3trik.Unitytk.Materials.Tests
             var table = Table();
             Import(Record);
             var glow = Material("Glow_mat");
-            AssertColour(glow.GetColor(table.EmissionColor), new Color(4f, 2f, 1f, 1f), "factor (1, 0.5, 0.25) x strength 4");
+            AssertShown(MaterialColor.Get(glow, table.EmissionColor), new Color(4f, 2f, 1f, 1f), "factor (1, 0.5, 0.25) x strength 4");
             Assert.That(glow.GetTexture(table.EmissionMap).name, Is.EqualTo("Glow_Emissive"));
             Assert.That(glow.IsKeywordEnabled(table.EmissionKeyword), Is.True);
             Assert.That(glow.doubleSidedGI, Is.True);
@@ -151,7 +154,7 @@ namespace M3trik.Unitytk.Materials.Tests
             var table = Table();
             Import(Record.Replace("\"Glow_mat\"", "\"ns:Glow_mat\""), Names.Select(n => n == "Glow_mat" ? "ns:Glow_mat" : n).ToArray());
             var glow = Material("ns_Glow_mat");
-            AssertColour(glow.GetColor(table.EmissionColor), new Color(4f, 2f, 1f, 1f), "its entry's emission: factor x strength 4");
+            AssertShown(MaterialColor.Get(glow, table.EmissionColor), new Color(4f, 2f, 1f, 1f), "its entry's emission: factor x strength 4");
             Assert.That(glow.GetTexture(table.EmissionMap).name, Is.EqualTo("Glow_Emissive"));
         }
 
@@ -194,7 +197,7 @@ namespace M3trik.Unitytk.Materials.Tests
                 metal = Mathf.GammaToLinearSpace(metal);  // Standard's [Gamma] _Metallic is written encoded
             Assert.That(metal, Is.EqualTo(0.3f).Within(1e-3f), "a constant metal kept");
             Assert.That(cast.GetFloat(table.Smoothness), Is.EqualTo(1f - 0.7f).Within(1e-5f), "its roughness kept");
-            AssertColour(cast.GetColor(table.EmissionColor), Color.black, "a missing emission map: no emission");
+            AssertShown(MaterialColor.Get(cast, table.EmissionColor), Color.black, "a missing emission map: no emission");
 
             // Once its media are extracted (the first import asked), the import says so.
             LogAssert.Expect(LogType.Warning, new Regex(@"names 1 image\(s\) its media do not hold: Leaf_Gone_ORM\.png"));

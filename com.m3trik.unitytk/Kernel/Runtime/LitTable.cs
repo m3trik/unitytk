@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace M3trik.Unitytk.Kernel
 {
@@ -8,7 +9,10 @@ namespace M3trik.Unitytk.Kernel
     /// pipeline's shaders and inspectors use. The rows are declared here, side by side
     /// (<see cref="BuiltIn"/>, <see cref="Universal"/>, <see cref="HighDefinition"/>),
     /// and each pipeline's host names its own (<see cref="IRenderPipelineHost.Lit"/>).
-    /// A property a row leaves null is a slot that pipeline does not have.
+    /// A property a row leaves null is a slot that pipeline does not have. Two rows more
+    /// name the shaders a model wears that the project's own glTF or USD importer made
+    /// (<see cref="Gltf"/>, <see cref="UsdPreviewSurface"/>): no material is written by
+    /// them, and an effect's twin of one is (<see cref="Of"/>).
     /// </summary>
     /// <remarks>
     /// The names are the shaders' own: Built-in's <c>Standard</c> and <c>Unlit/*</c>,
@@ -109,8 +113,21 @@ namespace M3trik.Unitytk.Kernel
         /// <summary>The keyword that turns emission on (Built-in, URP: <c>_EMISSION</c>), or that samples the map (HDRP).</summary>
         public string EmissionKeyword { get; private set; }
 
+        /// <summary>The keyword a shader of this row turns its emission on by where it declares no <see cref="EmissionKeyword"/> (a glTF importer's for the Built-in pipeline), or null.</summary>
+        public string EmissionKeywordElse { get; private set; }
+
         /// <summary>Whether <see cref="EmissionKeyword"/> is needed for emission at all (true), or only for its map (HDRP).</summary>
         public bool EmissionKeywordForMapOnly { get; private set; }
+
+        /// <summary>The opacity where it is a value of its own beside the base color (UsdPreviewSurface's), or null: the base color's alpha.</summary>
+        public string Opacity { get; private set; }
+
+        /// <summary>
+        /// The scale and bias a map is read through, by the map's property (UsdPreviewSurface's, a UsdUVTexture's own):
+        /// each a vector applied to what is sampled, map or none, so a map set aside takes them with it.
+        /// </summary>
+        public IReadOnlyDictionary<string, (string scale, string bias)> Sampled { get; private set; }
+            = new Dictionary<string, (string scale, string bias)>();
 
         /// <summary>The alpha-clip toggle, or null where the pipeline's switch is <see cref="Clipped"/> alone (Built-in).</summary>
         public string AlphaClip { get; private set; }
@@ -138,6 +155,25 @@ namespace M3trik.Unitytk.Kernel
 
         /// <summary>Values a cut-out surface sets besides the toggle, cutoff and keyword (Built-in's Cutout mode).</summary>
         public IReadOnlyList<KeyValuePair<string, float>> Clipped { get; private set; } = new KeyValuePair<string, float>[0];
+
+        /// <summary>
+        /// The row <paramref name="material"/> is read and written by: <paramref name="host"/>'s own where the material
+        /// has its base or emission color, else the importer's whose base color it has, else the host's (which then names
+        /// none of its slots). Null without a host, or where the host names no table. Allocates nothing.
+        /// </summary>
+        /// <param name="material">The material; null reads as the host's.</param>
+        /// <param name="host">The render pipeline's host (<see cref="RenderPipelineHosts.Current"/>), or null.</param>
+        public static LitTable Of(Material material, IRenderPipelineHost host)
+        {
+            LitTable own = host?.Lit;
+            if (own == null || material == null || Names(own, material)) return own;
+            return Names(Gltf, material) ? Gltf : Names(UsdPreviewSurface, material) ? UsdPreviewSurface : own;
+        }
+
+        static bool Names(LitTable row, Material material)
+            => Has(material, row.BaseColor) || Has(material, row.UnlitColor) || Has(material, row.EmissionColor);
+
+        static bool Has(Material material, string property) => property != null && material.HasProperty(property);
 
         /// <summary>This row on other shaders: a test's stand-in for a pipeline the project lacks.</summary>
         internal LitTable WithShaders(string lit, string unlit)
@@ -248,6 +284,39 @@ namespace M3trik.Unitytk.Kernel
             Fixed = Values(("_UseEmissiveIntensity", 0f)),
             Masked = Values(("_MetallicRemapMin", 0f), ("_MetallicRemapMax", 1f), ("_SmoothnessRemapMin", 0f),
                             ("_SmoothnessRemapMax", 1f), ("_AORemapMin", 0f), ("_AORemapMax", 1f)),
+        };
+
+        /// <summary>
+        /// glTF 2.0's own names, as the glTF importers' shaders spell them (glTFast's graphs): a GLB's model as the
+        /// project's importer made it.
+        /// </summary>
+        public static LitTable Gltf { get; } = new LitTable
+        {
+            Pipeline = "glTF",
+            BaseColor = "baseColorFactor",
+            BaseMap = "baseColorTexture",
+            EmissionColor = "emissiveFactor",
+            EmissionMap = "emissiveTexture",
+            EmissionKeyword = "_EMISSIVE",
+            EmissionKeywordElse = "_EMISSION",
+            Cutoff = "alphaCutoff",
+        };
+
+        /// <summary>UsdPreviewSurface's names, as Unity's USD importer's shader spells them: a USD's model as it made it. Its emission needs no keyword.</summary>
+        public static LitTable UsdPreviewSurface { get; } = new LitTable
+        {
+            Pipeline = "UsdPreviewSurface",
+            BaseColor = "_DiffuseColor",
+            BaseMap = "_DiffuseColorMap",
+            Opacity = "_Opacity",
+            EmissionColor = "_EmissiveColor",
+            EmissionMap = "_EmissiveColorMap",
+            Cutoff = "_OpacityThreshold",
+            Sampled = new Dictionary<string, (string scale, string bias)>
+            {
+                ["_DiffuseColorMap"] = ("_DiffuseTextureScale", "_DiffuseTextureBias"),
+                ["_EmissiveColorMap"] = ("_EmissiveTextureScale", "_EmissiveTextureBias"),
+            },
         };
     }
 }
