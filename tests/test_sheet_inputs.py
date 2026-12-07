@@ -158,6 +158,17 @@ class DeliveryFormatsTestCase(UnityTkTestCase):
         glb = write_moving_glb(os.path.join(self.create_temp_dir(), "d.glb"))
         self.assertEqual(self._facts(DeliveryIndex.from_file(glb)), self.FACTS)
 
+    def test_animations_of_one_name_move_what_each_moves(self):
+        """glTF lets two share a name; the last one's nodes stood for both. Added: 2026-12-06"""
+        import pythontk as ptk
+
+        glb = write_moving_glb(os.path.join(self.create_temp_dir(), "d.glb"))
+        with ptk.MeshConvert.open_glb(glb) as edit:
+            for animation in edit.gltf["animations"]:
+                animation["name"] = "A02"
+            edit.dirty = True
+        self.assertEqual(DeliveryIndex.from_file(glb).moved, {"A02": ("CABINET|DOOR", "CABINET|LAMP")})
+
     def test_an_fbx_of_it_states_the_same(self):
         import pythontk as ptk
 

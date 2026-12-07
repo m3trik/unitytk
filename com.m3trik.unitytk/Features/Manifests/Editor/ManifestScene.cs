@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
@@ -471,15 +472,12 @@ namespace M3trik.Unitytk.Manifests
         public bool Builds(string id)
             => _run == null || (!_run.locked.Contains(id) && (_run.only == null || _run.only.Contains(id)));
 
-        // The clips the root's model asset carries (an imported FBX's takes), its previews left out.
+        // The clips of the root's model: an FBX's takes, a clip per shot of any other delivery's.
         static IEnumerable<AnimationClip> ModelClips(GameObject root)
         {
             var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(root);
             string path = source == null ? null : AssetDatabase.GetAssetPath(source);
-            if (string.IsNullOrEmpty(path)) yield break;
-            foreach (UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(path))
-                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__", StringComparison.Ordinal))
-                    yield return clip;
+            return string.IsNullOrEmpty(path) ? Array.Empty<AnimationClip>() : (IEnumerable<AnimationClip>)ModelTakes.Clips(path);
         }
     }
 }

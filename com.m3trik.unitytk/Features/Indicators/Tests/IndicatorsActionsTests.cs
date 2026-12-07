@@ -1,5 +1,6 @@
 using System.Linq;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -40,6 +41,17 @@ namespace M3trik.Unitytk.Indicators.Tests
             Assert.That(again.Changes, Is.Empty);
             Undo.PerformUndo();
             Assert.That(_key.transform.childCount, Is.Zero, "one Ctrl+Z took it away");
+        }
+
+        [Test]
+        public void An_arrow_at_a_place_its_import_turned_around_points_the_way_the_file_has_it()
+        {
+            using (var model = new TurnedModel())
+            {
+                Indicator made = IndicatorsActions.AddIndicatorAt(_key, model.Part);
+                // Its object, not its arrow: a flat one turns to the eyes where it points at them.
+                Assert.That(Vector3.Angle(-made.transform.up, -model.Part.forward), Is.LessThan(0.01f), "its forward in the file is its back here");
+            }
         }
 
         [Test]

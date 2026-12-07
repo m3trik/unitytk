@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
@@ -15,7 +16,7 @@ namespace M3trik.Unitytk.Contracts
     {
         /// <summary>
         /// Give the placed <paramref name="model"/> everything its delivery's records state that a feature of this project
-        /// reads (<see cref="IPlacedRecord"/>): its shots, its sounds, its render effects. A model Unity's own FBX import made has it
+        /// reads (<see cref="IPlacedRecord"/>): its shots, its sounds, its render effects, its lightmaps, its look. A model Unity's own FBX import made has it
         /// all already. Run it again after the file is exported again; a second run plans nothing.
         /// </summary>
         /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
@@ -27,7 +28,9 @@ namespace M3trik.Unitytk.Contracts
         {
             GameObject root = Imports.PlacedModel(model, out _);
             bool changed = false;
-            foreach (IPlacedRecord record in Provided.All<IPlacedRecord>()) changed |= record.Attach(root, ctx);
+            // Its shots first: they are the clips the others place what they give on.
+            foreach (IPlacedRecord record in Provided.All<IPlacedRecord>().OrderBy(r => r.Key == UnitytkRecords.Animation ? 0 : 1))
+                changed |= record.Attach(root, ctx);
             return changed;
         }
 

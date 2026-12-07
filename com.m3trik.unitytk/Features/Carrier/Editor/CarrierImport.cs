@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using M3trik.Unitytk.Carrier;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
@@ -335,13 +336,16 @@ public static class CarrierImport
         return true;
     }
 
-    /// <summary>Whether the delivery at <paramref name="assetPath"/> holds the file <paramref name="name"/> (by stem when it has no extension).</summary>
+    /// <summary>
+    /// Whether the delivery at <paramref name="assetPath"/> holds the file <paramref name="name"/> (by stem when it has no
+    /// extension) as one an extraction can write: a map held as a picture Unity does not read (<see cref="MapPicture"/>) is not.
+    /// </summary>
     public static bool Embeds(string assetPath, string name)
     {
         DeliveryFile file = CarrierFile.At(assetPath);
         if (file == null || string.IsNullOrEmpty(name)) return false;
         foreach (string held in file.Files)
-            if (Named(name, held)) return true;
+            if (Named(name, held) && Writable(file, held)) return true;
         return false;
     }
 
@@ -349,8 +353,8 @@ public static class CarrierImport
     /// True when the media folder of the model at <paramref name="assetPath"/>
     /// (<see cref="MediaFolder"/>) holds its own copy (<see cref="IsOwnMedia"/>)
     /// of the file <paramref name="name"/> -- by stem when the name has no
-    /// extension, any of that stem -- no older than the model: a copy an older
-    /// version of it extracted is a re-export's, replaced. A same-named file
+    /// extension, any of that stem -- no older than the model, or with the very bytes it
+    /// holds: a copy of other ones an older version of it extracted is replaced. A same-named file
     /// it did not extract -- a library's, newer than it or not -- is not its
     /// own: it is asked for, and lands in its folder of its own.
     /// </summary>
@@ -359,9 +363,25 @@ public static class CarrierImport
         string folder = MediaFolder(assetPath);
         var model = File.GetLastWriteTimeUtc(assetPath);
         foreach (var copy in Copies(folder, Path.GetFileName(name)))
-            if (copy.LastWriteTimeUtc >= model && IsOwnMedia(assetPath, folder + "/" + copy.Name))
+            if (IsOwnMedia(assetPath, folder + "/" + copy.Name) && (copy.LastWriteTimeUtc >= model || IsUnchanged(assetPath, model, copy)))
                 return true;
         return false;
+    }
+
+    // The copies compared with their model this session, each by both files' times: a map held as a picture is made to be compared.
+    static readonly Dictionary<(string, DateTime, string, DateTime), bool> _unchanged = new Dictionary<(string, DateTime, string, DateTime), bool>();
+
+    // Whether an extraction would write the bytes the copy has already: a re-export that changed none of them.
+    static bool IsUnchanged(string assetPath, DateTime model, FileInfo copy)
+    {
+        var key = (assetPath, model, copy.FullName, copy.LastWriteTimeUtc);
+        if (_unchanged.TryGetValue(key, out bool same)) return same;
+        DeliveryFile file = CarrierFile.At(assetPath);
+        string held = null;
+        foreach (string name in file?.Files ?? Array.Empty<string>())
+            if (string.Equals(name, copy.Name, StringComparison.OrdinalIgnoreCase)) held = name;
+        byte[] written = held == null ? null : Written(file, held, assetPath);
+        return _unchanged[key] = written != null && written.AsSpan().SequenceEqual(File.ReadAllBytes(copy.FullName));
     }
 
     /// <summary>The suffix of a model's own media folder (<see cref="MediaFolder"/>).</summary>
@@ -385,14 +405,8 @@ public static class CarrierImport
         return SharesFolder(assetPath) || Directory.Exists(own) ? own : FolderOf(assetPath);
     }
 
-    /// <summary>The model's folder of its own, <c>&lt;model&gt;_Media</c>, beside it: a GLB's or a USDZ's with its
-    /// extension in the name, so one scene delivered in two formats keeps two.</summary>
-    static string OwnMediaFolder(string assetPath)
-    {
-        string extension = Path.GetExtension(assetPath);
-        string format = string.Equals(extension, ".fbx", StringComparison.OrdinalIgnoreCase) ? "" : extension.Replace('.', '_');
-        return FolderOf(assetPath) + "/" + Path.GetFileNameWithoutExtension(assetPath) + format + MEDIA_FOLDER_SUFFIX;
-    }
+    /// <summary>The model's folder of its own, <c>&lt;model&gt;_Media</c>, beside it (<see cref="Imports.Beside"/>).</summary>
+    static string OwnMediaFolder(string assetPath) => Imports.Beside(assetPath, MEDIA_FOLDER_SUFFIX);
 
     static string FolderOf(string assetPath)
         => (Path.GetDirectoryName(assetPath) ?? "").Replace('\\', '/');
@@ -700,7 +714,7 @@ public static class CarrierImport
     /// Write the files the delivery at <paramref name="assetPath"/> embeds into <paramref name="folder"/> (made where
     /// missing, and not at all where nothing lands) and import them: each of <paramref name="names"/>, one with no
     /// extension by its stem, and every one of an FBX's, whose materials Unity's import binds to loose files beside it
-    /// alone, named in no record. A file already there with the same bytes is left. Returns each that landed, by asset path.
+    /// alone, named in no record. A map held as a picture of it is written as the map (<see cref="MapPicture"/>). A file already there with the same bytes is left. Returns each that landed, by asset path.
     /// </summary>
     static List<string> ExtractInto(string folder, string assetPath, List<string> names)
     {
@@ -711,7 +725,8 @@ public static class CarrierImport
         foreach (string name in file.Files)
         {
             if (!every && !names.Exists(n => Named(n, name))) continue;
-            byte[] bytes = file.Bytes(name);
+            byte[] bytes = Written(file, name, assetPath);
+            if (bytes == null) continue;
             string path = folder + "/" + name;
             if (File.Exists(path) && bytes.AsSpan().SequenceEqual(File.ReadAllBytes(path))) continue;
             Directory.CreateDirectory(folder);
@@ -721,6 +736,27 @@ public static class CarrierImport
         if (landed.Count > 0) AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         return landed;
     }
+
+    // The file as an extraction writes it: a map held as a picture of it made the map; null where it cannot be (said where it should).
+    static byte[] Written(DeliveryFile file, string name, string assetPath)
+    {
+        if (!Writable(file, name)) return null;
+        byte[] bytes = file.Bytes(name);
+        if (!file.IsPicture(name, out _, out double scale)) return bytes;
+        try
+        {
+            return MapPicture.ToExr(bytes, scale);
+        }
+        catch (FormatException e)
+        {
+            ImportLog.Warning(assetPath, $"'{name}' is not extracted: {e.Message}. Export the file again.");
+            return null;
+        }
+    }
+
+    // Whether an extraction can write the file as what its name says it is.
+    static bool Writable(DeliveryFile file, string name)
+        => !file.IsPicture(name, out string mediaType, out _) || MapPicture.Reads(name, mediaType);
 
     // Whether a record's name denotes the file, ignoring case: by its stem where the name has no extension.
     static bool Named(string name, string file)

@@ -1,5 +1,6 @@
 using System.Linq;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -87,6 +88,45 @@ namespace M3trik.Unitytk.Looks.Tests
             {
                 Object.DestroyImmediate(table);
                 Object.DestroyImmediate(camera.gameObject);
+            }
+        }
+
+        [Test]
+        public void Attach_gives_another_importers_model_its_deliverys_look_once()
+        {
+            const string folder = "Assets/UnitytkLooksActionsTests";
+            GameObject placed = null;
+            try
+            {
+                GameObject Delivered(string rendering) => new GlbDelivery().Node("Wall", "wallMat").Record("rendering", rendering).Import(folder + "/room.glb");
+                const string stated = "{\"version\": 1, \"renderer\": {\"toneMapping\": \"ACESFilmic\", \"toneMappingExposure\": 1.25}}";
+                placed = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(stated));
+                var plan = new OpContext(dryRun: true);
+                Assert.That(LooksActions.Attach(placed, plan), Is.True);
+                Assert.That(placed.GetComponent<SceneLook>(), Is.Null, "a dry run makes nothing");
+                Assert.That(LooksActions.Attach(placed, plan), Is.False, "planned once");
+                OpContext.RunMenu("Attach", ctx =>
+                {
+                    Assert.That(LooksActions.Attach(placed.transform.Find("Wall").gameObject, ctx), Is.True, "named by a part of it");
+                    Assert.That(ctx.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(plan.Changes.Select(c => (c.kind, c.target, c.action))));
+                });
+                SceneLook look = placed.GetComponent<SceneLook>();
+                Assert.That((look.toneMapping, look.exposure), Is.EqualTo((LookCurve.AcesFilmic, 1.25f)));
+
+                look.exposure = 0.5f;
+                Assert.That(LooksActions.Attach(placed), Is.False, "a look it has is the project's");
+                Assert.That(look.exposure, Is.EqualTo(0.5f));
+                Undo.PerformUndo();
+                Assert.That(placed.GetComponent<SceneLook>(), Is.Null, "undone");
+
+                Delivered("{\"version\": 1, \"renderer\": {\"toneMapping\": \"NoSuchToneMapping\"}}");
+                Assert.That(LooksActions.Attach(placed), Is.False, "one it does not show");
+                Assert.That(placed.GetComponent<SceneLook>(), Is.Null);
+            }
+            finally
+            {
+                if (placed != null) Object.DestroyImmediate(placed);
+                AssetDatabase.DeleteAsset(folder);
             }
         }
     }

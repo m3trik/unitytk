@@ -25,9 +25,9 @@ namespace M3trik.Unitytk.Shots
         /// <summary>
         /// Give the placed <paramref name="model"/> the shots its delivery carries: what the import of an FBX does by itself,
         /// for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. Its root gets a
-        /// <see cref="ShotList"/> of them, one it has written again. A shot is a clip: one that is a stretch of a longer clip
-        /// (a USD's, whose file is one timeline) has no entry. An imported FBX's model is left alone. Run it again after the
-        /// file is exported again.
+        /// <see cref="ShotList"/> of them, one it has written again. A shot is a clip: those of a file that is one timeline (a
+        /// USD's) are cut from it as the file is imported (<see cref="ShotClips"/>), and here where they are gone. An imported
+        /// FBX's model is left alone. Run it again after the file is exported again.
         /// </summary>
         /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
@@ -42,13 +42,27 @@ namespace M3trik.Unitytk.Shots
             var record = records.Read(UnitytkRecords.Animation, records.Record(path, UnitytkRecords.Animation), AnimationRecord.CurrentVersion,
                                       AnimationRecord.Shape.Payload.Read, "Shots", path);
             if (record == null) return false;
-            List<TakeSpan> whole = ModelTakes.Of(path, records).FindAll(s => s.start <= s.slack && s.length >= s.clip.length - s.slack);
-            List<Shot> entries = ShotsImporter.Resolve(record.shots, whole, take => false, out _, out _);
             var shots = root.GetComponent<ShotList>();
-            if (shots != null ? Stated(shots.entries).SequenceEqual(Stated(entries)) : entries.Count == 0) return false;
-            string action = $"list its delivery's {Counted.Of(entries.Count, "shot")}";
-            if (shots != null ? ctx != null && !ctx.ShouldChange(shots, action)
-                              : ctx != null && !ctx.ShouldCreate(OpContextEdits.Key(root, typeof(ShotList)), action)) return true;
+            string Listed(int count) => $"list its delivery's {Counted.Of(count, "shot")}";
+            bool Asked(string action) => ctx == null || (shots != null ? ctx.ShouldChange(shots, action)
+                                                                       : ctx.ShouldCreate(OpContextEdits.Key(root, typeof(ShotList)), action));
+            List<AnimationClip> clips = ModelTakes.Clips(path);
+            List<TakeSpan> uncut = ShotClipsImporter.Uncut(path);
+            bool cut = uncut.Exists(s => !clips.Exists(c => ShotClipsImporter.Named(c, s.take)));
+            if (cut)
+            {
+                if (ctx == null || ctx.ShouldWrite(ShotClips.PathOf(path), "cut a clip per shot from its one timeline")) ShotClipsImporter.Write(path);
+                else
+                {
+                    // A dry run's: the list its live run makes, of the clips there and those it cuts.
+                    Asked(Listed(record.shots.Count(s => uncut.Exists(u => u.Plays(s.clip)) || clips.Exists(c => ShotClipsImporter.Named(c, s.clip)))));
+                    return true;
+                }
+            }
+            List<TakeSpan> whole = ModelTakes.Of(path, records).FindAll(s => ShotClipsImporter.Named(s.clip, s.take));
+            List<Shot> entries = ShotsImporter.Resolve(record.shots, whole, take => false, out _, out _);
+            if (shots != null ? Stated(shots.entries).SequenceEqual(Stated(entries)) : entries.Count == 0) return cut;
+            if (!Asked(Listed(entries.Count))) return true;
             if (shots == null) shots = ctx.AddComponent<ShotList>(root);
             shots.entries = entries;
             ctx.Edited(shots);

@@ -27,7 +27,10 @@ namespace M3trik.Unitytk.Contracts
         /// </summary>
         bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null);
 
-        /// <summary>Whether the file at <paramref name="assetPath"/> holds the file <paramref name="name"/>, by its file name.</summary>
+        /// <summary>
+        /// Whether the file at <paramref name="assetPath"/> holds the file <paramref name="name"/>, by its file name, as one
+        /// an extraction can write: an HDR map a GLB holds as a WebP or KTX2 picture, which Unity does not read, is not.
+        /// </summary>
         bool Embeds(string assetPath, string name);
 
         /// <summary>Whether the model's media folder holds an extracted copy of <paramref name="name"/> as current as the model.</summary>

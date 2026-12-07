@@ -133,6 +133,21 @@ namespace M3trik.Unitytk.Core.Tests
         }
 
         [Test]
+        public void A_glb_says_which_of_its_files_are_a_picture_of_an_hdr_map()
+        {
+            DeliveryFile file = DeliveryFile.Read(GlbBinary.Write(
+                "{\"nodes\": [], \"buffers\": [{\"byteLength\": 10}], \"bufferViews\": [" +
+                "{\"buffer\": 0, \"byteLength\": 5, \"name\": \"Room_Lightmap.exr\", \"extras\": {\"mimeType\": \"image/png\", \"scale\": 1.5}}, " +
+                "{\"buffer\": 0, \"byteOffset\": 5, \"byteLength\": 5, \"name\": \"Probe.exr\", \"extras\": {\"mimeType\": \"image/x-exr\"}}]}",
+                Click, Click));
+            Assert.That(file.IsPicture("room_lightmap.exr", out string mediaType, out double scale), Is.True);
+            Assert.That((mediaType, scale), Is.EqualTo(("image/png", 1.5)));
+            Assert.That(file.IsPicture("Probe.exr", out _, out _), Is.False, "its own bytes");
+            Assert.That(file.IsPicture("gone.exr", out _, out _), Is.False);
+            Assert.That(file.IsPicture(null, out _, out _), Is.False);
+        }
+
+        [Test]
         public void A_usd_string_reads_every_escape_its_writer_makes()
         {
             string layer = "#usda 1.0\n# def Xform \"data_export\" { }\ndef Xform \"data_export\" (\n    doc = \"\"\"a } \" b\"\"\"\n)\n{\n" +

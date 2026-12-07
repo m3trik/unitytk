@@ -353,7 +353,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                     return go.AddComponent<MeshRenderer>();
                 }
                 Renderer a = Node("A:prop"), b = Node("B:prop");
-                var matches = LightmapsImporter.Receivers(root.transform, new List<RecordNames.Entry>
+                var matches = DeliveredLightmaps.Receivers(root.transform, new List<RecordNames.Entry>
                 {
                     new RecordNames.Entry("A:prop", new[] { "A:prop" }), new RecordNames.Entry("B:prop", new[] { "B:prop" }),
                     new RecordNames.Entry("C:prop", new[] { "C:prop" }),
@@ -639,6 +639,11 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 for (int x = 0; x < w; x++)
                     Assert.That(turned[y * w + x], Is.EqualTo(source[y * w + (x + w / 4) % w]), $"texel ({x}, {y})");
 
+            // An import that mirrors Z in X's place stands the model half a turn on, and its panorama with it.
+            turned = ProbeCube.Turned(source, w, h, ColorSpace.Linear, halfTurn: true);
+            for (int x = 0; x < w; x++)
+                Assert.That(turned[x], Is.EqualTo(source[(x + w / 4 + w / 2) % w]), $"half a turn on, column {x}");
+
             // A width no multiple of 4 blends the two columns the quarter falls between.
             var odd = new[] { Color.black, Color.white, Color.black, Color.black, Color.black, Color.black };
             Assert.That(ProbeCube.Turned(odd, 6, 1, ColorSpace.Linear)[0], Is.EqualTo(Color.LerpUnclamped(Color.white, Color.black, 0.5f)),
@@ -731,7 +736,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                     new RecordNames.Entry("gone"),
                     new RecordNames.Entry(""),
                 };
-                RecordNames.Match<Transform>[] matches = LightmapsImporter.Receivers(scene.transform, entries);
+                RecordNames.Match<Transform>[] matches = DeliveredLightmaps.Receivers(scene.transform, entries);
                 var expected = new (RecordNames.Outcome outcome, Transform node)[]
                 {
                     (RecordNames.Outcome.Bound, bodyA), (RecordNames.Outcome.Bound, bodyB), (RecordNames.Outcome.Absent, null),

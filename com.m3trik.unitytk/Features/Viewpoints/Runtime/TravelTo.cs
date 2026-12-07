@@ -6,7 +6,7 @@ namespace M3trik.Unitytk.Viewpoints
     /// <summary>
     /// A viewpoint: where the user is brought to stand, each time this is enabled (a step enables
     /// it as it runs), facing <see cref="facing"/> as it then stands (a part a clip has moved is faced
-    /// where it is), else its object's forward (+Z). The user stands on the floor its
+    /// where it is), else its object's forward (+Z; <see cref="backward"/>: its back). The user stands on the floor its
     /// <see cref="floorRule"/> finds under it (by default its object's own mesh where it has one: a
     /// destination disc, its pivot often below it; else its position: <see cref="Floor"/>). Its
     /// <see cref="Traveler"/> is the one named, else the scene's, so one scene serves whichever rig is
@@ -22,6 +22,10 @@ namespace M3trik.Unitytk.Viewpoints
 
         [Tooltip("What the user faces once here, where it then stands (this object's forward when empty).")]
         public Transform facing;
+
+        [Tooltip("With nothing to face: they face this object's back, for one whose import turned it around (a USD's), so its forward " +
+                 "in the file is its back here.")]
+        public bool backward;
 
         [Tooltip("Metres the user stands from what they face, brought toward it from here when farther (0: here, as placed).")]
         [Min(0f)]
@@ -53,7 +57,7 @@ namespace M3trik.Unitytk.Viewpoints
         {
             get
             {
-                Stand(transform, facing, standOff, out Vector3 floor, out _, floorRule, floorHeight, rayFrom);
+                Stand(transform, facing, standOff, out Vector3 floor, out _, floorRule, floorHeight, rayFrom, backward);
                 return floor;
             }
         }
@@ -63,7 +67,7 @@ namespace M3trik.Unitytk.Viewpoints
         {
             get
             {
-                Stand(transform, facing, standOff, out _, out Quaternion heading, floorRule, floorHeight, rayFrom);
+                Stand(transform, facing, standOff, out _, out Quaternion heading, floorRule, floorHeight, rayFrom, backward);
                 return heading;
             }
         }
@@ -83,11 +87,13 @@ namespace M3trik.Unitytk.Viewpoints
         /// <param name="floorRule">How the floor under the viewpoint is found (<see cref="TravelFloor.Mesh"/>: its mesh's top, or its parent's).</param>
         /// <param name="floorHeight">With <see cref="TravelFloor.Height"/>: the floor's height in the world.</param>
         /// <param name="rayFrom">With <see cref="TravelFloor.Below"/>: how far above the viewpoint the ray down starts.</param>
+        /// <param name="backward">With nothing to face: they face the viewpoint's back.</param>
         public static void Stand(Transform viewpoint, Transform facing, float standOff, out Vector3 floor, out Quaternion heading,
-                                 TravelFloor floorRule = TravelFloor.Mesh, float floorHeight = 0f, float rayFrom = DefaultRayFrom)
+                                 TravelFloor floorRule = TravelFloor.Mesh, float floorHeight = 0f, float rayFrom = DefaultRayFrom,
+                                 bool backward = false)
         {
             floor = FloorUnder(viewpoint, floorRule, floorHeight, rayFrom);
-            heading = viewpoint.rotation;
+            heading = backward ? viewpoint.rotation * Quaternion.Euler(0f, 180f, 0f) : viewpoint.rotation;
             if (facing == null) return;
             // What is seen of it, gathered once: where they are brought toward, and what they face (its position where it shows nothing).
             bool shown = SceneBounds.TryOf(facing, out Bounds seen, includeDisabled: true);
@@ -144,7 +150,7 @@ namespace M3trik.Unitytk.Viewpoints
                 Debug.LogWarning($"{name}: no Traveler in the scene to bring here; add one to the user's rig (the camera on a desktop, the origin in a headset).", this);
                 return false;
             }
-            Stand(transform, facing, standOff, out Vector3 floor, out Quaternion heading, floorRule, floorHeight, rayFrom);
+            Stand(transform, facing, standOff, out Vector3 floor, out Quaternion heading, floorRule, floorHeight, rayFrom, backward);
             who.GoTo(floor, heading);
             return true;
         }
@@ -164,7 +170,7 @@ namespace M3trik.Unitytk.Viewpoints
         // Where the user stands, and the way they face: one Stand a repaint.
         void OnDrawGizmos()
         {
-            Stand(transform, facing, standOff, out Vector3 at, out Quaternion heading, floorRule, floorHeight, rayFrom);
+            Stand(transform, facing, standOff, out Vector3 at, out Quaternion heading, floorRule, floorHeight, rayFrom, backward);
             Vector3 forward = heading * Vector3.forward;
             Gizmos.color = new Color(0.3f, 0.8f, 1f);
             Gizmos.DrawWireCube(at, new Vector3(0.5f, 0.01f, 0.5f));

@@ -156,12 +156,14 @@ namespace M3trik.Unitytk.Panels
         /// <param name="from">An authored spot to look from; null: the eyes' side.</param>
         /// <param name="at">A place of its own in the scene for the card, facing as it faces (a shot's spot placed for its
         /// step); null: where its style puts it.</param>
-        public void Show(Transform target, string caption, Object by = null, Transform from = null, Transform at = null)
+        /// <param name="backward">The spot looks along its back, where it is no camera (<see cref="PipShot.backward"/>).</param>
+        public void Show(Transform target, string caption, Object by = null, Transform from = null, Transform at = null, bool backward = false)
         {
             StopVideo();
             Still = null;
             Target = target;
             From = from;
+            _backward = backward;
             _at = at;
             Caption = caption ?? "";
             ShownBy = by;
@@ -245,13 +247,27 @@ namespace M3trik.Unitytk.Panels
             Render();
         }
 
+        /// <summary>
+        /// The camera <paramref name="spot"/> is: the one on it, else the one on an object right under it, where a GLB's
+        /// importer puts a node's camera (turned, since glTF's looks the other way); null where it is none.
+        /// </summary>
+        /// <param name="spot">An authored spot.</param>
+        public static Camera Lens(Transform spot)
+        {
+            if (spot == null) return null;
+            if (spot.TryGetComponent(out Camera own)) return own;
+            for (int i = 0; i < spot.childCount; i++)  // each frame: an enumerator allocates
+                if (spot.GetChild(i).TryGetComponent(out Camera under)) return under;
+            return null;
+        }
+
         // The near plane: this share of the way to the part, within these bounds (meters).
         const float NearShare = 0.01f, MinNear = 0.005f, MaxNear = 0.05f;
 
         /// <summary>
         /// Put the camera where the picture is taken from: at its spot exactly as the spot stands (where it is, the way
-        /// it looks and, where it is a camera, its own field of view), else on the eyes' side, aimed at the part and
-        /// near enough to fill the picture.
+        /// it looks and, where it is a camera (<see cref="Lens"/>), that camera's own look and field of view), else on the
+        /// eyes' side, aimed at the part and near enough to fill the picture.
         /// </summary>
         public void Frame()
         {
@@ -266,9 +282,10 @@ namespace M3trik.Unitytk.Panels
             if (From != null)
             {
                 // The spot is the truth: what a person sees looking along it is the picture.
-                at = From.position;
-                look = From.rotation;
-                if (From.TryGetComponent(out Camera lens)) angle = Mathf.Clamp(lens.fieldOfView, 1f, 179f);
+                Camera lens = Lens(From);
+                at = lens != null ? lens.transform.position : From.position;
+                look = lens != null ? lens.transform.rotation : _backward ? From.rotation * Quaternion.Euler(0f, 180f, 0f) : From.rotation;
+                if (lens != null) angle = Mathf.Clamp(lens.fieldOfView, 1f, 179f);
             }
             else
             {
@@ -407,6 +424,7 @@ namespace M3trik.Unitytk.Panels
             Frame();
         }
 
+        bool _backward;
         Transform _at;  // the shown part's own place in the scene for the card (its shot's), over its style's
         Vector3 _ownScale;  // its size as made; at a place of its own nearer than ReadAt, smaller by as much
         bool _ownScaleKnown;

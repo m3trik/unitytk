@@ -21,6 +21,10 @@ namespace M3trik.Unitytk.Panels
         [Tooltip("An authored spot to look from (the eyes' side, cutting away what stands between, when empty).")]
         public Transform from;
 
+        [Tooltip("The spot looks along its back, where it is no camera: for one whose import turned it around (a USD's), so its forward " +
+                 "in the file is its back here.")]
+        public bool backward;
+
         [Tooltip("A place of its own in the scene for the card to come up at, facing as it faces (placed for its step, clear of " +
                  "the scene and of the placard: moved in the scene); empty: where the view's style puts it.")]
         public Transform at;
@@ -49,7 +53,7 @@ namespace M3trik.Unitytk.Panels
             }
             if (image != null) on.ShowImage(image, caption, this);
             else if (video != null) on.ShowVideo(video, caption, this);
-            else on.Show(target, caption, this, from, at);
+            else on.Show(target, caption, this, from, at, backward);
             return true;
         }
 

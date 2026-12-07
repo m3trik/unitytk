@@ -9,11 +9,14 @@ namespace M3trik.Unitytk.Core
     /// reads a record's values through.
     /// </summary>
     /// <remarks>
-    /// <para><b>Axes.</b> Unity is left-handed with +Y up and +Z forward; its FBX import
-    /// converts a right-handed file by mirroring X (measured: a node at (1, 2, 3) lands at
-    /// (-1, 2, 3)), so a point or a direction negates its X and a rotation (x, y, z, w)
-    /// becomes (x, -y, -z, w). A texture transform's offset moves from glTF's top-left
-    /// UV origin to Unity's bottom-left one.</para>
+    /// <para><b>Axes.</b> Unity is left-handed with +Y up and +Z forward; its FBX import, and
+    /// glTFast's of a GLB, convert a right-handed file by mirroring X (measured: a node at
+    /// (1, 2, 3) lands at (-1, 2, 3)), so a point or a direction negates its X and a rotation
+    /// (x, y, z, w) becomes (x, -y, -z, w). Unity's USD importer, and its FBX one with Bake Axis
+    /// Conversion on, mirror Z instead (measured: the node lands at (1, 2, -3)): the same model
+    /// turned half way about +Y (<see cref="Turned"/>), its points, directions and rotations read
+    /// so. A texture transform's offset moves from glTF's top-left UV origin to Unity's
+    /// bottom-left one.</para>
     /// <para><b>Lengths.</b> The import converts the file's unit into every local: with
     /// Convert Units on (<c>useFileScale</c>) a file unit lands as <c>fileScale</c> (the
     /// unit in meters: 0.01 for a centimeter file) times the Scale Factor
@@ -41,10 +44,12 @@ namespace M3trik.Unitytk.Core
         /// its file's unit <paramref name="fileScale"/> meters (Unity's where Convert Units
         /// is on, the file header's where it is off) and its Scale Factor
         /// <paramref name="globalScale"/>; a scale that is not a finite positive number
-        /// (none Unity states) reads as 1.
+        /// (none Unity states) reads as 1; <paramref name="turned"/> where it mirrors Z in X's place
+        /// (<see cref="Turned"/>).
         /// </summary>
-        public GltfFrame(bool useFileScale, double fileScale, double globalScale)
+        public GltfFrame(bool useFileScale, double fileScale, double globalScale, bool turned = false)
         {
+            Turned = turned;
             _keepsFileUnits = !useFileScale;
             _fileScale = Positive(fileScale);
             _globalScale = Positive(globalScale);
@@ -57,6 +62,9 @@ namespace M3trik.Unitytk.Core
 
         /// <summary>A centimeter file at Unity's defaults (Convert Units on, Scale Factor 1); a frame left unset reads as it.</summary>
         public static GltfFrame Default => new GltfFrame(true, 0.01, 1.0);
+
+        /// <summary>Whether the import mirrors Z in X's place, which lands the model turned half way about +Y.</summary>
+        public bool Turned { get; }
 
         /// <summary>Whether the import converts the file's unit into meters (Convert Units).</summary>
         public bool ConvertsUnits => !_keepsFileUnits;
@@ -84,21 +92,30 @@ namespace M3trik.Unitytk.Core
         /// </summary>
         public double Length(double length) => length * 100.0 * FileUnitLength;
 
-        /// <summary>A point (x, y, z) in Unity's axes: X mirrored.</summary>
-        public static (double x, double y, double z) Point(double x, double y, double z) => (-x, y, z);
+        /// <summary>A point (x, y, z) in the import's axes: X mirrored, or Z where it is <see cref="Turned"/>.</summary>
+        public (double x, double y, double z) Point(double x, double y, double z) => Turned ? (x, y, -z) : (-x, y, z);
 
-        /// <summary>A point stated as three numbers, in Unity's axes: X mirrored.</summary>
-        public static double[] Point(double[] p) => new[] { -p[0], p[1], p[2] };
+        /// <summary>A point stated as three numbers, in the import's axes.</summary>
+        public double[] Point(double[] p)
+        {
+            var (x, y, z) = Point(p[0], p[1], p[2]);
+            return new[] { x, y, z };
+        }
 
-        /// <summary>A direction stated as three numbers, in Unity's axes: X mirrored, as a point's.</summary>
-        public static double[] Direction(double[] d) => Point(d);
+        /// <summary>A direction stated as three numbers, in the import's axes, mirrored as a point is.</summary>
+        public double[] Direction(double[] d) => Point(d);
 
-        /// <summary>A rotation (x, y, z, w) in Unity's axes, mirrored as a point is: (x, -y, -z, w).</summary>
-        public static (double x, double y, double z, double w) Rotation(double x, double y, double z, double w)
-            => (x, -y, -z, w);
+        /// <summary>A rotation (x, y, z, w) in the import's axes, mirrored as a point is: (x, -y, -z, w), or (-x, -y, z, w)
+        /// where it is <see cref="Turned"/>.</summary>
+        public (double x, double y, double z, double w) Rotation(double x, double y, double z, double w)
+            => Turned ? (-x, -y, z, w) : (x, -y, -z, w);
 
-        /// <summary>A rotation stated as four numbers (x, y, z, w), in Unity's axes: (x, -y, -z, w).</summary>
-        public static double[] Rotation(double[] q) => new[] { q[0], -q[1], -q[2], q[3] };
+        /// <summary>A rotation stated as four numbers (x, y, z, w), in the import's axes.</summary>
+        public double[] Rotation(double[] q)
+        {
+            var (x, y, z, w) = Rotation(q[0], q[1], q[2], q[3]);
+            return new[] { x, y, z, w };
+        }
 
         /// <summary>
         /// A texture transform's offset (<paramref name="offsetU"/>, <paramref name="offsetV"/>),

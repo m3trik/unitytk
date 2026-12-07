@@ -326,21 +326,24 @@ namespace M3trik.Unitytk.ArticulatedRig
             // (UnitScaleFactor 1, 100, 0.1), and of the centimeter one at a global scale of 2:
             // every joint's rest, anchor and slide limit is where Unity's import put the file,
             // so the rig stands still at rest. The record was laid on as it stands, so a meter
-            // file's rig snapped every joint to a hundredth of its place.
-            var cases = new[] { (factor: 1.0, global: 1f, k: 1f), (100.0, 1f, 100f), (0.1, 1f, 0.1f), (1.0, 2f, 2f) };
+            // file's rig snapped every joint to a hundredth of its place. With Bake Axis Conversion
+            // on, the import mirrors Z in X's place, and so must the record's points and limits.
+            var cases = new[] { (1.0, 1f, 1f, false), (100.0, 1f, 100f, false), (0.1, 1f, 0.1f, false),
+                                (1.0, 2f, 2f, false), (1.0, 1f, 1f, true) };
             try
             {
-                foreach (var (factor, global, k) in cases)
+                foreach (var (factor, global, k, baked) in cases)
                 {
                     if (!AssetDatabase.IsValidFolder(UnitFolder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(UnitFolder));
-                    string asset = $"{UnitFolder}/arm_{Label(factor)}_{Label(global)}.fbx";
+                    string asset = $"{UnitFolder}/arm_{Label(factor)}_{Label(global)}{(baked ? "_baked" : "")}.fbx";
                     File.WriteAllText(asset, UnitFbx(factor));
                     AssetDatabase.ImportAsset(asset, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
                     var importer = (ModelImporter)AssetImporter.GetAtPath(asset);
                     Assert.That(importer, Is.Not.Null, asset);
-                    if (global != 1f)
+                    if (global != 1f || baked)
                     {
                         importer.globalScale = global;
+                        importer.bakeAxisConversion = baked;
                         importer.SaveAndReimport();
                     }
                     Assert.That(M3trik.Unitytk.Kernel.Imports.Frame(importer).Length(1.0), Is.EqualTo(k).Within(1e-5f * k), asset);
@@ -352,11 +355,11 @@ namespace M3trik.Unitytk.ArticulatedRig
                         Assert.That(Vector3.Distance(joint.restPosition, joint.transform.localPosition),
                                     Is.LessThan(1e-5f * k), $"{asset}: {joint.name}'s rest is where the import put it");
                     ArticulatedJoint elbow = rig.joints[1], extend = rig.joints[2];
-                    Assert.That(Vector3.Distance(elbow.anchorPosition, new Vector3(-0.02f * k, 0f, 0f)), Is.LessThan(1e-5f * k),
+                    Assert.That(Vector3.Distance(elbow.anchorPosition, new Vector3((baked ? 0.02f : -0.02f) * k, 0f, 0f)), Is.LessThan(1e-5f * k),
                                 $"{asset}: the anchor point, mirrored, in the import's frame");
                     ArticulatedJoint.Channel slide = extend.channels.Single();
-                    Assert.That(slide.min, Is.EqualTo(-0.05f * k).Within(1e-5f * k), $"{asset}: tx mirrored, its limits in the import's frame");
-                    Assert.That(slide.max, Is.EqualTo(0.02f * k).Within(1e-5f * k), asset);
+                    Assert.That(slide.min, Is.EqualTo((baked ? -0.02f : -0.05f) * k).Within(1e-5f * k), $"{asset}: tx mirrored, its limits in the import's frame");
+                    Assert.That(slide.max, Is.EqualTo((baked ? 0.05f : 0.02f) * k).Within(1e-5f * k), asset);
                     Assert.That(extend.tx, Is.EqualTo(0f).Within(1e-5f * k), $"{asset}: the slide reads 0 where the file stands");
                 }
             }

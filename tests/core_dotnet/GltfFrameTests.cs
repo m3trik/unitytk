@@ -4,7 +4,7 @@ namespace M3trik.Unitytk.Core.Tests
 {
     /// <summary>
     /// glTF's frame as Unity's model import lands a delivery (<see cref="GltfFrame"/>):
-    /// the X mirror of every point, direction and rotation, the texture transform's
+    /// the mirror of every point, direction and rotation, the texture transform's
     /// origin, and what the import's scale makes of a record's lengths.
     /// </summary>
     public class GltfFrameTests
@@ -76,13 +76,24 @@ namespace M3trik.Unitytk.Core.Tests
         [Test]
         public void Points_directions_and_rotations_mirror_x()
         {
-            Assert.That(GltfFrame.Point(new[] { 1.0, 2.0, 3.0 }), Is.EqualTo(new[] { -1.0, 2.0, 3.0 }));
-            Assert.That(GltfFrame.Direction(new[] { 0.6, -0.8, 0.0 }), Is.EqualTo(new[] { -0.6, -0.8, 0.0 }));
-            Assert.That(GltfFrame.Rotation(new[] { 0.1, 0.2, 0.3, 0.9 }), Is.EqualTo(new[] { 0.1, -0.2, -0.3, 0.9 }));
-            var (x, y, z) = GltfFrame.Point(1.0, 2.0, 3.0);
+            Assert.That(GltfFrame.Default.Point(new[] { 1.0, 2.0, 3.0 }), Is.EqualTo(new[] { -1.0, 2.0, 3.0 }));
+            Assert.That(GltfFrame.Default.Direction(new[] { 0.6, -0.8, 0.0 }), Is.EqualTo(new[] { -0.6, -0.8, 0.0 }));
+            Assert.That(GltfFrame.Default.Rotation(new[] { 0.1, 0.2, 0.3, 0.9 }), Is.EqualTo(new[] { 0.1, -0.2, -0.3, 0.9 }));
+            var (x, y, z) = GltfFrame.Default.Point(1.0, 2.0, 3.0);
             Assert.That((x, y, z), Is.EqualTo((-1.0, 2.0, 3.0)));
-            var (qx, qy, qz, qw) = GltfFrame.Rotation(0.1, 0.2, 0.3, 0.9);
+            var (qx, qy, qz, qw) = GltfFrame.Default.Rotation(0.1, 0.2, 0.3, 0.9);
             Assert.That((qx, qy, qz, qw), Is.EqualTo((0.1, -0.2, -0.3, 0.9)));
+        }
+
+        [Test]
+        public void An_import_that_mirrors_z_lands_them_as_the_other_turned_half_way_about_up()
+        {
+            var turned = new GltfFrame(true, 0.01, 1.0, turned: true);
+            Assert.That(turned.Turned && !GltfFrame.Default.Turned && !default(GltfFrame).Turned, Is.True);
+            Assert.That(turned.Point(new[] { 1.0, 2.0, 3.0 }), Is.EqualTo(new[] { 1.0, 2.0, -3.0 }));
+            Assert.That(turned.Direction(new[] { 0.6, -0.8, 0.0 }), Is.EqualTo(new[] { 0.6, -0.8, 0.0 }));
+            Assert.That(turned.Rotation(new[] { 0.1, 0.2, 0.3, 0.9 }), Is.EqualTo(new[] { -0.1, -0.2, 0.3, 0.9 }));
+            Assert.That(turned.Meters(1.0), Is.EqualTo(1.0).Within(Tol), "lengths are the same");
         }
 
         [Test]

@@ -1,6 +1,7 @@
 using System.IO;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine;
 
 namespace M3trik.Unitytk.Kernel.Tests
 {
@@ -26,12 +27,65 @@ namespace M3trik.Unitytk.Kernel.Tests
         public void Anything_else_is_not(string assetPath)
             => Assert.That(Imports.IsDelivery(assetPath), Is.False);
 
+        [TestCase("Assets/Models/room.fbx", "Assets/Models/room_Media")]
+        [TestCase("Assets/Models/room.glb", "Assets/Models/room_glb_Media")]
+        [TestCase("Assets/room v2.1.USDZ", "Assets/room v2.1_usdz_Media")]
+        public void One_scene_in_two_formats_keeps_what_is_made_of_each_apart(string assetPath, string beside)
+            => Assert.That(Imports.Beside(assetPath, "_Media"), Is.EqualTo(beside));
+
         [Test]
         public void With_no_importer_a_record_lands_in_the_default_frame()
         {
-            M3trik.Unitytk.Core.GltfFrame frame = Imports.Frame(null);
+            M3trik.Unitytk.Core.GltfFrame frame = Imports.Frame((ModelImporter)null);
             Assert.That(frame.Meters(1.0), Is.EqualTo(1.0).Within(1e-12));
             Assert.That(frame.Length(1.0), Is.EqualTo(1.0));
+        }
+
+        [Test]
+        public void A_model_another_importer_made_lands_its_records_in_meters_a_usdzs_turned()
+        {
+            foreach (string path in new[] { "Assets/none.glb", "Assets/none.usdz" })
+            {
+                M3trik.Unitytk.Core.GltfFrame frame = Imports.Frame(path);
+                Assert.That(frame.Meters(1.0), Is.EqualTo(1.0).Within(1e-12), path);
+                Assert.That(frame.Turned, Is.EqualTo(path.EndsWith("usdz")), path);
+            }
+        }
+
+        [Test]
+        public void An_object_of_a_model_imported_with_its_axes_baked_faces_the_other_way()
+        {
+            const string folder = "Assets/UnitytkImportsTests";
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "UnitytkImportsTests");
+            GameObject placed = null;
+            try
+            {
+                string model = folder + "/axes.fbx";
+                File.WriteAllText(model, M3trik.Unitytk.Testing.TwoTakeFbx.Write("animation", "{}", 1.0));
+                AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);
+                placed = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+                Transform part = placed.transform.GetChild(0);
+                var own = new GameObject("Own");
+                own.transform.SetParent(part, false);
+                Assert.That(Imports.Turned(part), Is.False, "Unity's own import keeps a node's forward");
+                Assert.That(Quaternion.Angle(Imports.Facing(part), part.rotation), Is.EqualTo(0f).Within(1e-3f));
+
+                var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+                importer.bakeAxisConversion = true;
+                importer.SaveAndReimport();
+                Assert.That(Imports.Frame(importer).Turned && Imports.Turned(part), Is.True, "Bake Axis Conversion turns it");
+                Assert.That(Vector3.Angle(Imports.Facing(part) * Vector3.forward, part.rotation * Vector3.back), Is.EqualTo(0f).Within(1e-2f),
+                            "its front is its back here");
+                Assert.That(Imports.Turned(own.transform), Is.False, "a person's object under it faces as they set it");
+                Assert.That(Imports.Turned(null), Is.False);
+                part.gameObject.AddComponent<Camera>();
+                Assert.That(Imports.Turned(part), Is.False, "a camera looks along its own forward, whichever importer made it");
+            }
+            finally
+            {
+                if (placed != null) Object.DestroyImmediate(placed);
+                AssetDatabase.DeleteAsset(folder);
+            }
         }
 
         [Test]

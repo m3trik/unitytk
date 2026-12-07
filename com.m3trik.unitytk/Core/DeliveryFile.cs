@@ -38,6 +38,8 @@ namespace M3trik.Unitytk.Core
         {
             public long start;
             public long length;
+            public string mediaType;
+            public double scale;
         }
 
         readonly Func<Stream> _open;
@@ -116,6 +118,23 @@ namespace M3trik.Unitytk.Core
         }
 
         /// <summary>
+        /// Whether the bytes of the file named <paramref name="name"/> are not its own but an 8-bit sRGB picture of it: an
+        /// HDR map in a GLB, whose readers know no HDR format. The picture's linear texels times <paramref name="scale"/>
+        /// are the map.
+        /// </summary>
+        /// <param name="name">A file's name, extension included, ignoring case.</param>
+        /// <param name="mediaType">What the picture is (<c>image/png</c>).</param>
+        /// <param name="scale">What gives the map its range back.</param>
+        public bool IsPicture(string name, out string mediaType, out double scale)
+        {
+            Span span = default;
+            bool held = name != null && _files.TryGetValue(name, out span);
+            mediaType = held ? span.mediaType : null;
+            scale = held ? span.scale : 0;
+            return scale > 0;
+        }
+
+        /// <summary>
         /// Whether <paramref name="text"/> is a value of the scene's own carrier; true too where the file holds no
         /// carrier at all, which cannot tell.
         /// </summary>
@@ -169,10 +188,11 @@ namespace M3trik.Unitytk.Core
         }
 
         // A file it carries, by the name's last part; the first of a name that holds any bytes.
-        void Carry(string path, long start, long length)
+        void Carry(string path, long start, long length, string mediaType = null, double scale = 0)
         {
             string name = path == null ? "" : path.Substring(path.LastIndexOfAny(new[] { '/', '\\' }) + 1);
-            if (name.Length > 0 && length > 0 && !_files.ContainsKey(name)) _files[name] = new Span { start = start, length = length };
+            if (name.Length > 0 && length > 0 && !_files.ContainsKey(name))
+                _files[name] = new Span { start = start, length = length, mediaType = mediaType, scale = scale };
         }
 
         // -- an FBX ------------------------------------------------------------------------
@@ -309,7 +329,13 @@ namespace M3trik.Unitytk.Core
             foreach (object each in List(gltf, "bufferViews"))
                 if (each is Dictionary<string, object> view && view.TryGetValue("name", out object named) && named is string file
                     && Number(view, "buffer") == 0)
-                    Carry(file, binary + Number(view, "byteOffset"), Number(view, "byteLength"));
+                {
+                    var stated = view.TryGetValue("extras", out object held) ? held as Dictionary<string, object> : null;
+                    object type = null, scale = null;
+                    stated?.TryGetValue(UnitytkRecords.GlbMediaType, out type);
+                    stated?.TryGetValue(UnitytkRecords.GlbScale, out scale);
+                    Carry(file, binary + Number(view, "byteOffset"), Number(view, "byteLength"), type as string, scale is double s ? s : 0);
+                }
         }
 
         // The nodes at the root of the document's hierarchy: its scenes' roots (every node no node parents, where it states

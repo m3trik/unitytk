@@ -175,6 +175,9 @@ namespace M3trik.Unitytk.ShadowPlane
         {
             _pending.TryGetValue(assetPath, out string json);
             _pending.Remove(assetPath);
+            if (json != null && assetImporter is ModelImporter { bakeAxisConversion: true } && ShouldProcess())
+                ImportLog.Warning(assetPath, "shadow planes: Bake Axis Conversion is on, which turns every node half way about its up axis, " +
+                                             "and the planes' shadows with it. Turn it off on this model.");
             Import(root, json, assetPath, dependsOn: path => context.DependsOnSourceAsset(path),
                    frame: Imports.Frame(assetImporter as ModelImporter));
         }
@@ -504,7 +507,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// </summary>
         static Vector3 FbxToUnity(double[] v, Vector3 fallback)
         {
-            double[] d = GltfFrame.Direction(v);
+            double[] d = GltfFrame.Default.Direction(v);
             var u = new Vector3((float)d[0], (float)d[1], (float)d[2]);
             return u.sqrMagnitude > 1e-12f ? u.normalized : fallback;
         }

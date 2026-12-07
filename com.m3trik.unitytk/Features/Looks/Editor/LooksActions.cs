@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
+using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
+using UnityEditor;
 using UnityEngine;
 
 namespace M3trik.Unitytk.Looks
@@ -20,6 +23,33 @@ namespace M3trik.Unitytk.Looks
     /// </remarks>
     public static class LooksActions
     {
+        /// <summary>A delivery's look is on its model, and the render pipeline drawing now shows none.</summary>
+        public const string UnshownCode = "unity.looks.unshown";
+
+        /// <summary>
+        /// Give the placed <paramref name="model"/> the look its delivery was approved under (its <c>rendering</c> record's tone
+        /// mapping and exposure): what the import of an FBX does by itself, for a model another importer made (a GLB's, a
+        /// USDZ's), which lets nobody add to what it imports. A model with a <see cref="SceneLook"/> keeps the one it has: take
+        /// it off to have the file's again. An imported FBX's model is left alone.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter || root.GetComponent<SceneLook>() != null
+                || ctx.Planned("create", OpContextEdits.Key(root, typeof(SceneLook)))) return false;
+            var records = Provided.One<IRecordSource>();
+            string json = records.Record(path, UnitytkRecords.Rendering);
+            if (string.IsNullOrEmpty(json) || !LooksImporter.Stated(json, path, records, out string toneMapping, out float exposure)) return false;
+            SetLook(root, toneMapping, exposure, ctx: ctx);
+            if (LooksImporter.Unshown() is string unshown) ctx.Raise(UnshownCode, unshown, "info", path);
+            return true;
+        }
+
         /// <summary>
         /// Give <paramref name="root"/> the look <paramref name="toneMapping"/> at <paramref name="exposure"/>
         /// (<see cref="SceneLook"/>), or through a lookup table of its own: the game cameras

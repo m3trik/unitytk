@@ -66,7 +66,7 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// value is 24 imported at 0.24 from a centimeter file and at 24 from a meter one. So
     /// the record's lengths are scaled by that conversion, read off the importer
     /// (<see cref="Imports.Frame"/>, <see cref="GltfFrame.Length"/>), nothing measured;
-    /// and the import mirrors X (<see cref="GltfFrame.Point(double[])"/>,
+    /// and the import mirrors X, or Z with Bake Axis Conversion on (<see cref="GltfFrame.Point(double[])"/>,
     /// <see cref="GltfFrame.Rotation(double[])"/>), which the components take as they are.
     /// </remarks>
     public class ArticulatedRigImporter : AssetPostprocessor
@@ -74,7 +74,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         const string Tag = "ArticulatedRig";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 3;
+        const uint VERSION = 4;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -267,16 +267,16 @@ namespace M3trik.Unitytk.ArticulatedRig
             GltfFrame unit = frame ?? GltfFrame.Default;
             joint.parent = parent;
             joint.restPosition = Point(spec.t, unit);
-            joint.restRotation = Turn(spec.q);
+            joint.restRotation = Turn(spec.q, unit);
             joint.anchorPosition = Point(spec.anchor.t, unit);
-            joint.anchorRotation = Turn(spec.anchor.q);
+            joint.anchorRotation = Turn(spec.anchor.q, unit);
             joint.rotateOrder = (ArticulatedJoint.RotateOrder)Array.IndexOf(ArticulationModel.RotateOrders, spec.rotate_order);
             joint.channels.Clear();
             foreach (Shape.Channel c in spec.channels)
             {
                 int code = Array.IndexOf(ArticulationModel.ChannelNames, c.channel);
                 var axis = (ArticulatedJoint.Axis)code;
-                ArticulationModel.MirrorLimits(code, c.min, c.max, out double? lo, out double? hi);
+                ArticulationModel.MirrorLimits(code, c.min, c.max, out double? lo, out double? hi, unit.Turned);
                 double length = code >= 3 ? unit.Length(1.0) : 1.0;  // tx/ty/tz slide a length; rx/ry/rz turn degrees
                 lo *= length;
                 hi *= length;
@@ -294,17 +294,17 @@ namespace M3trik.Unitytk.ArticulatedRig
             joint.MarkChanged();
         }
 
-        /// <summary>A record point (glTF's frame) as <paramref name="frame"/>'s import lands it: X mirrored, scaled as the file.</summary>
+        /// <summary>A record point (glTF's frame) as <paramref name="frame"/>'s import lands it: mirrored, scaled as the file.</summary>
         internal static Vector3 Point(double[] t, GltfFrame frame)
         {
-            double[] p = GltfFrame.Point(t);
+            double[] p = frame.Point(t);
             return new Vector3((float)frame.Length(p[0]), (float)frame.Length(p[1]), (float)frame.Length(p[2]));
         }
 
-        /// <summary>A record rotation (x, y, z, w) as Unity's FBX import lands it, mirrored.</summary>
-        internal static Quaternion Turn(double[] q)
+        /// <summary>A record rotation (x, y, z, w) as <paramref name="frame"/>'s import lands it, mirrored.</summary>
+        internal static Quaternion Turn(double[] q, GltfFrame frame)
         {
-            double[] m = GltfFrame.Rotation(q);
+            double[] m = frame.Rotation(q);
             return new Quaternion((float)m[0], (float)m[1], (float)m[2], (float)m[3]);
         }
     }

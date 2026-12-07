@@ -72,7 +72,7 @@ namespace M3trik.Unitytk.RenderEffects
                     ctx.Edited(player);
                 }
             }
-            return PrepareMaterials(root, TablePath(path, Path.GetFileNameWithoutExtension(path)), ctx, parts.planned) > 0 || changed;
+            return PrepareMaterials(root, Imports.Beside(path, Core.PersistedStrings.TwinsSuffix), ctx, parts.planned) > 0 || changed;
         }
 
         /// <summary>
@@ -657,13 +657,60 @@ namespace M3trik.Unitytk.RenderEffects
         public static EmissionTrack TrackOf(GameObject node)
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name a scene object");
+            HashSet<Material> worn = Worn(node);
+            foreach (EmissionTrack track in node.transform.root.GetComponentsInChildren<EmissionTrack>(true))
+                if (track.material != null && worn.Contains(track.material)) return track;
+            return null;
+        }
+
+        // What the renderers at or under node wear, a render effect's twin as the material it is of.
+        static HashSet<Material> Worn(GameObject node)
+        {
             var worn = new HashSet<Material>();
             foreach (Renderer renderer in node.GetComponentsInChildren<Renderer>(true))
                 foreach (Material material in renderer.sharedMaterials)
                     if (material != null) worn.Add(EffectWriter.Authored(material));
-            foreach (EmissionTrack track in node.transform.root.GetComponentsInChildren<EmissionTrack>(true))
-                if (track.material != null && worn.Contains(track.material)) return track;
-            return null;
+            return worn;
+        }
+
+        // The track the delivery's record states for what node wears, on a placed model not given its records yet (Attach):
+        // false for none, and for an FBX's, which has them by its import.
+        static bool Delivered(GameObject node, out DeliveredEffects.Emitter stated)
+        {
+            stated = default;
+            GameObject root = Imports.ModelOf(node, out string path);
+            if (root == null || AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            // Asked of each row a manifest checks: a record refused is said by Attach, once.
+            RenderEffectsRecord.Shape.Payload record = UnitytkRecords.Read(
+                UnitytkRecords.RenderEffects, Provided.One<IRecordSource>().Record(path, UnitytkRecords.RenderEffects),
+                RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, path, out _);
+            if (record == null) return false;
+            HashSet<Material> worn = Worn(node);
+            foreach (DeliveredEffects.Emitter each in DeliveredEffects.Emitters(root.transform, record, new List<string>()))
+                if (worn.Contains(each.material))
+                {
+                    stated = each;
+                    return true;
+                }
+            return false;
+        }
+
+        /// <summary>
+        /// The emission states <paramref name="node"/>'s light has, or gets from the actions that give it a track: its
+        /// track's (<see cref="TrackOf"/>); those its delivery states, on a placed model not given its records yet
+        /// (<see cref="Attach"/>); else the default ones of the material it emits with (<see cref="DefaultStates"/>).
+        /// </summary>
+        /// <param name="node">A scene object: an indicator's lens, or a group holding it.</param>
+        /// <returns>Their names; none where it has no light.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
+        public static List<string> StatesOf(GameObject node)
+        {
+            EmissionTrack track = TrackOf(node);
+            if (track != null) return track.states.ConvertAll(s => s.name);
+            if (Delivered(node, out DeliveredEffects.Emitter stated))
+                return (stated.entry?.states ?? new List<RenderEffectsRecord.Shape.State>()).ConvertAll(s => s.name);
+            Material material = Emitting(node);
+            return material == null ? new List<string>() : DefaultStates(material).Select(s => s.name).ToList();
         }
 
         /// <summary>The name of the object a track made for <paramref name="material"/> is on (<see cref="AddEmissionTrack(GameObject, OpContext)"/>).</summary>
@@ -698,7 +745,8 @@ namespace M3trik.Unitytk.RenderEffects
         /// the states the authoring tool gives an indicator that has none of its own (<see cref="EmissionStateDefaults"/>):
         /// off, green, blue, amber, red where a state can color it; off and on where it can only dim it (its emission
         /// is mapped). So a part someone gave an emissive material by hand switches by name like one an emissive group
-        /// made. A track that shows the node already (<see cref="TrackOf"/>) is the one returned, unchanged.
+        /// made. A track that shows the node already (<see cref="TrackOf"/>) is the one returned, unchanged; one its delivery
+        /// states, on a placed model not given its records yet, is made with them (<see cref="Attach"/>).
         /// </summary>
         /// <param name="node">A scene object: an indicator's lens, or a group holding it.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
@@ -710,6 +758,11 @@ namespace M3trik.Unitytk.RenderEffects
             InScene(node);
             EmissionTrack found = TrackOf(node);
             if (found != null) return found;
+            if (Delivered(node, out DeliveredEffects.Emitter stated))
+            {
+                if (!ctx.Planned("create", new PlannedObject(stated.track, stated.parent).Path)) Attach(node, ctx);
+                return TrackOf(node);
+            }
             Material material = Emitting(node);
             if (material == null)
                 throw new ArgumentException($"'{node.name}' wears no material that emits: give one an emission colour or map", nameof(node));
@@ -737,12 +790,13 @@ namespace M3trik.Unitytk.RenderEffects
         /// The object <see cref="AddEmissionTrack(GameObject, OpContext)"/> makes for <paramref name="node"/>, as a dry
         /// run plans it: for the actions that add to the track it only planned.
         /// </summary>
-        /// <param name="node">A scene object that emits and has no track.</param>
+        /// <param name="node">A scene object that emits, or whose delivery states its track, and has none yet.</param>
         /// <returns>The planned object; null where a track shows the node already, or nothing it wears emits.</returns>
         public static PlannedObject PlannedTrack(GameObject node)
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name a scene object");
             if (TrackOf(node) != null) return null;
+            if (Delivered(node, out DeliveredEffects.Emitter stated)) return new PlannedObject(stated.track, stated.parent);
             Material material = Emitting(node);
             return material == null ? null : new PlannedObject(TrackName(material.name), node.transform.root);
         }
@@ -983,12 +1037,10 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         static string TablePath(GameObject root)
-            => TablePath(root.scene.IsValid() && !string.IsNullOrEmpty(root.scene.path) ? root.scene.path : AssetDatabase.GetAssetPath(root), root.name);
-
-        static string TablePath(string beside, string name)
         {
-            string folder = string.IsNullOrEmpty(beside) ? "Assets" : Path.GetDirectoryName(beside).Replace('\\', '/');
-            return $"{folder}/{name} Twins.asset";
+            string beside = root.scene.IsValid() && !string.IsNullOrEmpty(root.scene.path) ? root.scene.path : AssetDatabase.GetAssetPath(root);
+            string folder = string.IsNullOrEmpty(beside) ? "Assets" : Path.GetDirectoryName(beside).Replace(Path.DirectorySeparatorChar, '/');
+            return $"{folder}/{root.name}{Core.PersistedStrings.TwinsSuffix}";
         }
     }
 }

@@ -44,9 +44,9 @@ namespace M3trik.Unitytk.Contracts
 
         /// <summary>
         /// What each of <paramref name="clips"/> plays, for a model whose importer says no more of a clip than its name:
-        /// the take of that name, whole; where none has a shot's name and the record says when each shot plays (a USD's,
-        /// whose one timeline is one clip), that stretch of the clip; and the one clip of a file with no shots, its one
-        /// take.
+        /// the take of that name, whole; where the record says when each shot plays (a USD's, whose one timeline is one
+        /// clip), each shot's stretch of the one clip that has no shot's name; and the one clip of a file with no shots, its
+        /// one take.
         /// </summary>
         /// <param name="clips">The model's clips.</param>
         /// <param name="record">Its <c>animation</c> record; null for none.</param>
@@ -67,16 +67,17 @@ namespace M3trik.Unitytk.Contracts
                     if (string.Equals(clip.name, shot.clip, StringComparison.OrdinalIgnoreCase))
                         spans.Add(Whole(clip, shot.clip, shots.Count == 1, slack));
             }
-            if (spans.Count > 0 || all.Count != 1 || !shots.Exists(s => s.start.HasValue && s.end.HasValue)) return spans;
+            List<AnimationClip> rest = all.Except(spans.Select(s => s.clip)).ToList();
+            if (rest.Count != 1 || !shots.Exists(s => s.start.HasValue && s.end.HasValue)) return spans;
             // One timeline: its importer may start the clip at the timeline's zero or at its first frame, which the
             // clip's length tells.
-            double begins = Math.Max(0.0, shots.Max(s => s.end ?? 0.0) - all[0].length);
+            double begins = Math.Max(0.0, shots.Max(s => s.end ?? 0.0) - rest[0].length);
             if (begins <= slack) begins = 0.0;
             foreach (AnimationRecord.Shape.Shot shot in shots)
                 if (shot.start.HasValue && shot.end > shot.start)
                     spans.Add(new TakeSpan
                     {
-                        clip = all[0], take = shot.clip, only = shots.Count == 1, slack = slack,
+                        clip = rest[0], take = shot.clip, only = shots.Count == 1, slack = slack,
                         start = (float)(shot.start.Value - begins), length = (float)(shot.end.Value - shot.start.Value),
                     });
             return spans;

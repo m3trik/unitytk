@@ -44,7 +44,7 @@ namespace M3trik.Unitytk.Core
             if (real.Length > 1)
             {
                 problem = $"{contract} has {real.Length} providers ({Names(candidates, real)}): keep one, " +
-                          "or take them all as a list (Provided.All)";
+                          "or mark the contract [TakesAll] and take them as a list (Provided.All)";
                 return -1;
             }
             if (standIns.Length == 1) return standIns[0];

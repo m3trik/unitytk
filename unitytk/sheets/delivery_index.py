@@ -407,7 +407,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
         ``Camera``; its animations as the takes, what each moves and which end on the next one's setup; the materials
         each node wears. Its records give what an FBX's do (:meth:`_read`), each read -- and accepted, once -- where
         the GLB holds it (``MeshConvert.glb_record``: its ``data_export`` node's, else the converted carrier's); a
-        record a reader refuses is read as absent and said in :attr:`issues`."""
+        record a reader refuses is read as absent and said in :attr:`issues`. A GLB states no frame rate, so a setup
+        jump's frames are counted at the ``animation`` record's, else at 30 a second."""
         import pythontk as ptk
 
         reader = ptk.GlbReader.load(str(path))
@@ -444,7 +445,10 @@ class DeliveryIndex(_DeliveryIndexInternal):
         def motion():
             if not any(a.get("channels") for a in gltf.get("animations") or []):
                 return {}, []
-            moved = {take: [paths[n] for n in reader.moving_nodes(i) if n in paths] for i, take in enumerate(takes)}
+            moved: Dict[str, List[str]] = {}
+            for i, take in enumerate(takes):  # glTF lets two animations share a name
+                at = moved.setdefault(take, [])
+                at.extend(paths[n] for n in reader.moving_nodes(i) if n in paths and paths[n] not in at)
             shots = read.get(ptk.SceneRecords.SHOTS.key) or {}
             return moved, reader.take_setup_jumps(float(shots.get("fps") or 30.0))
 

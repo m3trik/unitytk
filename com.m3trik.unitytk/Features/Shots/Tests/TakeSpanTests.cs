@@ -59,6 +59,16 @@ namespace M3trik.Unitytk.Shots.Tests
             Assert.That(spans.All(s => s.clip == timeline && s.from == 0f), Is.True);
         }
 
+        // The clips cut of a timeline's shots are beside it: each plays its shot, and the timeline all of them still.
+        [Test]
+        public void A_timeline_is_the_one_clip_with_no_shots_name()
+        {
+            AnimationClip timeline = Clip("Scene", 6f), intro = Clip("Intro", 2f);
+            List<TakeSpan> spans = TakeSpan.Of(new[] { timeline, intro }, Record(("Intro", 1.0, 3.0), ("Outro", 3.0, 6.0)));
+            Assert.That(spans.Select(s => (s.clip, s.take, s.start)),
+                        Is.EqualTo(new[] { (intro, "Intro", 0f), (timeline, "Intro", 1f), (timeline, "Outro", 3f) }));
+        }
+
         [Test]
         public void A_file_with_no_shots_has_one_take_where_it_has_one_clip()
         {

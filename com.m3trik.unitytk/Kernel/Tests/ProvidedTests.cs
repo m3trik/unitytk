@@ -52,7 +52,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         [Test]
         public void The_doctor_sees_no_problem_in_a_well_declared_contract()
         {
-            Assert.That(Provided.Problems().Where(p => p.Contains(nameof(IGreeting))), Is.Empty);
+            Assert.That(Provided.Problems(), Is.Empty, "nor in any of the package's, one that takes every provider among them");
         }
     }
 }

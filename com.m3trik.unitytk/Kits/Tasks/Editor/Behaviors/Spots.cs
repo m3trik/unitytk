@@ -130,7 +130,7 @@ namespace M3trik.Unitytk.Kits.Tasks
             float standOff = settings.standOff;
             using (Interactions.PosedAfter(scene.Root, PlayedBefore(scene, at, PlanOrder.AsStepEnds(scene, at, by))))
             {
-                TravelTo.Stand(spot, facing, facing == null ? 0f : standOff, out Vector3 floor, out Quaternion heading);
+                TravelTo.Stand(spot, facing, facing == null ? 0f : standOff, out Vector3 floor, out Quaternion heading, backward: Imports.Turned(spot));
                 return (floor + Vector3.up * settings.eyeHeight, heading);
             }
         }
@@ -344,7 +344,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             string side = action.Field(TaskKit.Fields.Side), sideOf = action.Field(TaskKit.Fields.SideOf);
             if (string.IsNullOrEmpty(side) || !Enum.TryParse(side.Trim(), true, out StandSide named) || !Enum.IsDefined(typeof(StandSide), named))
                 return null;
-            return Placer.SideDirection(named, string.IsNullOrEmpty(sideOf) ? facing : scene.Node(sideOf), near);
+            Transform of = string.IsNullOrEmpty(sideOf) ? facing : scene.Node(sideOf);
+            return Placer.SideDirection(named, of, near, Imports.Turned(of));
         }
 
         // A helper a row names as where it happens (an artist's viewpoint, arrow or camera, which the delivery brought)

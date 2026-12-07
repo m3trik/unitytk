@@ -8,6 +8,7 @@ namespace M3trik.Unitytk.Contracts
     /// what its own importer gives an FBX's. Each feature that can provides one, and one action runs them all
     /// (<see cref="PlacedRecords.Attach"/>), so a feature added later takes part with no caller edited.
     /// </summary>
+    [TakesAll]
     public interface IPlacedRecord
     {
         /// <summary>The record it reads (<see cref="Core.UnitytkRecords"/>).</summary>

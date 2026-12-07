@@ -156,12 +156,29 @@ no importer gives other code a hook into the model it makes, so one action gives
 
 1. Place the model in a scene or a prefab.
 2. Select it, then **Tools ▸ unitytk ▸ Deliveries ▸ Attach Records** (`PlacedRecords.Attach`; a manifest's build runs
-   it by itself). Its sounds are extracted beside the file, its root gets the same two players and its shots, and its
-   nodes and materials their components. Run it again after the file is exported again; a second run changes nothing.
+   it by itself). Its sounds and lightmaps are extracted beside the file; its root gets the same two players, its shots,
+   its Lightmap Set with the reflection probe, and its look; its nodes and materials get their components. Run it again
+   after the file is exported again; a second run changes nothing.
 
 The import says so in the Console for a file that carries such records. Without it the model is what its importer
-made of it: its meshes, materials and clips, all of them the format's own. The records read there are `animation`,
-`audio` and `render_effects`; materials, lights and the rest are the format's own content, as its importer reads them.
+made of it: its meshes, materials and clips, all of them the format's own.
+
+| What | An FBX | A GLB or a USDZ |
+|:---|:---|:---|
+| `animation`, `audio`, `render_effects`, `lightmaps`, `rendering` | On the model at import | On the placed model, by Attach Records |
+| Materials, lights, cameras | Written by unitytk from the records | The format's own content, as its importer reads it; a surface a map lights stays on that importer's shader, so URP's Baked Lit rule ([Lightmaps](#lightmaps)) is the FBX's alone |
+| `lods`, `shadows`, `articulation` | On the model at import | Not read |
+| A clip per shot | One per take | A GLB's: one per animation. A USD is one timeline, so its import cuts one clip per shot into `<file>_usdz Shots.asset` beside it, each kept in place when the file is imported again or moved |
+
+**A GLB for Unity holds PNG textures.** glTFast imports a GLB whose textures are WebP as nothing at all. With the KTX
+package it reads KTX2, but Unity itself decodes neither, so a GLB's lightmaps are read from PNG alone: Attach Records
+names the ones it could not read.
+
+**A USD stands half a turn around.** Unity's FBX import and glTFast mirror X; Unity's USD importer mirrors Z (as its FBX
+import does with Bake Axis Conversion on), so the same model faces the other way. Everything here that places or aims by
+a part's own axes follows the import (`Imports.Turned`, `Imports.Facing`), as it is when the part is built. The
+exception is a shadow plane on an FBX with Bake Axis Conversion on: the import says to turn it off. What is yours, such
+as a scene's directional light, stands where you put it and lights the model's other side.
 
 ### How to verify it worked
 
@@ -207,7 +224,9 @@ export.
 If the FBX was imported *before* these scripts existed in the project:
 
 1. Select the FBX in the Project window and right-click → **Reimport**: every
-   channel's importer runs again.
+   channel's importer runs again. Do the same for every model, whichever importer is
+   its own, after switching the project's render pipeline or its color space: a
+   material is written for the ones it was imported under.
 
 An instance of a model plays its sounds through the player its import put on
 the model's root; an object of your own whose clips cue sounds gets one with
@@ -676,7 +695,9 @@ was not adopted, goes under `Prior art:` in its main type's `<remarks>`.
 | CS compile errors after copying files by hand | Install the package through the Package Manager instead: every feature compiles against the foundation (`Core/`, `Kernel/`, `Contracts/`) and the record carrier (`Features/Carrier/`), which a hand copy must carry whole, each file with its `.meta` |
 | The Animation Audio Player lacks a cue, or the import warns `no AudioClip found` | Re-export the FBX from a current DCC exporter so it embeds its sounds; for an FBX that embeds none, put each audio file near the FBX (same folder, or an `Audio/`/`Sounds/`/`SFX/` folder beside it or under `Assets/`), named exactly as the record's `sound` (extension included), and reimport the FBX |
 | Opacity doesn't fade (snaps on/off) | The `render_effects` record animates the node's `visibility` and not its `opacity` (a switch, not a fade): export the file again with the node's opacity keyed. Select the model's root: its Render Effects Player lists each curve by clip, target and channel |
-| A GLB's or a USDZ's model plays with no sounds, fades or highlights | Its importer reads only the format's own content: place it, then **Tools ▸ unitytk ▸ Deliveries ▸ Attach Records** ([why](#a-glb-or-a-usdz)) |
+| A GLB's or a USDZ's model plays with no sounds, fades or highlights, or shows no lightmaps | Its importer reads only the format's own content: place it, then **Tools ▸ unitytk ▸ Deliveries ▸ Attach Records** ([why](#a-glb-or-a-usdz)) |
+| A USD has one clip and not one per shot | It was imported before the package was in the project: reimport it, or run **Attach Records** on the placed model |
+| A shot's clip from an FBX stops a little short, or a part sits a hair off | Unity's Anim. Compression thins the file's keys: set it to Off on the model's Animation tab. A GLB's and a USD's clips keep every key |
 | Objects invisible at start | Normal if opacity starts at 0 — they fade in at the keyed time during playback |
 | Object pops off instead of fading, with an import warning naming its material | Its shader has no blend switch the render pipeline's host knows (Built-in Standard / Autodesk Interactive `_Mode`, URP `_Surface`), or the pipeline has no unitytk host (HDRP) — give the object a transparent-capable material, then reimport |
 | A Fade shows in Play but not in the Scene view | Outside play mode an effect shows only while asked (see [Edit Mode](#render-effects)): edit it in the inspector, call `Apply()`, or preview the clip in the Animation window or a Timeline |

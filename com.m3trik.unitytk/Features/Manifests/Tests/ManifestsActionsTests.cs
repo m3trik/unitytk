@@ -629,6 +629,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 GameObject v1 = PrefabUtility.SaveAsPrefabAsset(_root, Folder + "/delivery v1.prefab");
                 GameObject v2 = PrefabUtility.SaveAsPrefabAsset(_root, Folder + "/delivery v2.prefab");
                 AssetDatabase.CreateFolder(Folder, "delivery v1_Media");
+                AssetDatabase.CreateAsset(new AnimationClip(), Folder + "/delivery v1 Shots.asset");
                 Object.DestroyImmediate(_root);
                 File.WriteAllText(Folder + "/task.plan.json", Json.Replace("delivery.fbx", "delivery v1.prefab"));
                 AssetDatabase.ImportAsset(Folder + "/task.plan.json");
@@ -647,6 +648,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 Assert.That(manifest.delivery, Is.SameAs(v2));
                 Assert.That(AssetDatabase.LoadMainAssetAtPath(Folder + "/delivery v1.prefab"), Is.Null, "the copy it moved off is gone");
                 Assert.That(AssetDatabase.IsValidFolder(Folder + "/delivery v1_Media"), Is.False, "with its media");
+                Assert.That(AssetDatabase.GetMainAssetTypeAtPath(Folder + "/delivery v1 Shots.asset"), Is.Null, "and what its import made beside it");
                 Assert.That(AssetDatabase.LoadMainAssetAtPath(Folder + "/delivery v2.prefab"), Is.Not.Null);
                 _root = ManifestsActions.Placed(v2);
             }

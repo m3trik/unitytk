@@ -40,6 +40,11 @@ namespace M3trik.Unitytk.Placement.Tests
             Assert.That(Vector3.Dot(across.normalized, Vector3.forward), Is.GreaterThan(0.9f), "away from where they stood, past the part");
             Assert.That(Placer.SideDirection(StandSide.Other, Part), Is.Null, "the other side of nowhere: none");
             Assert.That(Placer.SideDirection(StandSide.Front, null), Is.Null);
+            foreach (StandSide side in new[] { StandSide.Front, StandSide.Back, StandSide.Left, StandSide.Right })
+                Assert.That(Vector3.Distance(Placer.SideDirection(side, Part, turned: true).Value, -Placer.SideDirection(side, Part).Value),
+                            Is.LessThan(1e-4f), $"{side} of a part its import turned around");
+            Assert.That(Placer.SideDirection(StandSide.Other, Part, new Vector3(0, 0, -3), true).Value, Is.EqualTo(across), "across from a person is no axis of the part");
+            Assert.That(Placer.SideDirection(StandSide.Front, null, turned: true), Is.Null);
         }
 
         [Test]

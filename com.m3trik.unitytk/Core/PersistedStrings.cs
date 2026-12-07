@@ -14,6 +14,15 @@ namespace M3trik.Unitytk.Core
         /// <summary>The suffix of a model's own media folder, beside the model.</summary>
         public const string MediaFolderSuffix = "_Media";
 
+        /// <summary>The suffix of the clips cut from a delivery's one timeline, an asset beside it.</summary>
+        public const string ShotClipsSuffix = " Shots.asset";
+
+        /// <summary>The suffix of the cubemap made of a delivery's panorama, a texture beside it.</summary>
+        public const string ProbeCubeSuffix = " Probe.exr";
+
+        /// <summary>The suffix of a model's or a scene object's see-through materials, an asset beside it.</summary>
+        public const string TwinsSuffix = " Twins.asset";
+
         /// <summary>The mark an extracted file's importer user data carries, naming the model it came from.</summary>
         public const string ExtractedByMark = "unitytk.extracted-by:";
 

@@ -48,13 +48,25 @@ namespace M3trik.Unitytk.Contracts
             return spans;
         }
 
+        /// <summary>
+        /// The clips of the imported model at <paramref name="assetPath"/>, whichever importer made it: its own, and those of
+        /// its shots where it made one clip of its whole timeline (<see cref="ShotClips"/>).
+        /// </summary>
+        /// <param name="assetPath">The delivery.</param>
+        public static List<AnimationClip> Clips(string assetPath) => Own(assetPath).Concat(ShotClips.Of(assetPath)).ToList();
+
+        /// <summary>The clips the importer of the model at <paramref name="assetPath"/> made, its previews left out.</summary>
+        /// <param name="assetPath">The delivery.</param>
+        public static List<AnimationClip> Own(string assetPath)
+            => AssetDatabase.LoadAllAssetsAtPath(assetPath).OfType<AnimationClip>()
+                .Where(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal)).ToList();
+
         /// <summary>What each clip of the imported model at <paramref name="assetPath"/> plays, whichever importer made it.</summary>
         /// <param name="assetPath">The delivery.</param>
         /// <param name="records">Where its records come from; null: the project's provider.</param>
         public static List<TakeSpan> Of(string assetPath, IRecordSource records = null)
         {
-            List<AnimationClip> clips = AssetDatabase.LoadAllAssetsAtPath(assetPath).OfType<AnimationClip>()
-                .Where(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal)).ToList();
+            List<AnimationClip> clips = Clips(assetPath);
             if (AssetImporter.GetAtPath(assetPath) is ModelImporter importer)
                 return Of(importer, name => clips.Find(c => string.Equals(c.name, name, StringComparison.Ordinal)));
             records = records ?? Provided.One<IRecordSource>();

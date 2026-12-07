@@ -6,9 +6,15 @@
 // The release whose writer writes the version unitytk reads of each record
 // (pythontk RecordSpec.since): what a past version's refusal names, so a
 // delivery is exported again with a writer that writes what this package
-// reads.
+// reads; and how a GLB states a file it embeds.
 public static partial class UnitytkRecords
 {
+    /// <summary>The key a GLB's embedded file states its bytes' media type by (pythontk GlbMedia).</summary>
+    internal const string GlbMediaType = "mimeType";
+
+    /// <summary>The key an 8-bit picture of an HDR map states its range by: its linear texels times it are the map.</summary>
+    internal const string GlbScale = "scale";
+
     /// <summary>The release whose writer writes the version unitytk reads of the
     /// <paramref name="key"/> record ("pythontk 0.29.0"), or null where its
     /// declaration names none.</summary>

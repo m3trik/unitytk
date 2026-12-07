@@ -243,6 +243,41 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         public void With_convert_units_off_the_probe_scales_with_the_meshes()
             => ProbeKeepsToTheMeshes(importer => importer.useFileScale = false, 0f);
 
+        [Test]
+        public void With_its_axes_baked_the_probe_turns_with_the_meshes()
+        {
+            // Bake Axis Conversion mirrors Z in X's place: the model stands half a turn on about its up axis.
+            string copy = Scratch + "/" + System.IO.Path.GetFileName(Model());
+            if (!AssetDatabase.IsValidFolder(Scratch)) AssetDatabase.CreateFolder("Assets", System.IO.Path.GetFileName(Scratch));
+            Assert.That(AssetDatabase.CopyAsset(Model(), copy), Is.True);
+            (Vector3 at, Vector3 centre, Vector3 size, Vector3 mesh, float[] ambient) Read()
+            {
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(copy);
+                LightmapSet set = Set(model);
+                Assert.That(set.probe, Is.Not.Null, "the copy's probe");
+                return (set.probe.transform.localPosition, set.probe.center, set.probe.size,
+                        set.receivers[0].renderer.bounds.center, set.ambient);
+            }
+            var plain = Read();
+            var importer = (ModelImporter)AssetImporter.GetAtPath(copy);
+            importer.bakeAxisConversion = true;
+            importer.SaveAndReimport();
+            var baked = Read();
+            Vector3 Around(Vector3 v) => new Vector3(-v.x, v.y, -v.z);
+            AssertNear(baked.mesh, Around(plain.mesh), "Unity turned the meshes");
+            AssertNear(baked.at, Around(plain.at), "the capture point with them");
+            AssertNear(baked.centre, Around(plain.centre), "its box");
+            AssertNear(baked.size, plain.size, "its size");
+            // L1's X and Z (coefficients 3 and 2) turn over, its Y stays: the room's light from where the room now is.
+            for (int channel = 0; channel < 3; channel++)
+            {
+                float Near(int i) => Mathf.Max(1e-3f, Mathf.Abs(plain.ambient[channel * 9 + i]) * 1e-2f);
+                Assert.That(baked.ambient[channel * 9 + 3], Is.EqualTo(-plain.ambient[channel * 9 + 3]).Within(Near(3)), $"channel {channel}, x");
+                Assert.That(baked.ambient[channel * 9 + 2], Is.EqualTo(-plain.ambient[channel * 9 + 2]).Within(Near(2)), $"channel {channel}, z");
+                Assert.That(baked.ambient[channel * 9 + 1], Is.EqualTo(plain.ambient[channel * 9 + 1]).Within(Near(1)), $"channel {channel}, y");
+            }
+        }
+
         static void AssertNear(Vector3 actual, Vector3 expected, string why) => ImportScaleCheck.Near(actual, expected, why);
     }
 }

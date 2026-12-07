@@ -210,9 +210,38 @@ namespace M3trik.Unitytk.RenderEffects
         static void Materials(Transform root, Payload record, List<(string name, EffectChannel channel)> stated, IRenderPipelineHost host,
                               EffectParts parts, List<Animated> animated, List<string> problems)
         {
-            List<string> named = record.materials.Select(e => e.material).Concat(stated.Where(s => OfMaterial(s.channel)).Select(s => s.name))
+            foreach (Emitter emitter in Emitters(root, record, problems))
+            {
+                EmissionTrack track = parts.Track(emitter.parent, emitter.track, emitter.material,
+                                                  t => Fill(t, emitter.material, emitter.entry, host));
+                foreach ((string name, EffectChannel channel) value in stated)
+                    if (value.name == emitter.name && OfMaterial(value.channel))
+                        animated.Add(new Animated { name = emitter.name, channel = value.channel, target = track });
+            }
+        }
+
+        /// <summary>A material the record gives an emission track: the track's object, and what the record says of the material.</summary>
+        internal struct Emitter
+        {
+            public string name;         // as the record names it
+            public Material material;   // the model's
+            public Entry entry;         // the record's settings of it; null for none
+            public Transform parent;    // what the track's object goes under
+            public string track;        // the object's name
+        }
+
+        /// <summary>The materials of the model under <paramref name="root"/> that <paramref name="record"/> gives an emission track, in its order.</summary>
+        /// <param name="root">The model's root.</param>
+        /// <param name="record">The record.</param>
+        /// <param name="problems">Where what is left out is said, a sentence each.</param>
+        internal static List<Emitter> Emitters(Transform root, Payload record, List<string> problems)
+        {
+            var emitters = new List<Emitter>();
+            List<string> named = record.materials.Select(e => e.material)
+                                       .Concat(record.curves.Where(c => c.keys.Count > 0 && Channels.TryGetValue(c.channel, out EffectChannel channel)
+                                                                        && OfMaterial(channel)).Select(c => c.target))
                                        .Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
-            if (named.Count == 0) return;
+            if (named.Count == 0) return emitters;
             var worn = new Dictionary<string, Material>(StringComparer.Ordinal);
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
                 foreach (Material material in renderer.sharedMaterials)
@@ -233,13 +262,13 @@ namespace M3trik.Unitytk.RenderEffects
                     continue;
                 }
                 taken[material] = name;
-                Entry entry = record.materials.Find(e => e.material == name);
-                EmissionTrack track = parts.Track(carrier != null ? carrier : root, RecordNames.Leaf(name), material,
-                                                  t => Fill(t, material, entry, host));
-                foreach ((string name, EffectChannel channel) value in stated)
-                    if (value.name == name && OfMaterial(value.channel))
-                        animated.Add(new Animated { name = name, channel = value.channel, target = track });
+                emitters.Add(new Emitter
+                {
+                    name = name, material = material, entry = record.materials.Find(e => e.material == name),
+                    parent = carrier != null ? carrier : root, track = RecordNames.Leaf(name),
+                });
             }
+            return emitters;
         }
 
         /// <summary>

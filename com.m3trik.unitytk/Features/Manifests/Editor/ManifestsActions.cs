@@ -459,12 +459,16 @@ namespace M3trik.Unitytk.Manifests
             }
         }
 
-        // A staged model's copy, with its media folder.
+        // A staged model's copy, with what was made of it beside it.
         static void DeleteStaged(string staged)
         {
-            string media = Path.Combine(Path.GetDirectoryName(staged), Path.GetFileNameWithoutExtension(staged) + "_Media").Replace(Path.DirectorySeparatorChar, '/');
             AssetDatabase.DeleteAsset(staged);
-            if (AssetDatabase.IsValidFolder(media)) AssetDatabase.DeleteAsset(media);
+            foreach (string suffix in new[] { Core.PersistedStrings.MediaFolderSuffix, Core.PersistedStrings.ShotClipsSuffix,
+                                              Core.PersistedStrings.ProbeCubeSuffix, Core.PersistedStrings.TwinsSuffix })
+            {
+                string made = Imports.Beside(staged, suffix);
+                if (AssetDatabase.GetMainAssetTypeAtPath(made) != null) AssetDatabase.DeleteAsset(made);
+            }
         }
 
         const string UnnamedAction = "the staged copy of a model its manifest builds no more, with its media folder (staging again brings it back)";

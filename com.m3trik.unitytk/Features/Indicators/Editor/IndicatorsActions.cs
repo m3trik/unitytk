@@ -172,7 +172,8 @@ namespace M3trik.Unitytk.Indicators
         /// <summary>
         /// Put an <see cref="Indicator"/> at <paramref name="place"/>, an object that says where the arrow is (a helper a
         /// delivery or a person placed, drawing nothing itself): on a child of it (<see cref="ChildName"/>), the arrow it
-        /// makes resting its tip on the place and pointing along the place's forward, going wherever the place goes;
+        /// makes resting its tip on the place and pointing along the place's forward, as the file it came from has it
+        /// (<see cref="Imports.Turned"/>), going wherever the place goes;
         /// pointing at <paramref name="target"/>. A place that has one gets nothing: the steps that name it share its arrow.
         /// </summary>
         /// <param name="target">What it points at, a scene object.</param>
@@ -191,7 +192,7 @@ namespace M3trik.Unitytk.Indicators
             Indicator indicator = AddIndicator(place.gameObject, ChildName, follow: false, startEnabled, ctx);
             if (indicator == null) return null;
             // The arrow it makes points down its own Y: its object is turned so that is the place's forward.
-            indicator.transform.localRotation = Quaternion.FromToRotation(Vector3.down, Vector3.forward);
+            indicator.transform.localRotation = Quaternion.FromToRotation(Vector3.down, Imports.Turned(place) ? Vector3.back : Vector3.forward);
             indicator.target = target.transform;
             ctx.Edited(indicator);
             return indicator;

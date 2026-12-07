@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using M3trik.Unitytk.Kernel;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -13,6 +14,7 @@ namespace M3trik.Unitytk.Lightmaps
     /// <see cref="LightmapsActions.SwitchOcclusionOff(OpContext)"/> fix it, each asked first. A pipeline with no door
     /// (Built-in) has nothing to find, and its materials stay on its Lit.
     /// </summary>
+    [TakesAll]
     internal interface ILightmapRenderers
     {
         /// <summary>

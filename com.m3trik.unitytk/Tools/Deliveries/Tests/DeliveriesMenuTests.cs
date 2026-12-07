@@ -69,11 +69,32 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
             Assert.That(placed.GetComponent<RenderEffectsPlayer>().curves.Single().channel, Is.EqualTo(EffectChannel.Opacity));
             Assert.That(placed.GetComponentInChildren<Fade>(true), Is.Not.Null);
             Assert.That(AssetDatabase.FindAssets("t:MaterialTwins").Select(AssetDatabase.GUIDToAssetPath).Where(p => p.Contains("door")),
-                        Is.EqualTo(new[] { Folder + "/door Twins.asset" }), "beside the file");
+                        Is.EqualTo(new[] { Folder + "/door_glb Twins.asset" }), "beside the file");
 
             Assert.That(DeliveriesMenu.Attach(new[] { placed }), Is.Zero, "it has them");
             Undo.PerformUndo();
             Assert.That(placed.GetComponentsInChildren<TakePlayer>(true), Is.Empty);
+        }
+
+        [Test]
+        public void One_timeline_whose_shot_clips_are_gone_is_whole_again_after_one_run()
+        {
+            // The sounds and effects are placed on the clips of the shots: placed before those were cut again, they took a second run.
+            LogAssert.Expect(LogType.Log, new Regex("door.glb: carries records its importer does not read"));
+            GameObject model = new GlbDelivery().Node("Door", "doorMat").Take("timeline", 2f)
+                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Open\", \"start\": 1, \"end\": 2}]}")
+                .Record("render_effects", "{\"version\": 3, \"tracks\": [], \"curves\": [{\"clip\": \"Open\", \"target\": \"Door\", " +
+                                          "\"channel\": \"opacity\", \"keys\": [[0, 1, \"linear\"], [1, 0, \"linear\"]]}]}")
+                .Import(Glb);
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            Assert.That(PlacedRecords.Attach(placed), Is.True);
+            AssetDatabase.DeleteAsset(ShotClips.PathOf(Glb));
+            Assert.That(PlacedRecords.Attach(placed), Is.True);
+            Assert.That(placed.GetComponent<RenderEffectsPlayer>().curves.Select(c => c.clip != null ? c.clip.name : "a clip that is gone"),
+                        Is.EquivalentTo(new[] { "Open", "timeline" }));
+            var again = new OpContext(dryRun: true);
+            Assert.That(PlacedRecords.Attach(placed, again), Is.False);
+            Assert.That(again.Changes, Is.Empty);
         }
 
         [Test]

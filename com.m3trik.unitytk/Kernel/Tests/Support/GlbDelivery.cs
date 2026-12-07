@@ -16,7 +16,7 @@ namespace M3trik.Unitytk.Testing
         readonly List<(string name, string[] materials)> _nodes = new List<(string, string[])>();
         readonly List<(string name, float seconds)> _takes = new List<(string, float)>();
         readonly Dictionary<string, object> _records = new Dictionary<string, object>();
-        readonly List<(string name, byte[] bytes)> _files = new List<(string, byte[])>();
+        readonly List<(string name, byte[] bytes, Dictionary<string, object> extras)> _files = new List<(string, byte[], Dictionary<string, object>)>();
 
         /// <summary>A node at the file's root, a mesh with a slot per material where there are any; this delivery.</summary>
         public GlbDelivery Node(string name, params string[] materials)
@@ -39,10 +39,12 @@ namespace M3trik.Unitytk.Testing
             return this;
         }
 
-        /// <summary>A file it embeds; this delivery.</summary>
-        public GlbDelivery File(string name, byte[] bytes)
+        /// <summary>A file it embeds, its bytes the file's own or, with a <paramref name="scale"/>, an 8-bit picture of it; this delivery.</summary>
+        public GlbDelivery File(string name, byte[] bytes, string mediaType = null, double scale = 0)
         {
-            _files.Add((name, bytes));
+            Dictionary<string, object> extras = mediaType == null ? null : new Dictionary<string, object> { ["mimeType"] = mediaType };
+            if (scale > 0) extras["scale"] = scale;
+            _files.Add((name, bytes, extras));
             return this;
         }
 
@@ -71,12 +73,13 @@ namespace M3trik.Unitytk.Testing
             nodes.Add(carrier);
             var views = new List<object>();
             long at = 0;
-            foreach (var (name, bytes) in _files)
+            foreach (var (name, bytes, extras) in _files)
             {
                 Dictionary<string, object> view = Named(name);
                 view["buffer"] = 0L;
                 view["byteOffset"] = at;
                 view["byteLength"] = (long)bytes.Length;
+                if (extras != null) view["extras"] = extras;
                 views.Add(view);
                 at += bytes.Length;
             }

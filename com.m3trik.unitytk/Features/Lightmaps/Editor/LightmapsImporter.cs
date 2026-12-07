@@ -17,7 +17,6 @@ using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Entry = LightmapRecord.Shape.Entry;
 using Payload = LightmapRecord.Shape.Payload;
 
 [assembly: ReadsRecord(UnitytkRecords.Lightmaps, typeof(LightmapRecord))]
@@ -66,7 +65,7 @@ namespace M3trik.Unitytk.Lightmaps
         const string Tag = "Lightmaps";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 9;
+        const uint VERSION = 10;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -313,139 +312,43 @@ namespace M3trik.Unitytk.Lightmaps
 
             // The files ride inside the FBX: each noted for its first import, and asked of
             // the extraction in the one request a model version gets.
-            var wanted = new List<string>();
-            foreach (Entry entry in record.objects)
-            {
-                LightmapsTextureRoles.Note(entry.map, LightmapsTextureRoles.Role.Lightmap, assetPath);
-                if (!wanted.Contains(entry.map)) wanted.Add(entry.map);
-            }
-            if (record.probe != null)
-            {
-                LightmapsTextureRoles.Note(record.probe.map, LightmapsTextureRoles.Role.Panorama, assetPath);
-                wanted.Add(record.probe.map);
-            }
-            bool asked = media.RequestEmbeddedFiles(assetPath, wanted);
+            bool asked = media.RequestEmbeddedFiles(assetPath, DeliveredLightmaps.Wanted(record, assetPath));
             string[] folders = media.MediaFolders(assetPath);
 
+            var delivered = new DeliveredLightmaps(root.transform, record, folders, dependsOn);
             var set = root.AddComponent<LightmapSet>();
             set.mode = LightmapsMode.NonDirectional;  // the maps are direction-free irradiance
-            RecordNames.Match<Transform>[] matches = Receivers(
-                root.transform, record.objects.ConvertAll(e => new RecordNames.Entry(e.name, e.hierarchy)));
-            var missing = new List<string>();
-            var unencoded = new List<string>();
-            var noUv2 = new List<string>();
-            int absent = 0;
-            for (int i = 0; i < matches.Length; i++)
-            {
-                Entry entry = record.objects[i];
-                RecordNames.Match<Transform> match = matches[i];
-                if (match.Outcome == RecordNames.Outcome.Ambiguous)
-                {
-                    // Said once, on the import that binds (not the one that asks for the maps).
-                    if (!asked) RecordNamesLog.Unbound(assetPath, $"lightmaps: '{entry.name}'", match.Outcome, match.Candidates,
-                                                       "it is left unbound");
-                    continue;
-                }
-                if (match.Outcome == RecordNames.Outcome.Absent)
-                {
-                    absent++;
-                    continue;
-                }
-                Renderer receiver = match.Item.GetComponent<Renderer>();
-                if (!HasLightmapUvs(receiver))
-                {
-                    noUv2.Add(entry.name);
-                    continue;
-                }
-                string path = MediaFiles.Nearest(folders, entry.map);
-                Texture2D map = path != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(path) : null;
-                if (map == null)
-                {
-                    if (!missing.Contains(entry.map)) missing.Add(entry.map);
-                    continue;
-                }
-                dependsOn(path);
-                if (AssetImporter.GetAtPath(path) is TextureImporter ti && ti.textureType != TextureImporterType.Lightmap
-                    && !unencoded.Contains(path))
-                    unencoded.Add(path);
-                int index = set.maps.FindIndex(m => m.color == map);
-                if (index < 0)
-                {
-                    set.maps.Add(new LightmapSet.Map { color = map });
-                    index = set.maps.Count - 1;
-                }
-                set.receivers.Add(new LightmapSet.Receiver { renderer = receiver, map = index, scaleOffset = Rect(entry.scaleOffset) });
-            }
-            set.probe = record.probe != null
-                ? Probe(root.transform, set, record, folders, assetPath, asked, add, dependsOn, space, frame ?? GltfFrame.Default)
-                : null;
-
-            if (!asked && noUv2.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: {Counted.Of(noUv2.Count, "object")} {(noUv2.Count == 1 ? "has" : "have")} no second UV set (uv2), which a " +
-                                             $"lightmap is read through, and are left unbound: {string.Join(", ", noUv2)}. " +
-                                             "Export with the lightmap UVs as the second set.");
-            if (!asked && missing.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: {Counted.Of(missing.Count, "map")} the record names {(missing.Count == 1 ? "is" : "are")} not in the model's " +
-                                             $"media: {string.Join(", ", missing)}; their objects are left unbound. Re-export " +
-                                             "the file with its maps embedded.");
-            if (!asked && unencoded.Count > 0)
-                ImportLog.Warning(assetPath, $"lightmaps: {Counted.Of(unencoded.Count, "map")} {(unencoded.Count == 1 ? "is" : "are")} not imported as lightmaps, so Unity " +
-                                             $"does not encode them for the project's lightmap encoding: {string.Join(", ", unencoded)}. " +
-                                             "Set each one's Texture Type to Lightmap in its import settings.");
-            if (!asked && space != ColorSpace.Linear)
-                ImportLog.Warning(assetPath, "lightmaps: the project's color space is Gamma, and the maps are linear: they " +
-                                             "read wrong. Switch to Linear (Project Settings > Player > Other Settings).");
+            set.maps = delivered.maps;
+            set.receivers = delivered.receivers;
+            if (record.probe != null) Probe(root.transform, set, record, folders, assetPath, asked, add, dependsOn, space, frame ?? GltfFrame.Default);
+            // Said once, on the import that binds (not the one that asks for the maps).
             if (asked)
+            {
                 ImportLog.Info(assetPath, "lightmaps: its embedded maps are asked of the extraction; the reimport that " +
                                           "follows binds them.");
-            else
-                ImportLog.Info(assetPath, $"lightmaps: a Lightmap Set on '{root.name}' binds {set.receivers.Count} of " +
-                                          $"{Counted.Of(record.objects.Count, "object")} to {Counted.Of(set.maps.Count, "map")}" +
-                                          (absent > 0 ? $" ({absent} not in this file)" : "") +
-                                          (set.probe != null ? $", with the reflection probe '{record.probe.map}'." : "."));
+                return set;
+            }
+            foreach (var (_, message) in delivered.Problems(space)) ImportLog.Warning(assetPath, message);
+            ImportLog.Info(assetPath, delivered.Bound(root.name, set.probe != null ? record.probe.map : null));
             return set;
         }
 
         /// <summary>
-        /// The probe the record states, on a child of <paramref name="root"/>
-        /// (<see cref="ProbeName"/>): custom, its cubemap made of the record's panorama,
-        /// at the capture point and projected onto the record's box (an open scene's,
-        /// distant, reaching the model's bounds), lengths in meters landed as
-        /// <paramref name="frame"/>'s import lands the meshes (<see cref="GltfFrame.Meters"/>), X
-        /// mirrored as Unity's import mirrors it (<see cref="GltfFrame"/>); its box
-        /// and its panorama kept on <paramref name="set"/> (the bind sizes the box by the
-        /// instance's scale, and Apply repairs the panorama's import). Null, said, where
-        /// the record cannot place it or the panorama cannot be read.
+        /// Give <paramref name="set"/> the probe the record states, on a child of <paramref name="root"/>
+        /// (<see cref="DeliveredLightmaps.Place"/>, <see cref="DeliveredLightmaps.Put"/>), its cubemap made of the record's
+        /// panorama and handed to <paramref name="add"/>; its panorama kept on the set (Apply repairs its import). None,
+        /// said, where the record cannot place it or the panorama cannot be read.
         /// </summary>
-        static ReflectionProbe Probe(Transform root, LightmapSet set, Payload record, string[] folders, string assetPath,
-                                     bool asked, Action<string, UnityEngine.Object> add, Action<string> dependsOn, ColorSpace space,
-                                     GltfFrame frame)
+        static void Probe(Transform root, LightmapSet set, Payload record, string[] folders, string assetPath,
+                          bool asked, Action<string, UnityEngine.Object> add, Action<string> dependsOn, ColorSpace space,
+                          GltfFrame frame)
         {
             var probe = record.probe;
-            if (!Point(probe.position, out Vector3 at))
+            if (!DeliveredLightmaps.Place(root, record, frame, out DeliveredLightmaps.ProbePlace place, out string why))
             {
-                ImportLog.Warning(assetPath, "lightmaps: the record's probe has no finite position, so no reflection probe " +
-                                             "is made. Re-export the file.");
-                return null;
+                ImportLog.Warning(assetPath, $"lightmaps: {why}, so no reflection probe is made. Re-export the file.");
+                return;
             }
-            float scale = (float)frame.Meters(1.0);
-            Vector3 position = at * scale;
-            Bounds box;
-            bool boxed = probe.box != null;
-            if (boxed)
-            {
-                if (!Point(probe.box.min, out Vector3 a) || !Point(probe.box.max, out Vector3 b))
-                {
-                    ImportLog.Warning(assetPath, "lightmaps: the probe's box has a corner that is no finite point, so no " +
-                                                 "reflection probe is made. Re-export the file.");
-                    return null;
-                }
-                box = new Bounds(a * scale, Vector3.zero);
-                box.Encapsulate(b * scale);
-            }
-            else if (!ModelBounds(root, out box))
-                box = new Bounds(position, Vector3.one * 10f);  // nothing to light: Unity's default reach
-
             // The set names the file whether or not it loads now: an import its own settings'
             // change brings can run before the file's (measured), and Apply repairs those.
             string source = MediaFiles.OnDisk(folders, probe.map);
@@ -457,78 +360,20 @@ namespace M3trik.Unitytk.Lightmaps
                 if (!asked)
                     ImportLog.Warning(assetPath, $"lightmaps: the probe's panorama '{probe.map}' is not in the model's media, " +
                                                  "so no reflection probe is made. Re-export the file with it embedded.");
-                return null;
+                return;
             }
             dependsOn(path);
             set.probeSource = AssetDatabase.AssetPathToGUID(path);
-            Cubemap cube = ProbeCube.Make(panorama, Path.GetFileNameWithoutExtension(probe.map), space, out float[] ambient, out string why);
+            Cubemap cube = ProbeCube.Make(panorama, Path.GetFileNameWithoutExtension(probe.map), space, frame.Turned, out float[] ambient, out why);
             if (cube == null)
             {
                 ImportLog.Warning(assetPath, $"lightmaps: the probe's panorama '{path}' makes no cubemap: {why}. No reflection " +
                                              "probe is made: turn its Read/Write on and its sRGB off (its import settings).");
-                return null;
+                return;
             }
             add("unitytk/" + cube.name, cube);
             set.ambient = ambient;  // the room's light on what no map lights (the set's environment)
-
-            var go = new GameObject(ProbeName);
-            go.transform.SetParent(root, false);
-            go.transform.localPosition = position;
-            var rp = go.AddComponent<ReflectionProbe>();
-            rp.mode = ReflectionProbeMode.Custom;
-            rp.customBakedTexture = cube;
-            rp.hdr = true;
-            rp.intensity = 1f;
-            rp.importance = 1;
-            rp.blendDistance = 0f;
-            // Projected onto the room it was captured in; an open scene's read as distant.
-            rp.boxProjection = boxed;
-            rp.center = set.probeCenter = box.center - position;
-            rp.size = set.probeSize = box.size;
-            return rp;
+            DeliveredLightmaps.Put(root, set, place, cube);
         }
-
-        /// <summary>
-        /// Which renderer under <paramref name="root"/> (inactive ones included) each of
-        /// <paramref name="entries"/> lights, as ONE assignment by the one rule every reader
-        /// of a record follows (<see cref="RecordNames"/>: exact name, then leaf; the entry's
-        /// hierarchy against where each renderer sits; a tie never guessed): each bound
-        /// match's <c>Item</c> is the renderer's transform. One per entry, in order.
-        /// </summary>
-        internal static RecordNames.Match<Transform>[] Receivers(Transform root, IList<RecordNames.Entry> entries)
-        {
-            var receivers = new List<Transform>();
-            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true)) receivers.Add(r.transform);
-            return RecordNames.Resolve(receivers, entries, t => t.name, t => t.parent, root);
-        }
-
-        /// <summary>Whether <paramref name="r"/>'s mesh carries a second UV set (or it has no mesh to ask).</summary>
-        internal static bool HasLightmapUvs(Renderer r)
-        {
-            Mesh mesh = null;
-            if (r is SkinnedMeshRenderer skinned) mesh = skinned.sharedMesh;
-            else if (r.TryGetComponent(out MeshFilter filter)) mesh = filter.sharedMesh;
-            return mesh == null || mesh.HasVertexAttribute(VertexAttribute.TexCoord1);
-        }
-
-        // The shape requires four numbers (LightmapRecord: Wire.Nums(..., 4)).
-        static Vector4 Rect(double[] so) => new Vector4((float)so[0], (float)so[1], (float)so[2], (float)so[3]);
-
-        // A record point (glTF's axes) in Unity's (GltfFrame.Point: X mirrored); false for no finite point.
-        static bool Point(double[] xyz, out Vector3 point)
-        {
-            point = default;
-            if (xyz == null || xyz.Length != 3) return false;
-            double[] p = GltfFrame.Point(xyz);
-            for (int i = 0; i < 3; i++)
-            {
-                if (double.IsNaN(p[i]) || double.IsInfinity(p[i])) return false;
-                point[i] = (float)p[i];
-            }
-            return true;
-        }
-
-        /// <summary>The bounds, in <paramref name="root"/>'s space, of every mesh under it; false when it has none.</summary>
-        static bool ModelBounds(Transform root, out Bounds bounds) => SceneBounds.TryOfMeshes(root, out bounds, root);
     }
 }
