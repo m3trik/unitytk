@@ -217,11 +217,12 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
         }
 
         // A GLB of two takes cueing its own two sounds, placed in the scene.
-        static GameObject Placed(string chimeTime = "0.5")
+        static GameObject Placed(string chimeTime = "0.5", bool holdsChime = true)
         {
             byte[] door = WavBytes("door", 1f), chime = WavBytes("chime", 1.5f);
-            GameObject model = new GlbDelivery().Node("Box", "boxMat").Take("Intro", 2f).Take("Outro", 2f)
-                .File("door.wav", door).File("chime.wav", chime)
+            GlbDelivery delivery = new GlbDelivery().Node("Box", "boxMat").Take("Intro", 2f).Take("Outro", 2f).File("door.wav", door);
+            if (holdsChime) delivery.File("chime.wav", chime);
+            GameObject model = delivery
                 .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Intro\"}, {\"clip\": \"Outro\"}]}")
                 .Record("audio", "{\"version\": 3, \"cues\": [" +
                     "{\"clip\": \"Intro\", \"sound\": \"door.wav\", \"time\": 0.25, \"offset\": 0.1, \"stop\": 0.75}, " +
@@ -277,6 +278,37 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That(live.Changes.Single().kind, Is.EqualTo("change"), "its sounds are there");
             Assert.That(Cues(model)[1], Is.EqualTo(("Outro", "chime", 1.5f, 0f, 2f)));
             Assert.That(model.GetComponent<AnimationAudioPlayer>().added.Single().sound, Is.EqualTo(_sound), "the project's own stays");
+        }
+
+        [Test]
+        public void Attach_leaves_an_extracted_sound_edited_in_the_project_as_it_is()
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed());
+            AnimationAudioActions.Attach(model);
+            byte[] edited = WavBytes("edited", 0.5f);
+            File.WriteAllBytes(Folder + "/door.wav", edited);
+            AssetDatabase.ImportAsset(Folder + "/door.wav");
+
+            var again = new OpContext(dryRun: true);
+            Assert.That(AnimationAudioActions.Attach(model, again), Is.False);
+            Assert.That(again.Changes, Is.Empty);
+            AnimationAudioActions.Attach(model);
+            Assert.That(File.ReadAllBytes(Folder + "/door.wav"), Is.EqualTo(edited));
+        }
+
+        [Test]
+        public void Attach_plans_no_extraction_of_a_sound_the_file_no_longer_holds()
+        {
+            // Its record still names it: another tool wrote the file again and dropped the bytes.
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(holdsChime: false));
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(live.Issues.Select(i => i.code), Is.EqualTo(new[] { "unity.audio.no-sound" }));
+            Assert.That(Cues(model).Select(c => c.Item2), Is.EqualTo(new[] { "door" }));
+
+            var again = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, again), Is.False);
+            Assert.That(again.Changes, Is.Empty);
         }
 
         [Test]

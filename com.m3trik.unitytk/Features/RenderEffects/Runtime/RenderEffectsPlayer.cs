@@ -206,12 +206,13 @@ namespace M3trik.Unitytk.RenderEffects
             }
         }
 
-        // Whether a curve's target is one its channel changes: an object at or above the player's own would switch it off.
+        // Whether a curve's target is one its channel changes: an object at or above the player's own, or what animates the
+        // model, would switch off what plays it.
         bool Takes(EffectCurve each)
         {
             switch (each.channel)
             {
-                case EffectChannel.Visibility: return each.target is Transform node && !transform.IsChildOf(node);
+                case EffectChannel.Visibility: return each.target is Transform node && !transform.IsChildOf(node) && !Clock.AnimatesFrom(node);
                 case EffectChannel.Opacity: return each.target is Fade;
                 case EffectChannel.Highlight: return each.target is Highlight;
                 default: return each.target is EmissionTrack;

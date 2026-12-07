@@ -73,7 +73,6 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
 
             Assert.That(DeliveriesMenu.Attach(new[] { placed }), Is.Zero, "it has them");
             Undo.PerformUndo();
-            Undo.PerformUndo();
             Assert.That(placed.GetComponentsInChildren<TakePlayer>(true), Is.Empty);
         }
 

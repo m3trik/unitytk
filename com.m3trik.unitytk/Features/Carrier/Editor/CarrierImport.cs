@@ -335,6 +335,16 @@ public static class CarrierImport
         return true;
     }
 
+    /// <summary>Whether the delivery at <paramref name="assetPath"/> holds the file <paramref name="name"/> (by stem when it has no extension).</summary>
+    public static bool Embeds(string assetPath, string name)
+    {
+        DeliveryFile file = CarrierFile.At(assetPath);
+        if (file == null || string.IsNullOrEmpty(name)) return false;
+        foreach (string held in file.Files)
+            if (Named(name, held)) return true;
+        return false;
+    }
+
     /// <summary>
     /// True when the media folder of the model at <paramref name="assetPath"/>
     /// (<see cref="MediaFolder"/>) holds its own copy (<see cref="IsOwnMedia"/>)

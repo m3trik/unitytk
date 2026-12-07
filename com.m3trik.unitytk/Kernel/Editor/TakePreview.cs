@@ -72,8 +72,7 @@ namespace M3trik.Unitytk.Kernel
                 else if (_shown.Remove(player)) player.Rest();
             }
             for (int i = _shown.Count - 1; i >= 0; i--)
-                if (_shown[i] == null) _shown.RemoveAt(i);
-                else if (!_shown[i].isActiveAndEnabled) Rest(i);
+                if (_shown[i] == null || !_shown[i].isActiveAndEnabled) Rest(i);
         }
 
         /// <summary>Let go of every player that follows a preview.</summary>
@@ -82,11 +81,12 @@ namespace M3trik.Unitytk.Kernel
             for (int i = _shown.Count - 1; i >= 0; i--) Rest(i);
         }
 
+        // One taken away since is let go of as well: Edit Mode tells it nothing, and what it showed stays in the scene.
         static void Rest(int i)
         {
             TakePlayer player = _shown[i];
             _shown.RemoveAt(i);
-            if (player != null) player.Rest();
+            player.Rest();
         }
 
         // The Animation window previewing a clip; null where none is open or previews.

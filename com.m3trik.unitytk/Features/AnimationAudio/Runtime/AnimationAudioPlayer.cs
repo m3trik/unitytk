@@ -23,7 +23,8 @@ namespace M3trik.Unitytk.AnimationAudio
     /// <remarks>
     /// <para>A clip that jumps (a seek, a state begun part way in, a step back) stops its sounds, and as it plays on,
     /// each sound it is in the middle of comes in where it would have been by then: a narration seeked into is heard
-    /// from there, never from its start. A clip scrubbed or reversed is silent. One that stands (a paused game, a state
+    /// from there, never from its start. A clip scrubbed or reversed is silent, and so is one that runs through more than
+    /// <see cref="Time.maximumDeltaTime"/> of itself every frame. One that stands (a paused game, a state
     /// at speed 0) holds its sounds; one that has ended lets each play on to its stop; one that plays no more stops its
     /// sounds. A sound plays at its own speed, whatever the clip's.</para>
     /// <para>Prior art: <c>AnimationEvent</c>s in the clips, this player's first form, retired: only Unity's own FBX

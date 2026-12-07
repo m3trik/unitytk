@@ -44,7 +44,8 @@ namespace M3trik.Unitytk.AnimationAudio
                                       AudioRecord.Shape.Payload.Read, "AnimationAudio", path);
             if (record == null || record.cues.Count == 0) return false;
             var sounds = new DeliveredSounds(path, record, media);
-            List<string> lacking = sounds.Embedded.Where(n => !sounds.Holds(n)).ToList();
+            // An extracted one as new as the file is left as it is: edited since, or no sound Unity imports.
+            List<string> lacking = sounds.Embedded.Where(n => !sounds.Holds(n) && !media.HoldsCurrent(path, n) && media.Embeds(path, n)).ToList();
             bool extract = lacking.Count > 0;
             if (extract && (ctx == null || ctx.ShouldWrite(media.MediaFolder(path), $"extract the {lacking.Count} sound(s) '{path}' carries")))
             {

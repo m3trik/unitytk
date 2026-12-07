@@ -24,17 +24,22 @@ namespace M3trik.Unitytk.Kernel
     /// </remarks>
     public sealed class TakeClock
     {
-        // How often a scene is looked through for directors made since, in seconds.
+        // How often what was not there is looked for again, in seconds.
         const float LookEvery = 0.25f;
 
+        // What says it plays: each adds itself as it starts and leaves as it ends, or is dropped once it is destroyed.
         static readonly List<ITakeSource> Sources = new List<ITakeSource>();
+
+        // The open scenes' directors, one list for every clock: found again by the next to read past LookEvery, so one that
+        // is gone stays in it no longer.
+        static PlayableDirector[] _directors;
+        static float _looked = float.NegativeInfinity;
 
         readonly Component _on;
         readonly List<AnimationState> _states = new List<AnimationState>();
         Animator _animator;
         Animation _legacy;
-        PlayableDirector[] _directors;
-        float _looked = float.NegativeInfinity;
+        float _sought = float.NegativeInfinity;
         bool _bound;
 
         /// <summary>The clock of the model <paramref name="on"/> sits on.</summary>
@@ -71,8 +76,16 @@ namespace M3trik.Unitytk.Kernel
             _animator = null;
             _legacy = null;
             _states.Clear();
-            _looked = float.NegativeInfinity;
+            _bound = false;
             Find();
+        }
+
+        /// <summary>Whether what animates the model sits at or under <paramref name="node"/>: switched off, it stops the animation with it.</summary>
+        /// <param name="node">A node of the model.</param>
+        public bool AnimatesFrom(Transform node)
+        {
+            if (_animator == null && _legacy == null) Find();
+            return (_animator != null && _animator.transform.IsChildOf(node)) || (_legacy != null && _legacy.transform.IsChildOf(node));
         }
 
         /// <summary>Every clip that plays now, in <paramref name="into"/> (emptied first), the lower layers first.</summary>
@@ -80,7 +93,7 @@ namespace M3trik.Unitytk.Kernel
         public void Read(List<PlayingTake> into)
         {
             into.Clear();
-            if (_animator == null && _legacy == null) Find();
+            if (_animator == null && _legacy == null && IsDue(ref _sought)) Find();
             if (_animator != null && _animator.isActiveAndEnabled)
             {
                 if (_animator.runtimeAnimatorController != null) Over(_animator.playableGraph, into);
@@ -160,18 +173,23 @@ namespace M3trik.Unitytk.Kernel
                     Walk(playable.GetInput(i), 0, weight * playable.GetInputWeight(i), layers ? layer + i : layer, into);
         }
 
-        // The scene's directors, looked for as the Animator comes to be driven, and now and then for one made since.
+        // The directors, looked for as the Animator comes to be driven, and now and then for one made since.
         PlayableDirector[] Directors()
         {
-            float now = Time.realtimeSinceStartup;
             bool bound = _animator.hasBoundPlayables;
-            if (_directors == null || (bound && !_bound) || now - _looked >= LookEvery || now < _looked)
-            {
-                _directors = Object.FindObjectsByType<PlayableDirector>(FindObjectsSortMode.None);
-                _looked = now;
-            }
+            if (bound && !_bound) _looked = float.NegativeInfinity;
             _bound = bound;
+            if (IsDue(ref _looked)) _directors = Object.FindObjectsByType<PlayableDirector>(FindObjectsSortMode.None);
             return _directors;
+        }
+
+        // Whether what was last looked for at `last` is to be looked for now.
+        static bool IsDue(ref float last)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now >= last && now - last < LookEvery) return false;
+            last = now;
+            return true;
         }
 
         void Legacy(List<PlayingTake> into)

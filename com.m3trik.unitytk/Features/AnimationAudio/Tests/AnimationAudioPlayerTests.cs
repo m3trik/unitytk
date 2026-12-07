@@ -328,6 +328,29 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That(_player.Playing, Is.Zero, "at the next clip's own stop");
         }
 
+        [TestCase(1f)]
+        [TestCase(2f)]
+        public void A_looping_state_plays_its_cue_each_round_at_its_own_speed(float speed)
+        {
+            UnityEditor.AnimationClipSettings settings = UnityEditor.AnimationUtility.GetAnimationClipSettings(_intro);
+            settings.loopTime = true;
+            UnityEditor.AnimationUtility.SetAnimationClipSettings(_intro, settings);
+            Cue(_intro, _door, 0.5f, 0.9f);
+            Animator animator = Controlled(out AnimatorStateTransition cut);
+            cut.exitTime = 100f;
+            animator.speed = speed;
+            int rounds = 0;
+            bool was = false;
+            for (int frame = 0; frame < 60 / speed; frame++)
+            {
+                Step(animator, 1);
+                bool now = _player.IsPlaying(_door);
+                if (now && !was) rounds++;
+                was = now;
+            }
+            Assert.That(rounds, Is.EqualTo(3), "six seconds of a clip of two");
+        }
+
         [Test]
         public void A_cross_fade_keeps_both_clips_sounds_until_the_first_is_gone()
         {

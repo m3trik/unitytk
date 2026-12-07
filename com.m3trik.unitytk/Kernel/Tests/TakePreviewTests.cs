@@ -67,6 +67,17 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(_player.followed.Count, Is.EqualTo(2));
         }
 
+        [Test]
+        public void A_player_taken_away_while_it_shows_a_preview_puts_back_what_it_changed()
+        {
+            AnimationMode.StartAnimationMode();
+            TakePreview.Update();
+            Object.DestroyImmediate(_player);
+            TakePreview.Update();
+            Assert.That(_player.rested, Is.EqualTo(1));
+            Assert.That(TakePreview.Count, Is.Zero);
+        }
+
         // A player that keeps what it was handed. (Nested: Unity attaches no editor assembly's component that has a file of its own.)
         sealed class Player : TakePlayer
         {

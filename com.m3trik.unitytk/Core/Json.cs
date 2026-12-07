@@ -23,9 +23,15 @@ namespace M3trik.Unitytk.Core
     /// </remarks>
     public static class Json
     {
+        /// <summary>
+        /// How many objects and arrays deep a text may nest: far past any document's, and refused beyond it, since a
+        /// reader that recurses without end takes the whole Editor down with it.
+        /// </summary>
+        public const int MaxDepth = 256;
+
         /// <summary>Parse <paramref name="text"/>, an integer as <c>long</c> (or <c>decimal</c>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-        /// <exception cref="FormatException">The text is not JSON.</exception>
+        /// <exception cref="FormatException">The text is not JSON, or nests past <see cref="MaxDepth"/>.</exception>
         public static object Parse(string text) => Parse(text, true);
 
         /// <summary>
@@ -33,12 +39,12 @@ namespace M3trik.Unitytk.Core
         /// number is a <c>double</c>, as the scene records' readers (<c>UnitytkRecords.Read</c>) take them.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-        /// <exception cref="FormatException">The text is not JSON.</exception>
+        /// <exception cref="FormatException">The text is not JSON, or nests past <see cref="MaxDepth"/>.</exception>
         public static object Parse(string text, bool exactIntegers)
         {
             if (text == null) throw new ArgumentNullException(nameof(text));
             int i = 0;
-            object value = ReadValue(text, ref i, exactIntegers);
+            object value = ReadValue(text, ref i, exactIntegers, 0);
             SkipSpace(text, ref i);
             if (i != text.Length) throw Error(i, "trailing characters");
             return value;
@@ -101,15 +107,15 @@ namespace M3trik.Unitytk.Core
             while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++;
         }
 
-        static object ReadValue(string s, ref int i, bool exact)
+        static object ReadValue(string s, ref int i, bool exact, int depth)
         {
             SkipSpace(s, ref i);
             if (i >= s.Length) throw Error(i, "unexpected end");
             char c = s[i];
             switch (c)
             {
-                case '{': return ReadObject(s, ref i, exact);
-                case '[': return ReadArray(s, ref i, exact);
+                case '{': return ReadObject(s, ref i, exact, Deeper(i, depth));
+                case '[': return ReadArray(s, ref i, exact, Deeper(i, depth));
                 case '"': return ReadString(s, ref i);
                 case 't': Expect(s, ref i, "true"); return true;
                 case 'f': Expect(s, ref i, "false"); return false;
@@ -122,13 +128,16 @@ namespace M3trik.Unitytk.Core
             }
         }
 
+        static int Deeper(int at, int depth)
+            => depth < MaxDepth ? depth + 1 : throw Error(at, $"nested more than {MaxDepth} deep");
+
         static void Expect(string s, ref int i, string word)
         {
             if (string.CompareOrdinal(s, i, word, 0, word.Length) != 0) throw Error(i, $"expected {word}");
             i += word.Length;
         }
 
-        static Dictionary<string, object> ReadObject(string s, ref int i, bool exact)
+        static Dictionary<string, object> ReadObject(string s, ref int i, bool exact, int depth)
         {
             var obj = new Dictionary<string, object>();
             i++;  // {
@@ -142,7 +151,7 @@ namespace M3trik.Unitytk.Core
                 SkipSpace(s, ref i);
                 if (i >= s.Length || s[i] != ':') throw Error(i, "expected ':'");
                 i++;
-                obj[key] = ReadValue(s, ref i, exact);
+                obj[key] = ReadValue(s, ref i, exact, depth);
                 SkipSpace(s, ref i);
                 if (i >= s.Length) throw Error(i, "unterminated object");
                 if (s[i] == ',') { i++; continue; }
@@ -151,7 +160,7 @@ namespace M3trik.Unitytk.Core
             }
         }
 
-        static List<object> ReadArray(string s, ref int i, bool exact)
+        static List<object> ReadArray(string s, ref int i, bool exact, int depth)
         {
             var list = new List<object>();
             i++;  // [
@@ -159,7 +168,7 @@ namespace M3trik.Unitytk.Core
             if (i < s.Length && s[i] == ']') { i++; return list; }
             while (true)
             {
-                list.Add(ReadValue(s, ref i, exact));
+                list.Add(ReadValue(s, ref i, exact, depth));
                 SkipSpace(s, ref i);
                 if (i >= s.Length) throw Error(i, "unterminated array");
                 if (s[i] == ',') { i++; continue; }

@@ -36,7 +36,10 @@ namespace M3trik.Unitytk.Kernel
         /// <param name="playing">What plays; empty where nothing does. The caller's own: read it, never keep it.</param>
         public abstract void Follow(List<PlayingTake> playing);
 
-        /// <summary>Let go of everything it plays, as though nothing had played.</summary>
+        /// <summary>
+        /// Let go of everything it plays, as though nothing had played. A preview asks it of a destroyed player too, so in
+        /// Edit Mode it reaches what it changed and nothing of its own object.
+        /// </summary>
         public abstract void Rest();
 
         /// <summary>Read its own lists again: for a script that changed them.</summary>

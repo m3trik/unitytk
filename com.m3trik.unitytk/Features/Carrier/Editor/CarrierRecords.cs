@@ -49,6 +49,9 @@ namespace M3trik.Unitytk.Carrier
             => CarrierImport.ExtractEmbeddedFiles(assetPath, names, holds);
 
         /// <inheritdoc/>
+        public bool Embeds(string assetPath, string name) => CarrierImport.Embeds(assetPath, name);
+
+        /// <inheritdoc/>
         public bool HoldsCurrent(string assetPath, string name) => CarrierImport.HoldsCurrent(assetPath, name);
 
         /// <inheritdoc/>

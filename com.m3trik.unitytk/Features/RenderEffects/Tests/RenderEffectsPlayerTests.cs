@@ -138,6 +138,33 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
+        public void A_visibility_never_switches_off_what_animates_the_model()
+        {
+            Transform body = _stage.Node("Body", _door).transform;
+            body.gameObject.AddComponent<Animator>();
+            Curve(_a, _door, EffectChannel.Visibility, Held(0f));
+            Show(Take(_a, 0.5));
+            Assert.That(_door.gameObject.activeSelf, Is.True, "with its Animator off nothing plays, so it would come back and go, over and over");
+            Transform hinge = _stage.Node("Hinge", _door).transform;
+            Curve(_a, hinge, EffectChannel.Visibility, Held(0f));
+            Show(Take(_a, 0.5));
+            Assert.That(hinge.gameObject.activeSelf, Is.False, "one beside it is switched as ever");
+        }
+
+        [Test]
+        public void Let_go_of_once_it_is_destroyed_it_puts_back_what_it_showed()
+        {
+            _fade.alpha = 0.8f;
+            Curve(_a, _fade, EffectChannel.Opacity, Held(0.25f));
+            Curve(_a, _door, EffectChannel.Visibility, Held(0f));
+            Show(Take(_a, 0.5));
+            Object.DestroyImmediate(_player);
+            _player.Rest();
+            Assert.That(_fade.alpha, Is.EqualTo(0.8f));
+            Assert.That(_door.gameObject.activeSelf, Is.True);
+        }
+
+        [Test]
         public void An_objects_hidden_state_at_rest_comes_back_too()
         {
             _door.gameObject.SetActive(false);

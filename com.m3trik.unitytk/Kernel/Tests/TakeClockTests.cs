@@ -275,6 +275,17 @@ namespace M3trik.Unitytk.Kernel.Tests
         }
 
         [Test]
+        public void Directors_are_looked_for_once_for_every_clock()
+        {
+            Animator other = new GameObject("Other").AddComponent<Animator>();
+            TakeClock first = new TakeClock(_animator), second = new TakeClock(other);
+            first.Read(_playing);
+            first.Read(_playing);
+            Assert.That(second.Animator, Is.EqualTo(other));
+            Assert.That(() => second.Read(_playing), Is.Not.AllocatingGCMemory());
+        }
+
+        [Test]
         public void What_is_kept_for_a_clip_is_found_by_the_clip_or_one_of_its_name()
         {
             AnimationClip shot = Clip("Shot_A"), copy = Clip("shot_a"), other = Clip("Other");
