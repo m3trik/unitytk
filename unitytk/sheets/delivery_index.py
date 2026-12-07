@@ -3,10 +3,11 @@
 """DeliveryIndex -- a delivery's nodes and takes, as a plan names them.
 
 A plan names nodes by their path in the delivery (``A|B|C``, from the file's top
-level down) and clips by their take's name. This holds both, read from the FBX
-(:meth:`from_fbx`, pythontk's ``FbxFile``: no DCC, no Unity), a GLB
-(:meth:`from_glb`), several files as one (:meth:`merged`) or handed in
-(:meth:`__init__`, from any other reader: Unity's imported hierarchy, a test).
+level down) and clips by their take's name. This holds both, read alike from the
+delivery's FBX (:meth:`from_fbx`, pythontk's ``FbxFile``: no DCC, no Unity), its GLB
+(:meth:`from_glb`) or its USD (:meth:`from_usd`), several files as one (:meth:`merged`)
+or handed in (:meth:`__init__`, from any other reader: Unity's imported hierarchy, a
+test).
 
 The objects a sheet's words can name are grouped by their **object name**: a node
 name with its rig and layout suffixes taken off (``DOOR_GRP``, ``DOOR_LOC`` and
@@ -22,7 +23,7 @@ path, or a declared alias.
 
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 #: Node-name endings that say how a node is built, not what it is: a chain's
 #: group, geometry, pivot, rig and joints share its object's name.
@@ -154,15 +155,14 @@ class _DeliveryIndexInternal:
                 read[spec.key] = record
         return read, refused
 
-    @classmethod
+    @staticmethod
     def _motion(
-        cls, fbx, paths: List[str]
+        read: Callable[[], Tuple[Dict[str, Tuple[str, ...]], List[Dict[str, Any]]]],
     ) -> Tuple[Dict[str, Tuple[str, ...]], List[Dict[str, Any]], List[str]]:
-        """``(moved, jumps, issues)`` of *fbx*'s takes: what each moves (:meth:`_moved`) and the takes that end
-        on the next take's setup (``FbxFile.take_setup_jumps``); where its keys cannot be read, neither, and
-        the issue saying so."""
+        """``(moved, jumps, issues)``: what each take moves and the takes that end on the next one's setup, as *read*
+        gives them; where the file's keys cannot be read, neither, and the issue saying so."""
         try:
-            return cls._moved(fbx.take_keys(MOTION), paths), fbx.take_setup_jumps(), []
+            return (*read(), [])
         except ValueError as exc:  # a malformed curve: nothing of the takes' motion can be told
             return (
                 {},
@@ -214,8 +214,8 @@ class DeliveryIndex(_DeliveryIndexInternal):
             transform or visibility whose value changes); a take absent from it
             moves what is not known.
         jumps: The takes that end on the next take's setup, as
-            ``FbxFile.take_setup_jumps`` reports them (``{take, next, target,
-            frame, shown, properties}``); none where the delivery was not read
+            ``FbxFile.take_setup_jumps`` and ``GlbReader``'s report them (``{take,
+            next, target, frame, shown, properties}``); none where the delivery was not read
             for them.
         aliases: ``{old name: new name}`` for renamed nodes: :meth:`find` reads
             an old name as its new one (what the sheet is read with names them).
@@ -224,7 +224,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         issues: What the delivery could not be read for, each a sentence with its fix (its keys: then
             :attr:`moved` and :attr:`jumps` state nothing; a record of another version than
             ``SceneRecords`` declares: then nothing of it); a plan read against it carries them.
-        worn: ``{path: material names}`` each node wears, where known (an FBX's materials).
+        worn: ``{path: material names}`` each node wears, where known.
         states: ``{material name: state names}`` the delivery's ``render_effects`` record gives a
             material's emission (its emissive group's states), by the name after the last ``:``.
     """
@@ -333,7 +333,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
             if kind == "OO" and child in materials and parent in by_id:
                 worn.setdefault(by_id[parent], []).append(materials[child])
         read, refused = cls._accepted(cls._records(fbx))
-        moved, jumps, issues = cls._motion(fbx, paths)
+        moved, jumps, issues = cls._motion(lambda: (cls._moved(fbx.take_keys(MOTION), paths), fbx.take_setup_jumps()))
         return cls(
             paths,
             fbx.take_names(),
@@ -402,50 +402,87 @@ class DeliveryIndex(_DeliveryIndexInternal):
 
     @classmethod
     def from_glb(cls, path: Union[str, Path]) -> "DeliveryIndex":
-        """Read a GLB's nodes (by path, from its top level down) and its animations as the takes, through
-        pythontk's ``GlbReader``; a node holding a mesh is a ``Mesh``, a camera a ``Camera``. Its records give
-        what an FBX's do (:meth:`_read`), each read -- and accepted, once -- where the GLB holds it
-        (``MeshConvert.glb_record``: its ``data_export`` node's, else the converted carrier's); a record a reader
-        refuses is read as absent and said in :attr:`issues`."""
+        """Read a GLB as :meth:`from_fbx` reads its FBX, through pythontk's ``GlbReader``: its nodes by the same paths
+        (a converter's root stands for the file's top level), a node holding a mesh a ``Mesh``, a camera a
+        ``Camera``; its animations as the takes, what each moves and which end on the next one's setup; the materials
+        each node wears. Its records give what an FBX's do (:meth:`_read`), each read -- and accepted, once -- where
+        the GLB holds it (``MeshConvert.glb_record``: its ``data_export`` node's, else the converted carrier's); a
+        record a reader refuses is read as absent and said in :attr:`issues`."""
         import pythontk as ptk
 
         reader = ptk.GlbReader.load(str(path))
+        gltf = reader.gltf
         name = Path(path).name
         refused: List[str] = []
         read: Dict[str, Any] = {}
         for spec in cls._specs():
-            record = ptk.MeshConvert.glb_record(reader.gltf, spec, say=refused.append, reader="unitytk")
+            record = ptk.MeshConvert.glb_record(gltf, spec, say=refused.append, reader="unitytk")
             if record is not None:
                 read[spec.key] = record
-        nodes = reader.gltf.get("nodes") or []
+        nodes = gltf.get("nodes") or []
         names = [n.get("name") or str(i) for i, n in enumerate(nodes)]
-        paths, kinds = [], {}
+        materials = [m.get("name") or str(i) for i, m in enumerate(gltf.get("materials") or [])]
+        paths, kinds, worn = {}, {}, {}
         for i, node in enumerate(nodes):
             chain, at = [names[i]], reader.parent_of(i)
             while at is not None and len(chain) <= len(nodes):
                 chain.append(names[at])
                 at = reader.parent_of(at)
-            paths.append("|".join(reversed(chain)))
-            kinds[paths[-1]] = (
-                "Mesh" if "mesh" in node else "Camera" if "camera" in node else "Null"
-            )
+            if chain[-1] == ptk.SceneRecords.GLB_CONVERTER_ROOT:
+                chain.pop()
+            if not chain:
+                continue
+            paths[i] = "|".join(reversed(chain))
+            kinds[paths[i]] = "Mesh" if "mesh" in node else "Camera" if "camera" in node else "Null"
+            if "mesh" in node:
+                parts = gltf["meshes"][node["mesh"]].get("primitives") or []
+                wears = dict.fromkeys(materials[p["material"]] for p in parts if "material" in p)
+                if wears:
+                    worn[paths[i]] = list(wears)
+        takes = reader.animations()
+
+        def motion():
+            if not any(a.get("channels") for a in gltf.get("animations") or []):
+                return {}, []
+            moved = {take: [paths[n] for n in reader.moving_nodes(i) if n in paths] for i, take in enumerate(takes)}
+            shots = read.get(ptk.SceneRecords.SHOTS.key) or {}
+            return moved, reader.take_setup_jumps(float(shots.get("fps") or 30.0))
+
+        moved, jumps, issues = cls._motion(motion)
         return cls(
-            paths,
-            reader.animations(),
+            list(paths.values()),
+            takes,
             name,
             kinds=kinds,
-            issues=[f"{name}: {i}" for i in refused],
+            moved=moved,
+            jumps=jumps,
+            issues=[f"{name}: {i}" for i in refused + issues],
+            worn=worn,
             **cls._read(read),
         )
 
     @classmethod
+    def from_usd(cls, path: Union[str, Path]) -> "DeliveryIndex":
+        """Read a USD (a ``.usdz`` package or a layer) as the GLB it converts to (``MeshConvert.usd_to_glb``, which
+        needs ``usd-core``: ``pip install pythontk[usd]``), its shots the takes: :meth:`from_glb`."""
+        import pythontk as ptk
+
+        with ptk.TempArtifacts.scoped("unity_delivery") as temp:
+            glb = ptk.MeshConvert.usd_to_glb(str(path), temp.path(extension=".glb"), lightmaps=False)
+            index = cls.from_glb(glb)
+        name = Path(path).name
+        said = [name + issue[len(index.name) :] for issue in index.issues]
+        return index._copy(name=name, issues=said)
+
+    @classmethod
     def from_file(cls, path: Union[str, Path]) -> "DeliveryIndex":
-        """:meth:`from_glb` for a ``.glb``, else :meth:`from_fbx`."""
-        return (
-            cls.from_glb(path)
-            if str(path).lower().endswith(".glb")
-            else cls.from_fbx(path)
-        )
+        """:meth:`from_glb` for a ``.glb``, :meth:`from_usd` for a USD, else :meth:`from_fbx`."""
+        import pythontk as ptk
+
+        ending = Path(path).suffix.lower()
+        if ending == ".glb":
+            return cls.from_glb(path)
+        return cls.from_usd(path) if ptk.GlbPipeline.reads_usd(str(path)) else cls.from_fbx(path)
 
     @staticmethod
     def _suffix_pattern(suffixes: Iterable[str]) -> "re.Pattern":

@@ -400,7 +400,7 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
         Parameters:
             sheet: The sequence sheet: a CSV path or an ``http(s)`` URL, read as
                 the Shot Manifest reads it (``Mapping.resolve``).
-            delivery: The FBX or GLB the steps play (a path), or its
+            delivery: The FBX, GLB or USD the steps play (a path), or its
                 :class:`~unitytk.sheets.DeliveryIndex`.
             mapping: The sheet's mapping template: a name, a loaded dict, or None
                 for :data:`DEFAULT_TEMPLATE`.

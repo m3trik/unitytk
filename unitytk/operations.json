@@ -5,7 +5,7 @@
     {
       "id": "sheet.check",
       "title": "Check a build sheet, alone or against its FBX",
-      "summary": "Check a build sheet: alone, or against its delivery (the FBX or GLB), naming each problem's cell and fix; optionally write the take list the artist builds from.",
+      "summary": "Check a build sheet: alone, or against its delivery (an FBX, a GLB or a USD), naming each problem's cell and fix; optionally write the take list the artist builds from.",
       "effect": "files",
       "target": "unitytk.sheets:SheetCheck.check",
       "dry_run": true,
@@ -19,7 +19,7 @@
           },
           "delivery": {
             "type": "string",
-            "description": "The delivery's FBX or GLB; empty checks the sheet alone.",
+            "description": "The delivery's FBX, GLB or USD; empty checks the sheet alone.",
             "default": ""
           },
           "mapping": {
@@ -116,7 +116,7 @@
           },
           "delivery": {
             "type": "string",
-            "description": "Its delivery's FBX or GLB; empty for a sheet already in cells.",
+            "description": "Its delivery's FBX, GLB or USD; empty for a sheet already in cells.",
             "default": ""
           },
           "out": {
@@ -248,7 +248,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The delivery's files (FBX or GLB), in order.",
+            "description": "The delivery's files (FBX, GLB or USD), in order.",
             "default": []
           },
           "extras": {

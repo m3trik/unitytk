@@ -208,7 +208,7 @@ class SheetConverter(_SheetConverterInternal):
 
         Parameters:
             sheet: The old sheet (CSV path or URL).
-            delivery: Its delivery's FBX or GLB; empty for a sheet already in cells.
+            delivery: Its delivery's FBX, GLB or USD; empty for a sheet already in cells.
             out: The converted sheet's path (CSV).
             mapping: The old sheet's template (``default``: the tolerant reading).
             to: The format to write: a template whose reading lists its columns (``interactive``, ``linear``).

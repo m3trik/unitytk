@@ -72,7 +72,7 @@ class SheetSync:
             name: The staged plan's name; empty: the sheet's file name without its extension.
             mapping: The sheet's template, by name (a built-in one or the user's own).
             options: The template's option values (``{"audio": "narrate"}``).
-            deliveries: The delivery's files (FBX or GLB), in order.
+            deliveries: The delivery's files (FBX, GLB or USD), in order.
             extras: Files whose nodes join the delivery but whose takes no step plays.
             names: The delivery's own name rules over the template's reading's.
             aliases: Renamed nodes, ``{old name: new name}``.

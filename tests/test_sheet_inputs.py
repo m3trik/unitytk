@@ -61,6 +61,159 @@ def write_glb(path, nodes, animations=(), records=None, carried=None, released=N
     return path
 
 
+def write_moving_glb(path):
+    """A cabinet as a converter's GLB holds it, under its ``RootNode``: a ``DOOR`` and a ``LAMP`` with a mesh each,
+    the takes ``A02`` (20 frames of 30: the door holds shut, then jumps open on its last frame; the lamp is hidden from
+    the middle, by ``KHR_node_visibility`` and the stepped scale beside it) and ``A03`` (the door swings on from
+    open)."""
+    accessors, views, blob = [], [], b""
+
+    def accessor(rows, kind, component=5126):
+        nonlocal blob
+        flat = [c for r in rows for c in (r if isinstance(r, tuple) else (r,))]
+        view = struct.pack("<%d%s" % (len(flat), "f" if component == 5126 else "B"), *flat)
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(view)})
+        blob += view + b"\0" * (-len(view) % 4)
+        entry = {"bufferView": len(views) - 1, "componentType": component, "count": len(rows), "type": kind}
+        if kind != "VEC4":
+            columns = list(zip(*[r if isinstance(r, tuple) else (r,) for r in rows]))
+            entry.update(min=[min(c) for c in columns], max=[max(c) for c in columns])
+        accessors.append(entry)
+        return len(accessors) - 1
+
+    triangle = accessor([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], "VEC3")
+    mesh = lambda material: {"primitives": [{"attributes": {"POSITION": triangle}, "material": material}]}  # noqa: E731
+
+    def clip(name, frames, door, shown=None):
+        times = accessor([i / 30.0 for i in range(frames + 1)], "SCALAR")
+        samplers = [{"input": times, "output": accessor([door(i) for i in range(frames + 1)], "VEC3")}]
+        channels = [{"sampler": 0, "target": {"node": 2, "path": "translation"}}]
+        if shown:
+            on = accessor([0.0, 10 / 30.0], "SCALAR")
+            pointer = {"KHR_animation_pointer": {"pointer": "/nodes/3/extensions/KHR_node_visibility/visible"}}
+            samplers += [
+                {"input": on, "output": accessor([(1.0,) * 3, (0.0,) * 3], "VEC3"), "interpolation": "STEP"},
+                {"input": on, "output": accessor([1, 0], "SCALAR", 5121), "interpolation": "STEP"},
+            ]
+            channels += [
+                {"sampler": 1, "target": {"node": 3, "path": "scale"}},
+                {"sampler": 2, "target": {"path": "pointer", "extensions": pointer}},
+            ]
+        return {"name": name, "samplers": samplers, "channels": channels}
+
+    gltf = {
+        "asset": {"version": "2.0"},
+        "extensionsUsed": ["KHR_node_visibility", "KHR_animation_pointer"],
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [
+            {"name": "RootNode", "children": [1]},
+            {"name": "CABINET", "children": [2, 3]},
+            {"name": "DOOR", "mesh": 0},
+            {"name": "LAMP", "mesh": 1, "extensions": {"KHR_node_visibility": {"visible": True}}},
+        ],
+        "materials": [{"name": "steel"}, {"name": "glass"}],
+        "meshes": [mesh(0), mesh(1)],
+        "animations": [
+            clip("A02", 20, lambda i: (0.5 if i == 20 else 0.0, 0.0, 0.0), shown=True),
+            clip("A03", 10, lambda i: (0.5 + i * 0.05, 0.0, 0.0)),
+        ],
+        "accessors": accessors,
+        "bufferViews": views,
+    }
+    gltf["buffers"] = [{"byteLength": len(blob)}]
+    body = json.dumps(gltf).encode("utf-8")
+    body += b" " * (-len(body) % 4)
+    with open(path, "wb") as fh:
+        fh.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(body) + 8 + len(blob)))
+        fh.write(struct.pack("<I4s", len(body), b"JSON") + body + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+    return path
+
+
+class DeliveryFormatsTestCase(UnityTkTestCase):
+    """A sheet is planned and checked against any of a delivery's three files alike: their nodes by the same paths,
+    what each take moves, what each part wears, and the takes that end on the next one's setup. A GLB stated its nodes
+    and takes alone, and a USD was read as an FBX and refused. Added: 2026-12-06"""
+
+    def _facts(self, index):
+        return (
+            [p for p in index.paths],
+            list(index.takes),
+            {t: sorted(p) for t, p in index.moved.items()},
+            {p: list(m) for p, m in index.worn.items()},
+            [(j["take"], j["next"], j["target"], j["shown"]) for j in index.jumps],
+            index.issues,
+        )
+
+    FACTS = (
+        ["CABINET", "CABINET|DOOR", "CABINET|LAMP"],
+        ["A02", "A03"],
+        {"A02": ["CABINET|DOOR", "CABINET|LAMP"], "A03": ["CABINET|DOOR"]},
+        {"CABINET|DOOR": ["steel"], "CABINET|LAMP": ["glass"]},
+        [("A02", "A03", "DOOR", 0)],
+        (),
+    )
+
+    def test_a_glb_states_what_its_takes_move_and_where_they_end(self):
+        glb = write_moving_glb(os.path.join(self.create_temp_dir(), "d.glb"))
+        self.assertEqual(self._facts(DeliveryIndex.from_file(glb)), self.FACTS)
+
+    def test_an_fbx_of_it_states_the_same(self):
+        import pythontk as ptk
+
+        glb = write_moving_glb(os.path.join(self.create_temp_dir(), "d.glb"))
+        fbx = ptk.MeshConvert.gltf_to_fbx(glb, records=True, manifest=False)
+        self.assertEqual(self._facts(DeliveryIndex.from_file(fbx)), self.FACTS)
+
+    def test_a_usd_states_what_its_glb_does(self):
+        try:
+            from pxr import Usd  # noqa: F401
+        except ImportError:
+            self.skipTest("usd-core is not installed")
+        usd = os.path.join(self.create_temp_dir(), "d.usda")
+        mesh = (
+            "int[] faceVertexCounts = [3]\nint[] faceVertexIndices = [0, 1, 2]\n"
+            "point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n"
+        )
+        keys = ", ".join(f"{i}: ({50 if i >= 20 else 0}, 0, 0)" for i in range(21))
+        keys += ", " + ", ".join(f"{30 + i}: ({50 + i * 5}, 0, 0)" for i in range(11))
+        shots = [{"clip": "A02", "start": 0.0, "end": 20 / 30.0}, {"clip": "A03", "start": 1.0, "end": 40 / 30.0}]
+        record = json.dumps(json.dumps({"version": 3, "fps": 30.0, "shots": shots}))
+        with open(usd, "w", encoding="utf-8") as fh:
+            fh.write(
+                "#usda 1.0\n(\n  metersPerUnit = 0.01\n  upAxis = \"Y\"\n  timeCodesPerSecond = 30\n"
+                "  startTimeCode = 0\n  endTimeCode = 40\n)\n"
+                'def Xform "CABINET" {\n'
+                f'def Mesh "DOOR" (prepend apiSchemas = ["MaterialBindingAPI"]) {{\n{mesh}'
+                "rel material:binding = </Looks/steel>\n"
+                f"double3 xformOp:translate.timeSamples = {{{keys}}}\n"
+                'uniform token[] xformOpOrder = ["xformOp:translate"]\n}\n'
+                f'def Mesh "LAMP" {{\n{mesh}'
+                'token visibility.timeSamples = {0: "inherited", 10: "invisible", 30: "invisible"}\n}\n}\n'
+                'def Scope "Looks" {\ndef Material "steel" {\ntoken outputs:surface.connect = '
+                "</Looks/steel/s.outputs:surface>\n"
+                'def Shader "s" {\nuniform token info:id = "UsdPreviewSurface"\ntoken outputs:surface\n}\n}\n}\n'
+                f'def Scope "data_export" {{\ncustom string userProperties:animation = {record}\n}}\n'
+            )
+        index = DeliveryIndex.from_file(usd)
+        self.assertEqual((index.name, index.issues), ("d.usda", ()))
+        self.assertEqual(index.takes, ("A02", "A03"))
+        self.assertEqual([p for p in index.paths if p.startswith("CABINET")], self.FACTS[0])
+        self.assertEqual({t: sorted(p) for t, p in index.moved.items()}, self.FACTS[2])
+        self.assertEqual(index.worn, {"CABINET|DOOR": ("steel",)})
+        self.assertEqual([(j["take"], j["next"], j["target"], j["shown"]) for j in index.jumps], self.FACTS[4])
+
+    def test_a_glb_whose_keys_cannot_be_read_says_so(self):
+        import pythontk as ptk
+        from unittest import mock
+
+        glb = write_moving_glb(os.path.join(self.create_temp_dir(), "d.glb"))
+        with mock.patch.object(ptk.GlbReader, "moving_nodes", side_effect=ValueError("A02: the keys")):
+            index = DeliveryIndex.from_file(glb)
+        self.assertEqual((index.moved, index.jumps), ({}, ()))
+        self.assertIn("d.glb: the delivery's keys cannot be read (A02: the keys)", index.issues[0])
+
+
 class DeliveryIndexMergedTestCase(UnityTkTestCase):
     def test_a_glb_delivery_names_its_nodes_by_path_and_its_animations_as_takes(self):
         glb = write_glb(

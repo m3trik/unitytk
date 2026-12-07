@@ -924,13 +924,13 @@ class SheetCheck(_SheetCheckInternal):
         base: str = "",
         ctx: Optional["ptk.OpContext"] = None,
     ) -> Dict[str, Any]:
-        """Check a build sheet: alone, or against its delivery (the FBX or GLB), naming each problem's cell and
+        """Check a build sheet: alone, or against its delivery (an FBX, a GLB or a USD), naming each problem's cell and
         fix; optionally write the take list the artist builds from. The sheet is read with what its scene keeps
         (:class:`SheetInputs`: each argument below but *takes*), the project's own clause templates beside it.
 
         Parameters:
             sheet: The sheet (CSV path or URL).
-            delivery: The delivery's FBX or GLB; empty checks the sheet alone.
+            delivery: The delivery's FBX, GLB or USD; empty checks the sheet alone.
             mapping: The template's name (``interactive``, ``linear``, ``default`` or a user's).
             takes: Where to write the take list (CSV); empty writes none.
             options: The template's option values.

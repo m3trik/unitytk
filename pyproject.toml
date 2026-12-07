@@ -30,9 +30,12 @@ classifiers = [
 # (the record, or the one sentence its refusal is said in) and a GLB's through
 # `MeshConvert.glb_record`; neither in 0.28.0 (0.29.0 is pythontk's next
 # release: a minor bump, for the names it removed).
+# 0.31.0: the delivery reader takes a USD through `MeshConvert.usd_to_glb` with
+# its records and shots, and a GLB's motion off `GlbReader.moving_nodes` and
+# `take_setup_jumps`; none of them in 0.30.0 (pythontk releases first).
 # Unity's CLI is unitytk's own (`unitytk.UnityCli`, standard library only).
 # The Unity package itself needs no Python at all.
-dependencies = ["pythontk>=0.29.0"]
+dependencies = ["pythontk>=0.31.0"]
 
 # Operations (``python -m pythontk ops``): unitytk's declarations, and the
 # editor's C# operations as the kernel's catalog run wrote them.

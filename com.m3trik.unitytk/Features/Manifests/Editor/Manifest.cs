@@ -51,7 +51,7 @@ namespace M3trik.Unitytk.Manifests
         [Tooltip("The template's option values, by name (audio: narrate).")]
         public List<Value> options = new List<Value>();
 
-        [Tooltip("The delivery's files the sheet is read against (FBX or GLB), in order, where they are written (a path from the " +
+        [Tooltip("The delivery's files the sheet is read against (FBX, GLB or USD), in order, where they are written (a path from the " +
                  "project's folder, or a full one): what reading the sheet again stages into the project beside the plan.")]
         public List<string> sources = new List<string>();
 

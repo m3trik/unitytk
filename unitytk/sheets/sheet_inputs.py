@@ -73,7 +73,7 @@ class SheetInputs(SchemaSpec):
         default=DEFAULT_TEMPLATE,
     )
     deliveries: List[str] = _field(
-        help="The FBX (or GLB) files the delivery is, in order (their takes in that order).",
+        help="The FBX, GLB or USD files the delivery is, in order (their takes in that order).",
         example=["exports/assembly.fbx"],
         default_factory=list,
     )
