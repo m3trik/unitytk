@@ -1194,7 +1194,9 @@ class DeliveryIndexTestCase(UnityTkTestCase):
         reader's is newer. No version, a value that is no record, and no text read as before."""
         effects = ptk.SceneRecords.VISIBILITY
         only = f"and this reads version {effects.version} only: nothing of it is read; "
-        again, update = "export the delivery again", "update unitytk to read it"
+        # A past version's fix names the release that writes this one (``RecordSpec.since``).
+        again = "export the delivery again" + (f" with {effects.since} or later" if effects.since else "")
+        update = "update unitytk to read it"
         cases = {
             json.dumps({"version": str(effects.version)}): f'is version "{effects.version}" {only}{again}',
             json.dumps({"version": True}): f"is version true {only}{again}",
