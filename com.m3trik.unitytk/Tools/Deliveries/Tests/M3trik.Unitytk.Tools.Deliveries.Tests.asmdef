@@ -10,6 +10,7 @@
         "M3trik.Unitytk.AnimationAudio.Editor",
         "M3trik.Unitytk.ArticulatedRig",
         "M3trik.Unitytk.Lightmaps",
+        "M3trik.Unitytk.Lightmaps.Editor",
         "M3trik.Unitytk.Looks.Editor",
         "M3trik.Unitytk.RenderEffects",
         "M3trik.Unitytk.RenderEffects.Editor",

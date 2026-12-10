@@ -73,6 +73,17 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
 
         static string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
 
+        /// <summary>
+        /// What the file states that the project does not build, said in each run's outcome: on a pipeline that lights
+        /// by no rendering layer (Built-in), its lights also reach the renderers its maps light.
+        /// </summary>
+        static string[] Unbuilt => new[]
+            {
+                ShadowPlaneActions.UntargetedCode, LooksActions.UnknownToneMappingCode, RenderEffectsActions.UnappliedStrengthCode,
+            }
+            .Concat(RenderPipelineHosts.Current is { LightsByLayer: true } ? new string[0] : new[] { LightmapsActions.UnlayeredCode })
+            .ToArray();
+
         [Test]
         public void The_dry_run_plans_what_the_run_makes_and_a_repeat_changes_nothing()
         {
@@ -86,10 +97,7 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
             }), "the records the format defines, and no other");
             // What the file states that the project does not build is said in each run's outcome, never in the Console.
             foreach (OpContext ctx in new[] { _dry, _live, _again })
-                Assert.That(ctx.Issues.Select(i => i.code), Is.EquivalentTo(new[]
-                {
-                    ShadowPlaneActions.UntargetedCode, LooksActions.UnknownToneMappingCode, RenderEffectsActions.UnappliedStrengthCode,
-                }));
+                Assert.That(ctx.Issues.Select(i => i.code), Is.EquivalentTo(Unbuilt));
             Assert.That(_heard.Where(l => l.type != LogType.Log).Select(l => l.text), Is.Empty);
         }
 
@@ -103,10 +111,7 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
                 var both = new OpContext(dryRun: true);
                 PlacedRecords.Attach(_placed, both);
                 PlacedRecords.Attach(second, both);
-                Assert.That(both.Issues.Select(i => i.code), Is.EquivalentTo(new[]
-                {
-                    ShadowPlaneActions.UntargetedCode, LooksActions.UnknownToneMappingCode, RenderEffectsActions.UnappliedStrengthCode,
-                }), string.Join("\n", both.Issues.Select(i => i.code + ": " + i.message)));
+                Assert.That(both.Issues.Select(i => i.code), Is.EquivalentTo(Unbuilt), string.Join("\n", both.Issues.Select(i => i.code + ": " + i.message)));
             }
             finally
             {
