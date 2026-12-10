@@ -5,3 +5,8 @@
 **Changing it:** stop and ask: the maintainer approves every foundation change. A helper earns a place here on its second use by two parts. A new public name is published (`check_api_surface.py` reports it); a persisted string goes in `PersistedStrings`.
 
 **Checked by:** `dotnet test`; the kernel's Edit Mode tests (`Kernel/Tests`); the live kernel tests (`test_unity_kernel_live`); `check_layers.py` (Core references nothing, the kernel only Core).
+
+## Links
+
+- [A contract](contract.md), [a door](door.md), [a feature](feature.md), [a tool](tool.md), [a kit](kit.md): the parts on it.
+- [Where code goes](../../com.m3trik.unitytk/AGENTS.md): the package's rules, a table per question.

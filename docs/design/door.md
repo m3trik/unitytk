@@ -7,3 +7,9 @@
 **Add one:** `python m3trik/scripts/scaffold_unity_part.py door <Feature> <Door> <package> <version>` writes the assembly: `autoReferenced: false`, a `versionDefines` row on the package (its floor: the version Unity 6.3 ships, `Data/Resources/PackageManager/Editor/manifest.json`), the same define in `defineConstraints`, so it compiles only when the package is present. Reference the package's assemblies from it alone.
 
 **Checked by:** `check_layers.py` (an outside reference outside a door fails); `unity_package.compile`, whose package builds compile it against the owned project's packages, and whose plain builds compile everything without it.
+
+## Links
+
+- [A feature](feature.md): the part a door serves.
+- [The foundation](foundation.md): its one door, URP's host.
+- [Where code goes](../../com.m3trik.unitytk/AGENTS.md): the package's rules, a table per question.

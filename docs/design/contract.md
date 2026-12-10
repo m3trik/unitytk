@@ -10,3 +10,9 @@
 4. Two real providers are an error the project doctor names; a contract every provider serves together is marked `[TakesAll]`, and a need for it asks `Provided.All<IThing>()`.
 
 **Checked by:** the compiler (features reach each other only through it); `Provided.Problems()` in `unity.project.doctor`; one fixture run against the stand-in and each provider.
+
+## Links
+
+- [A feature](feature.md): what meets through a contract.
+- [The foundation](foundation.md): where contracts sit.
+- [Where code goes](../../com.m3trik.unitytk/AGENTS.md): the package's rules, a table per question.

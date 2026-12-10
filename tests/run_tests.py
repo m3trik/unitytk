@@ -290,7 +290,7 @@ class UnityTestRunner:
         """Stamp the README test badge via the ecosystem SSoT.
 
         The count is individual test cases with skips excluded, matching every
-        sibling package. See m3trik/docs/TEST_BADGE_STANDARD.md.
+        sibling package. See m3trik/docs/design/TEST_BADGE_STANDARD.md.
         """
         from pythontk.core_utils.status_badge import StatusBadge
 

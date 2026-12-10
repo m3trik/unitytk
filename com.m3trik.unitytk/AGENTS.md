@@ -4,9 +4,9 @@
 
 **Nav**: [← parent](../AGENTS.md) · [← root](../../AGENTS.md) · [the package README](README.md) · architecture: the *unitytk Base Architecture* (Rev G)
 
-Parts, lowest first, an assembly each, references pointing down: Core → Kernel → Contracts → Features → Tools → Kits; the sandbox on top (layout: [its anatomy](README.md#extending-the-package-its-anatomy)). The foundation (Core, Kernel, Contracts) changes only with the maintainer's approval.
+Parts, lowest first, an assembly each, references pointing down: Core → Kernel → Contracts → Features → Tools → Kits; the sandbox on top (layout: [its anatomy](Documentation~/extending.md)). The foundation (Core, Kernel, Contracts) changes only with the maintainer's approval.
 
-**Guides**, half a page per kind of part: [feature](../docs/parts/feature.md) · [contract](../docs/parts/contract.md) · [door](../docs/parts/door.md) · [tool](../docs/parts/tool.md) · [kit](../docs/parts/kit.md) · [foundation](../docs/parts/foundation.md). A part starts from its scaffold, which writes a failing test: `python m3trik/scripts/scaffold_unity_part.py feature|contract|door|tool|kit <Name>`.
+**Guides**, half a page per kind of part: [feature](../docs/design/feature.md) · [contract](../docs/design/contract.md) · [door](../docs/design/door.md) · [tool](../docs/design/tool.md) · [kit](../docs/design/kit.md) · [foundation](../docs/design/foundation.md). A part starts from its scaffold, which writes a failing test: `python m3trik/scripts/scaffold_unity_part.py feature|contract|door|tool|kit <Name>`.
 
 **Where code goes** (first match wins, once per part):
 

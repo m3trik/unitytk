@@ -2,7 +2,7 @@
 
 **Role**: A build sheet and its delivery read into the plan Unity builds from (`SheetPlan`), the strict check (`SheetCheck`), the staging (`SheetSync`) and the converter of older sheets (`SheetConverter`). No Unity and no DCC runs here.
 
-**Nav**: [← unitytk](../../AGENTS.md) · [← root](../../../AGENTS.md) · [the manifest guide](../../docs/manifest.md) · the format and its rules: [build sheets](../../../pythontk/docs/build_sheets.md), [pythontk's manifest rules](../../../pythontk/pythontk/core_utils/engines/shots/manifest/AGENTS.md)
+**Nav**: [← unitytk](../../AGENTS.md) · [← root](../../../AGENTS.md) · [the manifest's design](../../docs/design/manifest.md) · the format and its rules: [build sheets](../../../pythontk/docs/reference/formats/build_sheets.md), [pythontk's manifest rules](../../../pythontk/pythontk/core_utils/engines/shots/manifest/AGENTS.md)
 
 ## Rules
 
