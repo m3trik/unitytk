@@ -114,7 +114,9 @@ public static partial class MaterialRecord
     /// The file name of the image the texture <paramref name="texture"/> (an index
     /// into <paramref name="payload"/>'s <c>textures</c>, as a material's texture info
     /// names it) reads, or null: no texture, or an index or source the document does
-    /// not hold. A <c>uri</c> holding a folder is read for its file name alone.
+    /// not hold. A <c>uri</c> holding a folder is read for its file name alone, as written: the
+    /// record names the file as its producer writes and reads it, never percent-encoded, so a
+    /// <c>%</c> in it is the file's own.
     /// </summary>
     public static string ImageOf(Shape.Payload payload, int? texture)
     {
@@ -125,7 +127,7 @@ public static partial class MaterialRecord
         if (source == null || payload.images == null || source.Value < 0 || source.Value >= payload.images.Count) return null;
         string uri = payload.images[source.Value]?.uri;
         if (string.IsNullOrEmpty(uri)) return null;
-        uri = Uri.UnescapeDataString(uri).Replace('\\', '/');
+        uri = uri.Replace('\\', '/');
         return uri.Substring(uri.LastIndexOf('/') + 1);
     }
 

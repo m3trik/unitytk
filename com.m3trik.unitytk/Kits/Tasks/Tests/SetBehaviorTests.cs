@@ -2,7 +2,9 @@ using System.Linq;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Manifests;
 using M3trik.Unitytk.RenderEffects;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace M3trik.Unitytk.Kits.Tasks.Tests
@@ -36,7 +38,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             if (flash != null) own.Add($"\"flash\": \"{flash}\"");
             if (intensity != null) own.Add($"\"flashIntensity\": \"{intensity}\"");
             string settings = own.Count == 0 ? "" : ", \"settings\": {" + string.Join(", ", own) + "}";
-            var plan = SheetPlan.Read("{\"version\": 5, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
+            var plan = SheetPlan.Read("{\"version\": 6, \"steps\": [{\"id\": \"A01\", \"actions\": [" +
                                       $"{{\"behavior\": \"set\", \"text\": \"The solenoid LED turns {state}\", \"targets\": [\"{target}\"], " +
                                       $"\"fields\": {{\"state\": \"{state}\"}}{settings}}}]}}]}}", "test plan", out string refusal);
             Assert.That(refusal, Is.Null);
@@ -85,6 +87,47 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(change.Switch(), Is.True);  // what its step's enabling it does as the step starts
             Assert.That(track.weight, Is.EqualTo(1f));
             Assert.That(track.tint, Is.EqualTo(new Color(1f, 0.5f, 0f)));
+        }
+
+        // The states are its delivery's record's, whose track the same build gives its placed model. The rows are read before
+        // that, so six of a real course's were refused by a first build and made by a second.
+        [Test]
+        public void A_state_its_deliverys_record_states_is_set_by_the_first_build()
+        {
+            const string folder = "Assets/UnitytkSetBehaviorTests";
+            try
+            {
+                GameObject model = new GlbDelivery().Node("SOLENOID_LED", "ledMat").Node("PANEL", "panelMat")
+                    .Record("render_effects", "{\"version\": 3, \"tracks\": [], \"curves\": [], \"materials\": [{\"material\": \"ledMat\", " +
+                                              "\"emission_color\": [1, 1, 1], \"states\": [{\"name\": \"off\", \"tint\": [1, 1, 1], \"weight\": 0}, " +
+                                              "{\"name\": \"amber\", \"tint\": [1, 0.5, 0], \"weight\": 1}]}]}")
+                    .Import(folder + "/board.glb");
+                _root = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                GameObject led = _root.transform.Find("SOLENOID_LED").gameObject;
+                Assert.That(RenderEffectsActions.StatesOf(led), Is.EqualTo(new[] { "off", "amber" }), "its record's, its track not made yet");
+                Assert.That(RenderEffectsActions.StatesOf(_root.transform.Find("PANEL").gameObject), Is.Empty, "it has no light");
+
+                SheetPlan.Shape.Payload plan = Plan("amber");
+                var dry = new OpContext(dryRun: true);
+                ManifestsActions.Build(plan, new ManifestScene(_root), dry);
+                var live = new OpContext();
+                ManifestsActions.Build(plan, new ManifestScene(_root), live);
+                Assert.That(live.Issues.Select(i => i.message), Is.Empty);
+                Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+                EmissionTrack track = RenderEffectsActions.TrackOf(led);
+                Assert.That(track.name, Is.EqualTo("ledMat"), "its delivery's, and no second one");
+                Assert.That(_root.GetComponentsInChildren<EmissionTrack>(true), Has.Length.EqualTo(1));
+                Assert.That(track.GetComponents<EmissionStateSwitch>().Single().state, Is.EqualTo("amber"));
+                Assert.That(RenderEffectsActions.StatesOf(led), Is.EqualTo(new[] { "off", "amber" }), "its track's now");
+
+                var again = new OpContext();
+                ManifestsActions.Build(plan, new ManifestScene(_root), again);
+                Assert.That(again.Changes, Is.Empty);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
         }
 
         // User 2026-11-27: "led indicator lights that flash ... and change color to indicate status"; 2026-11-28: "The behavior

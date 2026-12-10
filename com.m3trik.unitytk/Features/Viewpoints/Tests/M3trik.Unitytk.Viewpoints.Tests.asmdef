@@ -6,6 +6,7 @@
         "M3trik.Unitytk.Kernel",
         "M3trik.Unitytk.Viewpoints",
         "M3trik.Unitytk.Viewpoints.Editor",
+        "M3trik.Unitytk.Testing",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

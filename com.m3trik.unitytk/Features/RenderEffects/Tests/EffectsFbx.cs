@@ -5,44 +5,57 @@ using System.Text;
 namespace M3trik.Unitytk.RenderEffects.Tests
 {
     /// <summary>
-    /// A delivery as a DCC writes one for its render effects (the layout measured on a
-    /// real two-take export), as an ASCII FBX 7.4, which Unity's importer reads as it
-    /// reads a binary one. Two takes, TakeA on 0-1 s and TakeB on 1-2 s; per channel a
-    /// curve proxy, a Null child named <c>&lt;target&gt;__&lt;channel&gt;</c> carrying the
-    /// <c>curveProxy</c> user property, its <c>Lcl Scaling</c> X keyed in each take:
+    /// A delivery as a DCC writes one for its render effects, as an ASCII FBX 7.4, which Unity's importer reads as it
+    /// reads a binary one: its objects, the <c>data_export</c> carrier holding the record, and two takes, TakeA on 0-1 s
+    /// and TakeB on 1-2 s of the timeline, whose effects the record alone states:
     /// <list type="bullet">
     /// <item><c>box</c> (<c>boxMat</c>): opacity 1 to 0 in TakeA, 0 to 1 in TakeB.</item>
-    /// <item><c>crowd</c>, a group of <c>kidA</c> and <c>kidB</c> (<c>kidMat</c>): visibility stepped
-    /// off at 0.5 s in TakeA and on at 1.5 s in TakeB, and the node's own FBX Visibility keyed alike.</item>
+    /// <item><c>crowd</c>, a group of <c>kidA</c> and <c>kidB</c> (<c>kidMat</c>): visibility stepped off half way through
+    /// TakeA and on half way through TakeB, the node's own FBX Visibility keyed alike.</item>
     /// <item><c>glow</c> (<c>glowMat</c>): highlight 0 to 1, then 1 to 0.</item>
     /// <item><c>twoslot</c> (<c>slotA</c>, <c>slotB</c>): opacity 1 to 0.5, then 0.5 to 1.</item>
-    /// <item><c>hull</c> (<c>hullMat_signal</c>, <c>hullMat</c>): <c>hullMat_signal</c>'s emission weight 0 to 1,
-    /// then 1 to 0, on the proxy under the <c>data_export</c> carrier, which holds the record.</item>
+    /// <item><c>hull</c> (<c>hullMat_signal</c>, <c>hullMat</c>): <c>hullMat_signal</c>'s emission weight 0 to 1, then 1 to 0.</item>
     /// </list>
     /// </summary>
     internal static class EffectsFbx
     {
         const long Second = 46186158000L;  // FBX time units in a second
-        // KeyAttrFlags: linear as the DCC writes it; constant held to the next key (0x02, not 0x102: 'next')
-        const int Linear = 24836, Constant = 2;
+        const int Constant = 2;  // KeyAttrFlags: held to the next key (0x02, not 0x102: 'next')
+
+        /// <summary>A record of <paramref name="curves"/> (<see cref="Curve"/>), its tracks and materials as given.</summary>
+        public static string Stated(string[] curves, string tracks = "", string materials = "")
+            => "{\"version\": 3, \"tracks\": [" + tracks + "], \"materials\": [" + materials + "], \"curves\": [" + string.Join(", ", curves) + "]}";
+
+        /// <summary>A curve as the record states one: its keys in seconds from its take's start, held where <paramref name="step"/>, else straight.</summary>
+        public static string Curve(string clip, string target, string channel, bool step, params (float time, float value)[] keys)
+            => $"{{\"clip\": \"{clip}\", \"target\": \"{target}\", \"channel\": \"{channel}\", \"keys\": [" +
+               string.Join(", ", System.Array.ConvertAll(keys, k => $"[{F(k.time)}, {F(k.value)}, \"{(step ? "step" : "linear")}\"]")) + "]}";
 
         /// <summary>The record the file's carrier holds by default: every channel above.</summary>
-        public const string Record =
-            "{\"version\": 2, \"tracks\": [" +
-            "{\"node\": \"box\", \"channels\": [\"opacity\"]}, " +
-            "{\"node\": \"crowd\", \"channels\": [\"visibility\"]}, " +
-            "{\"node\": \"glow\", \"channels\": [\"highlight\"], \"highlight_color\": [1.0, 0.5, 0.0], \"highlight_color_dim\": [0.0, 0.0, 0.0]}, " +
-            "{\"node\": \"twoslot\", \"channels\": [\"opacity\"]}], " +
-            "\"materials\": [{\"material\": \"hullMat_signal\", \"channels\": [\"emission\"], \"emission_color\": [1.0, 0.5, 0.25], " +
-            "\"emission_strength\": 2.0}]}";
+        public static readonly string Record = Stated(new[]
+        {
+            Curve("TakeA", "box", "opacity", false, (0f, 1f), (1f, 0f)),
+            Curve("TakeA", "crowd", "visibility", true, (0f, 1f), (0.5f, 0f), (1f, 0f)),
+            Curve("TakeA", "glow", "highlight", false, (0f, 0f), (1f, 1f)),
+            Curve("TakeA", "twoslot", "opacity", false, (0f, 1f), (1f, 0.5f)),
+            Curve("TakeA", "hullMat_signal", "emission", false, (0f, 0f), (1f, 1f)),
+            Curve("TakeB", "box", "opacity", false, (0f, 0f), (1f, 1f)),
+            Curve("TakeB", "crowd", "visibility", true, (0f, 0f), (0.5f, 1f), (1f, 1f)),
+            Curve("TakeB", "glow", "highlight", false, (0f, 1f), (1f, 0f)),
+            Curve("TakeB", "twoslot", "opacity", false, (0f, 0.5f), (1f, 1f)),
+            Curve("TakeB", "hullMat_signal", "emission", false, (0f, 1f), (1f, 0f)),
+        }, "{\"node\": \"glow\", \"highlight_color\": [1.0, 0.5, 0.0], \"highlight_color_dim\": [0.0, 0.0, 0.0]}",
+           "{\"material\": \"hullMat_signal\", \"emission_color\": [1.0, 0.5, 0.25], \"emission_strength\": 2.0}");
 
         /// <summary>
-        /// <see cref="Record"/> as a delivery of a namespaced asset states it (<see cref="Write"/>
-        /// with <c>ns: "ns:"</c>): <c>box</c> and <c>hullMat_signal</c> named with their namespace.
+        /// A record as a delivery of a namespaced asset states it (<see cref="Write"/> with <c>ns: "ns:"</c>): <c>box</c>
+        /// and <c>hullMat_signal</c> named with their namespace.
         /// </summary>
-        public const string NamespacedRecord =
-            "{\"version\": 2, \"tracks\": [{\"node\": \"ns:box\", \"channels\": [\"opacity\"]}], " +
-            "\"materials\": [{\"material\": \"ns:hullMat_signal\", \"channels\": [\"emission\"], \"emission_strength\": 2.0}]}";
+        public static readonly string NamespacedRecord = Stated(new[]
+        {
+            Curve("TakeA", "ns:box", "opacity", false, (0f, 1f), (1f, 0f)),
+            Curve("TakeA", "ns:hullMat_signal", "emission", false, (0f, 0f), (1f, 1f)),
+        }, "", "{\"material\": \"ns:hullMat_signal\", \"emission_strength\": 2.0}");
 
         sealed class Writer
         {
@@ -51,158 +64,100 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             public int models, geometries, materials, stacks, layers, nodes, curves;
         }
 
+        /// <summary>The file, its carrier holding <see cref="Record"/>.</summary>
+        public static string Write() => Write(Record);
+
         /// <summary>
-        /// The file, its carrier holding <paramref name="record"/> (none when null);
-        /// <paramref name="ns"/> (<c>"ns:"</c>) names <c>box</c>, <c>hull</c> and their
-        /// materials as a namespaced asset's, each proxy still by its target's leaf, as the
-        /// transport names it.
+        /// The file, its carrier holding <paramref name="record"/> (none when null); <paramref name="ns"/> (<c>"ns:"</c>)
+        /// names <c>box</c>, <c>hull</c> and their materials as a namespaced asset's.
         /// </summary>
-        public static string Write(string record = Record, string ns = "")
+        public static string Write(string record, string ns = "")
         {
             var w = new Writer();
             Mesh(w, 1000, ns + "box", 0, ns + "boxMat");
-            Proxy(w, 1300, "box__opacity", 1000);
             Null(w, 2000, "crowd", 0, extra: "\t\t\tP: \"Visibility\", \"Visibility\", \"\", \"A\",1\n");
             Mesh(w, 2001, "kidA", 2000, "kidMat");
             Mesh(w, 2002, "kidB", 2000, new string[] { null });
             w.links.Append("\tC: \"OO\",2201,2002\n");  // kidB shares kidA's material
-            Proxy(w, 2300, "crowd__visibility", 2000);
             Mesh(w, 3000, "glow", 0, "glowMat");
-            Proxy(w, 3300, "glow__highlight", 3000);
             Mesh(w, 4000, "twoslot", 0, "slotA", "slotB");
-            Proxy(w, 4300, "twoslot__opacity", 4000);
             Mesh(w, 5000, ns + "hull", 0, ns + "hullMat_signal", ns + "hullMat");
-            Null(w, 9000, "data_export", 0, extra: record == null ? "" :
-                $"\t\t\tP: \"render_effects\", \"KString\", \"\", \"U\", \"{record.Replace("\"", "&quot;")}\"\n");
-            Proxy(w, 9300, "hullMat_signal__emission", 9000);
-
-            Take(w, 0, "TakeA", 0f, 1f, new[]
-            {
-                (1300L, "Lcl Scaling", "S", "X", Linear, new[] { (0f, 1f), (1f, 0f) }),
-                (2300L, "Lcl Scaling", "S", "X", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-                (2000L, "Visibility", "Visibility", "Visibility", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-                (3300L, "Lcl Scaling", "S", "X", Linear, new[] { (0f, 0f), (1f, 1f) }),
-                (4300L, "Lcl Scaling", "S", "X", Linear, new[] { (0f, 1f), (1f, 0.5f) }),
-                (9300L, "Lcl Scaling", "S", "X", Linear, new[] { (0f, 0f), (1f, 1f) }),
-            });
-            Take(w, 1, "TakeB", 1f, 2f, new[]
-            {
-                (1300L, "Lcl Scaling", "S", "X", Linear, new[] { (1f, 0f), (2f, 1f) }),
-                (2300L, "Lcl Scaling", "S", "X", Constant, new[] { (1f, 0f), (1.5f, 1f), (2f, 1f) }),
-                (2000L, "Visibility", "Visibility", "Visibility", Constant, new[] { (1f, 0f), (1.5f, 1f), (2f, 1f) }),
-                (3300L, "Lcl Scaling", "S", "X", Linear, new[] { (1f, 1f), (2f, 0f) }),
-                (4300L, "Lcl Scaling", "S", "X", Linear, new[] { (1f, 0.5f), (2f, 1f) }),
-                (9300L, "Lcl Scaling", "S", "X", Linear, new[] { (1f, 1f), (2f, 0f) }),
-            });
-
+            Carrier(w, record);
+            Take(w, 0, "TakeA", 0f, 1f, (2000L, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }));
+            Take(w, 1, "TakeB", 1f, 2f, (2000L, new[] { (1f, 0f), (1.5f, 1f), (2f, 1f) }));
             return Document(w, ("TakeA", 0f, 1f), ("TakeB", 1f, 2f));
         }
 
-        /// <summary>
-        /// The record <see cref="WriteStates"/>'s carrier holds: <c>lensMat_led</c>'s weight
-        /// and tint, white at strength 3, and its two named states.
-        /// </summary>
-        public const string StatesRecord =
-            "{\"version\": 2, \"tracks\": [], \"materials\": [{\"material\": \"lensMat_led\", " +
-            "\"channels\": [\"emission\", \"tint_r\", \"tint_g\", \"tint_b\"], \"emission_color\": [1.0, 1.0, 1.0], " +
-            "\"emission_strength\": 3.0, \"states\": [{\"name\": \"off\", \"tint\": [1.0, 1.0, 1.0], \"weight\": 0.0}, " +
-            "{\"name\": \"green\", \"tint\": [0.0, 1.0, 0.0], \"weight\": 1.0}]}]}";
+        const string LedSettings = "{\"material\": \"lensMat_led\", \"emission_color\": [1.0, 1.0, 1.0], \"emission_strength\": 3.0, " +
+                                   "\"tint\": [1.0, 1.0, 1.0], \"states\": [{\"name\": \"off\", \"tint\": [1.0, 1.0, 1.0], \"weight\": 0.0}, " +
+                                   "{\"name\": \"green\", \"tint\": [0.0, 1.0, 0.0], \"weight\": 1.0}]}";
 
         /// <summary>
-        /// An indicator light: <c>lens</c> (<c>lensMat_led</c>), the carrier beside it, and
-        /// the material's four curve proxies under the carrier, in one take (TakeA, 0-1 s):
-        /// off (weight 0, tint white) until 0.5 s, then green (weight 1, tint 0 1 0), each
-        /// key held to the next.
+        /// An indicator light's record: <c>lensMat_led</c>, white at strength 3, its two named states, and in TakeA off
+        /// (weight 0, tint white) until 0.5 s, then green (weight 1, tint 0 1 0), each key held to the next.
         /// </summary>
-        public static string WriteStates(string record = StatesRecord)
+        public static readonly string StatesRecord = Stated(new[]
+        {
+            Curve("TakeA", "lensMat_led", "emission", true, (0f, 0f), (0.5f, 1f), (1f, 1f)),
+            Curve("TakeA", "lensMat_led", "tint_r", true, (0f, 1f), (0.5f, 0f), (1f, 0f)),
+            Curve("TakeA", "lensMat_led", "tint_g", true, (0f, 1f), (1f, 1f)),
+            Curve("TakeA", "lensMat_led", "tint_b", true, (0f, 1f), (0.5f, 0f), (1f, 0f)),
+        }, "", LedSettings);
+
+        /// <summary>The same with no curve: an indicator a game switches, keyed nowhere.</summary>
+        public static readonly string StatesAloneRecord = Stated(new string[0], "", LedSettings);
+
+        /// <summary>An indicator light: <c>lens</c> (<c>lensMat_led</c>) and the carrier beside it, in one take (TakeA, 0-1 s).</summary>
+        public static string WriteStates(string record)
         {
             var w = new Writer();
             Mesh(w, 1000, "lens", 0, "lensMat_led");
-            Null(w, 9000, "data_export", 0, extra:
-                $"\t\t\tP: \"render_effects\", \"KString\", \"\", \"U\", \"{record.Replace("\"", "&quot;")}\"\n");
-            Proxy(w, 9300, "lensMat_led__emission", 9000);
-            Proxy(w, 9301, "lensMat_led__tint_r", 9000);
-            Proxy(w, 9302, "lensMat_led__tint_g", 9000);
-            Proxy(w, 9303, "lensMat_led__tint_b", 9000);
-            Take(w, 0, "TakeA", 0f, 1f, new[]
-            {
-                (9300L, "Lcl Scaling", "S", "X", Constant, new[] { (0f, 0f), (0.5f, 1f), (1f, 1f) }),
-                (9301L, "Lcl Scaling", "S", "X", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-                (9302L, "Lcl Scaling", "S", "X", Constant, new[] { (0f, 1f), (0.5f, 1f), (1f, 1f) }),
-                (9303L, "Lcl Scaling", "S", "X", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-            });
+            Carrier(w, record);
+            Take(w, 0, "TakeA", 0f, 1f);
             return Document(w, ("TakeA", 0f, 1f));
         }
 
         /// <summary>
-        /// The record <see cref="WriteStatesAlone"/>'s carrier holds: <c>lensMat_led</c>'s two
-        /// named states and no channel -- an indicator a game switches, keyed nowhere.
+        /// A file whose one top-level node is <c>lamp</c> (<c>lampMat</c>), the carrier under it, in one take (TakeA, 0-1 s):
+        /// opacity 1 to 0, and visibility stepped off at 0.5 s with the node's own FBX Visibility keyed alike.
         /// </summary>
-        public const string StatesAloneRecord =
-            "{\"version\": 2, \"tracks\": [], \"materials\": [{\"material\": \"lensMat_led\", \"channels\": [], " +
-            "\"emission_color\": [1.0, 1.0, 1.0], \"emission_strength\": 3.0, \"tint\": [1.0, 1.0, 1.0], " +
-            "\"states\": [{\"name\": \"off\", \"tint\": [1.0, 1.0, 1.0], \"weight\": 0.0}, " +
-            "{\"name\": \"green\", \"tint\": [0.0, 1.0, 0.0], \"weight\": 1.0}]}]}";
-
-        /// <summary>An indicator light with no curve: <c>lens</c> (<c>lensMat_led</c>) and the carrier beside it.</summary>
-        public static string WriteStatesAlone()
-        {
-            var w = new Writer();
-            Mesh(w, 1000, "lens", 0, "lensMat_led");
-            Null(w, 9000, "data_export", 0, extra:
-                $"\t\t\tP: \"render_effects\", \"KString\", \"\", \"U\", \"{StatesAloneRecord.Replace("\"", "&quot;")}\"\n");
-            return Document(w, ("TakeA", 0f, 1f));  // a take with no curve: every FBX has one
-        }
-
-        /// <summary>The record <see cref="WriteSingle"/>'s carrier holds: the one node's opacity and visibility.</summary>
-        public const string SingleRecord =
-            "{\"version\": 2, \"tracks\": [{\"node\": \"lamp\", \"channels\": [\"opacity\", \"visibility\"]}], \"materials\": []}";
-
-        /// <summary>
-        /// A file whose one top-level node is <c>lamp</c> (<c>lampMat</c>), the carrier and
-        /// its two curve proxies under it, in one take (TakeA, 0-1 s): opacity 1 to 0, and
-        /// visibility stepped off at 0.5 s with the node's own FBX Visibility keyed alike.
-        /// </summary>
-        public static string WriteSingle(string record = SingleRecord)
+        public static string WriteSingle()
         {
             var w = new Writer();
             Mesh(w, 1000, "lamp", 0, "lampMat");
-            Proxy(w, 1300, "lamp__opacity", 1000);
-            Proxy(w, 1301, "lamp__visibility", 1000);
-            Null(w, 9000, "data_export", 1000, extra:
-                $"\t\t\tP: \"render_effects\", \"KString\", \"\", \"U\", \"{record.Replace("\"", "&quot;")}\"\n");
-            Take(w, 0, "TakeA", 0f, 1f, new[]
+            Carrier(w, Stated(new[]
             {
-                (1300L, "Lcl Scaling", "S", "X", Linear, new[] { (0f, 1f), (1f, 0f) }),
-                (1301L, "Lcl Scaling", "S", "X", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-                (1000L, "Visibility", "Visibility", "Visibility", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-            });
+                Curve("TakeA", "lamp", "opacity", false, (0f, 1f), (1f, 0f)),
+                Curve("TakeA", "lamp", "visibility", true, (0f, 1f), (0.5f, 0f), (1f, 0f)),
+            }), 1000);
+            Take(w, 0, "TakeA", 0f, 1f, (1000L, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }));
             return Document(w, ("TakeA", 0f, 1f));
         }
 
         /// <summary>
-        /// A file with two referenced nodes sharing the leaf <c>box</c>: <c>a:box</c>
-        /// (<c>aMat</c>) carrying the curve proxy <c>box__opacity</c> (1 to 0) and
-        /// <c>b:box</c> (<c>bMat</c>) carrying none, its own FBX Visibility keyed off at
-        /// 0.5 s; and two nodes sharing the leaf <c>lid</c>, <c>c:lid</c> and <c>d:lid</c>,
-        /// neither with a proxy. One take (TakeA, 0-1 s); the carrier holds
-        /// <paramref name="record"/>.
+        /// A file with referenced nodes sharing a leaf, <c>a:box</c> and <c>b:box</c>, in one take (TakeA, 0-1 s) that
+        /// fades the node the record names <paramref name="node"/>.
         /// </summary>
-        public static string WriteSharedLeaves(string record)
+        public static string WriteSharedLeaves(string node)
         {
             var w = new Writer();
             Mesh(w, 1000, "a:box", 0, "aMat");
-            Proxy(w, 1300, "box__opacity", 1000);
             Mesh(w, 2000, "b:box", 0, "bMat");
-            Mesh(w, 3000, "c:lid", 0, "cMat");
-            Mesh(w, 4000, "d:lid", 0, "dMat");
-            Null(w, 9000, "data_export", 0, extra:
-                $"\t\t\tP: \"render_effects\", \"KString\", \"\", \"U\", \"{record.Replace("\"", "&quot;")}\"\n");
-            Take(w, 0, "TakeA", 0f, 1f, new[]
-            {
-                (1300L, "Lcl Scaling", "S", "X", Linear, new[] { (0f, 1f), (1f, 0f) }),
-                (2000L, "Visibility", "Visibility", "Visibility", Constant, new[] { (0f, 1f), (0.5f, 0f), (1f, 0f) }),
-            });
+            Carrier(w, Stated(new[] { Curve("TakeA", node, "opacity", false, (0f, 1f), (1f, 0f)) }));
+            Take(w, 0, "TakeA", 0f, 1f);
+            return Document(w, ("TakeA", 0f, 1f));
+        }
+
+        /// <summary>
+        /// A file with the one node <c>a:box</c>, in one take (TakeA, 0-1 s) that fades each node the record names in
+        /// <paramref name="nodes"/>.
+        /// </summary>
+        public static string WriteOneBox(params string[] nodes)
+        {
+            var w = new Writer();
+            Mesh(w, 1000, "a:box", 0, "aMat");
+            Carrier(w, Stated(System.Array.ConvertAll(nodes, node => Curve("TakeA", node, "opacity", false, (0f, 1f), (1f, 0f)))));
+            Take(w, 0, "TakeA", 0f, 1f);
             return Document(w, ("TakeA", 0f, 1f));
         }
 
@@ -251,8 +206,9 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         static void Null(Writer w, long id, string name, long parent, string extra = "") => Model(w, id, name, "Null", parent, extra);
 
-        static void Proxy(Writer w, long id, string name, long parent)
-            => Model(w, id, name, "Null", parent, "\t\t\tP: \"curveProxy\", \"bool\", \"\", \"U\",1\n");
+        static void Carrier(Writer w, string record, long parent = 0)
+            => Null(w, 9000, "data_export", parent, extra: record == null ? "" :
+                    $"\t\t\tP: \"render_effects\", \"KString\", \"\", \"U\", \"{record.Replace("\"", "&quot;")}\"\n");
 
         // One quad per material, side by side, the node at its own place along X.
         static void Mesh(Writer w, long id, string name, long parent, params string[] materials)
@@ -308,10 +264,15 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
-        // A take: its stack and layer, and per curve a curve node on its model's property.
-        static void Take(Writer w, int index, string name, float start, float stop,
-                         (long model, string property, string node, string channel, int flags, (float t, float v)[] keys)[] curves)
+        // A take: its stack and layer, the node Visibility curves given, each key held to the next, and one that holds the
+        // carrier still over the whole of it, which a take whose effects only the record states has instead of motion.
+        static void Take(Writer w, int index, string name, float start, float stop, params (long model, (float t, float v)[] keys)[] shown)
         {
+            var curves = new List<(long model, string property, string node, string channel, (float t, float v)[] keys)>
+            {
+                (9000L, "Lcl Translation", "T", "X", new[] { (start, 0f), (stop, 0f) }),
+            };
+            foreach (var (model, keys) in shown) curves.Add((model, "Visibility", "Visibility", "Visibility", keys));
             long stack = 100000 * (index + 1), layer = stack + 1;
             w.stacks++;
             w.layers++;
@@ -322,15 +283,15 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                              $"\t\t\tP: \"ReferenceStop\", \"KTime\", \"Time\", \"\",{Ticks(stop)}\n\t\t}}\n\t}}\n");
             w.objects.Append($"\tAnimationLayer: {layer}, \"AnimLayer::BaseLayer\", \"\" {{\n\t}}\n");
             w.links.Append($"\tC: \"OO\",{layer},{stack}\n");
-            for (int c = 0; c < curves.Length; c++)
+            for (int c = 0; c < curves.Count; c++)
             {
-                var (model, property, node, channel, flags, keys) = curves[c];
+                var (model, property, node, channel, keys) = curves[c];
                 long curveNode = stack + 10 + c * 10, curve = curveNode + 1;
                 w.nodes++;
                 w.curves++;
                 string first = F(keys[0].v);
                 string defaults = channel == "X"
-                    ? $"\t\t\tP: \"d|X\", \"Number\", \"\", \"A\",{first}\n\t\t\tP: \"d|Y\", \"Number\", \"\", \"A\",1\n\t\t\tP: \"d|Z\", \"Number\", \"\", \"A\",1\n"
+                    ? $"\t\t\tP: \"d|X\", \"Number\", \"\", \"A\",{first}\n\t\t\tP: \"d|Y\", \"Number\", \"\", \"A\",0\n\t\t\tP: \"d|Z\", \"Number\", \"\", \"A\",0\n"
                     : $"\t\t\tP: \"d|{channel}\", \"Visibility\", \"\", \"A\",{first}\n";
                 w.objects.Append($"\tAnimationCurveNode: {curveNode}, \"AnimCurveNode::{node}\", \"\" {{\n\t\tProperties70:  {{\n" +
                                  defaults + "\t\t}\n\t}\n");
@@ -344,7 +305,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 w.objects.Append($"\tAnimationCurve: {curve}, \"AnimCurve::\", \"\" {{\n\t\tDefault: {first}\n\t\tKeyVer: 4009\n" +
                                  $"\t\tKeyTime: *{times.Count} {{\n\t\t\ta: {string.Join(",", times)}\n\t\t}}\n" +
                                  $"\t\tKeyValueFloat: *{values.Count} {{\n\t\t\ta: {string.Join(",", values)}\n\t\t}}\n" +
-                                 $"\t\tKeyAttrFlags: *1 {{\n\t\t\ta: {flags}\n\t\t}}\n" +
+                                 $"\t\tKeyAttrFlags: *1 {{\n\t\t\ta: {Constant}\n\t\t}}\n" +
                                  "\t\tKeyAttrDataFloat: *4 {\n\t\t\ta: 0,0,218434821,0\n\t\t}\n" +
                                  $"\t\tKeyAttrRefCount: *1 {{\n\t\t\ta: {keys.Length}\n\t\t}}\n\t}}\n");
                 w.links.Append($"\tC: \"OO\",{curveNode},{layer}\n\tC: \"OP\",{curveNode},{model}, \"{property}\"\n" +

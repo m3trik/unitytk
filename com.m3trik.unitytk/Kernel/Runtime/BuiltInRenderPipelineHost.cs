@@ -10,7 +10,7 @@ namespace M3trik.Unitytk.Kernel
     /// <remarks>
     /// Prior art: the blend switch is the Standard shader inspector's own
     /// (<c>StandardShaderGUI.SetupMaterialWithBlendMode</c>, its Fade mode), which a
-    /// script cannot call outside the editor; <c>Camera.Render</c> is the documented
+    /// script cannot call outside the editor (a Shader Graph's material: the graph's own inspector's); <c>Camera.Render</c> is the documented
     /// way to render a camera on demand in this pipeline.
     /// </remarks>
     public sealed class BuiltInRenderPipelineHost : IRenderPipelineHost
@@ -45,6 +45,7 @@ namespace M3trik.Unitytk.Kernel
             // The switch is four properties, and a shader holding them all is one the Standard
             // inspector's Fade drives: a custom shader with a _Mode but its blending written in
             // its passes would take the keyword, tag and queue with no blend to show for them.
+            if (material != null && material.HasProperty("_BUILTIN_Surface")) return SetGraphBlended(material, blended);
             if (material == null || !material.HasProperty("_Mode") || !material.HasProperty("_SrcBlend")
                 || !material.HasProperty("_DstBlend") || !material.HasProperty("_ZWrite")) return false;
             // Standard, Standard (Specular setup) and Autodesk Interactive: Fade, or Opaque.
@@ -58,6 +59,26 @@ namespace M3trik.Unitytk.Kernel
             material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             material.SetOverrideTag("RenderType", blended ? "Transparent" : "");
             material.renderQueue = blended ? (int)RenderQueue.Transparent : -1;
+            return true;
+        }
+
+        // A Shader Graph's material that may override its surface (a USD importer's), as the graph's own inspector writes it
+        // for this pipeline (Shader Graph's BuiltInBaseShaderGUI.SetupSurface): Transparent by alpha, or Opaque.
+        static bool SetGraphBlended(Material material, bool blended)
+        {
+            bool clipped = material.HasProperty("_BUILTIN_AlphaClip") && material.GetFloat("_BUILTIN_AlphaClip") > 0.5f;
+            void Set(string property, float value) { if (material.HasProperty(property)) material.SetFloat(property, value); }
+            Set("_BUILTIN_Surface", blended ? 1f : 0f);
+            Set("_BUILTIN_Blend", 0f);
+            Set("_BUILTIN_SrcBlend", (float)(blended ? BlendMode.SrcAlpha : BlendMode.One));
+            Set("_BUILTIN_DstBlend", (float)(blended ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
+            Set("_BUILTIN_ZWrite", blended ? 0f : 1f);
+            if (blended) material.EnableKeyword("_BUILTIN_SURFACE_TYPE_TRANSPARENT");
+            else material.DisableKeyword("_BUILTIN_SURFACE_TYPE_TRANSPARENT");
+            material.DisableKeyword("_BUILTIN_ALPHAPREMULTIPLY_ON");
+            material.SetOverrideTag("RenderType", blended ? "Transparent" : clipped ? "TransparentCutout" : "Opaque");
+            int queue = (int)(blended ? RenderQueue.Transparent : clipped ? RenderQueue.AlphaTest : RenderQueue.Geometry);
+            material.renderQueue = queue + (material.HasProperty("_BUILTIN_QueueOffset") ? (int)material.GetFloat("_BUILTIN_QueueOffset") : 0);
             return true;
         }
 
@@ -75,6 +96,14 @@ namespace M3trik.Unitytk.Kernel
             why = "the Built-in pipeline has no post-processing stack of its own to show a display transform through";
             return null;
         }
+
+        /// <inheritdoc/>
+        /// <remarks>Never: it has no rendering layers (a light's Culling Mask reads a renderer's GameObject layer, which is
+        /// what its physics and cameras read too).</remarks>
+        public bool LightsByLayer => false;
+
+        /// <inheritdoc/>
+        public uint LightLayers(Light light) => light == null ? 0u : uint.MaxValue;
 
         /// <inheritdoc/>
         public void Render(Camera camera, RenderTexture target)

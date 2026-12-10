@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using M3trik.Unitytk.Core;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.PackageManager.UI;
@@ -16,8 +15,8 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
     /// over two shots, Approach (frames 1-24) and Exit (25-48) at 24 fps, and a
     /// half-second chime keyed on frame 18, across the cut. Approach cues it from
     /// 17/24 s to its end, the cut; Exit plays it on from its start, 7/24 s into the
-    /// sound, to 5/24 s, where it ends -- each as PlayAudio and StopAudio events whose
-    /// object is the chime's AudioClip, extracted from the FBX beside it. The demo
+    /// sound, to 5/24 s, where it ends -- each a cue of the model's player, its sound the
+    /// chime's AudioClip, extracted from the FBX beside it. The demo
     /// recipe builds its scene. The project these run in imports every sample of the
     /// package, so a sample that is not there fails: it is never skipped.
     /// </summary>
@@ -46,48 +45,35 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
         static AnimationClip Clip(string model, string name)
             => AssetDatabase.LoadAllAssetsAtPath(model).OfType<AnimationClip>().Single(c => c.name == name);
 
-        static (string fn, float time, float offset)[] Events(AnimationClip clip)
-            => AnimationUtility.GetAnimationEvents(clip)
-                               .Select(e => (e.functionName, Mathf.Round(e.time * 1e4f) / 1e4f, Mathf.Round(e.floatParameter * 1e4f) / 1e4f))
-                               .ToArray();
+        static (string clip, float time, float offset, float stop)[] Cues()
+            => AssetDatabase.LoadAssetAtPath<GameObject>(Model()).GetComponent<AnimationAudioPlayer>().cues
+                            .Select(c => (c.clip.name, R(c.time), R(c.offset), R(c.stop))).ToArray();
 
-        static float R(float v) => Mathf.Round(v * 1e4f) / 1e4f;
+        static float R(float v) => Mathf.Round(v * 1e3f) / 1e3f;
 
         [Test]
-        public void Approach_cues_the_chime_from_its_frame_to_the_cut()
+        public void Approach_cues_the_chime_from_its_frame_to_the_cut_and_exit_plays_it_on()
         {
-            Assert.That(Events(Clip(Model(), "Approach")), Is.EqualTo(new[]
+            Assert.That(Cues(), Is.EqualTo(new[]
             {
-                (PersistedStrings.PlayAudioFunction, R(17f / Fps), 0f),
-                (PersistedStrings.StopAudioFunction, R(23f / Fps), 0f),
-            }), "frame 18 is 17 frames into a clip starting on 1; the cut, its end, 23 frames in");
+                ("Approach", R(17f / Fps), 0f, R(23f / Fps)),
+                ("Exit", 0f, R(7f / Fps), R(5f / Fps)),
+            }), "frame 18 is 17 frames into a clip starting on 1, the cut 23 frames in; on from seven frames after it began, " +
+                "to frame 30, five into Exit");
             Assert.That(Clip(Model(), "Approach").length, Is.EqualTo(23f / Fps).Within(1e-3));
         }
 
         [Test]
-        public void Exit_plays_the_chime_on_from_where_it_had_reached()
-        {
-            Assert.That(Events(Clip(Model(), "Exit")), Is.EqualTo(new[]
-            {
-                (PersistedStrings.PlayAudioFunction, 0f, R(7f / Fps)),
-                (PersistedStrings.StopAudioFunction, R(5f / Fps), 0f),
-            }), "seven frames after it began; it ends on frame 30, five frames into Exit");
-        }
-
-        [Test]
-        public void Every_cue_plays_the_chimes_own_clip_and_the_model_has_its_player()
+        public void Every_cue_plays_the_chimes_own_clip()
         {
             string model = Model();
-            var cues = new[] { "Approach", "Exit" }.SelectMany(n => AnimationUtility.GetAnimationEvents(Clip(model, n))).ToArray();
-            Assert.That(cues.Select(e => e.objectReferenceParameter).Distinct().Count(), Is.EqualTo(1));
-            var chime = cues[0].objectReferenceParameter as AudioClip;
+            var cues = AssetDatabase.LoadAssetAtPath<GameObject>(model).GetComponent<AnimationAudioPlayer>().cues;
+            var chime = cues.Select(c => c.sound).Distinct().Single() as AudioClip;
             Assert.That(chime, Is.Not.Null, "the cue's sound is an AudioClip asset");
             Assert.That(Path.GetFileName(AssetDatabase.GetAssetPath(chime)), Is.EqualTo("chime.wav"),
                         "the delivered file, by the record's sound name");
             Assert.That(chime.length, Is.EqualTo(0.5f).Within(1e-3));
-            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(model).GetComponent<AnimationAudioPlayer>(), Is.Not.Null);
-            var importer = (ModelImporter)AssetImporter.GetAtPath(model);
-            Assert.That(importer.clipAnimations.SelectMany(c => c.events), Is.Empty, "the Events tab holds none of them");
+            Assert.That(new[] { "Approach", "Exit" }.SelectMany(n => AnimationUtility.GetAnimationEvents(Clip(model, n))), Is.Empty, "no clip is changed");
         }
 
         [Test]

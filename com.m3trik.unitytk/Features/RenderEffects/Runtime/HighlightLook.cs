@@ -24,11 +24,11 @@ namespace M3trik.Unitytk.RenderEffects
         [Tooltip("The mark's shape where it marks: by size, a ring or an outline.")]
         public MarkShape shape;
 
-        [Tooltip("The glow at intensity 1; its dim colour goes with it.")]
+        [Tooltip("The glow at intensity 1; its dim color goes with it.")]
         [ColorUsage(false, true)]
         public Color color = Highlight.DefaultColor;
 
-        [Tooltip("The ring's least diameter, in metres (the Highlight's ringSize): 0 hugs the part.")]
+        [Tooltip("The ring's least diameter, in meters (the Highlight's ringSize): 0 hugs the part.")]
         [Min(0f)]
         public float ringSize;
 

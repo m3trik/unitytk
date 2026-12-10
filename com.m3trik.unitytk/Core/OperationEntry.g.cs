@@ -17,7 +17,7 @@ namespace M3trik.Unitytk.Core
     {
         /// <summary>
         /// '&lt;area&gt;.&lt;action&gt;' in lower case, led by its host when it names one
-        /// ('maya.mesh.mirror'): what every front end calls it by.
+        /// ('&lt;host&gt;.mesh.mirror'): what every front end calls it by.
         /// </summary>
         public string id;
         /// <summary>The label a menu or palette shows.</summary>
@@ -30,7 +30,7 @@ namespace M3trik.Unitytk.Core
         /// code: may change anything; no plan, no undo).
         /// </summary>
         public string effect;
-        /// <summary>The application it runs in ('maya', 'blender', 'unity'); absent: any Python.</summary>
+        /// <summary>The application it runs in, by the key its library registers; absent: any Python.</summary>
         public string host;
         /// <summary>The function it calls, 'module:qualified.name' (Python providers).</summary>
         public string target;

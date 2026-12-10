@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -60,6 +61,23 @@ namespace M3trik.Unitytk.Viewpoints.Tests
 
             Undo.PerformUndo();
             Assert.That(_rig.GetComponent<Traveler>() == null && _view.GetComponent<TravelTo>() == null, "one Ctrl+Z took both away");
+        }
+
+        [Test]
+        public void A_viewpoint_its_import_turned_around_is_stood_on_facing_the_way_the_file_has_it()
+        {
+            using (var model = new TurnedModel())
+            {
+                TravelTo travel = ViewpointsActions.AddTravelTo(model.Part.gameObject);
+                Assert.That(travel.backward, Is.True);
+                Assert.That(Vector3.Angle(travel.Heading * Vector3.forward, -model.Part.forward), Is.LessThan(0.01f));
+                var about = new GameObject("About");
+                about.transform.position = model.Part.position + model.Part.forward * 3f;
+                travel.facing = about.transform;
+                Assert.That(Vector3.Angle(travel.Heading * Vector3.forward, model.Part.forward), Is.LessThan(0.01f), "what it faces is faced where it is");
+                Object.DestroyImmediate(about);
+            }
+            Assert.That(ViewpointsActions.AddTravelTo(_view).backward, Is.False, "a person's own viewpoint faces as they set it");
         }
 
         [Test]

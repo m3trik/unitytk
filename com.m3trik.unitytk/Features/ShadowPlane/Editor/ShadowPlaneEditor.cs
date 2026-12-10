@@ -60,18 +60,18 @@ namespace M3trik.Unitytk.ShadowPlane
             if (plane == null || plane.contact == null) return;
             Matrix4x4 toWorld = plane.SpaceToWorld();
             Vector3 c = toWorld.inverse.MultiplyPoint3x4(plane.contact.position);
-            var centre = new Vector3(c.x, plane.ground, c.z);
+            var center = new Vector3(c.x, plane.ground, c.z);
             using (new Handles.DrawingScope(new Color(1f, 0.6f, 0.1f, 1f), toWorld))
             {
-                Handles.DrawWireDisc(centre, Vector3.up, plane.radius);
-                float size = HandleUtility.GetHandleSize(centre) * 0.08f;
+                Handles.DrawWireDisc(center, Vector3.up, plane.radius);
+                float size = HandleUtility.GetHandleSize(center) * 0.08f;
                 EditorGUI.BeginChangeCheck();
-                Vector3 rim = Handles.Slider(centre + Vector3.right * plane.radius, Vector3.right, size,
+                Vector3 rim = Handles.Slider(center + Vector3.right * plane.radius, Vector3.right, size,
                                              Handles.DotHandleCap, 0f);
-                Vector3 floor = Handles.Slider(centre, Vector3.up, size * 1.5f, Handles.CubeHandleCap, 0f);
+                Vector3 floor = Handles.Slider(center, Vector3.up, size * 1.5f, Handles.CubeHandleCap, 0f);
                 if (!EditorGUI.EndChangeCheck()) return;
                 serializedObject.Update();
-                serializedObject.FindProperty(nameof(ShadowPlane.radius)).floatValue = Mathf.Max(0f, rim.x - centre.x);
+                serializedObject.FindProperty(nameof(ShadowPlane.radius)).floatValue = Mathf.Max(0f, rim.x - center.x);
                 serializedObject.FindProperty(nameof(ShadowPlane.ground)).floatValue = floor.y;
                 if (serializedObject.ApplyModifiedProperties()) ShadowPlanePreview.Show(targets);
             }

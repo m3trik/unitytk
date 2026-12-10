@@ -767,10 +767,10 @@ def _expected_placement(light=None, direction=None):
         height=RECORD["height"],
         max_stretch=RECORD["max_stretch"],
     )
-    centre, along, across = m.placement(RECORD["canvas"])
+    center, along, across = m.placement(RECORD["canvas"])
     yaw = math.degrees(math.atan2(m.bearing[0], m.bearing[1]))
     return (
-        (centre[0], RECORD["ground"] + GROUND_LIFT, centre[1]),
+        (center[0], RECORD["ground"] + GROUND_LIFT, center[1]),
         yaw,
         (max(1e-4, across), 1.0, max(1e-4, along)),
     )

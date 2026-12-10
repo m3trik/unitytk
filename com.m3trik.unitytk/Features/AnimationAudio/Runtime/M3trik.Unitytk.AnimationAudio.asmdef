@@ -1,7 +1,11 @@
 {
     "name": "M3trik.Unitytk.AnimationAudio",
     "rootNamespace": "",
-    "references": [],
+    "references": [
+        "M3trik.Unitytk.Core",
+        "M3trik.Unitytk.Kernel.Runtime",
+        "M3trik.Unitytk.Contracts"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

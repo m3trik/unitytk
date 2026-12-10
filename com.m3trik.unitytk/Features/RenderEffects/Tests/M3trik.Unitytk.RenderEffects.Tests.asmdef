@@ -10,6 +10,7 @@
         "M3trik.Unitytk.RenderEffects",
         "M3trik.Unitytk.RenderEffects.Editor",
         "M3trik.Unitytk.RenderEffects.PlayModeTests",
+        "M3trik.Unitytk.Testing",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

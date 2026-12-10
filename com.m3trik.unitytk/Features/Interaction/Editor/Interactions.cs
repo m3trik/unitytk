@@ -450,7 +450,7 @@ namespace M3trik.Unitytk.Interaction
             List<Holdable> lends = ClipMotion.Lends(root, clip);
             List<Holdable> rests = ClipMotion.Rests(root, clip, lends);
             var (moves, holds) = ClipMotion.Parts(clip);
-            Vector2 found = Window(clip, ClipMotion.Paths(root, lends), rules);
+            Vector2 found = ClipWindow.Of(clip, ClipMotion.Paths(root, lends), rules, ClipMotion.Changes(root, clip));
             ClipPlayer.Entry entry = player == null ? null : player.Find(clip.name);
             // Given, the window is the caller's (each part below 0: found); else a stretch set by hand (Auto off) stays.
             bool auto = window == null ? entry == null || entry.auto : window.Value.x < 0f && window.Value.y < 0f;
@@ -1212,7 +1212,7 @@ namespace M3trik.Unitytk.Interaction
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name a clip");
             if (part == null) throw new ArgumentNullException(nameof(part), "name the part");
             string own = AnimationUtility.CalculateTransformPath(part.transform, root.transform);
-            foreach (string path in ClipMotion.Moving(clip))
+            foreach (string path in ClipMotion.Moving(root, clip))
                 if (path == own || path.StartsWith(own + "/", StringComparison.Ordinal)) return true;
             return false;
         }

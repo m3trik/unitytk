@@ -20,7 +20,7 @@ namespace M3trik.Unitytk.Manifests
     public static partial class SheetPlan
     {
         /// <summary>A sheet plan's schema version: the one read.</summary>
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
 
         /// <summary>A sheet plan's declared shape (SheetPlan).</summary>
         public static class Shape
@@ -28,18 +28,12 @@ namespace M3trik.Unitytk.Manifests
             /// <summary>A sheet plan: the steps a sheet writes, each row a behavior on the delivery's nodes.</summary>
             public sealed class Payload
             {
-                /// <summary>The plan's schema version (SheetPlan.VERSION): 5.</summary>
+                /// <summary>The plan's schema version (SheetPlan.VERSION): 6.</summary>
                 public int? version;
                 /// <summary>What the plan was read from.</summary>
                 public PlanSource source;
                 /// <summary>The steps in sheet order.</summary>
                 public List<PlanStep> steps;
-                /// <summary>
-                /// Each kit's own data for the whole plan, by the kit's name, as the project's
-                /// settings file gives it (its `extensions`): read by that kit alone, which says
-                /// what is wrong with it.
-                /// </summary>
-                public IDictionary<string, object> extensions;
                 /// <summary>
                 /// What the plan as a whole could not account for: a take no step plays, a step two
                 /// rows send to that the sheet lacks.
@@ -51,13 +45,12 @@ namespace M3trik.Unitytk.Manifests
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
                     Wire.Require(o, "Payload", "version", "steps");
-                    Wire.NotNull(o, "Payload", "version", "source", "steps", "extensions", "issues");
+                    Wire.NotNull(o, "Payload", "version", "source", "steps", "issues");
                     return new Payload
                     {
                         version = Wire.Int(o, "version"),
                         source = Wire.Obj(o, "source", PlanSource.Read),
                         steps = Wire.Objs(o, "steps", PlanStep.Read),
-                        extensions = Wire.Dict(o, "extensions", objectValues: true),
                         issues = Wire.Strs(o, "issues"),
                     };
                 }
@@ -65,10 +58,18 @@ namespace M3trik.Unitytk.Manifests
 
             /// <summary>
             /// What a plan was read from, by file name (never a path: a plan travels), with each
-            /// file's digest, so a reader with the file in hand can tell that it changed since.
+            /// file's digest, so a reader with the file in hand can tell that it changed since; and
+            /// the name it was staged under.
             /// </summary>
             public sealed class PlanSource
             {
+                /// <summary>
+                /// The plan's name as the staging wrote it (`&lt;name&gt;.plan.json`): what the
+                /// objects a kit makes for the sheet are named by, so a sheet renamed or replaced
+                /// builds the same ones. Empty for a plan not staged (a kit then goes by the
+                /// sheet's name).
+                /// </summary>
+                public string name;
                 /// <summary>The sequence sheet's file name (or its URL's last segment).</summary>
                 public string sheet;
                 /// <summary>The delivery's file name: the FBX whose nodes and takes the plan names.</summary>
@@ -79,21 +80,18 @@ namespace M3trik.Unitytk.Manifests
                 /// </summary>
                 public string sheet_digest;
                 /// <summary>
-                /// The sheet's settings file, as the project the plan was staged into reaches it (a
-                /// path from that project's folder, else an absolute one): set by the staging
-                /// alone, the one path a plan carries, so the project can say that the sheet
-                /// changed. Empty otherwise.
+                /// What the sheet was read with (`SheetInputs`: the sheet, its template, its
+                /// options, the delivery's files and its own names), each path as the project the
+                /// plan was staged into reaches it (from that project's folder, else a full one), a
+                /// value at its default left out: set by the staging alone, so a manifest made from
+                /// the plan reads its sheet again the same way and can say that it changed. Empty
+                /// otherwise.
                 /// </summary>
-                public string settings;
+                public IDictionary<string, object> inputs;
                 /// <summary>
-                /// The SHA-256 of the settings file as read (hex; its bytes, CRLF read as LF);
-                /// empty where no settings file was.
-                /// </summary>
-                public string settings_digest;
-                /// <summary>
-                /// The folder of the project's own clause templates the rows were read with, as its
-                /// settings file names it (beside that file): set where the plan is the settings
-                /// file's reading. Empty otherwise.
+                /// The folder of the project's own clause templates the rows were read with, beside
+                /// the sheet (`clauses`): set where the staging read the sheet with them. Empty
+                /// otherwise.
                 /// </summary>
                 public string clauses;
                 /// <summary>
@@ -108,14 +106,14 @@ namespace M3trik.Unitytk.Manifests
                 public static PlanSource Read(object value)
                 {
                     if (!(value is IDictionary<string, object> o)) return null;
-                    Wire.NotNull(o, "PlanSource", "sheet", "delivery", "sheet_digest", "settings", "settings_digest", "clauses", "clauses_digest");
+                    Wire.NotNull(o, "PlanSource", "name", "sheet", "delivery", "sheet_digest", "inputs", "clauses", "clauses_digest");
                     return new PlanSource
                     {
+                        name = Wire.Str(o, "name"),
                         sheet = Wire.Str(o, "sheet"),
                         delivery = Wire.Str(o, "delivery"),
                         sheet_digest = Wire.Str(o, "sheet_digest"),
-                        settings = Wire.Str(o, "settings"),
-                        settings_digest = Wire.Str(o, "settings_digest"),
+                        inputs = Wire.Dict(o, "inputs"),
                         clauses = Wire.Str(o, "clauses"),
                         clauses_digest = Wire.Str(o, "clauses_digest"),
                     };
@@ -142,8 +140,8 @@ namespace M3trik.Unitytk.Manifests
                 /// The step's own values, by the names the reading gives them: each of the step's
                 /// columns it carries (its narration, its page text, its hint: as the sheet writes
                 /// them), and its sound file as the template's audio methods find it, a path
-                /// relative to the project's settings folder. A value the sheet leaves empty is
-                /// left out. The kit that builds the step reads the names it knows.
+                /// relative to the sheet's folder (its inputs' base). A value the sheet leaves
+                /// empty is left out. The kit that builds the step reads the names it knows.
                 /// </summary>
                 public IDictionary<string, object> fields;
                 /// <summary>

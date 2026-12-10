@@ -81,5 +81,16 @@ namespace M3trik.Unitytk.Core.Tests
             Assert.Throws<FormatException>(() => Json.Parse("{\"a\": 1,}"));
             Assert.Throws<FormatException>(() => Json.Parse("[1] 2"));
         }
+
+        [Test]
+        public void Text_nested_past_the_limit_is_refused_where_it_would_run_out_of_stack()
+        {
+            string Arrays(int deep) => new string('[', deep) + new string(']', deep);
+            string Objects(int deep) => string.Concat(System.Linq.Enumerable.Repeat("{\"a\":", deep)) + "1" + new string('}', deep);
+            Assert.That(Json.Write(Json.Parse(Arrays(Json.MaxDepth))), Is.EqualTo(Arrays(Json.MaxDepth)));
+            Assert.That(Json.Write(Json.Parse(Objects(Json.MaxDepth))), Is.EqualTo(Objects(Json.MaxDepth)));
+            Assert.Throws<FormatException>(() => Json.Parse(Arrays(Json.MaxDepth + 1)));
+            Assert.Throws<FormatException>(() => Json.Parse(Objects(Json.MaxDepth + 1)));
+        }
     }
 }

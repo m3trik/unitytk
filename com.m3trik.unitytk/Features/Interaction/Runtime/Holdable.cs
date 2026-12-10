@@ -51,14 +51,14 @@ namespace M3trik.Unitytk.Interaction
         [Tooltip("How it rests (its local rotation) when no hand holds it.")]
         public Quaternion homeRotation = Quaternion.identity;
 
-        [Tooltip("Where it works, from its pivot, in metres along its own axes: zero where the rig put the pivot at its tip.")]
+        [Tooltip("Where it works, from its pivot, in meters along its own axes: zero where the rig put the pivot at its tip.")]
         public Vector3 tipPosition;
 
         [Tooltip("How it turns at its work (Euler angles in its own axes): zero where the rig lined its axes up with " +
                  "the target's; else the turn that does.")]
         public Vector3 tipRotation;
 
-        [Tooltip("Where it is held, from the hand, in metres along the hand's axes: moved to be seen better before it is " +
+        [Tooltip("Where it is held, from the hand, in meters along the hand's axes: moved to be seen better before it is " +
                  "used. Zero: held by its middle.")]
         public Vector3 heldPosition;
 
@@ -80,7 +80,7 @@ namespace M3trik.Unitytk.Interaction
         /// <summary>The <see cref="paceDistance"/> of a holdable just added, in meters.</summary>
         public const float DefaultPaceDistance = 0.6f;
 
-        [Tooltip("Paced: the way, in metres, a move of Travel Seconds goes; a longer one takes longer, a shorter one less.")]
+        [Tooltip("Paced: the way, in meters, a move of Travel Seconds goes; a longer one takes longer, a shorter one less.")]
         [Min(0.01f)]
         public float paceDistance = DefaultPaceDistance;
 
@@ -96,7 +96,7 @@ namespace M3trik.Unitytk.Interaction
         /// <summary>The <see cref="approach"/> of a holdable just added: it goes straight to its work.</summary>
         public const float DefaultApproach = 0f;
 
-        [Tooltip("How far back along its tip's axis (metres) it lines up before it goes in to work, and comes out to before it " +
+        [Tooltip("How far back along its tip's axis (meters) it lines up before it goes in to work, and comes out to before it " +
                  "goes back: 0 goes straight there.")]
         [Min(0f)]
         public float approach = DefaultApproach;
@@ -140,7 +140,7 @@ namespace M3trik.Unitytk.Interaction
         Pose[] _belongs;                   // and the local pose each belonged in then (the clip's, read before the blend)
         bool _blended;                     // a blend moved it and its parts since they were last put where they belong
         bool _shaped;                      // a clip has moved its parts: out of a clip they are held in their own shape
-        float _travelled = 1f;             // 0..1 of the move
+        float _traveled = 1f;             // 0..1 of the move
         float _travelFor;                  // the seconds this move takes
         bool _unpaced;                     // the move's length is not yet set by how far it goes
         bool _goingIn, _comingOut;         // to its work, or out of it: by its tip's axis where it has an approach
@@ -159,7 +159,7 @@ namespace M3trik.Unitytk.Interaction
         public Transform WorkingAt => _workAt;
 
         /// <summary>Whether it is still on a move (into the hand, to a target, into a clip, or back).</summary>
-        public bool Travelling => _travelled < 1f;
+        public bool Travelling => _traveled < 1f;
 
         /// <summary>
         /// Whether it was put in place for good (<see cref="Leave"/>, <see cref="StayAtWork"/>) and nothing has offered it
@@ -244,7 +244,7 @@ namespace M3trik.Unitytk.Interaction
             if (_lent == 1) Belong();  // exactly where the clip has it, whatever move into the clip was still on
             _lent = 0;
             _lentAtRest = false;
-            _travelled = 1f;           // no move to make: it is where it stays
+            _traveled = 1f;           // no move to make: it is where it stays
             _unpaced = false;
             _blended = false;
             _parts = null;             // its parts' shape as the clip left them is their own now
@@ -271,7 +271,7 @@ namespace M3trik.Unitytk.Interaction
                 Leave();
                 return;
             }
-            _travelled = 1f;
+            _traveled = 1f;
             _unpaced = false;
             _goingIn = _comingOut = false;
             Hand holder = Holder;
@@ -404,10 +404,10 @@ namespace M3trik.Unitytk.Interaction
         public void Tick(float seconds)
         {
             Belong();
-            if (_travelled >= 1f) return;
+            if (_traveled >= 1f) return;
             if (_unpaced) Pace();
-            _travelled = _travelFor <= 0f ? 1f : Mathf.Min(1f, _travelled + Mathf.Max(0f, seconds) / _travelFor);
-            if (_travelled < 1f) Blend();
+            _traveled = _travelFor <= 0f ? 1f : Mathf.Min(1f, _traveled + Mathf.Max(0f, seconds) / _travelFor);
+            if (_traveled < 1f) Blend();
         }
 
         /// <summary>
@@ -416,7 +416,7 @@ namespace M3trik.Unitytk.Interaction
         /// </summary>
         public void Arrive()
         {
-            _travelled = 1f;
+            _traveled = 1f;
             _unpaced = false;
             Belong();
         }
@@ -425,7 +425,7 @@ namespace M3trik.Unitytk.Interaction
         internal void Settle()
         {
             Belong();
-            if (_travelled < 1f) Blend();
+            if (_traveled < 1f) Blend();
         }
 
         // It, and out of a clip its parts, exactly where they belong now.
@@ -492,7 +492,7 @@ namespace M3trik.Unitytk.Interaction
             }
             Read(_from);
             _travelFor = seconds > 0f ? seconds : travelSeconds;
-            _travelled = _travelFor <= 0f ? 1f : 0f;
+            _traveled = _travelFor <= 0f ? 1f : 0f;
             _unpaced = paced && seconds <= 0f;
             _goingIn = _comingOut = false;
         }
@@ -519,7 +519,7 @@ namespace M3trik.Unitytk.Interaction
                 Transform at = i < 0 ? transform : parts[i].at;
                 if (at != null) _belongs[i + 1] = new Pose { position = at.localPosition, rotation = at.localRotation, scale = at.localScale };
             }
-            float t = Mathf.Clamp01(ease != null && ease.length > 0 ? ease.Evaluate(_travelled) : _travelled);
+            float t = Mathf.Clamp01(ease != null && ease.length > 0 ? ease.Evaluate(_traveled) : _traveled);
             Way(_from[0], _to[0], t, out Vector3 position, out Quaternion rotation);
             transform.SetPositionAndRotation(position, rotation);
             _wrote[0] = new Pose { position = transform.localPosition, rotation = transform.localRotation, scale = transform.localScale };

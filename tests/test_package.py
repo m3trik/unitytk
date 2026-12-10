@@ -61,7 +61,7 @@ class TestPackageRoot(UnityTkTestCase):
             },
         )
 
-    def test_the_unity_manifests_edits_wear_the_shot_manifests_colour(self):
+    def test_the_unity_manifests_edits_wear_the_shot_manifests_color(self):
         """An edit reads alike in both manifests: ``EditorLook``'s edit color
         (and its style sheet's) is pythontk's ``StepStatus.EDIT_COLOR``.
         Added: 2026-11-27"""
@@ -172,24 +172,17 @@ class TestRestatedNames(UnityTkTestCase):
             {"GroundLift": ptk.ShadowRecord.GROUND_LIFT, "SourceRamp": ptk.ShadowRecord.SOURCE_RAMP},
         )
 
-    def test_the_render_effects_importer_reads_the_declared_transport(self):
-        """``RenderEffectsImporter`` splits a curve proxy's name and reads its
-        channels as ``SceneRecords.TRANSPORT`` names them, a material's among
-        them. Added: 2026-12-04"""
+    def test_the_render_effects_reader_knows_every_declared_channel(self):
+        """``DeliveredEffects`` reads a curve's channel as ``SceneRecords.TRANSPORT`` names it, each one a
+        channel of its own. Added: 2026-12-04, over the record's curves 2026-12-06"""
         import re
 
         import pythontk as ptk
 
-        transport = ptk.SceneRecords.TRANSPORT
-        text = _package_text("Features", "RenderEffects", "Editor", "RenderEffectsImporter.cs")
-        consts = dict(re.findall(r'(\w+) = "([^"]*)"', " ".join(re.findall(r"internal const string ([^;]+);", text))))
-        separator = consts.pop("Separator")
-        body = re.search(r"bool MaterialChannel\(string channel\)\s*=>([^;]+);", text).group(1)
-        material = {consts[name] for name in re.findall(r"channel == (\w+)", body)}
-        self.assertEqual(
-            (separator, set(consts.values()), material),
-            (transport.separator, set(transport.channels), set(transport.material_channels)),
-        )
+        text = _package_text("Features", "RenderEffects", "Runtime", "DeliveredEffects.cs")
+        read = dict(re.findall(r'\["(\w+)"\] = EffectChannel\.(\w+)', text))
+        self.assertEqual(sorted(read), sorted(ptk.SceneRecords.TRANSPORT.channels))
+        self.assertEqual(len(set(read.values())), len(read))
 
 
 if __name__ == "__main__":

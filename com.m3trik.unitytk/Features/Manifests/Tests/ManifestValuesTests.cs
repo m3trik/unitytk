@@ -37,25 +37,25 @@ namespace M3trik.Unitytk.Manifests.Tests
         }
 
         [Test]
-        public void A_colour_is_kept_as_its_four_numbers_past_1_and_a_sheets_hex_code_still_reads()
+        public void A_color_is_kept_as_its_four_numbers_past_1_and_a_sheets_hex_code_still_reads()
         {
-            // A highlight's colour is HDR (its intensity past 1): kept as #RRGGBBAA it was clamped, so an object's own glow
-            // lost its intensity, and raising only the intensity of a saturated colour read as no change at all.
+            // A highlight's color is HDR (its intensity past 1): kept as #RRGGBBAA it was clamped, so an object's own glow
+            // lost its intensity, and raising only the intensity of a saturated color read as no change at all.
             var lamp = new GameObject("lamp").AddComponent<Light>();
             try
             {
                 using (var so = new SerializedObject(lamp))
                 {
-                    SerializedProperty colour = so.FindProperty("m_Color");
-                    colour.colorValue = new Color(1.5f, 0.25f, 0f, 1f);
-                    Assert.That(ManifestValues.Read(colour), Is.EqualTo("1.5,0.25,0,1"), "exact, and past 1");
-                    Assert.That(ManifestValues.Text(new Color(1.5f, 0.25f, 0f, 1f)), Is.EqualTo(ManifestValues.Read(colour)),
+                    SerializedProperty color = so.FindProperty("m_Color");
+                    color.colorValue = new Color(1.5f, 0.25f, 0f, 1f);
+                    Assert.That(ManifestValues.Read(color), Is.EqualTo("1.5,0.25,0,1"), "exact, and past 1");
+                    Assert.That(ManifestValues.Text(new Color(1.5f, 0.25f, 0f, 1f)), Is.EqualTo(ManifestValues.Read(color)),
                                 "a part's record and an edit are written by the one codec");
-                    Assert.That(ManifestValues.Write(colour, "3,0,0,1") && colour.colorValue == new Color(3f, 0f, 0f, 1f), Is.True,
+                    Assert.That(ManifestValues.Write(color, "3,0,0,1") && color.colorValue == new Color(3f, 0f, 0f, 1f), Is.True,
                                 "read back as written");
-                    Assert.That(ManifestValues.Write(colour, "#FF0000FF") && colour.colorValue == Color.red, Is.True, "a sheet's hex code reads");
-                    Assert.That(ManifestValues.Write(colour, "1,0"), Is.False, "two numbers are no colour: refused");
-                    Assert.That(colour.colorValue, Is.EqualTo(Color.red), "and left as it was");
+                    Assert.That(ManifestValues.Write(color, "#FF0000FF") && color.colorValue == Color.red, Is.True, "a sheet's hex code reads");
+                    Assert.That(ManifestValues.Write(color, "1,0"), Is.False, "two numbers are no color: refused");
+                    Assert.That(color.colorValue, Is.EqualTo(Color.red), "and left as it was");
                 }
             }
             finally

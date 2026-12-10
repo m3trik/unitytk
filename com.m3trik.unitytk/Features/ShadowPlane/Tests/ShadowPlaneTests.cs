@@ -169,7 +169,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             m.Placement(-0.4f, 1.6f, -0.8f, 0.3f, out double cx, out double cz, out double along, out double across);
             m.Placement(-1.0, 1.0, -0.5, 0.5, out double dx, out double dz, out _, out _);
             Assert.That(Vector2.Distance(new Vector2((float)cx, (float)cz), new Vector2((float)dx, (float)dz)), Is.GreaterThan(0.1f),
-                        "a canvas whose centre is not the default's");
+                        "a canvas whose center is not the default's");
             Vector3 at = plane.transform.position;
             Assert.That(at.x, Is.EqualTo((float)cx).Within(1e-4f));
             Assert.That(at.z, Is.EqualTo((float)cz).Within(1e-4f));
@@ -328,7 +328,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 plane.source = Lamp(new Vector3(2f, 3f, 1f));
                 plane.radius = 0.5f;
                 plane.height = 1f;
-                plane.zUpFrames = true;
+                plane.contactAxes = Quaternion.Euler(90f, 0f, 0f);
                 plane.BindSpace(_root.transform);
                 plane.HorizonAxes(out _, out Vector3 a, out Vector3 b, out Vector3 up, out _, out _, out _, out _);
                 Assert.That(Vector3.Dot(up, Vector3.up), Is.EqualTo(1f).Within(1e-5f), "the map's up is the contact's +Z");

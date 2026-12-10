@@ -7,6 +7,7 @@
         "M3trik.Unitytk.Kernel",
         "M3trik.Unitytk.Looks",
         "M3trik.Unitytk.Looks.Editor",
+        "M3trik.Unitytk.Testing",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "M3trik.Unitytk.Kernel.Runtime",

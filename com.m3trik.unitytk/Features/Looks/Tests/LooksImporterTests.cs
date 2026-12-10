@@ -57,6 +57,30 @@ namespace M3trik.Unitytk.Looks.Tests
         }
 
         [Test]
+        public void A_tone_mapping_it_does_not_show_is_said_once_a_version_however_often_it_imports()
+        {
+            // An FBX holding media imports twice, its extraction's reimport the second time: that said it again.
+            string path = $"Assets/delivery_{System.Guid.NewGuid():N}.fbx";
+            var heard = new System.Collections.Generic.List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (type == LogType.Warning && text.Contains(path)) heard.Add(text);
+            }
+            Application.logMessageReceived += Hear;
+            try
+            {
+                for (int import = 0; import < 2; import++)
+                    Assert.That(LooksImporter.Assemble(_root, Record("{\"renderer\": {\"toneMapping\": \"neutral\"}}"), path, new PureRecordSource()),
+                                Is.Null);
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+            Assert.That(heard, Has.Exactly(1).Matches<string>(t => t.Contains("'neutral' is not one unitytk shows")), string.Join(" | ", heard));
+        }
+
+        [Test]
         public void A_record_stating_no_renderer_gives_no_look()
         {
             Assert.That(LooksImporter.Assemble(_root, Record("{\"environment\": {\"intensity\": 1.0}}"), "Assets/delivery.fbx", new PureRecordSource()),

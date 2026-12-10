@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Models.Tests;
 using NUnit.Framework;
 
@@ -146,11 +147,14 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// (x, y, z) is (-x, y, z), a rotation (x, y, z, w) is (x, -y, -z, w), so ry, rz
         /// and tx turn and slide the other way, their limits swapped and negated):
         /// its poses are the mirror of the reference's, its read the reference's with
-        /// those channels negated, and every solve the reference's the same way.
+        /// those channels negated, and every solve the reference's the same way. With Z mirrored in X's place (an
+        /// import with its axes baked, a USD's) it is so for rx, ry and tz.
         /// </summary>
-        [Test]
-        public void A_rig_stated_in_unitys_axes_is_the_mirror_of_the_reference()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void A_rig_stated_in_unitys_axes_is_the_mirror_of_the_reference(bool turned)
         {
+            _turned = turned;
             var rigs = O(_doc["rigs"]);
             var mirrored = rigs.ToDictionary(r => r.Key, r => new ArticulationModel(MirrorRig(O(r.Value))));
             int solves = 0;
@@ -310,9 +314,12 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         // ---- the mirror (Unity's FBX import): the model's own table -------------
-        static bool Flips(string channel) => ArticulationModel.MirrorFlips(Array.IndexOf(ArticulationModel.ChannelNames, channel));
+        // Whether the test's mirror is of Z, in X's place.
+        bool _turned;
 
-        static IDictionary<string, object> MirrorRig(IDictionary<string, object> rig)
+        bool Flips(string channel) => ArticulationModel.MirrorFlips(Array.IndexOf(ArticulationModel.ChannelNames, channel), _turned);
+
+        IDictionary<string, object> MirrorRig(IDictionary<string, object> rig)
         {
             var copy = new Dictionary<string, object>(rig);
             copy["joints"] = L(rig["joints"]).Select(raw =>
@@ -332,7 +339,7 @@ namespace M3trik.Unitytk.ArticulatedRig
                     int code = Array.IndexOf(ArticulationModel.ChannelNames, (string)channel["channel"]);
                     ArticulationModel.MirrorLimits(code, channel["min"] == null ? (double?)null : D(channel["min"]),
                                                    channel["max"] == null ? (double?)null : D(channel["max"]),
-                                                   out double? lo, out double? hi);
+                                                   out double? lo, out double? hi, _turned);
                     channel["min"] = lo.HasValue ? (object)lo.Value : null;
                     channel["max"] = hi.HasValue ? (object)hi.Value : null;
                     return (object)channel;
@@ -342,25 +349,36 @@ namespace M3trik.Unitytk.ArticulatedRig
             return copy;
         }
 
-        static List<object> MirrorT(IList<object> t)
+        List<object> MirrorT(IList<object> t)
         {
             ArticulationModel.Vec v = MirrorV(new ArticulationModel.Vec(D(t[0]), D(t[1]), D(t[2])));
             return new List<object> { v.x, v.y, v.z };
         }
 
-        static List<object> MirrorQList(IList<object> q)
+        List<object> MirrorQList(IList<object> q)
         {
             ArticulationModel.Quat m = MirrorQ(new ArticulationModel.Quat(D(q[0]), D(q[1]), D(q[2]), D(q[3])));
             return new List<object> { m.x, m.y, m.z, m.w };
         }
 
-        static ArticulationModel.Vec MirrorV(ArticulationModel.Vec v) => ArticulationModel.Mirror(v);
-        static ArticulationModel.Quat MirrorQ(ArticulationModel.Quat q) => ArticulationModel.Mirror(q);
+        GltfFrame Frame => new GltfFrame(true, 0.01, 1.0, _turned);
 
-        static IList<object> MirrorFrames(IList<object> frames)
+        ArticulationModel.Vec MirrorV(ArticulationModel.Vec v)
+        {
+            var (x, y, z) = Frame.Point(v.x, v.y, v.z);
+            return new ArticulationModel.Vec(x, y, z);
+        }
+
+        ArticulationModel.Quat MirrorQ(ArticulationModel.Quat q)
+        {
+            var (x, y, z, w) = Frame.Rotation(q.x, q.y, q.z, q.w);
+            return new ArticulationModel.Quat(x, y, z, w);
+        }
+
+        IList<object> MirrorFrames(IList<object> frames)
             => frames.Select(f => (object)new List<object> { MirrorT(L(L(f)[0])), MirrorQList(L(L(f)[1])) }).ToList();
 
-        static double[] Signs(ArticulationModel model)
+        double[] Signs(ArticulationModel model)
         {
             var sign = new double[model.ChannelCount];
             for (int s = 0; s < sign.Length; s++) sign[s] = Flips(model.ChannelName(s)) ? -1.0 : 1.0;

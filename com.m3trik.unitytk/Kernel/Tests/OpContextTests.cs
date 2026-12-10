@@ -68,6 +68,69 @@ namespace M3trik.Unitytk.Kernel.Tests
         }
 
         [Test]
+        public void A_component_is_given_once_changed_only_where_it_differs_and_planned_alike()
+        {
+            Rigidbody Give(OpContext ctx, float mass, out bool changed)
+            {
+                changed = false;
+                return ctx.Give(_target, _target.GetComponent<Rigidbody>(), b => b.mass = mass, "make it heavy", ref changed);
+            }
+            string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
+
+            var plan = new OpContext(dryRun: true);
+            Assert.That(Give(plan, 3f, out bool made), Is.Null);
+            Assert.That((made, _target.GetComponent<Rigidbody>() == null), Is.EqualTo((true, true)), "planned, not made");
+            var live = new OpContext();
+            Rigidbody body = Give(live, 3f, out made);
+            Assert.That((made, body.mass, Plans(live)), Is.EqualTo((true, 3f, Plans(plan))));
+            var again = new OpContext();
+            Assert.That((Give(again, 3f, out made), made, again.Changes.Count), Is.EqualTo((body, false, 0)), "as it is: nothing asked");
+
+            var dry = new OpContext(dryRun: true);
+            Assert.That((Give(dry, 5f, out made), made, body.mass, dry.Changes.Single().kind), Is.EqualTo((body, true, 3f, "change")), "a dry run leaves it");
+            Assert.That((Give(null, 5f, out made), made, body.mass), Is.EqualTo((body, true, 5f)), "no context just changes it");
+
+            bool set = false;
+            var other = new OpContext();
+            other.Set(_target.transform, t => t.localScale = Vector3.one, "size it", ref set);
+            Assert.That((set, other.Changes.Count), Is.EqualTo((false, 0)), "as it is");
+            other.Set(_target.transform, t => t.localScale = Vector3.one * 2f, "size it", ref set);
+            Assert.That((set, other.Changes.Count, _target.transform.localScale), Is.EqualTo((true, 1, Vector3.one * 2f)));
+        }
+
+        // Set reads what a fill changes by filling the object itself and putting it back: a dry run must leave no trace of
+        // that, neither on the object nor on the scene that would save it.
+        [Test]
+        public void A_dry_run_set_leaves_its_target_unmarked_and_its_scene_with_nothing_to_save()
+        {
+            const string folder = "Assets/UnitytkOpContextDrySet";
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            try
+            {
+                var go = new GameObject("held");
+                var light = go.AddComponent<Light>();
+                AssetDatabase.CreateFolder("Assets", "UnitytkOpContextDrySet");
+                Assert.That(EditorSceneManager.SaveScene(scene, folder + "/Held.unity"), Is.True);
+                float intensity = light.intensity;
+
+                bool changed = false;
+                var plan = new OpContext(dryRun: true);
+                plan.Set(light, l => l.intensity = intensity + 4f, "brighten it", ref changed);
+                plan.Set(go.transform, t => t.localPosition = Vector3.one, "move it", ref changed);
+                Assert.That((changed, plan.Changes.Count), Is.EqualTo((true, 2)), "both planned");
+                Assert.That((light.intensity, go.transform.localPosition), Is.EqualTo((intensity, Vector3.zero)), "left as they were");
+                Assert.That((EditorUtility.IsDirty(light), EditorUtility.IsDirty(go.transform)), Is.EqualTo((false, false)),
+                            "never marked changed");
+                Assert.That(scene.isDirty, Is.False, "its scene has nothing to save");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
         public void The_edits_work_with_no_context()
         {
             OpContext none = null;

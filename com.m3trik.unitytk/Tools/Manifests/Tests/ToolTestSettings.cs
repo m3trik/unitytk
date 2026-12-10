@@ -32,7 +32,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public Press press = Press.Click;
 
         /// <summary>A color two behaviors list as their own (<c>test_press</c>, <c>test_swing</c>): one value for both, the task's.</summary>
-        [Tooltip("The colour both show.")]
+        [Tooltip("The color both show.")]
         public Color tint = Color.cyan;
 
         /// <summary>The task's own, every behavior alike: no behavior lists it as its own.</summary>
@@ -42,5 +42,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 
         [Tooltip("The kit's holder is made (its part built once). Off: none.")]
         public bool holder = true;
+
+        [Tooltip("The holder's name: the kit's own data, kept by the manifest.")]
+        public string holderName = ToolTestKit.Holder;
     }
 }

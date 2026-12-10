@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Core.Tests
             Probe read = UnitytkRecords.Read("shadows", "{not json", 1, r => { called = true; return Keep(r); }, "a.fbx", out string refusal);
             Assert.That(read, Is.Null);
             Assert.That(called, Is.False);
-            Assert.That(refusal, Does.StartWith("'a.fbx' carries a shadows record that is not JSON ("));
+            Assert.That(refusal, Does.StartWith("'a.fbx' carries the shadows record, which is not JSON ("));
             Assert.That(refusal, Does.EndWith("export the delivery again from a current DCC exporter."));
         }
 
@@ -94,7 +94,7 @@ namespace M3trik.Unitytk.Core.Tests
                 "c.fbx", out string refusal);
             Assert.That(read, Is.Null);
             Assert.That(refusal, Is.EqualTo(
-                "'c.fbx' carries a lightmaps record v1 that fails its declared shape (bad field), " +
+                "'c.fbx' carries the lightmaps record v1, which fails its declared shape (bad field), " +
                 "so it is not read -- export the delivery again from a current DCC exporter."));
         }
 
@@ -126,12 +126,13 @@ namespace M3trik.Unitytk.Core.Tests
         }
 
         [Test]
-        public void TryGetProperty_matches_the_key_ignoring_case()
+        public void TryGetProperty_matches_the_key_exactly()
         {
-            string[] names = { "Other", "SHADOWS" };
-            object[] values = { "{}", "{\"version\": 1}" };
+            string[] names = { "SHADOWS", "Shadows", "shadows" };
+            object[] values = { "{}", "{}", "{\"version\": 1}" };
             Assert.That(UnitytkRecords.TryGetProperty(names, values, "shadows", out string json), Is.True);
-            Assert.That(json, Is.EqualTo("{\"version\": 1}"));
+            Assert.That(json, Is.EqualTo("{\"version\": 1}"), "a key of another case is another tool's, as DeliveryFile reads it");
+            Assert.That(UnitytkRecords.TryGetProperty(new[] { "Audio" }, new object[] { "{}" }, "audio", out json), Is.False);
         }
 
         [Test]
@@ -148,7 +149,7 @@ namespace M3trik.Unitytk.Core.Tests
         [Test]
         public void TryGetProperty_reads_the_first_property_of_the_name()
         {
-            string[] names = { "shadows", "Shadows" };
+            string[] names = { "shadows", "shadows" };
             object[] values = { "", "{\"version\": 1}" };
             Assert.That(UnitytkRecords.TryGetProperty(names, values, "shadows", out string json), Is.False,
                 "the first property of the name decides, as every record source reads a node");

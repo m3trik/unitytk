@@ -25,7 +25,7 @@ import pythontk as ptk
 SchemaSpec = ptk.SchemaSpec
 _field = SchemaSpec.spec_field
 
-#: The name rules a reading (or a project's settings file) may state.
+#: The name rules a reading (or a delivery's own, :attr:`SheetInputs.names`) may state.
 NAME_RULES = ("inline", "suffixes", "viewpoint", "arrow")
 #: The vocabulary a reading may give the phrase matcher (:class:`~unitytk.sheets.NodeMatcher`).
 VOCABULARY = ("synonyms", "stop", "distinct", "qualifiers", "referents", "opposites")
@@ -186,14 +186,15 @@ class ReadingSpec(SchemaSpec, _ReadingSpecInternal):
             "The values each plan step carries (its `fields`), `{plan name: source}`: a source is one of "
             "the step's columns by the template's field name (`audio`, the narration column; a "
             "pass-through column's: `hint`, `placard_text` ...) or `sound`, the step's sound file as the "
-            "template's audio methods find it (relative to the settings folder). An empty value is left out."
+            "template's audio methods find it (relative to the sheet's folder, or the base it is read "
+            "with). An empty value is left out."
         ),
         example={"voice": "audio", "sound": "sound"},
         default_factory=dict,
     )
     staged: List[str] = _field(
         help=(
-            "The step fields that name a file beside the settings file, which staging copies beside the "
+            "The step fields that name a file beside the sheet, which staging copies beside the "
             "plan at the same path (`sound`)."
         ),
         example=["sound"],
@@ -310,7 +311,7 @@ class ReadingSpec(SchemaSpec, _ReadingSpecInternal):
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
     def with_names(self, names: Optional[Mapping[str, Any]]) -> "ReadingSpec":
-        """This reading with *names*' rules over its own (a project's: :attr:`SheetSettings.names`).
+        """This reading with *names*' rules over its own (a delivery's own: :attr:`SheetInputs.names`).
 
         Raises:
             ValueError: A rule fails (the message names it).

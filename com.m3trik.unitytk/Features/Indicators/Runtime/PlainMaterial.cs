@@ -51,7 +51,7 @@ namespace M3trik.Unitytk.Indicators
             if (Has(material, table.Smoothness)) material.SetFloat(table.Smoothness, 0f);
             MaterialWriter.SwitchEmission(material, table, Has(material, table.EmissionMap) && material.GetTexture(table.EmissionMap) != null);
             material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            material.SetColor(table.EmissionColor, MaterialColor.Decode(color));  // linear light, as a highlight writes its glow
+            MaterialColor.Set(material, table.EmissionColor, MaterialColor.Decode(color));  // the light a highlight's glow of that color gives
         }
 
         static bool Has(Material material, string property) => property != null && material.HasProperty(property);

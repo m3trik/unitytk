@@ -38,7 +38,11 @@ namespace M3trik.Unitytk.Lightmaps
     /// already hold that light). A light that also lights anything no map lights is never touched.
     /// And, on by default, its mapped renderers cast and receive no realtime shadow (<see cref="shadowsOff"/>: the
     /// maps hold the room's shadows already, so a realtime light's shadow on a mapped surface would be a second one),
-    /// each renderer given its own back in the same three ways; what no map lights keeps its shadows.
+    /// each renderer given its own back in the same three ways; what no map lights keeps its shadows. And, where told (its
+    /// import and Attach turn it on), its mapped renderers take a rendering layer of their own (<see cref="lightsSkipMaps"/>,
+    /// <see cref="MapsLayer"/>), so the delivery's own lights, whose light the maps hold, light what no map lights and not
+    /// them: where the render pipeline lights by layer (<see cref="IRenderPipelineHost.LightsByLayer"/>, URP with its
+    /// Rendering Layers on); the Built-in pipeline has none, and its import says so.
     /// While it binds, the set holds what its rules change, as an animator holds what it animates: a change a person makes
     /// meanwhile to a held light, renderer or environment is that one's own (a save writes it, and the set gives it back as
     /// it lets go), and the set takes it again as it binds. So a rule is kept or cleared on the set (its switch), never on
@@ -147,6 +151,21 @@ namespace M3trik.Unitytk.Lightmaps
                  "The switch is the set's: a change made to one held renderer is that renderer's own, shown once the set lets go.")]
         public bool shadowsOff = true;
 
+        [Tooltip("While the set binds, the renderers its maps light take a rendering layer of their own (the one named " +
+                 MapsLayerName + ", else one the project names none), so a realtime light lights them only where its " +
+                 "Rendering Layers hold that layer, which Unity's default does not: the delivery's own lights, whose light the " +
+                 "maps hold already, light everything else (a part that moves, one no map lights) and not them. Each renderer " +
+                 "gets its own layers back as the set releases, once turned off, and around every save. Where the render " +
+                 "pipeline lights by layer (URP with its Rendering Layers on); the Built-in pipeline has no rendering layers, " +
+                 "so its lights light the maps too. A delivery's import sets it.")]
+        public bool lightsSkipMaps;
+
+        /// <summary>
+        /// The rendering layer a set's mapped renderers take while <see cref="lightsSkipMaps"/> holds them, where the project
+        /// names one so: a light given it lights them too. Where none is named, the highest layer the project names none.
+        /// </summary>
+        public const string MapsLayerName = "Lightmapped";
+
         // The probe's box as its import placed it, at a scale of 1 (ReflectionProbe.center
         // and size): a probe's box is world-sized, and no transform scale reaches it
         // (measured 2026-10), so each bind sizes it by the probe's lossyScale. Zero for a
@@ -182,6 +201,8 @@ namespace M3trik.Unitytk.Lightmaps
         // Each mapped renderer it took out of realtime shadows, with what it had (shadowsOff).
         [NonSerialized] readonly List<(Renderer renderer, ShadowCastingMode cast, bool receive)> _unshadowed =
             new List<(Renderer, ShadowCastingMode, bool)>();
+        // Each mapped renderer it put on the maps' rendering layer, with the layers it had and the one it was given (lightsSkipMaps).
+        [NonSerialized] readonly List<(Renderer renderer, uint layers, uint given)> _relayered = new List<(Renderer, uint, uint)>();
         [NonSerialized] Environment _foundEnvironment;  // its scene's own, as the first set to light it found it
         [NonSerialized] Environment _boundEnvironment;
         [NonSerialized] bool _lit;  // it lights a scene's environment by its probe's light
@@ -282,6 +303,7 @@ namespace M3trik.Unitytk.Lightmaps
             if (StandsDown)
             {
                 SetProbe(false);
+                GiveLayersBack();
                 GiveLightsBack();
                 GiveShadowsBack();
                 GiveEnvironmentBack();
@@ -325,6 +347,9 @@ namespace M3trik.Unitytk.Lightmaps
             _bound = true;
             SizeProbe();
             SetProbe(true);
+            // Its layers first: which lights reach its renderers reads them.
+            if (lightsSkipMaps && ByLayer()) SwitchLayers();
+            else GiveLayersBack();
             if (lightsOff) SwitchLightsOff();
             else GiveLightsBack();
             if (shadowsOff) SwitchShadowsOff();
@@ -336,8 +361,10 @@ namespace M3trik.Unitytk.Lightmaps
         /// <summary>
         /// The realtime lights in <paramref name="scene"/> that reach a renderer one of
         /// <paramref name="sets"/> binds: on, not one Unity baked (which lights nothing at run
-        /// time), not an area light (baked only), its culling mask taking the renderer's layer
-        /// and, short of a directional light, its range reaching the renderer's bounds.
+        /// time), not an area light (baked only), its culling mask taking the renderer's layer,
+        /// its rendering layers meeting the renderer's where the render pipeline lights by layer
+        /// (<see cref="IRenderPipelineHost.LightsByLayer"/>) and, short of a directional light, its
+        /// range reaching the renderer's bounds.
         /// </summary>
         /// <param name="scene">The scene whose lights are looked at.</param>
         /// <param name="sets">The sets whose receivers they may reach.</param>
@@ -351,6 +378,8 @@ namespace M3trik.Unitytk.Lightmaps
                     if (receiver != null && receiver.renderer != null) mapped.Add(receiver.renderer);
             var over = new List<Light>();
             if (mapped.Count == 0 || !scene.IsValid() || !scene.isLoaded) return over;
+            IRenderPipelineHost host = RenderPipelineHosts.Current;
+            if (host != null && !host.LightsByLayer) host = null;  // its lights light every layer
             var others = new List<Renderer>();
             if (mappedOnly)
                 foreach (GameObject root in scene.GetRootGameObjects())
@@ -359,26 +388,45 @@ namespace M3trik.Unitytk.Lightmaps
             foreach (GameObject root in scene.GetRootGameObjects())
                 foreach (Light light in root.GetComponentsInChildren<Light>())
                 {
-                    if (!light.isActiveAndEnabled || light.type == LightType.Rectangle || light.type == LightType.Disc) continue;
-                    LightBakingOutput baked = light.bakingOutput;
-                    if (baked.isBaked && baked.lightmapBakeType == LightmapBakeType.Baked) continue;
-                    if (!ReachesAny(light, mapped) || mappedOnly && ReachesAny(light, others)) continue;
+                    if (!LightsAtRunTime(light, root.transform)) continue;
+                    uint? layers = host?.LightLayers(light);
+                    if (!ReachesAny(light, layers, mapped) || mappedOnly && ReachesAny(light, layers, others)) continue;
                     over.Add(light);
                 }
             return over;
         }
 
-        static bool ReachesAny(Light light, IEnumerable<Renderer> renderers)
+        /// <summary>
+        /// Whether <paramref name="light"/> lights anything at run time: switched on, on objects switched on from
+        /// <paramref name="root"/> down (read the same in a scene and an import, where no object reads active in a
+        /// hierarchy), and neither an area light nor one baked alone, which light only through a bake.
+        /// </summary>
+        internal static bool LightsAtRunTime(Light light, Transform root)
+        {
+            if (!light.enabled || light.type == LightType.Rectangle || light.type == LightType.Disc) return false;
+            LightBakingOutput baked = light.bakingOutput;
+            if (baked.isBaked && baked.lightmapBakeType == LightmapBakeType.Baked) return false;
+            for (Transform t = light.transform; t != null; t = t.parent)
+            {
+                if (!t.gameObject.activeSelf) return false;
+                if (t == root) break;
+            }
+            return true;
+        }
+
+        static bool ReachesAny(Light light, uint? layers, IEnumerable<Renderer> renderers)
         {
             foreach (Renderer r in renderers)
-                if (Reaches(light, r)) return true;
+                if (Reaches(light, layers, r)) return true;
             return false;
         }
 
-        // Whether light lights r: its culling mask takes r's layer and, short of a directional light, its range reaches r.
-        static bool Reaches(Light light, Renderer r)
+        // Whether light lights r: its culling mask takes r's layer, its rendering layers (layers; null where the pipeline
+        // lights by none) meet r's and, short of a directional light, its range reaches r.
+        static bool Reaches(Light light, uint? layers, Renderer r)
         {
             if (r == null || (light.cullingMask & (1 << r.gameObject.layer)) == 0) return false;
+            if (layers.HasValue && (layers.Value & r.renderingLayerMask) == 0) return false;
             return light.type == LightType.Directional || r.bounds.SqrDistance(light.transform.position) <= light.range * light.range;
         }
 
@@ -494,6 +542,66 @@ namespace M3trik.Unitytk.Lightmaps
             }
         }
 
+        /// <summary>
+        /// The one rendering layer a set's mapped renderers take while <see cref="lightsSkipMaps"/> holds them: the one the
+        /// project names <see cref="MapsLayerName"/>, else the highest it names none; 0 where it names every one.
+        /// </summary>
+        internal static uint MapsLayer()
+        {
+            int named = RenderingLayerMask.NameToRenderingLayer(MapsLayerName);
+            if (named >= 0) return 1u << named;
+            uint defined = RenderingLayerMask.GetDefinedRenderingLayersCombinedMaskValue();
+            for (int bit = 31; bit >= 0; bit--)
+                if ((defined & (1u << bit)) == 0) return 1u << bit;
+            return 0u;
+        }
+
+        // Whether the render pipeline drawing now lights a renderer by its rendering layers.
+        static bool ByLayer() => RenderPipelineHosts.Current is IRenderPipelineHost host && host.LightsByLayer;
+
+        // Its mapped renderers on the maps' rendering layer alone (MapsLayer), each one's own layers kept; one no longer a
+        // receiver (its lists changed), or held on a layer the maps no longer take, has its own back. A renderer on that
+        // layer already is held by another set, or its own: nothing to take.
+        void SwitchLayers()
+        {
+            uint given = MapsLayer();
+            if (given == 0u)
+            {
+                GiveLayersBack();  // no layer to give them: a renderer on none would draw nowhere
+                return;
+            }
+            var mapped = new HashSet<Renderer>();
+            foreach (Receiver receiver in receivers)
+                if (receiver != null && receiver.renderer != null) mapped.Add(receiver.renderer);
+            for (int i = _relayered.Count - 1; i >= 0; i--)
+            {
+                if (_relayered[i].given == given && mapped.Remove(_relayered[i].renderer)) continue;  // held already
+                GiveLayerBack(_relayered[i]);
+                _relayered.RemoveAt(i);
+            }
+            foreach (Renderer r in mapped)
+            {
+                if (r.renderingLayerMask == given) continue;
+                _relayered.Add((r, r.renderingLayerMask, given));
+                r.renderingLayerMask = given;
+            }
+        }
+
+        // Every renderer it put on the maps' layer, its own layers back; then the other bound sets take what they hold.
+        void GiveLayersBack()
+        {
+            if (_relayered.Count == 0) return;
+            foreach (var taken in _relayered) GiveLayerBack(taken);
+            _relayered.Clear();
+            HandOver();
+        }
+
+        // One renderer's own layers back where it stands on the layer the set gave it: a person's change since is kept.
+        static void GiveLayerBack((Renderer renderer, uint layers, uint given) taken)
+        {
+            if (taken.renderer != null && taken.renderer.renderingLayerMask == taken.given) taken.renderer.renderingLayerMask = taken.layers;
+        }
+
         // Its mapped renderers out of realtime shadows, each one's own kept; one no longer a receiver (its lists
         // changed) has its own back.
         void SwitchShadowsOff()
@@ -549,9 +657,11 @@ namespace M3trik.Unitytk.Lightmaps
         // a light or a renderer two sets hold stays held until the last of them lets go, which gives it its own back.
         void HandOver()
         {
+            bool byLayer = ByLayer();
             foreach (LightmapSet set in FindObjectsByType<LightmapSet>(FindObjectsSortMode.None))
             {
                 if (set == this || !set._bound) continue;
+                if (set.lightsSkipMaps && byLayer) set.SwitchLayers();
                 if (set.lightsOff) set.SwitchLightsOff();
                 if (set.shadowsOff) set.SwitchShadowsOff();
             }
@@ -593,6 +703,7 @@ namespace M3trik.Unitytk.Lightmaps
             if (sceneBack)  // a refresh binds again at once, each rule as its switch then says
             {
                 GiveEnvironmentBack();
+                GiveLayersBack();
                 GiveLightsBack();
                 GiveShadowsBack();
             }

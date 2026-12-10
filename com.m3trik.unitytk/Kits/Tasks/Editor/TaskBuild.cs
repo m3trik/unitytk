@@ -60,7 +60,6 @@ namespace M3trik.Unitytk.Kits.Tasks
             SheetPlan.Shape.Payload plan = scene.Plan;
             TaskState state = scene.State<TaskState>();
             state.Sequence = TaskKit.SequenceName(scene);
-            TaskKit.SayUnread(plan, ctx);  // once a run: what a settings file gives the kit, which it does not read
             state.Worked.Clear();  // a run places each working spot once: none is placed yet
             scene.Hold(StepsActions.CreateSequence(state.Sequence, ctx));
             foreach (var step in plan.steps)

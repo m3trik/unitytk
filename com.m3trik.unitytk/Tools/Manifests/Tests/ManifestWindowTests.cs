@@ -27,7 +27,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         const string PrefabPath = "Assets/ManifestWindowTests delivery.prefab";
 
         const string Json =
-            "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+            "{\"version\": 6, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
             "{\"id\": \"S01\", \"name\": \"One\", \"section\": \"A\", \"section_title\": \"Access\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}]}," +
             "{\"id\": \"S02\", \"name\": \"Two\", \"actions\": [" +
@@ -454,7 +454,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             var reread = _window.rootVisualElement.Q<UnityEditor.UIElements.ToolbarButton>("reread");
             Assert.That(reread.resolvedStyle.display == DisplayStyle.None || reread.style.display == DisplayStyle.None, "hidden while reading helps nothing");
 
-            _manifest.sheet = "Assets/ManifestWindowTests gone settings.json";
+            _manifest.sheet = "Assets/ManifestWindowTests gone.csv";
             _window.Manifest = _manifest;
             state = _window.Source();
             Assert.That((state.level, state.reread), Is.EqualTo(("error", false)), "gone: red, and reading again cannot mend it");
@@ -462,23 +462,33 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(TooltipFormat.Plain(state.line), Does.Contain("not found"));
             Assert.That(_window.rootVisualElement.Q<UnityEditor.UIElements.ObjectField>().ClassListContains("manifest__pick--broken"), "the field says so");
 
-            // A plan this editor no longer reads (an older version) still says where it was read from: Read Again mends it.
-            string settings = Path.Combine(Path.GetTempPath(), "ManifestWindowTests settings.json").Replace(Path.DirectorySeparatorChar, '/');
-            File.WriteAllText(settings, "{\"version\": 1}");
-            TextAsset current = _manifest.plan;
+            // A plan this editor no longer reads (an older version): the manifest still names its sheet, so Read Again mends it;
+            // and a new manifest, its sheet named and no plan yet, is not broken: reading it stages one.
+            string sheet = Path.Combine(Path.GetTempPath(), "ManifestWindowTests old.csv").Replace(Path.DirectorySeparatorChar, '/');
+            File.WriteAllText(sheet, "Step,Step Contents\nS01,Part A\n");
+            TextAsset current = _manifest.plan, old = new TextAsset("{\"version\": 2, \"steps\": []}") { hideFlags = HideFlags.HideAndDontSave };
             try
             {
-                _manifest.sheet = "";
-                _manifest.plan = new TextAsset("{\"version\": 2, \"source\": {\"settings\": \"" + settings + "\"}, \"steps\": []}") { hideFlags = HideFlags.HideAndDontSave };
+                _manifest.sheet = sheet;
+                _manifest.plan = old;
                 _window.Manifest = _manifest;
                 state = _window.Source();
                 Assert.That((state.level, state.reread), Is.EqualTo(("error", true)), "red, and reading it again is offered");
+                _manifest.plan = null;
+                _window.Manifest = _manifest;
+                state = _window.Source();
+                Assert.That((state.level, state.reread), Is.EqualTo(("warn", true)), "not read yet: reading it stages one");
+                Assert.That(TooltipFormat.Plain(state.line), Does.Contain("not read yet"));
+                VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail");
+                Assert.That((detail.Q("task-sheet") != null, detail.Q("task-plan") != null, detail.Q<Foldout>("read-with")?.value == true),
+                            Is.EqualTo((true, true, true)),
+                            "with no plan its Settings are shown, what it is read with open: set there, then read (no terminal)");
             }
             finally
             {
-                Object.DestroyImmediate(_manifest.plan);
+                Object.DestroyImmediate(old);
                 _manifest.plan = current;
-                File.Delete(settings);
+                File.Delete(sheet);
             }
 
             // The view row's menus share the row up to the search field, as the Shot Manifest's combo boxes do (2026-11-27).
@@ -683,14 +693,15 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // nothing left in that plan it was off; it asks now, the updated sheet read again first, and keeps an answer when told.
             string folder = FileUtil.GetUniqueTempPathInProject();
             Directory.CreateDirectory(folder);
-            string settings = Path.GetFullPath(Path.Combine(folder, "test.json")).Replace('\\', '/');
-            File.WriteAllText(settings, "{\"version\": 1, \"sheet\": \"test.csv\"}");
+            string sheet = Path.GetFullPath(Path.Combine(folder, "test.csv")).Replace('\\', '/');
+            File.WriteAllText(sheet, "Step,Step Contents\nS01,Part A\n");
             Object.DestroyImmediate(_manifest.plan);
-            _manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"",
-                $"\"sheet\": \"test.csv\", \"settings\": \"{settings}\", \"settings_digest\": \"read before it changed\""))
+            _manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"", "\"sheet\": \"test.csv\", \"sheet_digest\": \"read before it changed\""))
             {
                 hideFlags = HideFlags.HideAndDontSave,
             };
+            string named = _manifest.sheet;
+            _manifest.sheet = sheet;
             var asked = new List<string>();
             (ManifestWindow.SheetChanged answer, bool keep)? answer = null;
             int reads = 0;
@@ -713,7 +724,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             {
                 _window.WhenSheetChanged = ManifestWindow.SheetChanged.Ask;
                 _window.Build();
-                Assert.That(asked.Single(), Does.Contain("sheet's settings (test.json)"), "asked, saying what changed");
+                Assert.That(asked.Single(), Does.Contain("sheet (test.csv)"), "asked, saying what changed");
                 Assert.That(ManifestsActions.Placed(_manifest.delivery), Is.Null, "cancelled: nothing built");
 
                 answer = (ManifestWindow.SheetChanged.BuildUpdated, false);
@@ -744,6 +755,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 ManifestWindow.AskWhenChanged = ask;
                 ManifestWindow.ReadSheet = reader;
                 _window.WhenSheetChanged = was;
+                _manifest.sheet = named;
                 Directory.Delete(folder, true);
             }
         }
@@ -851,7 +863,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // read as a build with errors.
             Object.DestroyImmediate(_manifest.plan);
             _manifest.plan = new TextAsset(
-                "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+                "{\"version\": 6, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
                 "{\"id\": \"S01\", \"name\": \"One\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"], \"fields\": {\"value\": \"note\"}}]}]}")
             { hideFlags = HideFlags.HideAndDontSave };

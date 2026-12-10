@@ -569,7 +569,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// move; limits are never left. With <paramref name="rotation"/> (the
         /// held link's wanted rig-space rotation) and a ball joint, the grab is
         /// split the way a wrist is: the ball takes the rotation (clamped), the
-        /// chain above places the ball's centre -- its anchor's point -- and a last
+        /// chain above places the ball's center -- its anchor's point -- and a last
         /// position solve closes what the limits left open: the point always wins
         /// over the rotation. It allocates the state it returns; the overload that
         /// solves into the caller's state allocates nothing.
@@ -608,15 +608,15 @@ namespace M3trik.Unitytk.ArticulatedRig
             foreach (int s in slots)
                 if (!(_slotJoint[s] == joint && _slotChannel[s] < 3)) placed.Add(s);
             Quat held = wanted;
-            // The ball's centre is its anchor's point (its origin, for the
+            // The ball's center is its anchor's point (its origin, for the
             // identity), which its own turn leaves where it is.
             var spec = _joints[joint];
             Vec pivot = spec.anchored ? spec.anchorT : Origin;
             Vec lever = spec.anchored ? Sub(localPoint, pivot) : localPoint;
             for (int pass = 0; pass < Passes; pass++)
             {
-                Vec centre = Sub(target, QRot(held, lever));
-                Dls(into, placed, joint, pivot, centre, reach);
+                Vec center = Sub(target, QRot(held, lever));
+                Dls(into, placed, joint, pivot, center, reach);
                 Turn(into, joint, wanted);
                 World(into, _scratch.poses);
                 held = _scratch.poses[joint].q;
@@ -859,29 +859,32 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// </summary>
         public static Vec Mirror(Vec v)
         {
-            var (x, y, z) = GltfFrame.Point(v.x, v.y, v.z);
+            var (x, y, z) = GltfFrame.Default.Point(v.x, v.y, v.z);
             return new Vec(x, y, z);
         }
 
         /// <summary><paramref name="q"/> mirrored as <see cref="Mirror(Vec)"/>: (x, y, z, w) as (x, -y, -z, w).</summary>
         public static Quat Mirror(Quat q)
         {
-            var (x, y, z, w) = GltfFrame.Rotation(q.x, q.y, q.z, q.w);
+            var (x, y, z, w) = GltfFrame.Default.Rotation(q.x, q.y, q.z, q.w);
             return new Quat(x, y, z, w);
         }
 
         /// <summary>Whether channel <paramref name="code"/> (0-2 rx..rz, 3-5 tx..tz) turns or slides the
-        /// other way in mirrored axes: ry, rz and tx.</summary>
-        public static bool MirrorFlips(int code) => code == 1 || code == 2 || code == 3;
+        /// other way in mirrored axes: ry, rz and tx; with Z mirrored in X's place
+        /// (<paramref name="turned"/>, <see cref="GltfFrame.Turned"/>), rx, ry and tz.</summary>
+        public static bool MirrorFlips(int code, bool turned = false)
+            => turned ? code == 0 || code == 1 || code == 5 : code == 1 || code == 2 || code == 3;
 
         /// <summary>
         /// Channel <paramref name="code"/>'s limits (<paramref name="min"/>, <paramref name="max"/>;
         /// null is unbounded) in mirrored axes: negated and swapped where it runs the other way
-        /// (<see cref="MirrorFlips"/>), else as they are.
+        /// (<see cref="MirrorFlips"/>, with its <paramref name="turned"/>), else as they are.
         /// </summary>
-        public static void MirrorLimits(int code, double? min, double? max, out double? mirroredMin, out double? mirroredMax)
+        public static void MirrorLimits(int code, double? min, double? max, out double? mirroredMin, out double? mirroredMax,
+                                        bool turned = false)
         {
-            bool flips = MirrorFlips(code);
+            bool flips = MirrorFlips(code, turned);
             mirroredMin = flips ? -max : min;
             mirroredMax = flips ? -min : max;
         }

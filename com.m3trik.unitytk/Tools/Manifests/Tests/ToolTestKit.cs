@@ -8,16 +8,13 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
 {
     /// <summary>
     /// A second test-only kit, beside the feature's own (<c>TestKit</c>): its behaviors are this assembly's, and
-    /// around their rows it makes one top-level object named by its own data in the plan (its extension,
-    /// <c>tool_test</c>: <c>holder</c>), which no other kit reads.
+    /// around their rows it makes one top-level object named by its own data (its settings'
+    /// <see cref="ToolTestSettings.holderName"/>), which no other kit reads.
     /// </summary>
-    [ManifestSharedPart("holder", typeof(Transform), Switch = nameof(ToolTestSettings.holder), Settings = new[] { nameof(ToolTestSettings.holder) },
+    [ManifestSharedPart("holder", typeof(Transform), Switch = nameof(ToolTestSettings.holder), Settings = new[] { nameof(ToolTestSettings.holder), nameof(ToolTestSettings.holderName) },
                         About = "The object the kit's parts are held under.")]
     public sealed class ToolTestKit : IManifestKit, IManifestAdjust
     {
-        /// <summary>Its name in a plan's extensions.</summary>
-        public const string Extension = "tool_test";
-
         /// <summary>The child of a row's target a person may move (<see cref="Spots"/>).</summary>
         public const string SpotName = "Spot";
 
@@ -75,17 +72,19 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             }
         }
 
-        /// <summary>The holder's name where its extension names none.</summary>
+        /// <summary>The holder's name where its settings name none.</summary>
         public const string Holder = "Tool Test Holder";
 
         /// <inheritdoc/>
         public Type Settings => typeof(ToolTestSettings);
 
-        /// <summary>The holder <paramref name="scene"/>'s plan names (its <see cref="Extension"/>'s <c>holder</c>), else <see cref="Holder"/>.</summary>
+        /// <summary>The holder <paramref name="scene"/>'s settings name (<see cref="ToolTestSettings.holderName"/>), else <see cref="Holder"/>.</summary>
         /// <param name="scene">The delivery the plan is built into.</param>
         public static string HolderOf(ManifestScene scene)
-            => scene.Plan.Extension(Extension) is IDictionary<string, object> own && own.TryGetValue("holder", out object name) && name is string text
-                ? text : Holder;
+        {
+            string own = scene.Settings<ToolTestSettings>().holderName;
+            return string.IsNullOrEmpty(own) ? Holder : own;
+        }
 
         /// <inheritdoc/>
         public void Begin(ManifestScene scene, OpContext ctx)

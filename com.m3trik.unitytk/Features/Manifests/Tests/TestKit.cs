@@ -6,8 +6,8 @@ namespace M3trik.Unitytk.Manifests.Tests
 {
     /// <summary>
     /// A test-only kit: around the rows of this assembly's behaviors it builds one top-level object
-    /// (<see cref="Root"/>, or the name its own data in the plan gives: its extension <c>test</c>'s <c>root</c>;
-    /// what the steps share) and a child a step (each step's own part), and counts what it is asked to keep and
+    /// (named by its own data, its settings' <see cref="TestSettings.root"/>; what the steps share) and a child a
+    /// step (each step's own part), and counts what it is asked to keep and
     /// forget. What a kit does around its rows, without a feature.
     /// </summary>
     public sealed class TestKit : IManifestKit
@@ -21,11 +21,13 @@ namespace M3trik.Unitytk.Manifests.Tests
         /// <inheritdoc/>
         public Type Settings => typeof(TestSettings);
 
-        /// <summary>The top-level object's name <paramref name="scene"/>'s plan gives (its extension <c>test</c>'s <c>root</c>), else <see cref="Root"/>.</summary>
+        /// <summary>The top-level object's name <paramref name="scene"/>'s settings give (<see cref="TestSettings.root"/>), else <see cref="Root"/>.</summary>
         /// <param name="scene">The delivery the plan is built into.</param>
         public static string RootOf(ManifestScene scene)
-            => scene.Plan.Extension("test") is System.Collections.Generic.IDictionary<string, object> own && own.TryGetValue("root", out object name)
-               && name is string text ? text : Root;
+        {
+            string own = scene.Settings<TestSettings>().root;
+            return string.IsNullOrEmpty(own) ? Root : own;
+        }
 
         /// <inheritdoc/>
         public void Begin(ManifestScene scene, OpContext ctx)

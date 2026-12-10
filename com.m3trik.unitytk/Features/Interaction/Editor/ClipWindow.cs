@@ -10,7 +10,9 @@ namespace M3trik.Unitytk.Interaction
     // a tool it lends pops into around its work.
     internal static class ClipWindow
     {
-        internal static Vector2 Of(AnimationClip clip, IEnumerable<string> tools, WindowRules rules)
+        // changes: what the take carries beside the clip's curves (ClipMotion.Changes); null: nothing.
+        internal static Vector2 Of(AnimationClip clip, IEnumerable<string> tools, WindowRules rules,
+                                   List<(string path, float from, float until)> changes = null)
         {
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name a clip");
             WindowRules read = rules ?? new WindowRules();
@@ -23,9 +25,7 @@ namespace M3trik.Unitytk.Interaction
                 AnimationCurve curve = AnimationUtility.GetEditorCurve(clip, binding);
                 Keyframe[] keys = curve == null ? null : curve.keys;
                 if (keys == null || keys.Length < 2) continue;
-                bool tool = false;
-                foreach (string path in lent)
-                    if (binding.path == path || binding.path.StartsWith(path + "/", StringComparison.Ordinal)) tool = true;
+                bool tool = Under(binding.path, lent);
                 float usual = tool ? UsualRate(keys, read) : 0f;
                 for (int i = 0; i + 1 < keys.Length; i++)
                 {
@@ -43,6 +43,16 @@ namespace M3trik.Unitytk.Interaction
                     still = Mathf.Max(still, keys[i + 1].time);
                 }
             }
+            foreach (var (path, starts, ends) in changes ?? new List<(string, float, float)>())
+            {
+                if (path != null && ends - starts <= read.popSeconds && Under(path, lent))
+                {
+                    pops.Add(new Vector2(starts, ends));  // a tool shown or hidden at once
+                    continue;
+                }
+                first = Mathf.Min(first, starts);
+                last = Mathf.Max(last, ends);
+            }
             if (first == float.MaxValue) return new Vector2(0f, clip.length);  // nothing but pops: the whole clip
             if (moved == float.MaxValue)
             {
@@ -57,6 +67,9 @@ namespace M3trik.Unitytk.Interaction
             }
             return until > from ? new Vector2(from, until) : new Vector2(0f, clip.length);
         }
+
+        static bool Under(string path, List<string> tools)
+            => tools.Exists(tool => path == tool || path.StartsWith(tool + "/", StringComparison.Ordinal));
 
         // How far short of a pop a clip stops, so the pose it holds is the one before it.
         const float Margin = 1e-3f;

@@ -10,15 +10,15 @@ using Object = UnityEngine.Object;
 namespace M3trik.Unitytk.RenderEffects
 {
     /// <summary>
-    /// A glow card drawn over the scene in a colour, facing the camera, depth-tested and writing no depth. Drawn for a
+    /// A glow card drawn over the scene in a color, facing the camera, depth-tested and writing no depth. Drawn for a
     /// camera as it renders: nothing is added to the scene or saved; its material, texture and meshes, made for the
-    /// pipeline drawing, go with it. Two looks: a disc lit to its middle at a light's centre, an indicator's
+    /// pipeline drawing, go with it. Two looks: a disc lit to its middle at a light's center, an indicator's
     /// (<see cref="IndicatorGlow"/>'s rule: <see cref="IndicatorGlow.Halo"/> times its bounding sphere, at least
     /// <see cref="IndicatorGlow.MinPixels"/> across), added over the scene as the viewer adds it, so what stands before
-    /// the light hides it; or a ring, a highlight's mark round a small or mid-size part: a plain band of its colour, even
+    /// the light hides it; or a ring, a highlight's mark round a small or mid-size part: a plain band of its color, even
     /// across its width, its edges smoothed over a pixel, just outside a part's outline across the line of sight, its
     /// middle clear, standing before the part, so the part shows itself inside it and what it is mounted in (the flange a
-    /// screw is sunk in) never hides it, blended over the scene in its colour as is (no gain: at its peak it is the colour
+    /// screw is sunk in) never hides it, blended over the scene in its color as is (no gain: at its peak it is the color
     /// an arrow glows). How wide the band is, and when a large part's outline takes over from it, its owner says
     /// (<see cref="Highlight.RingPixels"/>, <see cref="Highlight.OutlineShare"/>).
     /// </summary>
@@ -30,7 +30,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// and a line round a part a few pixels across reads as a dot; a screen-space outline needs a pass of its own in each
     /// pipeline's renderer. A large part's mark is that hull (<see cref="HighlightOutline"/>): its ring lies past the
     /// frame. The ring is drawn on the hull's shader (one shader for a highlight's marks, which the highlight holds so a
-    /// player build keeps it), not the pipeline's unlit: the Built-in pipeline's blended unlit takes no colour (a ring
+    /// player build keeps it), not the pipeline's unlit: the Built-in pipeline's blended unlit takes no color (a ring
     /// drew white there). Its mesh is an annulus, one for each share of its outer radius its inner takes (in 64ths), made
     /// once; its uv the place on it, so the shader reads each pixel's radius exactly.
     /// </remarks>
@@ -43,14 +43,14 @@ namespace M3trik.Unitytk.RenderEffects
         const int RingSteps = 64;
 
         readonly bool _ring;
-        readonly MaterialPropertyBlock _colour = new MaterialPropertyBlock();
+        readonly MaterialPropertyBlock _color = new MaterialPropertyBlock();
         readonly Dictionary<Renderer, Bounds> _bounds = new Dictionary<Renderer, Bounds>();  // a ring's: each part's box, its own space
-        readonly Dictionary<Renderer, (Vector3 centre, float radius)> _spheres = new Dictionary<Renderer, (Vector3, float)>();
+        readonly Dictionary<Renderer, (Vector3 center, float radius)> _spheres = new Dictionary<Renderer, (Vector3, float)>();
         readonly Dictionary<int, Mesh> _rings = new Dictionary<int, Mesh>();
         Material _material;
         Texture2D _texture;
         Mesh _quad;
-        string _colourProperty;
+        string _colorProperty;
         bool _tried, _failed;  // the card was made, or could not be (failed), for _triedFor (a ring: _ringShader)
         IRenderPipelineHost _triedFor;
         Shader _ringShader;
@@ -72,13 +72,13 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// Where <paramref name="renderer"/>'s disc goes for <paramref name="camera"/> and how wide: at its bounding sphere's
-        /// centre (<see cref="IndicatorGlow.Sphere"/>, measured once and carried by its transform after), sized by
+        /// center (<see cref="IndicatorGlow.Sphere"/>, measured once and carried by its transform after), sized by
         /// <see cref="IndicatorGlow.Place"/>.
         /// </summary>
         internal void Place(Camera camera, Renderer renderer, out Vector3 position, out float size)
         {
-            Sphere(renderer, out Vector3 centre, out float radius);
-            IndicatorGlow.Place(camera, centre, radius, out position, out size);
+            Sphere(renderer, out Vector3 center, out float radius);
+            IndicatorGlow.Place(camera, center, radius, out position, out size);
         }
 
         /// <summary>
@@ -89,7 +89,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// </summary>
         /// <param name="camera">The camera drawing.</param>
         /// <param name="renderers">The part's shown renderers.</param>
-        /// <param name="position">The ring's centre.</param>
+        /// <param name="position">The ring's center.</param>
         /// <param name="inner">The part's outline radius, world units, at the ring.</param>
         /// <param name="perPixel">A pixel's width at the ring, world units; 0 where the camera has no pixels.</param>
         internal bool PlaceRing(Camera camera, List<Renderer> renderers, out Vector3 position, out float inner, out float perPixel)
@@ -127,8 +127,8 @@ namespace M3trik.Unitytk.RenderEffects
                     front = Mathf.Min(front, along);
                     across = Mathf.Max(across, (corner - way * along).magnitude);
                 }
-                Sphere(renderers[r], out Vector3 centre, out float radius);
-                reach = Mathf.Max(reach, Vector3.Distance(centre, middle) + radius);
+                Sphere(renderers[r], out Vector3 center, out float radius);
+                reach = Mathf.Max(reach, Vector3.Distance(center, middle) + radius);
             }
             float outline = Mathf.Min(across, reach);
             float face = Vector3.Dot(middle - eye, way) + front;  // the part's front, along the line of sight
@@ -148,13 +148,13 @@ namespace M3trik.Unitytk.RenderEffects
         // readable one's (IndicatorGlow.Sphere), an unreadable one's box's (a sealed mesh is never read: in the editor its
         // vertices may come back empty, and the part measured as a point). One that draws another shape (skinned, batched),
         // its bounds' as it draws now.
-        void Sphere(Renderer renderer, out Vector3 centre, out float radius)
+        void Sphere(Renderer renderer, out Vector3 center, out float radius)
         {
             Mesh own = HighlightOutline.OwnMesh(renderer);
             if (own == null)
             {
                 Bounds world = renderer.bounds;
-                centre = world.center;
+                center = world.center;
                 radius = world.extents.magnitude;
                 return;
             }
@@ -170,7 +170,7 @@ namespace M3trik.Unitytk.RenderEffects
                     local = (own.bounds.center, own.bounds.extents.magnitude);
                 _spheres[renderer] = local;
             }
-            centre = at.TransformPoint(local.centre);
+            center = at.TransformPoint(local.center);
             radius = local.radius * Largest(at.lossyScale);
         }
 
@@ -197,23 +197,23 @@ namespace M3trik.Unitytk.RenderEffects
 
         static float Largest(Vector3 scale) => Mathf.Max(1e-6f, Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z))));
 
-        /// <summary>Draw <paramref name="renderer"/>'s disc for <paramref name="camera"/> at <paramref name="position"/>, <paramref name="size"/> wide, in <paramref name="colour"/> (linear, its alpha the opacity).</summary>
-        internal void Draw(Camera camera, Renderer renderer, Vector3 position, float size, Color colour)
+        /// <summary>Draw <paramref name="renderer"/>'s disc for <paramref name="camera"/> at <paramref name="position"/>, <paramref name="size"/> wide, in <paramref name="color"/> (linear, its alpha the opacity).</summary>
+        internal void Draw(Camera camera, Renderer renderer, Vector3 position, float size, Color color)
         {
-            _colour.SetColor(_colourProperty, MaterialColor.Encode(colour));
-            var draw = new RenderParams(_material) { camera = camera, matProps = _colour, layer = renderer.gameObject.layer };
+            _color.SetColor(_colorProperty, MaterialColor.Encode(color));
+            var draw = new RenderParams(_material) { camera = camera, matProps = _color, layer = renderer.gameObject.layer };
             Graphics.RenderMesh(draw, _quad, 0, Matrix4x4.TRS(position, camera.transform.rotation, Vector3.one * size));
         }
 
         /// <summary>
         /// Draw a ring for <paramref name="camera"/> at <paramref name="position"/>, facing it: an even band from
-        /// <paramref name="inner"/> to <paramref name="outer"/> (world units), in <paramref name="colour"/> (linear, its
+        /// <paramref name="inner"/> to <paramref name="outer"/> (world units), in <paramref name="color"/> (linear, its
         /// alpha the opacity), its edges smoothed over <paramref name="pixel"/> (a pixel's width there; 0: hard), on
         /// <paramref name="layer"/>; and, <paramref name="edge"/> wide (world units; 0: none), a line just inside its inner
-        /// radius in <paramref name="edgeColour"/> (linear), as opaque as the ring.
+        /// radius in <paramref name="edgeColor"/> (linear), as opaque as the ring.
         /// </summary>
-        internal void DrawRing(Camera camera, int layer, Vector3 position, float inner, float outer, Color colour, float pixel = 0f,
-                               float edge = 0f, Color edgeColour = default)
+        internal void DrawRing(Camera camera, int layer, Vector3 position, float inner, float outer, Color color, float pixel = 0f,
+                               float edge = 0f, Color edgeColor = default)
         {
             if (outer <= 0f) return;
             pixel = Mathf.Max(0f, pixel);
@@ -224,15 +224,15 @@ namespace M3trik.Unitytk.RenderEffects
             float from = Mathf.Clamp01((inner - edge - pixel) / reach);
             int step = Mathf.Clamp(Mathf.FloorToInt(from * RingSteps), 0, RingSteps - 1);
             if (!_rings.TryGetValue(step, out Mesh mesh) || mesh == null) _rings[step] = mesh = Annulus(step / (float)RingSteps);
-            _colour.SetColor(_colourProperty, MaterialColor.Encode(colour));
-            _colour.SetVector(RingId, new Vector4(inner / reach, edge / reach, 1f, outer / reach));
-            _colour.SetColor(EdgeColourId, MaterialColor.Encode(edgeColour));
-            var draw = new RenderParams(_material) { camera = camera, matProps = _colour, layer = layer };
+            _color.SetColor(_colorProperty, MaterialColor.Encode(color));
+            _color.SetVector(RingId, new Vector4(inner / reach, edge / reach, 1f, outer / reach));
+            _color.SetColor(EdgeColorId, MaterialColor.Encode(edgeColor));
+            var draw = new RenderParams(_material) { camera = camera, matProps = _color, layer = layer };
             Graphics.RenderMesh(draw, mesh, 0, Matrix4x4.TRS(position, camera.transform.rotation, Vector3.one * reach));
         }
 
         static readonly int RingId = Shader.PropertyToID("_Ring");
-        static readonly int EdgeColourId = Shader.PropertyToID("_EdgeColor");
+        static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
 
         // A flat ring facing -Z, outer radius 1, inner radius share; its uv the place on it (its length the radius), its
         // band's and edge's place worked out from it in the shader.
@@ -263,8 +263,8 @@ namespace M3trik.Unitytk.RenderEffects
         /// draws now), its unlit shader over the disc, added over the scene where the host has an additive switch, else
         /// blended over it as written. A ring: on the highlight's own shader (<paramref name="own"/>, the one a highlight
         /// holds, <see cref="Highlight.outlineShader"/>; null: found by its name), its band drawn by the shader, blended over the
-        /// scene in its colour as is on either pipeline (added, it would read lighter than its colour over anything but
-        /// black; the Built-in pipeline's blended unlit takes no colour at all). Where it cannot be made, it is said once and
+        /// scene in its color as is on either pipeline (added, it would read lighter than its color over anything but
+        /// black; the Built-in pipeline's blended unlit takes no color at all). Where it cannot be made, it is said once and
         /// not tried again for that pipeline, or that shader.
         /// </summary>
         internal bool Ready(IRenderPipelineHost host, Shader own = null)
@@ -294,7 +294,7 @@ namespace M3trik.Unitytk.RenderEffects
             _failed = false;
             _material = material;
             _texture = texture;
-            _colourProperty = host.Lit.UnlitColor ?? host.Lit.BaseColor;
+            _colorProperty = host.Lit.UnlitColor ?? host.Lit.BaseColor;
             _quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             return true;
         }
@@ -318,7 +318,7 @@ namespace M3trik.Unitytk.RenderEffects
             material.SetFloat("_StencilPass", (float)StencilOp.Keep);
             _failed = false;
             _material = material;
-            _colourProperty = "_Color";
+            _colorProperty = "_Color";
             return true;
         }
 
@@ -345,7 +345,7 @@ namespace M3trik.Unitytk.RenderEffects
             _ringShader = null;
         }
 
-        // A disc's texture, white (the colour is the card's), lit to its middle.
+        // A disc's texture, white (the color is the card's), lit to its middle.
         static Texture2D Texture()
         {
             const int size = 64;

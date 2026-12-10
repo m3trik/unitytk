@@ -63,7 +63,11 @@ namespace M3trik.Unitytk.Tools.Manifests
             }
             _detailShown = shown;
             ClearDetail();
-            if (_plan == null) return;
+            if (_plan == null)
+            {
+                if (_manifest != null) Unread();
+                return;
+            }
             if (_settingsOpen && _task != null)
             {
                 SettingsDetail(_task);
@@ -108,6 +112,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         // step's lock and the Notes. A value set, a state that changed with it (to update), changes none of it.
         string DetailKey(List<ManifestLines.Line> chosen)
         {
+            if (_plan == null) return _manifest == null ? "" : "unread|" + _manifest.GetInstanceID();  // its own fields, bound
             if (_settingsOpen && _task != null) return SettingsShown(_task);
             if (chosen.Count == 0 || _manifest == null) return "";
             var key = new StringBuilder().Append(_manifest.GetInstanceID()).Append('|').Append(_only);

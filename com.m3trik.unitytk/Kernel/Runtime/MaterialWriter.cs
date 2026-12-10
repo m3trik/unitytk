@@ -70,7 +70,7 @@ namespace M3trik.Unitytk.Kernel
                 SetMap(material, table.UnlitMap ?? table.BaseMap, surface.baseMap, mapped);
                 bool tinted = baseColor.r < 0.999f || baseColor.g < 0.999f || baseColor.b < 0.999f;
                 if (!table.UnlitTints && surface.baseMap != null && tinted)
-                    losses?.Add($"{shader.name} takes no tint over its map: its colour factor is not shown");
+                    losses?.Add($"{shader.name} takes no tint over its map: its color factor is not shown");
                 if (shaderName == table.UnlitUntextured && surface.alpha != LitAlpha.Opaque)
                     losses?.Add($"{shader.name} draws opaque: its opacity is not shown");
             }
@@ -139,8 +139,8 @@ namespace M3trik.Unitytk.Kernel
 
         /// <summary>
         /// A twin of <paramref name="original"/> for <paramref name="state"/>: a copy that
-        /// differs only by what the state switches, through <paramref name="host"/>'s table
-        /// and blend switch -- blended for <see cref="TwinState.Blended"/> (a material
+        /// differs only by what the state switches, through the table its shader answers to
+        /// (<see cref="LitTable.Of"/>: <paramref name="host"/>'s, or that of the importer that made it) and the host's blend switch -- blended for <see cref="TwinState.Blended"/> (a material
         /// already drawn in a transparent queue stays as it is), and for <see cref="TwinState.Shaped"/> drawn by its
         /// shader's ghost (<see cref="GhostOf"/>; one with none fades evenly, said in <paramref name="losses"/>), its
         /// emission on and its
@@ -166,7 +166,7 @@ namespace M3trik.Unitytk.Kernel
         public static Material Twin(Material original, TwinState state, IRenderPipelineHost host, ICollection<string> losses = null)
         {
             if (original == null) throw new ArgumentNullException(nameof(original));
-            LitTable table = host?.Lit;
+            LitTable table = LitTable.Of(original, host);
             state = Normalized(state);
             if (table == null || state == TwinState.None) return null;
             var twin = new Material(original) { name = $"{original.name} ({TwinLabel(state)})" };
@@ -178,11 +178,17 @@ namespace M3trik.Unitytk.Kernel
             if ((state & (TwinState.Glowing | TwinState.Emitting)) != 0)
             {
                 bool glowing = (state & TwinState.Glowing) != 0;
+                // What is written is the whole emission, its map's strength in it (EmissionOf), so the map is read as it is.
+                if (Has(twin, table.EmissionMap) && table.Sampled.TryGetValue(table.EmissionMap, out (string scale, string bias) read))
+                {
+                    twin.SetVector(read.scale, Vector4.one);
+                    if (glowing) twin.SetVector(read.bias, Vector4.zero);
+                }
                 if (glowing && Has(twin, table.EmissionMap)) twin.SetTexture(table.EmissionMap, null);
                 SwitchEmission(twin, table, Has(twin, table.EmissionMap) && twin.GetTexture(table.EmissionMap) != null);
                 twin.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 if (!Has(twin, table.EmissionColor))
-                    losses?.Add($"{shader} has no emission colour the {host.Name} pipeline's table names: an added glow or emission is not shown");
+                    losses?.Add($"{shader} has no emission color a table names (the {host.Name} pipeline's, glTF's, UsdPreviewSurface's): an added glow or emission is not shown");
             }
             else if (Has(twin, table.EmissionColor) && !EmissionMapped(twin, host) && EmissionOf(twin, host).maxColorComponent <= 0f)
             {
@@ -203,10 +209,21 @@ namespace M3trik.Unitytk.Kernel
         /// <param name="mapped">Whether it has an emission map bound.</param>
         public static void SwitchEmission(Material material, LitTable table, bool mapped)
         {
-            if (material == null || table?.EmissionKeyword == null) return;
-            if (!table.EmissionKeywordForMapOnly || mapped) material.EnableKeyword(table.EmissionKeyword);
-            else material.DisableKeyword(table.EmissionKeyword);
+            string keyword = material == null ? null : EmissionSwitch(material, table);
+            if (keyword == null) return;
+            if (!table.EmissionKeywordForMapOnly || mapped) material.EnableKeyword(keyword);
+            else material.DisableKeyword(keyword);
         }
+
+        // The keyword material's shader turns its emission on by: the row's, or its other where the shader declares that one.
+        static string EmissionSwitch(Material material, LitTable table)
+        {
+            if (table?.EmissionKeywordElse == null || Declares(material, table.EmissionKeyword)) return table?.EmissionKeyword;
+            return Declares(material, table.EmissionKeywordElse) ? table.EmissionKeywordElse : table.EmissionKeyword;
+        }
+
+        static bool Declares(Material material, string keyword)
+            => material.shader != null && material.shader.keywordSpace.FindKeyword(keyword).isValid;
 
         /// <summary>
         /// <paramref name="state"/> as a twin is made for it: a glow takes the place of an
@@ -268,7 +285,7 @@ namespace M3trik.Unitytk.Kernel
         }
 
         /// <summary>
-        /// The base color a neutral twin shows (<see cref="SetTwinValues"/>), as a material stores color: a mid gray, its
+        /// The base color a neutral twin shows (<see cref="SetTwinValues"/>), sRGB-encoded: a mid gray, its
         /// map set aside, so a glow added to it reads as its own color whatever the part's (a red door glows blue, not pink).
         /// </summary>
         public static readonly Color NeutralColor = new Color(0.5f, 0.5f, 0.5f, 1f);
@@ -301,7 +318,7 @@ namespace M3trik.Unitytk.Kernel
         {
             if (twin == null) throw new ArgumentNullException(nameof(twin));
             if (original == null) throw new ArgumentNullException(nameof(original));
-            LitTable table = host?.Lit;
+            LitTable table = LitTable.Of(original, host);
             if (table == null) return;
             alpha = Mathf.Clamp01(alpha);
             neutral = Mathf.Clamp01(neutral);
@@ -311,27 +328,37 @@ namespace M3trik.Unitytk.Kernel
             // A shader the table does not name (a feature's own): its main color, as Unity's
             // Material.color reads it ([MainColor], else _Color).
             if (!slot) Opacity(twin, original, MainColor(original.shader), alpha, neutral);
-            BaseMap(twin, original, table.BaseMap, neutral);
-            BaseMap(twin, original, table.UnlitMap, neutral);
-            BaseMap(twin, original, table.MetaMap, neutral);
+            if (Has(twin, table.Opacity) && Has(original, table.Opacity))
+                twin.SetFloat(table.Opacity, original.GetFloat(table.Opacity) * alpha);
+            // A cut-out fades in its own shape: cut where the original is, however far its opacity has gone.
+            if (Has(twin, table.Cutoff) && Has(original, table.Cutoff))
+                twin.SetFloat(table.Cutoff, original.GetFloat(table.Cutoff) * alpha);
+            BaseMap(twin, original, table, table.BaseMap, neutral);
+            BaseMap(twin, original, table, table.UnlitMap, neutral);
+            BaseMap(twin, original, table, table.MetaMap, neutral);
             if (!emission.HasValue || !Has(twin, table.EmissionColor)) return;
             Color e = emission.Value;
             e.a = 1f;
-            twin.SetColor(table.EmissionColor, MaterialColor.Encode(e));
+            MaterialColor.Set(twin, table.EmissionColor, e);
         }
 
         /// <summary>
         /// The uniform emission <paramref name="material"/> shows, linear RGB: its emission
-        /// color, decoded (<see cref="MaterialColor.Decode"/>), its map not counted; black
-        /// where its emission is off or <paramref name="host"/>'s table names no slot for it.
+        /// color as its shader shows it (<see cref="MaterialColor.Get"/>), its map not counted but the strength the map is
+        /// read by is (<see cref="LitTable.Sampled"/>); black where its emission is off or no table names a slot for it
+        /// (<see cref="LitTable.Of"/>).
         /// </summary>
         public static Color EmissionOf(Material material, IRenderPipelineHost host)
         {
-            LitTable table = host?.Lit;
+            LitTable table = LitTable.Of(material, host);
             if (material == null || table == null || !Has(material, table.EmissionColor)) return Color.black;
-            if (table.EmissionKeyword != null && !table.EmissionKeywordForMapOnly && !material.IsKeywordEnabled(table.EmissionKeyword))
+            // A shader that declares no such keyword (another glTF importer's) shows its emission without one.
+            string keyword = EmissionSwitch(material, table);
+            if (keyword != null && !table.EmissionKeywordForMapOnly && !material.IsKeywordEnabled(keyword) && Declares(material, keyword))
                 return Color.black;
-            Color e = MaterialColor.Decode(material.GetColor(table.EmissionColor));
+            Color e = MaterialColor.Get(material, table.EmissionColor);
+            if (EmissionMapped(material, host) && table.Sampled.TryGetValue(table.EmissionMap, out (string scale, string bias) read))
+                e *= (Color)material.GetVector(read.scale);
             e.a = 1f;
             return e;
         }
@@ -339,7 +366,7 @@ namespace M3trik.Unitytk.Kernel
         /// <summary>Whether <paramref name="material"/>'s emission is mapped: a texture in its table's emission map slot.</summary>
         public static bool EmissionMapped(Material material, IRenderPipelineHost host)
         {
-            LitTable table = host?.Lit;
+            LitTable table = LitTable.Of(material, host);
             return material != null && table != null && Has(material, table.EmissionMap)
                    && material.GetTexture(table.EmissionMap) != null;
         }
@@ -348,19 +375,26 @@ namespace M3trik.Unitytk.Kernel
         {
             if (!Has(twin, property) || !Has(original, property)) return false;
             Color c = original.GetColor(property);
-            if (neutral > 0f) c = new Color(Mathf.Lerp(c.r, NeutralColor.r, neutral), Mathf.Lerp(c.g, NeutralColor.g, neutral),
-                                            Mathf.Lerp(c.b, NeutralColor.b, neutral), c.a);
+            if (neutral > 0f)
+            {
+                Color gray = MaterialColor.StoresLinear(twin, property) ? MaterialColor.Decode(NeutralColor) : NeutralColor;
+                c = new Color(Mathf.Lerp(c.r, gray.r, neutral), Mathf.Lerp(c.g, gray.g, neutral), Mathf.Lerp(c.b, gray.b, neutral), c.a);
+            }
             c.a *= alpha;
             twin.SetColor(property, c);
             return true;
         }
 
-        // A twin's base map: the original's, or none where its base is wholly neutral.
-        static void BaseMap(Material twin, Material original, string property, float neutral)
+        // A twin's base map, and what it is read through: the original's, or none where its base is wholly neutral.
+        static void BaseMap(Material twin, Material original, LitTable table, string property, float neutral)
         {
             if (!Has(twin, property) || !Has(original, property)) return;
             Texture own = neutral >= 1f ? null : original.GetTexture(property);
-            if (twin.GetTexture(property) != own) twin.SetTexture(property, own);
+            if (twin.GetTexture(property) == own) return;
+            twin.SetTexture(property, own);
+            if (!table.Sampled.TryGetValue(property, out (string scale, string bias) read)) return;
+            twin.SetVector(read.scale, own == null ? Vector4.one : original.GetVector(read.scale));
+            twin.SetVector(read.bias, own == null ? Vector4.zero : original.GetVector(read.bias));
         }
 
         // The color property a shader marks [MainColor], else _Color, else null.
@@ -471,7 +505,8 @@ namespace M3trik.Unitytk.Kernel
         // EmissiveIsBlack only alone or beside a black baked emission, and switches the emission keyword on without it).
         static void EmissionOff(Material material, LitTable table)
         {
-            if (table.EmissionKeyword != null) material.DisableKeyword(table.EmissionKeyword);
+            string keyword = EmissionSwitch(material, table);
+            if (keyword != null) material.DisableKeyword(keyword);
             material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
         }
 
@@ -536,7 +571,7 @@ namespace M3trik.Unitytk.Kernel
 
         static void SetColor(Material material, string property, Color linear)
         {
-            if (Has(material, property)) material.SetColor(property, MaterialColor.Encode(linear));
+            if (Has(material, property)) MaterialColor.Set(material, property, linear);
         }
 
         static void SetFloat(Material material, string property, float value)

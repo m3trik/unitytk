@@ -2,22 +2,23 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using M3trik.Unitytk.Core;
+using System.Text.RegularExpressions;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
-using M3trik.Unitytk.Testing;
 namespace M3trik.Unitytk.AnimationAudio.Tests
 {
     /// <summary>
     /// The Animation Audio actions held to the kernel's three checks: one Ctrl+Z after
     /// a run restores what it changed, the dry run's plan names every change the run
-    /// makes, and a second run plans nothing. A cue added to a model's clip lands in
-    /// its Events tab, the project's half of the import, and plays after the reimport.
+    /// makes, and a second run plans nothing. A model no import hook reaches (a GLB's)
+    /// gets its delivery's cues by one of them, its sounds extracted with it.
     /// </summary>
     public class AnimationAudioActionsTests
     {
@@ -119,121 +120,264 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             AssetDatabase.DeleteAsset(Folder);
         }
 
-        static string[] Functions(AnimationClip clip)
-            => AnimationUtility.GetAnimationEvents(clip).Select(e => $"{e.functionName}@{e.time:F2}").ToArray();
+        const string Folder = "Assets/UnitytkAnimationAudioActionsTests";
+
+        static string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
 
         // -- AddCue -----------------------------------------------------------------------
+
+        AnimationAudioPlayer Player()
+        {
+            var actor = new GameObject("Actor");
+            AnimationAudioActions.AddPlayer(actor);
+            return actor.GetComponent<AnimationAudioPlayer>();
+        }
 
         [Test]
         public void Add_cue_is_undone_by_one_ctrl_z()
         {
-            bool added = OpContext.RunMenu("Add Cue", ctx => AnimationAudioActions.AddCue(_clip, _sound, 0.5f, 1f, 0.25f, ctx));
+            AnimationAudioPlayer player = Player();
+            bool added = OpContext.RunMenu("Add Cue", ctx => AnimationAudioActions.AddCue(player, _clip, _sound, 0.5f, 1f, 0.25f, ctx));
             Assert.That(added, Is.True);
-            var events = AnimationUtility.GetAnimationEvents(_clip);
-            Assert.That(Functions(_clip), Is.EqualTo(new[] { "PlayAudio@0.50", "StopAudio@1.00" }));
-            Assert.That(events[0].objectReferenceParameter, Is.EqualTo(_sound));
-            Assert.That(events[0].floatParameter, Is.EqualTo(0.25f), "the offset into the sound");
+            AnimationCue cue = player.added.Single();
+            Assert.That((cue.clip, cue.sound, cue.time, cue.stop, cue.offset), Is.EqualTo((_clip, (UnityEngine.Audio.AudioResource)_sound, 0.5f, 1f, 0.25f)));
+            Assert.That(player.Plays(_clip), Is.True, "at once");
             Undo.PerformUndo();
-            Assert.That(AnimationUtility.GetAnimationEvents(_clip), Is.Empty, "one Ctrl+Z took the cue away");
+            Assert.That(player.added, Is.Empty, "one Ctrl+Z took the cue away");
         }
 
         [Test]
         public void Add_cue_plans_what_it_then_does_and_a_second_run_plans_nothing()
         {
+            AnimationAudioPlayer player = Player();
             var plan = new OpContext(dryRun: true);
-            Assert.That(AnimationAudioActions.AddCue(_clip, _sound, 0.5f, ctx: plan), Is.True);
-            Assert.That(AnimationUtility.GetAnimationEvents(_clip), Is.Empty, "a dry run adds nothing");
+            Assert.That(AnimationAudioActions.AddCue(player, _clip, _sound, 0.5f, ctx: plan), Is.True);
+            Assert.That(player.added, Is.Empty, "a dry run adds nothing");
             var live = new OpContext();
-            AnimationAudioActions.AddCue(_clip, _sound, 0.5f, ctx: live);
-            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(plan.Changes.Select(c => (c.kind, c.target, c.action))));
-            Assert.That(Functions(_clip), Is.EqualTo(new[] { "PlayAudio@0.50" }), "no stop: it plays to its end or its clip's");
+            AnimationAudioActions.AddCue(player, _clip, _sound, 0.5f, ctx: live);
+            Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
+            Assert.That(player.added.Single().stop, Is.Zero, "no stop: it plays to its end or its clip's");
 
             var again = new OpContext(dryRun: true);
-            Assert.That(AnimationAudioActions.AddCue(_clip, _sound, 0.5f, ctx: again), Is.False);
+            Assert.That(AnimationAudioActions.AddCue(player, _clip, _sound, 0.5f, ctx: again), Is.False);
             Assert.That(again.Changes, Is.Empty);
+            player.cues.Add(new AnimationCue { clip = _clip, sound = _sound, time = 1f });
+            Assert.That(AnimationAudioActions.AddCue(player, _clip, _sound, 1f, ctx: again), Is.False, "delivered there already");
         }
 
         [Test]
         public void Add_cue_refuses_a_time_outside_the_clip_or_a_stop_before_it()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnimationAudioActions.AddCue(_clip, _sound, 3f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnimationAudioActions.AddCue(_clip, _sound, 1f, 0.5f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnimationAudioActions.AddCue(_clip, _sound, 1f, offset: 2f));
-            Assert.That(AnimationUtility.GetAnimationEvents(_clip), Is.Empty, "refused before anything changed");
+            AnimationAudioPlayer player = Player();
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnimationAudioActions.AddCue(player, _clip, _sound, 3f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnimationAudioActions.AddCue(player, _clip, _sound, 1f, 0.5f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnimationAudioActions.AddCue(player, _clip, _sound, 1f, offset: 2f));
+            Assert.That(player.added, Is.Empty, "refused before anything changed");
         }
 
-        const string Folder = "Assets/UnitytkAnimationAudioActionsTests";
-        const string Model = Folder + "/two_shots.fbx";
-
         [Test]
-        public void A_cue_added_to_a_models_clip_lands_in_its_events_tab_and_plays_after_the_reimport()
+        public void Add_cue_refuses_an_imported_models_own_player_which_its_next_import_writes_again()
         {
-            AssetDatabase.CreateFolder("Assets", "UnitytkAnimationAudioActionsTests");
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
             Wav.Write(Folder + "/door.wav", 1f);
             AssetDatabase.ImportAsset(Folder + "/door.wav", ImportAssetOptions.ForceSynchronousImport);
-            File.WriteAllText(Model, TwoTakeFbx.Write("audio", "{\"version\": 3, \"cues\": []}"),
-                              new UTF8Encoding(false));
-            AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
-            var door = AssetDatabase.LoadAssetAtPath<AudioClip>(Folder + "/door.wav");
-            AnimationClip Outro() => AssetDatabase.LoadAllAssetsAtPath(Model).OfType<AnimationClip>().Single(c => c.name == "Outro");
+            const string model = Folder + "/two_shots.fbx";
+            File.WriteAllText(model, TwoTakeFbx.Write("audio",
+                "{\"version\": 3, \"cues\": [{\"clip\": \"Intro\", \"sound\": \"door.wav\", \"time\": 0, \"offset\": 0, \"stop\": 1}]}"), new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);
+            var own = AssetDatabase.LoadAssetAtPath<GameObject>(model).GetComponent<AnimationAudioPlayer>();
+            var refused = Assert.Throws<ArgumentException>(() => AnimationAudioActions.AddCue(own, own.cues[0].clip, own.cues[0].sound, 1f));
+            StringAssert.Contains("place it in a scene or a prefab", refused.Message);
+
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(own.gameObject);
+            Assert.That(AnimationAudioActions.Attach(placed), Is.False, "an FBX's has them by its import");
+        }
+
+        // -- Attach -----------------------------------------------------------------------
+
+        // The delivery's place in the format its extension names (a GLB, a USDZ).
+        static string At(string format) => Folder + "/two_shots" + format;
+
+        // The asset its shots' clips are in: a GLB's own, where its importer made a clip per take; a USDZ's, cut beside it
+        // from its one timeline.
+        static string ClipsAt(string format) => format == ".usdz" ? Folder + "/two_shots_usdz Shots.asset" : At(format);
+
+        static byte[] WavBytes(string name, float seconds)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "unitytk_" + Guid.NewGuid().ToString("N") + name);
+            try
+            {
+                Wav.Write(path, seconds);
+                return File.ReadAllBytes(path);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        static string Sha(byte[] bytes)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // A GLB of two takes cueing its own two sounds, placed in the scene; without digests, a raw export's (no 'media').
+        // tiedDoor: a second file joins door.wav's name, so the delivery holds neither. A USDZ's record cuts its one
+        // timeline into the two.
+        static GameObject Placed(string chimeTime = "0.5", bool holdsChime = true, bool digests = true, bool tiedDoor = false, string format = ".glb")
+        {
+            byte[] door = WavBytes("door", 1f), chime = WavBytes("chime", 1.5f);
+            GlbDelivery delivery = new GlbDelivery().Node("Box", "boxMat").Take("Intro", 2f).Take("Outro", 2f).File("door.wav", door);
+            if (tiedDoor) delivery.File("DOOR.wav", door);
+            if (holdsChime) delivery.File("chime.wav", chime);
+            bool timeline = format == ".usdz";
+            GameObject model = delivery
+                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Intro\"" + (timeline ? ", \"start\": 0, \"end\": 2" : "") +
+                                     "}, {\"clip\": \"Outro\"" + (timeline ? ", \"start\": 2, \"end\": 4" : "") + "}]}")
+                .Record("audio", "{\"version\": 3, \"cues\": [" +
+                    "{\"clip\": \"Intro\", \"sound\": \"door.wav\", \"time\": 0.25, \"offset\": 0.1, \"stop\": 0.75}, " +
+                    "{\"clip\": \"outro\", \"sound\": \"chime.wav\", \"time\": " + chimeTime + ", \"offset\": 0, \"stop\": 2.0}]" +
+                    (digests ? ", \"media\": {\"door.wav\": \"" + Sha(door) + "\", \"chime.wav\": \"" + Sha(chime) + "\"}" : "") + "}")
+                .Import(At(format));
+            return model;
+        }
+
+        // What each shot's cues give, and a USDZ's one timeline the same again after them.
+        static T[] Each<T>(string format, params T[] perShot) => format == ".usdz" ? perShot.Concat(perShot).ToArray() : perShot;
+
+        static (string, string, float, float, float)[] Cues(GameObject model)
+            => model.GetComponent<AnimationAudioPlayer>().cues.Select(c => (c.clip.name, c.sound.name, c.time, c.offset, c.stop)).ToArray();
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_gives_another_importers_model_its_deliverys_cues_and_extracts_their_sounds(string format)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(format: format));
+            Assert.That(model.GetComponent<AnimationAudioPlayer>() == null, "its importer knows nothing of them");
 
             var plan = new OpContext(dryRun: true);
-            Assert.That(AnimationAudioActions.AddCue(Outro(), door, 1f, 1.5f, ctx: plan), Is.True);
-            Assert.That(plan.Changes.Single().kind, Is.EqualTo("write"), "the model's import settings, a file");
-            Assert.That(((ModelImporter)AssetImporter.GetAtPath(Model)).clipAnimations, Is.Empty, "a dry run writes nothing");
+            Assert.That(AnimationAudioActions.Attach(model, plan), Is.True);
+            Assert.That(model.GetComponent<AnimationAudioPlayer>() == null, "a dry run adds nothing");
+            Assert.That(File.Exists(Folder + "/door.wav"), Is.False, "and extracts nothing");
+            Assert.That(plan.Changes.Select(c => c.kind), Is.EqualTo(new[] { "write", "create" }), "the sounds, then the player");
 
-            Assert.That(AnimationAudioActions.AddCue(Outro(), door, 1f, 1.5f, ctx: new OpContext()), Is.True);
-            var tab = ((ModelImporter)AssetImporter.GetAtPath(Model)).clipAnimations.Single(c => c.name == "Outro").events;
-            Assert.That(tab.Select(e => (e.functionName, e.time)),
-                        Is.EqualTo(new[] { (PersistedStrings.PlayAudioFunction, 0.5f), (PersistedStrings.StopAudioFunction, 0.75f) }),
-                        "the Events tab states a fraction of the 2 s clip");
-            Assert.That(Functions(Outro()), Is.EqualTo(new[] { "PlayAudio@1.00", "StopAudio@1.50" }), "the reimported clip plays it");
-            Assert.That(AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponent<AnimationAudioPlayer>(), Is.Not.Null,
-                        "a model whose clips cue sounds gets the player, delivered or not");
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model.transform.Find("Box").gameObject, live), Is.True, "named by a part of it");
+            Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
+            var shots = new[] { ("Intro", "door", 0.25f, 0.1f, 0.75f), ("Outro", "chime", 0.5f, 0f, 2f) };
+            // A USDZ's sounds play in its one timeline too, each where its shot plays on it (Outro from 2 s).
+            Assert.That(Cues(model), Is.EqualTo(format == ".usdz"
+                ? shots.Concat(new[] { ("two_shots", "door", 0.25f, 0.1f, 0.75f), ("two_shots", "chime", 2.5f, 0f, 4f) }).ToArray()
+                : shots));
+            foreach (AnimationCue cue in model.GetComponent<AnimationAudioPlayer>().cues)
+            {
+                Assert.That(AssetDatabase.GetAssetPath(cue.sound), Does.StartWith(Folder + "/"), "extracted beside the model");
+                Assert.That(AssetDatabase.GetAssetPath(cue.clip), Is.EqualTo(cue.clip.name == "two_shots" ? At(format) : ClipsAt(format)));
+            }
 
             var again = new OpContext(dryRun: true);
-            Assert.That(AnimationAudioActions.AddCue(Outro(), door, 1f, 1.5f, ctx: again), Is.False);
+            Assert.That(AnimationAudioActions.Attach(model, again), Is.False);
             Assert.That(again.Changes, Is.Empty);
         }
 
-        // -- Leave ------------------------------------------------------------------------
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_is_undone_by_one_ctrl_z_and_brings_an_exported_again_models_cues_up_to_date(string format)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(format: format));
+            Assert.That(OpContext.RunMenu("Attach", ctx => AnimationAudioActions.Attach(model, ctx)), Is.True);
+            Undo.PerformUndo();
+            Assert.That(model.GetComponent<AnimationAudioPlayer>() == null);
+
+            AnimationAudioActions.Attach(model);
+            model.GetComponent<AnimationAudioPlayer>().added.Add(new AnimationCue { clip = _clip, sound = _sound });
+            Placed("1.5", format: format);
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(live.Changes.Single().kind, Is.EqualTo("change"), "its sounds are there");
+            Assert.That(Cues(model)[1], Is.EqualTo(("Outro", "chime", 1.5f, 0f, 2f)));
+            Assert.That(model.GetComponent<AnimationAudioPlayer>().added.Single().sound, Is.EqualTo(_sound), "the project's own stays");
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_leaves_an_extracted_sound_edited_in_the_project_as_it_is(string format)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(format: format));
+            AnimationAudioActions.Attach(model);
+            byte[] edited = WavBytes("edited", 0.5f);
+            File.WriteAllBytes(Folder + "/door.wav", edited);
+            AssetDatabase.ImportAsset(Folder + "/door.wav");
+
+            var again = new OpContext(dryRun: true);
+            Assert.That(AnimationAudioActions.Attach(model, again), Is.False);
+            Assert.That(again.Changes, Is.Empty);
+            AnimationAudioActions.Attach(model);
+            Assert.That(File.ReadAllBytes(Folder + "/door.wav"), Is.EqualTo(edited));
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_plans_no_extraction_of_a_sound_the_file_no_longer_holds(string format)
+        {
+            // Its record still names it: another tool wrote the file again and dropped the bytes.
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(holdsChime: false, format: format));
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(live.Issues.Select(i => i.code), Is.EqualTo(new[] { "unity.audio.no-sound" }));
+            Assert.That(Cues(model).Select(c => c.Item2), Is.EqualTo(Each(format, "door")));
+
+            var again = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, again), Is.False);
+            Assert.That(again.Changes, Is.Empty);
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_takes_the_sounds_a_file_embeds_with_no_digest_over_a_same_named_clip_elsewhere(string format)
+        {
+            // A raw export: its sounds embedded, no 'media' digest. The project's other door.wav, in an Audio folder beside
+            // the model, has nothing to hash against, so it never stands in for the delivery's own.
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            AssetDatabase.CreateFolder(Folder, "Audio");
+            Wav.Write(Folder + "/Audio/door.wav", 0.5f);
+            AssetDatabase.ImportAsset(Folder + "/Audio/door.wav", ImportAssetOptions.ForceSynchronousImport);
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(digests: false, format: format));
+
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(live.Issues, Is.Empty);
+            Assert.That(model.GetComponent<AnimationAudioPlayer>().cues.Select(c => AssetDatabase.GetAssetPath(c.sound)),
+                        Is.EqualTo(Each(format, Folder + "/door.wav", Folder + "/chime.wav")), "extracted beside the model: the delivery's own");
+            Assert.That(AnimationAudioActions.Attach(model, new OpContext(dryRun: true)), Is.False, "held: a second run plans nothing");
+        }
+
+        // A GLB's alone: a USDZ's entries never tie, the first of a name standing (the format states no tie).
+        [Test]
+        public void Attach_takes_no_same_named_clip_for_a_sound_two_of_the_files_files_join_and_names_the_tie()
+        {
+            // The guide: two files that join one name hold neither, and a same-named file found elsewhere stands in for one
+            // only when its bytes hash alike. A raw export states no digest, so the project's other door.wav never does.
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            AssetDatabase.CreateFolder(Folder, "Audio");
+            Wav.Write(Folder + "/Audio/door.wav", 0.5f);
+            AssetDatabase.ImportAsset(Folder + "/Audio/door.wav", ImportAssetOptions.ForceSynchronousImport);
+            LogAssert.Expect(LogType.Warning, new Regex("'door\\.wav' is the name of more than one file it carries"));
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(digests: false, tiedDoor: true));
+
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(Cues(model).Select(c => c.Item2), Is.EqualTo(new[] { "chime" }), "the door's cue is left out");
+            Assert.That(live.Issues.Where(i => i.code == "unity.media.unextractable").Select(i => i.message).Single(),
+                        Does.Contain("'door.wav' is the name of more than one file it carries"), "said in the run, as a file it cannot write");
+            Assert.That(File.Exists(Folder + "/door.wav"), Is.False);
+        }
 
         [Test]
-        public void A_sound_played_elsewhere_is_left_out_under_any_name_the_delivery_declares_for_its_copy()
-        {
-            // User 2026-11-27: the narration echoed. A delivery copies a step's line into its media under the name its take
-            // gives it (a01_grabthekeys.wav) while the task plays the staged file (grab_the_keys_<hash>.wav). User 2026-12-01:
-            // B12 echoed again, its line reworded since it was keyed (another name, other bytes). The delivery declares its
-            // copy; the plan carries the name (a voice row's delivered), and that is left.
-            AssetDatabase.CreateFolder("Assets", "UnitytkAnimationAudioActionsTests");
-            Wav.Write(Folder + "/grab_the_keys_0a1b.wav", 1f);
-            Wav.Write(Folder + "/a01_grabthekeys.wav", 0.7f);  // the line as first worded: other bytes
-            Wav.Write(Folder + "/door.wav", 0.5f);
-            foreach (string name in new[] { "grab_the_keys_0a1b", "a01_grabthekeys", "door" })
-                AssetDatabase.ImportAsset($"{Folder}/{name}.wav", ImportAssetOptions.ForceSynchronousImport);
-            AudioClip Sound(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>($"{Folder}/{name}.wav");
-            AnimationUtility.SetAnimationEvents(_clip, new[]
-            {
-                new AnimationEvent { time = 0f, functionName = PersistedStrings.PlayAudioFunction, objectReferenceParameter = Sound("a01_grabthekeys") },
-                new AnimationEvent { time = 0.5f, functionName = PersistedStrings.PlayAudioFunction, objectReferenceParameter = Sound("door") },
-            });
-            var delivery = new GameObject("Delivery");
-            AnimationAudioActions.AddPlayer(delivery);
-            var player = delivery.GetComponent<AnimationAudioPlayer>();
-            AudioClip[] line = { Sound("grab_the_keys_0a1b") };
-
-            string[] declared = { "A01_GrabTheKeys" };  // as the delivery declares it: case is no matter
-
-            var dry = new OpContext(dryRun: true);
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, declared, dry), Is.True);
-            Assert.That(player.leave, Is.Empty, "a dry run changes nothing");
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, declared, new OpContext()), Is.True);
-            Assert.That(player.leave, Is.EqualTo(new[] { "a01_grabthekeys", "grab_the_keys_0a1b" }),
-                        "the delivery's declared copy, the line by its name; the door's own sound still plays");
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, declared, new OpContext(dryRun: true)), Is.False, "a second run plans nothing");
-            Assert.That(AnimationAudioActions.Leave(delivery, line, new[] { _clip }, null, new OpContext()), Is.True);
-            Assert.That(player.leave, Is.EqualTo(new[] { "grab_the_keys_0a1b" }), "nothing declared: the copy plays as delivered");
-        }
+        public void Attach_refuses_what_is_no_placed_delivery()
+            => Assert.That(() => AnimationAudioActions.Attach(new GameObject("Own")),
+                           Throws.ArgumentException.With.Message.Contains("put the FBX, GLB or USDZ in a scene or a prefab first"));
 
         // -- AddPlayer --------------------------------------------------------------------
 

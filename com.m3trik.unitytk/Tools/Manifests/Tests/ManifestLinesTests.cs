@@ -18,7 +18,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
     public class ManifestLinesTests
     {
         const string Json =
-            "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [\"no step plays the take Z99\"], \"steps\": [" +
+            "{\"version\": 6, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [\"no step plays the take Z99\"], \"steps\": [" +
             "{\"id\": \"S01\", \"actions\": [" +
             "{\"behavior\": \"test_fade\", \"text\": \"The lid fades in\", \"targets\": [\"BOX|LID\", \"BOX|HINGE\"]}," +
             "{\"behavior\": \"unread\", \"text\": \"Something else\", \"issues\": [\"row 2 (Step Contents): no phrase reads it: write an Action\"]}]}]}";
@@ -30,7 +30,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         [Test]
         public void The_Settings_model_has_a_line_each_part_its_kits_build_once_marked_by_the_build_and_its_switch()
         {
-            const string rows = "{\"version\": 5, \"source\": {\"sheet\": \"course v2.csv\"}, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+            const string rows = "{\"version\": 6, \"source\": {\"sheet\": \"course v2.csv\"}, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                                 "{\"behavior\": \"test_press\", \"text\": \"Pressing the button plays its take\", \"targets\": [\"BOX|BUTTON\"]}]}]}";
             SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
             ManifestLines.Line task = ManifestLines.SettingsLine(plan, null);
@@ -75,7 +75,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void Two_rows_of_one_behavior_say_what_tells_them_apart_and_every_field_the_sheet_gives()
         {
             const string choices =
-                "{\"version\": 5, \"steps\": [{\"id\": \"B03\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"B03\", \"actions\": [" +
                 "{\"behavior\": \"test_choice\", \"text\": \"Selecting YES goes to B03.5\", \"to\": \"B03_5\", \"fields\": {\"label\": \"YES\"}}," +
                 "{\"behavior\": \"test_choice\", \"text\": \"Selecting NO goes to B04\", \"to\": \"B04\", \"fields\": {\"label\": \"NO\"}}," +
                 "{\"behavior\": \"no_builder\", \"text\": \"A row no builder has\", \"fields\": {\"side_of\": \"LID\"}}]}]}";
@@ -93,7 +93,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         {
             // The user: consolidate, and keep chips readable with a suffix when a behavior is set a certain way.
             const string rows =
-                "{\"version\": 5, \"steps\": [{\"id\": \"C01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"C01\", \"actions\": [" +
                 "{\"behavior\": \"test_marker\", \"text\": \"Destination circle fades in\"}," +
                 "{\"behavior\": \"test_marker\", \"text\": \"Destination circle fades away\", \"settings\": {\"show\": \"Hide\"}}," +
                 "{\"behavior\": \"test_press\", \"text\": \"Pressing and holding the button plays its take\", \"targets\": [\"BOX|BUTTON\"], \"clip\": \"C01\", " +
@@ -125,7 +125,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         public void A_row_given_a_take_of_its_own_names_that_take_on_its_chip()
         {
             const string rows =
-                "{\"version\": 5, \"steps\": [{\"id\": \"D09\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"D09\", \"actions\": [" +
                 "{\"behavior\": \"play\", \"text\": \"D09 plays by itself\", \"clip\": \"D09\", \"chip\": \"Play D09\"}]}]}";
             SheetPlan.Shape.Payload plan = SheetPlan.Read(rows, "test", out _);
             Assert.That(ManifestWindow.Chips(ManifestLines.Of(plan, null).Single()).Single().label, Is.EqualTo("Play D09"), "premise: the sheet's take");
@@ -327,7 +327,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // Revision 4.2 (2026-11-27): Notes are a column for people, never built: a step's line holds its own (and its rows'
             // that name no object), an object's those of the rows acting on it; one written here is an edit like any other.
             const string noted =
-                "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"notes\": \"Film the real latch.\", \"actions\": [" +
+                "{\"version\": 6, \"source\": {\"sheet\": \"test.csv\"}, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"notes\": \"Film the real latch.\", \"actions\": [" +
                 "{\"behavior\": \"test_fade\", \"text\": \"The lid fades in\", \"targets\": [\"BOX|LID\", \"BOX|HINGE\"], \"notes\": \"Slow on site.\"}," +
                 "{\"behavior\": \"test_glow\", \"text\": \"The lid glows\", \"targets\": [\"BOX|LID\"], \"notes\": \"Gold.\"}," +
                 "{\"behavior\": \"test_pick\", \"text\": \"Pick the hinge\", \"targets\": [\"BOX|HINGE\"]}]}]}";
@@ -384,7 +384,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             // (ManifestActions.chip: its block, the child its settings make, its Label and To), which says it whole; an old
             // sentence sheet's row, built by a part of its block, says its block and then the part.
             const string rows =
-                "{\"version\": 5, \"steps\": [{\"id\": \"C10\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"C10\", \"actions\": [" +
                 "{\"behavior\": \"button\", \"chip\": \"Button at start 'Wait' → next\", \"text\": \"Wait\", \"fields\": {\"label\": \"Wait\", \"to\": \"next\"}, \"settings\": {\"when\": \"start\"}}," +
                 "{\"behavior\": \"answer\", \"chip\": \"Answer '*' → C10\", \"text\": \"Any other\", \"to\": \"C10\", \"fields\": {\"label\": \"*\"}}," +
                 "{\"behavior\": \"use\", \"chip\": \"Use rewinds\", \"text\": \"Hold it\", \"targets\": [\"BOX|LID\"], \"settings\": {\"trigger\": \"hold\", \"release\": \"rewind\"}}," +
@@ -426,7 +426,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
                 Assert.That(SheetWords.Chip(word, Of(settings), Of(cells)), Is.EqualTo(chip), $"{word} {string.Join("; ", settings)}");
 
             // A ghost's shell, as + adds it (a ready-made child: its block with the child's settings).
-            var plan = SheetPlan.Read("{\"version\": 5, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"actions\": []}]}", "test", out _);
+            var plan = SheetPlan.Read("{\"version\": 6, \"issues\": [], \"steps\": [{\"id\": \"S01\", \"actions\": []}]}", "test", out _);
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
@@ -477,7 +477,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         [Test]
-        public void A_tooltips_status_colours_are_the_style_sheets()
+        public void A_tooltips_status_colors_are_the_style_sheets()
         {
             // A tooltip's rich text restates the look's status colors (EditorLook.LevelColors), where no style sheet reaches:
             // held to the sheet that declares them, so a glyph reads alike in the table and its tooltip.

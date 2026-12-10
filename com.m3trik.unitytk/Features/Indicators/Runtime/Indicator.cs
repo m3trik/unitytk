@@ -32,10 +32,10 @@ namespace M3trik.Unitytk.Indicators
         [Tooltip("The arrow it moves, its tip at its origin pointing down (one it makes when empty: flat, or solid).")]
         public Transform arrow;
 
-        [Tooltip("How far above the target's top the tip hovers, in metres.")]
+        [Tooltip("How far above the target's top the tip hovers, in meters.")]
         public float height = 0.05f;
 
-        [Tooltip("How far it bobs up and down, in metres.")]
+        [Tooltip("How far it bobs up and down, in meters.")]
         public float bob = 0.03f;
 
         [Tooltip("Bobs a second.")]
@@ -48,18 +48,18 @@ namespace M3trik.Unitytk.Indicators
         /// </summary>
         public static Color DefaultColor => new Color(0f, 84f / 255f, 221f / 255f);
 
-        [Tooltip("The colour of the arrow it makes (an authored arrow keeps its own).")]
+        [Tooltip("The color of the arrow it makes (an authored arrow keeps its own).")]
         public Color color = DefaultColor;
 
 
         /// <summary>The <see cref="outlineColor"/> of an indicator just added: a near black that sets the arrow off against a bright scene.</summary>
         public static Color DefaultOutlineColor => new Color(0.02f, 0.03f, 0.05f);
 
-        [Tooltip("Draw a thin outline in its outline colour just behind the flat arrow it makes, setting it off a bright or " +
+        [Tooltip("Draw a thin outline in its outline color just behind the flat arrow it makes, setting it off a bright or " +
                  "busy scene (its off-view cue alike). Off: the arrow alone.")]
         public bool outline = true;
 
-        [Tooltip("The colour of the thin outline just behind the flat arrow it makes.")]
+        [Tooltip("The color of the thin outline just behind the flat arrow it makes.")]
         public Color outlineColor = DefaultOutlineColor;
 
         /// <summary>
@@ -74,7 +74,7 @@ namespace M3trik.Unitytk.Indicators
         /// <summary>The <see cref="size"/> of an indicator just added, in meters.</summary>
         public const float DefaultSize = 0.13f;
 
-        [Tooltip("How long the arrow it makes is, tip to tail, in metres, however the target is scaled.")]
+        [Tooltip("How long the arrow it makes is, tip to tail, in meters, however the target is scaled.")]
         [Min(0.01f)]
         public float size = DefaultSize;
 

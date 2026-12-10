@@ -17,9 +17,9 @@
     <Compile Include="../../com.m3trik.unitytk/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="*.cs" />
     <Compile Include="../models_dotnet/Conformance.cs" Link="Conformance.cs" />
-    <!-- The kernel's FBX reader and the tests' binary FBX writer: no engine reference either. -->
-    <Compile Include="../../com.m3trik.unitytk/Kernel/Editor/FbxRecords.cs" Link="Kernel/FbxRecords.cs" />
+    <!-- The tests' FBX and GLB writers: no engine reference either. -->
     <Compile Include="../../com.m3trik.unitytk/Kernel/Tests/Support/FbxBinary.cs" Link="Testing/FbxBinary.cs" />
+    <Compile Include="../../com.m3trik.unitytk/Kernel/Tests/Support/GlbBinary.cs" Link="Testing/GlbBinary.cs" />
     <None Include="../../unitytk/editor_operations.json" Link="editor_operations.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

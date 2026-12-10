@@ -21,14 +21,14 @@ namespace M3trik.Unitytk.Indicators
         [Tooltip("Where it marks (its object's parent when empty): a viewpoint, or an object, whose foot it rings.")]
         public Transform target;
 
-        [Tooltip("The ring it shows, lying flat, its centre at its origin (the target's own mesh, else a plain ring it makes, when empty).")]
+        [Tooltip("The ring it shows, lying flat, its center at its origin (the target's own mesh, else a plain ring it makes, when empty).")]
         public Transform ring;
 
         [Tooltip("Show the target's own mesh (a destination disc) in place of a ring, where it has one and no ring is given; " +
                  "the mesh is then hidden while the marker is off. Off: a ring at its foot, its mesh left as it is.")]
         public bool ownMesh;
 
-        [Tooltip("The ring's radius, in metres.")]
+        [Tooltip("The ring's radius, in meters.")]
         public float radius = 0.35f;
 
         [Tooltip("The width of the ring it makes, as a share of its radius.")]
@@ -39,11 +39,11 @@ namespace M3trik.Unitytk.Indicators
         [Min(3)]
         public int sides = 48;
 
-        [Tooltip("How far above the floor the ring lies, in metres: clear of the floor's own surface.")]
+        [Tooltip("How far above the floor the ring lies, in meters: clear of the floor's own surface.")]
         [Min(0f)]
         public float lift = 0.005f;
 
-        [Tooltip("The colour the ring it makes glows (a ring given, or the target's own mesh, keeps its own): every cue's by " +
+        [Tooltip("The color the ring it makes glows (a ring given, or the target's own mesh, keeps its own): every cue's by " +
                  "default, an arrow's and a highlight's alike.")]
         public Color color = Indicator.DefaultColor;
 

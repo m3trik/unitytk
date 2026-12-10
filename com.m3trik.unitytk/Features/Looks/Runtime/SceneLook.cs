@@ -36,12 +36,12 @@ namespace M3trik.Unitytk.Looks
         [Min(0f)]
         public float exposure = 1f;
 
-        [Tooltip("A look of its own in place of the tone mapping: a strip lookup table as the pipeline's colour lookup reads " +
+        [Tooltip("A look of its own in place of the tone mapping: a strip lookup table as the pipeline's color lookup reads " +
                  "it (Display Size squared wide, Display Size high, sRGB in and out), its input the scene's light over the span. " +
                  "Empty: the tone mapping.")]
         public Texture2D table;
 
-        [Tooltip("The brightest scene light the look spans: past it every colour shows as the brightest.")]
+        [Tooltip("The brightest scene light the look spans: past it every color shows as the brightest.")]
         [Min(1f)]
         public float span = LookCurve.Brightest;
 

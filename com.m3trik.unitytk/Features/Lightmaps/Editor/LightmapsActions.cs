@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
@@ -10,6 +11,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Payload = LightmapRecord.Shape.Payload;
 
 [assembly: InternalsVisibleTo("M3trik.Unitytk.Lightmaps.URP.Editor")]
 
@@ -17,7 +19,8 @@ namespace M3trik.Unitytk.Lightmaps
 {
     /// <summary>
     /// The Lightmaps feature's actions, in Unity's terms: make the open scenes' lightmap
-    /// sets their owner (<see cref="Apply"/>, which clears Unity's bake), fill a set from
+    /// sets their owner (<see cref="Apply"/>, which clears Unity's bake), light a placed model
+    /// by the maps its delivery carries (<see cref="Attach"/>), fill a set from
     /// what the scene shows (<see cref="Capture"/>) or by hand (<see cref="Assign"/>),
     /// check the scenes' sets against the one-owner rule and what the render pipeline does
     /// to them (<see cref="Validate"/>), and fix the pipeline's two
@@ -48,8 +51,16 @@ namespace M3trik.Unitytk.Lightmaps
         public const string ProbeRotatedCode = "unity.lightmaps.probe_rotated";
         /// <summary>A realtime light lights renderers a set's maps already light: they are lit twice.</summary>
         public const string LitTwiceCode = "unity.lightmaps.lit_twice";
+        /// <summary>A delivery's lights light the renderers its maps light too: the render pipeline lights by no rendering layer.</summary>
+        public const string UnlayeredCode = "unity.lightmaps.unlayered";
         /// <summary>A renderer reads reflection probes through an atlas, which breaks a set's box-projected probe.</summary>
         public const string ProbeAtlasCode = "unity.lightmaps.probe_atlas";
+        /// <summary>A delivery's record names an object or a map that a placed model's set does not bind.</summary>
+        public const string UnboundCode = "unity.lightmaps.unbound";
+        /// <summary>A delivery's maps are imported so that they read wrong.</summary>
+        public const string MisreadCode = "unity.lightmaps.misread";
+        /// <summary>A delivery states a reflection probe its placed model is not given.</summary>
+        public const string NoProbeCode = "unity.lightmaps.no_probe";
         /// <summary>A renderer draws screen-space ambient occlusion over what a set's maps already shade.</summary>
         public const string OcclusionCode = "unity.lightmaps.occlusion";
 
@@ -269,6 +280,149 @@ namespace M3trik.Unitytk.Lightmaps
         }
 
         /// <summary>
+        /// Light the placed <paramref name="model"/> by the lightmaps its delivery carries: what the import of an FBX does by
+        /// itself, for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. The maps
+        /// and the probe's panorama are extracted beside the file, the probe's cubemap is made there
+        /// (<c>&lt;file&gt;_glb Probe.exr</c>), and the model's root gets a <see cref="LightmapSet"/> of them; one it has is given the
+        /// file's maps, receivers and probe again. How the set holds the scene (its environment, lights and shadows) and how
+        /// strongly its probe reflects are the <c>rendering</c> record's as each is made, and the project's own after. The
+        /// materials stay their importer's, so they reflect the probe by their own shader, never scaled by the bake. An
+        /// imported FBX's model is left alone. Run it again after the file is exported again.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var media = Provided.One<IModelMedia>();
+            Payload record = PlacedRecords.Read(path, UnitytkRecords.Lightmaps, LightmapRecord.CurrentVersion, Payload.Read, ctx, records);
+            if (record?.objects == null || record.objects.Count == 0) return false;
+            LightmapSet set = root.GetComponent<LightmapSet>();
+            RenderingRecord.Shape.Payload rendering = PlacedRecords.Read(path, UnitytkRecords.Rendering, RenderingRecord.CurrentVersion,
+                                                                         RenderingRecord.Shape.Payload.Read, ctx, records);
+            // What the set a run leaves cannot keep is said in every outcome, a dry run's and a repeat's too: one it makes
+            // keeps the delivery's lights off its maps and switches them as the rendering record says, as its import makes an FBX's.
+            string unlayered = set != null
+                ? LightmapsImporter.Unlayered(set, RenderPipelineHosts.Current)
+                : LightmapsImporter.Unlayered(root.transform, true, LightmapsImporter.LightsOff(rendering), RenderPipelineHosts.Current);
+            if (unlayered != null) PlacedRecords.RaiseOnce(ctx, UnlayeredCode, unlayered, "warning", path);
+            GltfFrame frame = Imports.Frame(path);
+            string at = ProbeCube.PathOf(path), why = null;
+            DeliveredLightmaps.ProbePlace place = default;
+            bool probed = record.probe != null
+                && DeliveredLightmaps.Place(AssetDatabase.LoadAssetAtPath<GameObject>(path).transform, record, frame, out place, out why);
+
+            bool Cubed() => ctx == null || ctx.ShouldWrite(at, "make its reflection probe's cubemap");
+            bool Lit()
+            {
+                const string action = "light it by its delivery's lightmaps";
+                return ctx == null || (set != null ? ctx.ShouldChange(set, action) : ctx.ShouldCreate(OpContextEdits.Key(root, typeof(LightmapSet)), action));
+            }
+
+            // Whether the set it has is what a run would make it.
+            bool Lights(DeliveredLightmaps delivered, Cubemap cube)
+                => set != null && (cube == null || DeliveredLightmaps.Stands(set, place, cube))
+                   && Same(set.maps, delivered.maps) && Same(set.receivers, delivered.receivers);
+
+            // Whether to delete the set's probe as the delivery's replaces it on reading cube: only one a run made (a person's
+            // own stays where it is), asked first, so a dry run plans it.
+            bool Unseats(Cubemap cube)
+            {
+                ReflectionProbe was = set != null ? set.probe : null;
+                if (was == null || !DeliveredLightmaps.Made(root.transform, was) || (cube != null && DeliveredLightmaps.Stands(set, place, cube)))
+                    return false;
+                return ctx == null || ctx.ShouldDelete(was.gameObject, "replace the reflection probe it made by the delivery's");
+            }
+
+            List<string> lacking = DeliveredLightmaps.Wanted(record, path).FindAll(n => !media.HoldsCurrent(path, n) && media.Embeds(path, n));
+            PlacedRecords.Unextractable(path, DeliveredLightmaps.Wanted(record, path).FindAll(n => !media.HoldsCurrent(path, n)), ctx, media);
+            if (lacking.Count > 0)
+            {
+                if (ctx != null && !ctx.ShouldWrite(media.MediaFolder(path), $"extract the {Counted.Of(lacking.Count, "lightmap file")} '{path}' carries"))
+                {
+                    // A dry run's: what its live run goes on to make of them, a file there already taking the new bytes in place.
+                    bool again = probed && lacking.Contains(record.probe.map);
+                    var held = AssetDatabase.LoadAssetAtPath<Cubemap>(at);
+                    if (again) Cubed();
+                    if (again || !Lights(new DeliveredLightmaps(root.transform, record, media.MediaFolders(path)), probed ? held : null))
+                    {
+                        Lit();
+                        if (probed) Unseats(held);
+                    }
+                    return true;
+                }
+                media.ExtractEmbeddedFiles(path, lacking, asked: ctx != null);
+            }
+            string[] folders = media.MediaFolders(path);
+            Cubemap cube = null;
+            string panorama = probed ? MediaFiles.Nearest<Texture2D>(folders, record.probe.map) : null;
+            if (probed && panorama == null) why = $"its panorama '{record.probe.map}' is not among the model's extracted media";
+            bool made = false;
+            if (panorama != null)
+            {
+                cube = ProbeCube.Current(at, panorama, PlayerSettings.colorSpace, frame.Turned);
+                if (cube == null)
+                {
+                    if (!Cubed())
+                    {
+                        Lit();
+                        Unseats(AssetDatabase.LoadAssetAtPath<Cubemap>(at));  // its live run writes over the cube there in place
+                        return true;
+                    }
+                    cube = ProbeCube.Write(panorama, at, PlayerSettings.colorSpace, frame.Turned, out why);
+                    made = cube != null;
+                }
+            }
+            if (why != null)
+                PlacedRecords.RaiseOnce(ctx, NoProbeCode, $"lightmaps: '{path}' states a reflection probe, and none is made: {why}. Export the file again with it embedded.",
+                          "warning", path);
+            var delivered = new DeliveredLightmaps(root.transform, record, folders);
+            foreach (var (code, message) in delivered.Problems(PlayerSettings.colorSpace)) PlacedRecords.RaiseOnce(ctx, code, message, "warning", path);
+            if (!made && Lights(delivered, cube)) return lacking.Count > 0;
+            if (!Lit())
+            {
+                if (cube != null) Unseats(cube);
+                return true;
+            }
+
+            bool fresh = set == null;
+            if (fresh) set = ctx.AddComponent<LightmapSet>(root);
+            set.Release();
+            if (fresh)
+            {
+                set.lightsSkipMaps = true;  // as its import sets an FBX's
+                LightmapsImporter.Hold(set, rendering);
+            }
+            if (cube != null)
+            {
+                set.probeSource = AssetDatabase.AssetPathToGUID(panorama);
+                set.ambient = ProbeCube.AmbientOf(panorama, PlayerSettings.colorSpace, frame.Turned);
+            }
+            if (cube != null && !DeliveredLightmaps.Stands(set, place, cube))
+            {
+                ReflectionProbe was = set.probe;
+                bool unseated = Unseats(cube);
+                if (was == null || unseated || !DeliveredLightmaps.Made(root.transform, was))
+                {
+                    float kept = was != null ? was.intensity : 1f;
+                    GameObject put = DeliveredLightmaps.Put(root.transform, set, place, cube);
+                    if (was != null) set.probe.intensity = kept;
+                    else if (LightmapsImporter.Reflection(rendering, path, out _, out float scale)) set.probe.intensity = scale;
+                    if (unseated) ctx.Destroy(was.gameObject);
+                    ctx.Created(put);
+                }
+            }
+            Fill(set, LightmapsMode.NonDirectional, delivered.maps, delivered.receivers, ctx);
+            ctx.Log(delivered.Bound(root.name, cube != null ? record.probe.map : null));
+            return true;
+        }
+
+        /// <summary>
         /// Set by hand that <paramref name="map"/> lights <paramref name="renderer"/>, at
         /// <paramref name="scaleOffset"/> (its rect, uv2 * (x, y) + (z, w)), in
         /// <paramref name="root"/>'s lightmap set (added where it has none): the map
@@ -382,7 +536,8 @@ namespace M3trik.Unitytk.Lightmaps
                     ctx.Raise(LitTwiceCode, $"'{scene.name}' lights its lightmapped renderers twice: their maps hold the light, " +
                                             $"and realtime light(s) {string.Join(", ", twice)} add theirs on top. Switch them off " +
                                             "(a Lightmap Set with Lights Off set does so as it binds for one that lights its " +
-                                            "renderers alone), or keep them off the mapped renderers' layers (its Culling Mask).",
+                                            "renderers alone), or keep them off the mapped renderers: by its Culling Mask, or, where the " +
+                                            "pipeline lights by rendering layer (URP), by the set's Lights Skip Maps.",
                               "warning", Location(scene));
                 }
             }

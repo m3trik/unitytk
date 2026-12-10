@@ -1,6 +1,6 @@
 {
   "name": "com.m3trik.unitytk",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "displayName": "unitytk",
   "description": "Unity import automation for DCC deliveries and a production toolset, used alike by people (menus) and agents (code run in an editor the tooling keeps): render effects (fades, highlights, visibility, animated emission and indicator lights), materials, looks, animation audio, shots, externally baked lightmaps, shadow planes, LOD groups and grabbable articulated rigs, driven by the data_export carrier's records; and the parts a step-by-step task is built of (interaction, steps, panels, viewpoints, indicators and placement), the Manifest window that builds one from a sheet, and the Tasks kit.",
   "unity": "6000.3",
@@ -15,7 +15,7 @@
   "samples": [
     {
       "displayName": "AnimationAudio",
-      "description": "A box moving through two shots with a chime that crosses the cut: each clip cues it with PlayAudio and StopAudio events, the first stopping it at the cut and the second playing it on from where it had reached, and the model's Animation Audio Player plays them; the demo scene plays the two clips in order.",
+      "description": "A box moving through two shots with a chime that crosses the cut: each clip has its cue, the first stopping it at the cut and the second playing it on from where it had reached. The model's Animation Audio Player plays them from the clip that plays; the demo scene plays the two clips in order.",
       "path": "Samples~/AnimationAudio"
     },
     {
@@ -30,12 +30,12 @@
     },
     {
       "displayName": "Materials",
-      "description": "Four spheres, one glTF material each, written onto the render pipeline's own Lit: colour, metal / roughness (repacked into Unity's mask) and normal maps; an emission four times its colour; an unlit colour; and a tiled, offset colour map. The demo scene lines them up under a light.",
+      "description": "Four spheres, one glTF material each, written onto the render pipeline's own Lit: color, metal / roughness (repacked into Unity's mask) and normal maps; an emission four times its color; an unlit color; and a tiled, offset color map. The demo scene lines them up under a light.",
       "path": "Samples~/Materials"
     },
     {
       "displayName": "RenderEffects",
-      "description": "Render effects over two shots: a box that fades out and back (Fade), a sphere that pulses a highlight over its mapped emission (Highlight), and a two-material panel that blinks off for a moment and whose lamp group switches on (its active state, and an Emission Track on the group's material); the twins they wear are made into the model. The demo scene plays the two shots in order.",
+      "description": "Render effects over two shots: a box that fades out and back (Fade), a sphere that pulses a highlight over its mapped emission (Highlight), and a two-material panel that blinks off for a moment and whose lamp group switches on (an Emission Track on the group's material). The model's Render Effects Player draws them from the clip that plays; the demo scene plays the two shots in order.",
       "path": "Samples~/RenderEffects"
     },
     {

@@ -389,6 +389,7 @@ namespace M3trik.Unitytk.Panels
                 if (shot.from == found || ctx != null && !ctx.ShouldChange(shot, LookAction)) return found.gameObject;
             }
             shot.from = found;
+            shot.backward = false;
             ctx.Edited(shot);
             return found.gameObject;
         }
@@ -423,9 +424,9 @@ namespace M3trik.Unitytk.Panels
 
         /// <summary>
         /// Have <paramref name="shot"/> take its picture from <paramref name="from"/>, an object someone made for it (a
-        /// camera an artist set up, a locator), used exactly as it stands: where it is, the way it looks and, where it
-        /// is a camera, its own field of view. A camera there is switched off, since it frames the picture and never
-        /// draws to the screen itself; the spot a build made for the shot (<see cref="AddShotFrom(PipShot, OpContext)"/>,
+        /// camera an artist set up, a locator), used exactly as it stands: where it is, the way it looks, as the file it came
+        /// from has it (<see cref="Imports.Turned"/>), and, where it is a camera (<see cref="PipView.Lens"/>), its own field of
+        /// view. A camera there is switched off, since it frames the picture and never draws to the screen itself; the spot a build made for the shot (<see cref="AddShotFrom(PipShot, OpContext)"/>,
         /// marked <see cref="PipSpot"/>, or under its default name) goes, once; an object a person or a delivery brought
         /// never does. A shot looking from there already gets nothing.
         /// </summary>
@@ -453,7 +454,8 @@ namespace M3trik.Unitytk.Panels
                 changed = true;
                 if (ctx == null || ctx.ShouldDelete(spot.gameObject, OwnAction)) ctx.Destroy(spot.gameObject);
             }
-            if (from.TryGetComponent(out Camera lens) && lens.enabled)
+            Camera lens = PipView.Lens(from);
+            if (lens != null && lens.enabled)
             {
                 changed = true;
                 if (ctx == null || ctx.ShouldChange(lens, LensAction))
@@ -462,9 +464,11 @@ namespace M3trik.Unitytk.Panels
                     ctx.Edited(lens);
                 }
             }
-            if (shot.from == from) return changed;
+            bool backward = lens == null && Imports.Turned(from);
+            if (shot.from == from && shot.backward == backward) return changed;
             if (ctx != null && !ctx.ShouldChange(shot, $"take its picture from '{from.name}'")) return true;
             shot.from = from;
+            shot.backward = backward;
             ctx.Edited(shot);
             return true;
         }
@@ -483,7 +487,8 @@ namespace M3trik.Unitytk.Panels
         {
             if (shot == null) throw new ArgumentNullException(nameof(shot), "name the shot");
             if (from == null) throw new ArgumentNullException(nameof(from), "name the object its picture is taken from");
-            bool lensOn = from.TryGetComponent(out Camera lens) && lens.enabled;
+            Camera lens = PipView.Lens(from);
+            bool lensOn = lens != null && lens.enabled;
             if (lensOn && ctx != null) ctx.ShouldChange(lens, LensAction);  // a dry run's: listed, as its live run asks
             return ctx.PlanChange(shot.Path, $"take its picture from '{from.name}'") || lensOn;
         }

@@ -10,9 +10,8 @@ one row at a time, each through the builder a kit registers for its behavior.
 
 The contract names no kit's data: a row's words beyond its behavior, nodes, take and jump are its
 ``fields`` (each the group of the clause template that read it, so a project's own template adds
-its own), a step's values are its ``fields`` (named by the reading, :attr:`ReadingSpec.step_fields`),
-and a kit's own plan-wide data is its entry of ``extensions``, as the project's settings file gives
-it.
+its own), and a step's values are its ``fields`` (named by the reading, :attr:`ReadingSpec.step_fields`).
+A kit's own data is not the plan's: it lives in the manifest that builds it (its kit settings).
 
 A typed :class:`~pythontk.SchemaSpec` declaration, so this one definition validates a plan,
 publishes its JSON Schema, and is what ``m3trik/scripts/sync_unity_contracts.py`` generates the C#
@@ -65,10 +64,20 @@ _field = SchemaSpec.spec_field
 @dataclass
 class PlanSource(SchemaSpec):
     """What a plan was read from, by file name (never a path: a plan travels), with each
-    file's digest, so a reader with the file in hand can tell that it changed since."""
+    file's digest, so a reader with the file in hand can tell that it changed since; and the
+    name it was staged under."""
 
     TYPED = True
 
+    name: str = _field(
+        help=(
+            "The plan's name as the staging wrote it (`<name>.plan.json`): what the objects a kit makes for the "
+            "sheet are named by, so a sheet renamed or replaced builds the same ones. Empty for a plan not staged "
+            "(a kit then goes by the sheet's name)."
+        ),
+        example="door_service",
+        default="",
+    )
     sheet: str = _field(
         help="The sequence sheet's file name (or its URL's last segment).",
         example="door_service.csv",
@@ -84,24 +93,21 @@ class PlanSource(SchemaSpec):
         example="",
         default="",
     )
-    settings: str = _field(
+    inputs: Dict[str, Any] = _field(
         help=(
-            "The sheet's settings file, as the project the plan was staged into reaches it (a path "
-            "from that project's folder, else an absolute one): set by the staging alone, the one "
-            "path a plan carries, so the project can say that the sheet changed. Empty otherwise."
+            "What the sheet was read with (`SheetInputs`: the sheet, its template, its options, the delivery's "
+            "files and its own names), each path as the project the plan was staged into reaches it (from that "
+            "project's folder, else a full one), a value at its default left out: set by the staging alone, so "
+            "a manifest made from the plan reads its sheet again the same way and can say that it changed. "
+            "Empty otherwise."
         ),
-        example="../sheets/door_service.json",
-        default="",
-    )
-    settings_digest: str = _field(
-        help="The SHA-256 of the settings file as read (hex; its bytes, CRLF read as LF); empty where no settings file was.",
-        example="",
-        default="",
+        example={"sheet": "../docs/door_service.csv", "mapping": "interactive", "deliveries": ["../exports/cabinet.fbx"]},
+        default_factory=dict,
     )
     clauses: str = _field(
         help=(
-            "The folder of the project's own clause templates the rows were read with, as its settings "
-            "file names it (beside that file): set where the plan is the settings file's reading. Empty otherwise."
+            "The folder of the project's own clause templates the rows were read with, beside the sheet "
+            "(`clauses`): set where the staging read the sheet with them. Empty otherwise."
         ),
         example="clauses",
         default="",
@@ -286,7 +292,7 @@ class PlanStep(SchemaSpec):
         help=(
             "The step's own values, by the names the reading gives them: each of the step's columns it "
             "carries (its narration, its page text, its hint: as the sheet writes them), and its sound file "
-            "as the template's audio methods find it, a path relative to the project's settings folder. A "
+            "as the template's audio methods find it, a path relative to the sheet's folder (its inputs' base). A "
             "value the sheet leaves empty is left out. The kit that builds the step reads the names it knows."
         ),
         example={
@@ -332,10 +338,12 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
     #: The plan's schema version: the one this writes and the kit reads. 4: a row in cells is
     #: carried as written, its block and its chip (revision 5 of the build sheet). 5: each step
     #: carries the rows it makes of its own cells and rows (``placard``, ``voice``, ``advance``).
-    VERSION: ClassVar[int] = 5
+    #: 6: the source records what the sheet was read with (``inputs``) and the name it was staged
+    #: under (``name``), where a settings file's path and digest were; ``extensions`` is gone.
+    VERSION: ClassVar[int] = 6
 
     version: int = _field(
-        help="The plan's schema version (SheetPlan.VERSION): 5.",
+        help="The plan's schema version (SheetPlan.VERSION): 6.",
         required=True,
         example=2,
     )
@@ -349,14 +357,6 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
         nested=[PlanStep],
         default_factory=list,
     )
-    extensions: Dict[str, Dict[str, Any]] = _field(
-        help=(
-            "Each kit's own data for the whole plan, by the kit's name, as the project's settings file "
-            "gives it (its `extensions`): read by that kit alone, which says what is wrong with it."
-        ),
-        example={"my_kit": {"parts": {"LID_GRP": {"offset": [0.0, 0.0, 0.12]}}}},
-        default_factory=dict,
-    )
     issues: List[str] = _field(
         help=(
             "What the plan as a whole could not account for: a take no step "
@@ -369,7 +369,7 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
     @staticmethod
     def digest(path: str) -> str:
         """The SHA-256 of the text file at *path* (hex) as a plan's source records a file it was read from
-        (:attr:`PlanSource.sheet_digest`, ``settings_digest``, each file of ``clauses_digest``): its bytes, CRLF
+        (:attr:`PlanSource.sheet_digest`, each file of ``clauses_digest``): its bytes, CRLF
         read as LF (a checkout's line endings are no change); ``""`` for a URL or no file.
 
         Parameters:
@@ -400,7 +400,7 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
         Parameters:
             sheet: The sequence sheet: a CSV path or an ``http(s)`` URL, read as
                 the Shot Manifest reads it (``Mapping.resolve``).
-            delivery: The FBX or GLB the steps play (a path), or its
+            delivery: The FBX, GLB or USD the steps play (a path), or its
                 :class:`~unitytk.sheets.DeliveryIndex`.
             mapping: The sheet's mapping template: a name, a loaded dict, or None
                 for :data:`DEFAULT_TEMPLATE`.
@@ -414,7 +414,7 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
                 name or path, a phrase matched ignoring case.
             book: The clause templates to read rows with (default: the built-in ones,
                 with the reading's step shape).
-            base: The project's settings folder: the sheet's relative audio folders are read
+            base: The sheet's folder (its inputs' base): the sheet's relative audio folders are read
                 there, and each step's sound is relative to it.
             retired: Step IDs the project retired (as the sheet writes them): a row's jump to one is
                 its issue, saying so.
@@ -454,19 +454,6 @@ class SheetPlan(SchemaSpec, _SheetPlanInternal):
         if not result.ok:
             raise ValueError(f"{path} is not a sheet plan: {result}")
         return cls.from_dict(data)
-
-    def with_extensions(
-        self, extensions: Optional[Mapping[str, Mapping[str, Any]]]
-    ) -> "SheetPlan":
-        """Set :attr:`extensions` from a settings file's ``{kit: {key: value}}``, each kit's data as given.
-
-        Returns:
-            This plan.
-        """
-        self.extensions = {
-            str(kit): dict(data) for kit, data in (extensions or {}).items()
-        }
-        return self
 
     def write(
         self, path: Union[str, Path], ctx: Optional["ptk.OpContext"] = None

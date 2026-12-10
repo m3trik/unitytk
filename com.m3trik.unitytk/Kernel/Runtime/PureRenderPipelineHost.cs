@@ -96,6 +96,15 @@ namespace M3trik.Unitytk.Kernel
         /// <summary>The table size it answers <see cref="DisplaySize"/> with (16 unless a test sets it).</summary>
         public int DisplaySize { get; set; } = 16;
 
+        /// <summary>Whether it lights by rendering layer (<see cref="LightLayers"/>); default: no, as the Built-in pipeline.</summary>
+        public bool LightsByLayer { get; set; }
+
+        /// <summary>What a light's rendering layers read where it lights by layer; default: its <see cref="Light.renderingLayerMask"/>.</summary>
+        public Func<Light, uint> LayersOf { get; set; } = light => (uint)light.renderingLayerMask;
+
+        /// <inheritdoc/>
+        public uint LightLayers(Light light) => light == null ? 0u : LightsByLayer ? LayersOf(light) : uint.MaxValue;
+
         /// <summary>The display transforms shown and not yet put away, with their scale and options.</summary>
         public List<(Texture2D display, float scale, DisplayOptions options)> Shown { get; } = new List<(Texture2D, float, DisplayOptions)>();
 

@@ -319,7 +319,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             set.transform.localScale = new Vector3(2f, 3f, -4f);
             set.gameObject.SetActive(true);
             Assert.That(probe.size, Is.EqualTo(new Vector3(8f, 9f, 24f)), "the box's size through the scale");
-            Assert.That(probe.center, Is.EqualTo(new Vector3(2f, 1.5f, 8f)), "its centre too, a mirrored axis mirrored");
+            Assert.That(probe.center, Is.EqualTo(new Vector3(2f, 1.5f, 8f)), "its center too, a mirrored axis mirrored");
 
             set.enabled = false;
             set.transform.localScale = Vector3.one;
@@ -413,6 +413,60 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             first.shadowCastingMode = ShadowCastingMode.ShadowsOnly;  // a person's own choice since
             set.enabled = false;
             Assert.That(first.shadowCastingMode, Is.EqualTo(ShadowCastingMode.ShadowsOnly), "a change made since is left as it is");
+        }
+
+        // A delivery's own lights, whose light its maps hold, light what no map lights (a part that moves, one the bake left
+        // out) and not what the maps light. The pipeline's means: a light lights a renderer only where their rendering
+        // layers meet, so the mapped renderers take a layer of their own while the set binds, which no light holds by default.
+        [Test]
+        public void Bound_with_lights_skipping_its_maps_its_mapped_renderers_take_a_layer_of_their_own_and_get_theirs_back()
+        {
+            IRenderPipelineHost host = RenderPipelineHosts.Current;
+            Assume.That(host != null && host.LightsByLayer, "a pipeline that lights by rendering layer (URP with its Rendering Layers on)");
+            LightmapSet set = Room("Room", out Renderer first, out Renderer second, out _);
+            var lamp = new GameObject("Lamp").AddComponent<Light>();  // the delivery's own: in reach of the room and its door
+            lamp.type = LightType.Point;
+            lamp.transform.SetParent(set.transform, false);
+            Renderer door = Child(set.gameObject, "Door");  // no map lights it
+            var loose = GameObject.CreatePrimitive(PrimitiveType.Cube).GetComponent<Renderer>();
+            second.renderingLayerMask = 5u;  // its own: two layers
+            uint plain = first.renderingLayerMask;
+            Assert.That(set.lightsSkipMaps, Is.False, "off on a set added by hand");
+            set.gameObject.SetActive(true);
+            Assert.That(first.renderingLayerMask, Is.EqualTo(plain), "off: the renderers keep theirs");
+            Assert.That(LightmapSet.LightsOver(SceneManager.GetActiveScene(), new[] { set }), Is.EqualTo(new[] { lamp }), "premise: it lights them");
+
+            set.enabled = false;
+            set.lightsSkipMaps = true;
+            set.enabled = true;
+            uint maps = first.renderingLayerMask;
+            Assert.That(maps != 0u && (maps & (maps - 1u)) == 0u, Is.True, $"one layer ({maps})");
+            Assert.That((maps & RenderingLayerMask.GetDefinedRenderingLayersCombinedMaskValue()) == 0u
+                        || RenderingLayerMask.RenderingLayerToName(Mathf.RoundToInt(Mathf.Log(maps, 2f))) == LightmapSet.MapsLayerName,
+                        Is.True, "one the project names none, or the maps' own by name");
+            Assert.That(second.renderingLayerMask, Is.EqualTo(maps), "every mapped renderer's");
+            Assert.That(host.LightLayers(lamp) & maps, Is.Zero, "the lamp lights none of them");
+            Assert.That(host.LightLayers(lamp) & door.renderingLayerMask, Is.Not.Zero, "it lights the door");
+            Assert.That(host.LightLayers(lamp) & loose.renderingLayerMask, Is.Not.Zero, "and what else stands in its reach");
+            Assert.That(LightmapSet.LightsOver(SceneManager.GetActiveScene(), new[] { set }), Is.Empty, "no light lights them twice");
+
+            set.enabled = false;
+            Assert.That((first.renderingLayerMask, second.renderingLayerMask), Is.EqualTo((plain, 5u)), "each its own back");
+
+            set.enabled = true;
+            Scene scene = SceneManager.GetActiveScene();
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            string path = Folder + "/Layers.unity";
+            Assert.That(EditorSceneManager.SaveScene(scene, path), Is.True);
+            string saved = File.ReadAllText(path).Replace("\r\n", "\n");
+            Assert.That(saved, Does.Not.Contain($"m_RenderingLayerMask: {maps}\n").And.Contain("m_RenderingLayerMask: 5\n"), "a saved scene holds their own");
+            Assert.That(first.renderingLayerMask, Is.EqualTo(maps), "bound again once saved");
+
+            first.renderingLayerMask = 9u;  // a person's own since
+            var so = new SerializedObject(set);  // unticked in the inspector, the set bound
+            so.FindProperty(nameof(LightmapSet.lightsSkipMaps)).boolValue = false;
+            so.ApplyModifiedProperties();
+            Assert.That((first.renderingLayerMask, second.renderingLayerMask), Is.EqualTo((9u, 5u)), "at once; a change made since is left as it is");
         }
 
         // A bound set holds its rules' fields as the lights and the environment are held: a change a person makes to one
@@ -618,11 +672,11 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(RenderSettings.ambientMode, Is.EqualTo(AmbientMode.Trilight), "theirs stands");
         }
 
-        // set told to light the scene by a room of colour, at intensity.
-        static LightmapSet Lights(LightmapSet set, Color colour, float intensity)
+        // set told to light the scene by a room of color, at intensity.
+        static LightmapSet Lights(LightmapSet set, Color color, float intensity)
         {
             var room = new SphericalHarmonicsL2();
-            room.AddAmbientLight(colour);
+            room.AddAmbientLight(color);
             set.ambient = new float[27];
             for (int channel = 0; channel < 3; channel++)
                 for (int i = 0; i < 9; i++) set.ambient[channel * 9 + i] = room[channel, i];

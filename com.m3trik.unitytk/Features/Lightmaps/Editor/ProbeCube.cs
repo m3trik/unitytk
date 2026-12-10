@@ -1,3 +1,6 @@
+using System.IO;
+using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Kernel;
 using Unity.Collections;
 using UnityEditor;
 using UnityEditor.AssetImporters;
@@ -10,15 +13,17 @@ namespace M3trik.Unitytk.Lightmaps
     /// panorama by Unity's own texture pipeline (<see cref="TextureGenerator"/>: the
     /// Latitude-Longitude layout, Specular convolution for glossy reflections, trilinear,
     /// linear, compressed for the platform as Unity compresses an HDR cube), as a
-    /// sub-asset the model's import owns.
+    /// sub-asset the model's import owns (<see cref="Make"/>); for a model another importer
+    /// made, as a texture file beside it that Unity imports so (<see cref="Write"/>).
     /// </summary>
     /// <remarks>
     /// Unity reads a lat-long panorama in its own orientation: +Z at the image center,
     /// +X at three quarters, the top row +Y (u = 0.5 + atan2(x, z) / 2pi, measured on
     /// 2022.3 and 6000.3). The record states u = 0.5 + atan2(z, x) / 2pi in the file's
     /// axes, and the FBX import mirrors X: together a quarter turn, no flip, so column c
-    /// of Unity's panorama is column c + W/4 of the record's. The pixels are turned so
-    /// before Unity makes the cube.
+    /// of Unity's panorama is column c + W/4 of the record's, and c + 3W/4 in an import that
+    /// mirrors Z in X's place (<see cref="GltfFrame.Turned"/>). The pixels
+    /// are turned so before Unity makes the cube.
     /// </remarks>
     internal static class ProbeCube
     {
@@ -27,29 +32,17 @@ namespace M3trik.Unitytk.Lightmaps
         /// <paramref name="name"/>, in a project of the color space <paramref name="space"/>,
         /// and the light it gives a surface facing each way (<paramref name="ambient"/>,
         /// <see cref="Ambient"/>); null, with why in <paramref name="why"/>, where it cannot.
+        /// <paramref name="halfTurn"/>: of a model whose import mirrored Z in X's place.
         /// </summary>
-        internal static Cubemap Make(Texture2D panorama, string name, ColorSpace space, out float[] ambient, out string why)
+        internal static Cubemap Make(Texture2D panorama, string name, ColorSpace space, bool halfTurn, out float[] ambient, out string why)
         {
-            why = null;
-            ambient = System.Array.Empty<float>();
-            if (!panorama.isReadable)
-            {
-                why = "it is not imported readable (Read/Write on, the first import a delivery gives it)";
-                return null;
-            }
+            Color[] turned = Read(panorama, space, halfTurn, out ambient, out why);
+            if (turned == null) return null;
             int w = panorama.width, h = panorama.height;
-            Color[] turned = Turned(panorama.GetPixels(), w, h, space);
-            ambient = Ambient(turned, w, h);
 
             var settings = new TextureGenerationSettings(TextureImporterType.Default);
             TextureImporterSettings texture = settings.textureImporterSettings;
-            texture.textureShape = TextureImporterShape.TextureCube;
-            texture.generateCubemap = TextureImporterGenerateCubemap.Cylindrical;
-            texture.cubemapConvolution = TextureImporterCubemapConvolution.Specular;
-            texture.sRGBTexture = false;
-            texture.mipmapEnabled = true;
-            texture.filterMode = FilterMode.Trilinear;
-            texture.readable = false;
+            AsCube(texture);
             settings.textureImporterSettings = texture;
             settings.sourceTextureInformation = new SourceTextureInformation { width = w, height = h, hdr = true, containsAlpha = false };
             TextureImporterPlatformSettings platform = settings.platformSettings;
@@ -68,6 +61,82 @@ namespace M3trik.Unitytk.Lightmaps
                 return null;
             }
             cube.name = name;
+            return cube;
+        }
+
+        // The panorama's pixels in Unity's layout and the light they give; null, with why, where they cannot be read.
+        static Color[] Read(Texture2D panorama, ColorSpace space, bool halfTurn, out float[] ambient, out string why)
+        {
+            why = panorama.isReadable ? null : "it is not imported readable (Read/Write on, the first import a delivery gives it)";
+            ambient = System.Array.Empty<float>();
+            if (why != null) return null;
+            Color[] turned = Turned(panorama.GetPixels(), panorama.width, panorama.height, space, halfTurn);
+            ambient = Ambient(turned, panorama.width, panorama.height);
+            return turned;
+        }
+
+        // The import settings that make a panorama in Unity's layout a cube for glossy reflections.
+        static void AsCube(TextureImporterSettings texture)
+        {
+            texture.textureShape = TextureImporterShape.TextureCube;
+            texture.generateCubemap = TextureImporterGenerateCubemap.Cylindrical;
+            texture.cubemapConvolution = TextureImporterCubemapConvolution.Specular;
+            texture.sRGBTexture = false;
+            texture.mipmapEnabled = true;
+            texture.filterMode = FilterMode.Trilinear;
+            texture.readable = false;
+        }
+
+        /// <summary>Where the delivery at <paramref name="assetPath"/>'s cube is written (<see cref="Write"/>): beside it, named after it.</summary>
+        internal static string PathOf(string assetPath) => Imports.Beside(assetPath, PersistedStrings.ProbeCubeSuffix);
+
+        // What a cube file was made of, kept on its importer: the panorama's bytes, how they were turned and the color space
+        // they were written for.
+        static string Made(string panoramaPath, ColorSpace space, bool halfTurn)
+            => $"unitytk probe cube: {Hash128.Compute(File.ReadAllBytes(panoramaPath))} {space}{(halfTurn ? " half turn" : "")}";
+
+        /// <summary>The cube at <paramref name="at"/>, where it was made of the panorama at <paramref name="panoramaPath"/> as it is now; else null.</summary>
+        internal static Cubemap Current(string at, string panoramaPath, ColorSpace space, bool halfTurn)
+            => AssetImporter.GetAtPath(at) is TextureImporter made && made.userData == Made(panoramaPath, space, halfTurn)
+                ? AssetDatabase.LoadAssetAtPath<Cubemap>(at) : null;
+
+        /// <summary>The light the panorama at <paramref name="panoramaPath"/> gives (<see cref="Ambient"/>); empty where it cannot be read.</summary>
+        internal static float[] AmbientOf(string panoramaPath, ColorSpace space, bool halfTurn)
+        {
+            Read(AssetDatabase.LoadAssetAtPath<Texture2D>(panoramaPath), space, halfTurn, out float[] ambient, out _);
+            return ambient;
+        }
+
+        /// <summary>
+        /// The cube of the panorama at <paramref name="panoramaPath"/>, as a texture file at <paramref name="at"/>: the
+        /// panorama in Unity's layout, which Unity imports as a cubemap, and again for each platform it builds for. Null,
+        /// with <paramref name="why"/>, where it cannot.
+        /// </summary>
+        internal static Cubemap Write(string panoramaPath, string at, ColorSpace space, bool halfTurn, out string why)
+        {
+            var panorama = AssetDatabase.LoadAssetAtPath<Texture2D>(panoramaPath);
+            Color[] turned = Read(panorama, space, halfTurn, out _, out why);
+            if (turned == null) return null;
+            var image = new Texture2D(panorama.width, panorama.height, TextureFormat.RGBAHalf, false, true);
+            try
+            {
+                image.SetPixels(turned);
+                File.WriteAllBytes(at, image.EncodeToEXR(Texture2D.EXRFlags.CompressZIP));
+            }
+            finally
+            {
+                Object.DestroyImmediate(image);
+            }
+            AssetDatabase.ImportAsset(at, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(at);
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            AsCube(settings);
+            importer.SetTextureSettings(settings);
+            importer.userData = Made(panoramaPath, space, halfTurn);
+            importer.SaveAndReimport();
+            var cube = AssetDatabase.LoadAssetAtPath<Cubemap>(at);
+            if (cube == null) why = $"Unity imports '{at}' as no cubemap";
             return cube;
         }
 
@@ -128,16 +197,16 @@ namespace M3trik.Unitytk.Lightmaps
         /// The record's panorama pixels <paramref name="source"/> (<paramref name="w"/> by
         /// <paramref name="h"/>, bottom row first) in Unity's layout: linear, and a quarter
         /// turn on, so column c holds the record's column c + w / 4 (blended where w is no
-        /// multiple of 4). A Gamma-space project stores an EXR gamma-encoded on import
+        /// multiple of 4), and half a turn further with <paramref name="halfTurn"/>. A Gamma-space project stores an EXR gamma-encoded on import
         /// (measured): <paramref name="space"/> Gamma takes the bake's linear values back.
         /// </summary>
-        internal static Color[] Turned(Color[] source, int w, int h, ColorSpace space)
+        internal static Color[] Turned(Color[] source, int w, int h, ColorSpace space, bool halfTurn = false)
         {
             var linear = (Color[])source.Clone();
             if (space == ColorSpace.Gamma)
                 for (int i = 0; i < linear.Length; i++) linear[i] = linear[i].linear;
             var turned = new Color[linear.Length];
-            float shift = w * 0.25f;
+            float shift = w * (halfTurn ? 0.75f : 0.25f);
             int whole = Mathf.FloorToInt(shift);
             float part = shift - whole;  // a width that is not a multiple of 4
             for (int y = 0; y < h; y++)

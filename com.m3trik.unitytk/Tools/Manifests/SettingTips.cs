@@ -40,7 +40,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 if (least != null) return $"{Number(least.min)} or more";
                 return type == typeof(int) ? "a whole number" : "a number";
             }
-            if (type == typeof(Color)) return "a colour";
+            if (type == typeof(Color)) return "a color";
             if (type == typeof(string)) return "text";
             if (type == typeof(string[])) return "a list of words";
             if (type == typeof(Vector3)) return "x, y, z";

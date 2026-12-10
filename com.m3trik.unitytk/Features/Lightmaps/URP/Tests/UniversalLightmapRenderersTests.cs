@@ -134,5 +134,46 @@ namespace M3trik.Unitytk.Lightmaps.URP.Tests
             Undo.PerformUndo();
             Assert.That(_renderer.renderingMode, Is.EqualTo(RenderingMode.ForwardPlus), "...and the one before gives the renderer its path back");
         }
+
+        // The project's own URP asset with its Rendering Layers off (its Lighting section) lights every renderer whatever its
+        // layers: a set keeping its delivery's lights off its maps leaves its renderers' layers as they are then, and the
+        // import names the limit; on, the set gives them a layer of their own.
+        [Test]
+        public void With_its_rendering_layers_off_a_set_leaves_its_renderers_layers_alone_and_the_limit_is_named()
+        {
+            UniversalRenderPipelineAsset project = UniversalRenderPipeline.asset;
+            Assume.That(project, Is.Not.Null, "a project that draws with URP");
+            var settings = new SerializedObject(project);
+            SerializedProperty layers = settings.FindProperty("m_SupportsLightLayers");
+            bool was = layers.boolValue;
+            try
+            {
+                layers.boolValue = false;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+                var room = new GameObject("Room");
+                room.SetActive(false);
+                var set = room.AddComponent<LightmapSet>();
+                Renderer mapped = room.AddComponent<MeshRenderer>();
+                set.receivers.Add(new LightmapSet.Receiver { renderer = mapped });
+                set.lightsSkipMaps = true;
+                new GameObject("Spot").AddComponent<Light>().transform.SetParent(room.transform, false);
+                uint own = mapped.renderingLayerMask;
+                room.SetActive(true);
+                Assert.That(mapped.renderingLayerMask, Is.EqualTo(own), "no layer of its own: none would be read");
+                Assert.That(LightmapsImporter.Unlayered(set, RenderPipelineHosts.Current), Does.Contain("Spot"), "the limit named");
+
+                set.enabled = false;
+                layers.boolValue = true;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+                set.enabled = true;
+                Assert.That(mapped.renderingLayerMask, Is.Not.EqualTo(own), "on: a layer of its own");
+                Assert.That(LightmapsImporter.Unlayered(set, RenderPipelineHosts.Current), Is.Null);
+            }
+            finally
+            {
+                layers.boolValue = was;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
     }
 }

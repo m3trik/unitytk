@@ -13,10 +13,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 try:
-    from .base_test import UnityTkTestCase
+    from .base_test import UnityEnv, UnityTkTestCase
 except ImportError:
     sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-    from base_test import UnityTkTestCase
+    from base_test import UnityEnv, UnityTkTestCase
 
 import pythontk as ptk
 
@@ -83,6 +83,7 @@ class TestProjectBuilder(UnityTkTestCase):
 
     def setUp(self):
         super().setUp()
+        UnityEnv.a_drive_with_room(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.cache = Path(self._tmp.name)
@@ -246,6 +247,12 @@ class TestProjectBuilder(UnityTkTestCase):
                 ProjectBuilder.build()
         made.assert_not_called()
         self.assertTrue((folder / "notes.txt").is_file())
+
+    def test_its_projects_stand_on_a_drive_with_room_whatever_this_machines_has(self):
+        """Measured 2026-12-08: this suite fakes Unity and builds in a temp folder, yet 13 of its tests
+        failed on a machine whose drive had 3.9 GB free (the builder asks for 4): the room check read
+        the real drive. The suite stands on a drive of its own (``UnityEnv.a_drive_with_room``)."""
+        self.assertEqual(UnityProject.free_bytes(self.cache), UnityEnv.ROOMY_BYTES)
 
     def test_a_drive_without_room_for_a_project_is_refused_before_unity_starts(self):
         """Measured 2026-11-24: a drive at 327 MB free let Unity's CLI run two
@@ -578,6 +585,7 @@ class TestSampleImport(UnityTkTestCase):
 
     def setUp(self):
         super().setUp()
+        UnityEnv.a_drive_with_room(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         root = Path(self._tmp.name)

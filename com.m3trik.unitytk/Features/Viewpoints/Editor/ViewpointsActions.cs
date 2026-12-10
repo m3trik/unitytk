@@ -227,8 +227,8 @@ namespace M3trik.Unitytk.Viewpoints
         /// <summary>
         /// Make <paramref name="viewpoint"/> a place the user is brought to: a
         /// <see cref="TravelTo"/> on it, disabled unless <paramref name="startEnabled"/>, so it brings them
-        /// while something enables it (a step, as it runs). They stand on it, facing its forward (+Z). A
-        /// viewpoint that has one gets nothing.
+        /// while something enables it (a step, as it runs). They stand on it, facing its forward (+Z), as the file it came
+        /// from has it (<see cref="Imports.Turned"/>). A viewpoint that has one gets nothing.
         /// </summary>
         /// <param name="viewpoint">Where the user stands, a scene object.</param>
         /// <param name="startEnabled">Make it switched on (it brings the user there as the scene starts); false: off, for something to enable.</param>
@@ -246,6 +246,7 @@ namespace M3trik.Unitytk.Viewpoints
             if (ctx != null && !ctx.ShouldCreate(key, TravelAction)) return null;
             TravelTo made = ctx.AddComponent<TravelTo>(viewpoint);
             made.enabled = startEnabled;
+            made.backward = Imports.Turned(viewpoint.transform);
             ctx.Edited(made);
             return made;
         }
@@ -349,7 +350,7 @@ namespace M3trik.Unitytk.Viewpoints
             to.y = 0f;
             made.transform.SetPositionAndRotation(at, to.sqrMagnitude > 1e-8f
                 ? Quaternion.LookRotation(to.normalized, Vector3.up)
-                : viewpoint.transform.rotation);
+                : Imports.Facing(viewpoint.transform));
             ctx.Created(made);
             return made;
         }

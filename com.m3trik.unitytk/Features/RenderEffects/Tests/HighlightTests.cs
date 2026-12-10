@@ -12,7 +12,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
     /// subtree one twin carries both; its pulse swings from 0 to the keyed intensity
     /// and back, at its rate (sampled at known times); and a marked part wears no tint: a ring
     /// around its outline marks it while the ring fits the view, the outline of its edges once it
-    /// outgrows it, in the highlight's colour as is, so a mark is drawn in the view whenever the
+    /// outgrows it, in the highlight's color as is, so a mark is drawn in the view whenever the
     /// part is in it.
     /// </summary>
     public class HighlightTests
@@ -81,7 +81,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), MaterialWriter.NeutralColor, "drawn neutral while it glows");
             highlight.neutral = false;
             highlight.Apply();
-            Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), _stage.BaseColor(material), "its own colour, the option off");
+            Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), _stage.BaseColor(material), "its own color, the option off");
             highlight.neutral = true;
             highlight.Apply();
             highlight.intensity = 0f;  // at rest
@@ -91,10 +91,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         // scripts-a6's frames of the demo (2026-11-29, f00785..f00791): the screwdriver, a neutral highlight easing out, went
         // blue, gray-blue, light gray, then red in one frame: its base was neutral for the whole ease and its own again only
-        // at the end. A neutral base eases with the highlight (its presence, never its pulse): from the part's own colour
+        // at the end. A neutral base eases with the highlight (its presence, never its pulse): from the part's own color
         // as it comes in, back to it as it goes.
         [Test]
-        public void A_neutral_highlights_base_eases_with_it_from_and_back_to_the_parts_own_colour()
+        public void A_neutral_highlights_base_eases_with_it_from_and_back_to_the_parts_own_color()
         {
             var material = _stage.Lit("Handle", new Color(0.8f, 0.1f, 0.1f, 1f));
             var root = _stage.Node("Screwdriver");
@@ -109,7 +109,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 highlight.intensity = 1f;
                 highlight.ComeIn();  // as it is switched on: nothing yet
                 highlight.Apply();
-                Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), _stage.BaseColor(material), "its own colour as it comes in, never grey at once");
+                Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), _stage.BaseColor(material), "its own color as it comes in, never gray at once");
                 highlight.ease = 0f;  // whole at once
                 highlight.Apply();
                 Stage.AssertRgb(_stage.BaseColor(renderer.sharedMaterial), MaterialWriter.NeutralColor, "neutral once it is whole");
@@ -225,12 +225,12 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(highlight.CurrentAt(0.875f), Is.EqualTo(0.2f).Within(1e-5f), "within the intensity");
         }
 
-        // Asked for one colour across the cues: an arrow glows its colour as is (its emission the colour), so a ring and an
-        // outline draw the highlight's colour with no gain either: no opacity taken from its brightest channel (the default
-        // blue's ring was 72% opaque), no dimmer colour between beats, never added over the scene (lighter than the colour
+        // Asked for one color across the cues: an arrow glows its color as is (its emission the color), so a ring and an
+        // outline draw the highlight's color with no gain either: no opacity taken from its brightest channel (the default
+        // blue's ring was 72% opaque), no dimmer color between beats, never added over the scene (lighter than the color
         // over anything but black). The pulse is in the opacity alone.
         [Test]
-        public void A_mark_draws_the_highlights_colour_as_is_by_the_pulse()
+        public void A_mark_draws_the_highlights_color_as_is_by_the_pulse()
         {
             var highlight = _stage.Node("Screw").AddComponent<Highlight>();
             Assert.That(highlight.halo, Is.False, "the delivery's highlights draw none, as the viewer's do not");
@@ -240,10 +240,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             highlight.pulseDuty = 0.5f;
             highlight.pulseRamp = 0.25f;
             highlight.pulseFloor = 0.4f;
-            Color colour = MaterialColor.Decode(highlight.color);
+            Color color = MaterialColor.Decode(highlight.color);
             Color peak = highlight.HaloAt(0.3f), low = highlight.HaloAt(0.875f);
-            Stage.AssertRgb(peak, colour, "its colour as is at the peak");
-            Stage.AssertRgb(low, colour, "and between beats");
+            Stage.AssertRgb(peak, color, "its color as is at the peak");
+            Stage.AssertRgb(low, color, "and between beats");
             Assert.That(peak.a, Is.EqualTo(1f).Within(1e-5f), "opaque at the peak");
             Assert.That(low.a, Is.EqualTo(0.4f).Within(1e-5f), "at the pulse's low, its floor: never out");
             var ring = new GlowCard(ring: true);
@@ -275,7 +275,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             var plain = _stage.Lit("Steel", new Color(0.5f, 0.5f, 0.5f, 1f));
             var face = _stage.Renderer("Face", slot.transform, plain);
             highlight.Apply();
-            Assert.That(face.sharedMaterial, Is.SameAs(plain), "marked: its own material, no tint, not even its dim colour at rest");
+            Assert.That(face.sharedMaterial, Is.SameAs(plain), "marked: its own material, no tint, not even its dim color at rest");
             Assert.That(highlight.On, Is.False, "it glows on no surface of its own");
 
             highlight.halo = false;  // the delivery's highlight: the glow the DCC keys, as the viewer draws it
@@ -373,7 +373,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 highlight.ComeIn();  // what switching it on does
                 float now = Time.realtimeSinceStartup;  // its clock outside Play Mode
                 Assert.That(highlight.PresenceAt(now), Is.LessThan(0.05f), "nothing yet as it comes on");
-                Assert.That(highlight.Glow.maxColorComponent, Is.LessThan(0.05f), "its glow too: nothing added, not its dim colour");
+                Assert.That(highlight.Glow.maxColorComponent, Is.LessThan(0.05f), "its glow too: nothing added, not its dim color");
                 Assert.That(highlight.PresenceAt(now + 0.1f), Is.EqualTo(0.5f).Within(0.05f), "half way, eased");
                 Assert.That(highlight.PresenceAt(now + 0.3f), Is.EqualTo(1f), "whole once it has come in");
 
@@ -700,10 +700,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         // The user (2026-11-28, relayed by scripts-a6): "the highlight rings now look odd. like we are trying to be too fancy
         // with them". A ring was a band of glow, bright just past the part and fading out over up to 14 pixels, lined inside
-        // with a dark line: each screw a fuzzy blue doughnut with a dark hole. A ring is plain: one even band of its colour,
+        // with a dark line: each screw a fuzzy blue doughnut with a dark hole. A ring is plain: one even band of its color,
         // RingPixels wide at any size, RingGapPixels off the part's outline, and nothing past it.
         [Test]
-        public void A_ring_is_one_even_band_of_its_colour_a_gap_off_its_part_and_nothing_past_it()
+        public void A_ring_is_one_even_band_of_its_color_a_gap_off_its_part_and_nothing_past_it()
         {
             const int size = 160;
             Camera eye = _stage.Eye(size, size);
@@ -726,7 +726,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     node.transform.position = at;
                     part.transform.localScale = Vector3.one * across;
                     Assert.That(card.PlaceRing(eye, shown, out Vector3 position, out float inner, out float perPixel), Is.True);
-                    Vector3 centre = eye.WorldToScreenPoint(position);
+                    Vector3 center = eye.WorldToScreenPoint(position);
                     float from = inner / perPixel + Highlight.RingGapPixels, to = from + Highlight.RingPixels;
                     Assume.That(Highlight.OutlineShare(inner / perPixel, size), Is.EqualTo(0f), "premise: a ring, no outline");
                     Color32[] plain = _stage.Frame(eye);
@@ -743,7 +743,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     int band = 0, even = 0, gap = 0, gapPlain = 0, past = 0, pastPlain = 0;
                     for (int i = 0; i < plain.Length; i++)
                     {
-                        float d = Vector2.Distance(new Vector2(i % size + 0.5f, i / size + 0.5f), centre);
+                        float d = Vector2.Distance(new Vector2(i % size + 0.5f, i / size + 0.5f), center);
                         Color32 c = ringed[i];
                         if (d > from + 1f && d < to - 1f)
                         {
@@ -762,7 +762,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                         }
                     }
                     Assert.That(band, Is.GreaterThan(0), name + ": premise, pixels across the band");
-                    Assert.That(even, Is.EqualTo(band), name + ": every pixel across it its colour, as opaque as the ring");
+                    Assert.That(even, Is.EqualTo(band), name + ": every pixel across it its color, as opaque as the ring");
                     Assert.That(gapPlain, Is.EqualTo(gap), name + ": the gap off the part left as it was");
                     Assert.That(past, Is.GreaterThan(0), name + ": premise, pixels past it");
                     Assert.That(pastPlain, Is.EqualTo(past), name + ": no glow past it");
@@ -804,7 +804,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     node.transform.position = at;
                     part.transform.localScale = Vector3.one * across;
                     Assert.That(card.PlaceRing(eye, shown, out Vector3 position, out float inner, out float perPixel), Is.True);
-                    Vector3 centre = eye.WorldToScreenPoint(position);
+                    Vector3 center = eye.WorldToScreenPoint(position);
                     float innerPixels = inner / perPixel + Highlight.RingGapPixels;  // where its band starts
                     Assume.That(Highlight.OutlineShare(inner / perPixel, size), Is.EqualTo(0f), "premise: a ring, no outline");
                     Color32[] plain = _stage.Frame(eye);
@@ -825,7 +825,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     int there = 0, darkOn = 0, darkOff = 0;
                     for (int i = 0; i < plain.Length; i++)
                     {
-                        float d = Vector2.Distance(new Vector2(i % size + 0.5f, i / size + 0.5f), centre);
+                        float d = Vector2.Distance(new Vector2(i % size + 0.5f, i / size + 0.5f), center);
                         if (d < innerPixels - Highlight.RingEdgePixels + 0.5f || d > innerPixels - 0.5f) continue;
                         there++;
                         if (Dark(on[i], plain[i])) darkOn++;
@@ -1216,7 +1216,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         public void A_highlight_starts_from_the_effect_recipe_the_dcc_keys_with()
         {
             var highlight = _stage.Node("Beacon").AddComponent<Highlight>();
-            Stage.AssertRgb(MaterialColor.Decode(highlight.color), EffectRecipeDefaults.PulseBright, "the recipe's bright colour, linear");
+            Stage.AssertRgb(MaterialColor.Decode(highlight.color), EffectRecipeDefaults.PulseBright, "the recipe's bright color, linear");
             Assert.That((highlight.pulsePeriod, highlight.pulseDuty, highlight.pulseRamp),
                         Is.EqualTo((EffectRecipeDefaults.PulsePeriod, EffectRecipeDefaults.PulseDuty, EffectRecipeDefaults.PulseRamp)));
         }

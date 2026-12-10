@@ -14,16 +14,19 @@ namespace M3trik.Unitytk.Core
         /// <summary>The suffix of a model's own media folder, beside the model.</summary>
         public const string MediaFolderSuffix = "_Media";
 
+        /// <summary>The suffix of the clips cut from a delivery's one timeline, an asset beside it.</summary>
+        public const string ShotClipsSuffix = " Shots.asset";
+
+        /// <summary>The suffix of the cubemap made of a delivery's panorama, a texture beside it.</summary>
+        public const string ProbeCubeSuffix = " Probe.exr";
+
+        /// <summary>The suffix of a model's or a scene object's see-through materials, an asset beside it.</summary>
+        public const string TwinsSuffix = " Twins.asset";
+
         /// <summary>The mark an extracted file's importer user data carries, naming the model it came from.</summary>
         public const string ExtractedByMark = "unitytk.extracted-by:";
 
         /// <summary>The memo of models whose embedded files were requested once (in Library, rebuilt with it).</summary>
         public const string EmbeddedRequestedMemo = "Library/unitytk/embedded_requested.txt";
-
-        /// <summary>The function an AnimationEvent that starts a sound calls (the Animation Audio player's): saved in every clip that cues one, delivered or authored in Unity.</summary>
-        public const string PlayAudioFunction = "PlayAudio";
-
-        /// <summary>The function an AnimationEvent that stops a sound calls (the Animation Audio player's): saved beside its <see cref="PlayAudioFunction"/>.</summary>
-        public const string StopAudioFunction = "StopAudio";
     }
 }

@@ -47,17 +47,14 @@ namespace M3trik.Unitytk.Kits.Tasks
             {
                 var node = scene.Node(path);
                 if (node == null) continue;  // a node the delivery lacks is the scene's own issue
-                EmissionTrack track = RenderEffectsActions.TrackOf(node.gameObject);
-                UnityEngine.Material emits = track == null ? RenderEffectsActions.Emitting(node.gameObject) : null;
-                if (track == null && emits == null)
+                List<string> has = RenderEffectsActions.StatesOf(node.gameObject);
+                if (has.Count == 0 && RenderEffectsActions.TrackOf(node.gameObject) == null
+                    && RenderEffectsActions.PlannedTrack(node.gameObject) == null)
                 {
                     yield return $"'{path}' wears no material that emits, and no Emission Track shows it: it has no states " +
                                  "(give its material an emission, or the part an emissive group with states)";
                     continue;
                 }
-                // The states it has: its track's, else those the build gives the track it makes for its material.
-                List<string> has = track != null ? track.states.ConvertAll(s => s.name)
-                                                 : new List<EmissionState>(RenderEffectsActions.DefaultStates(emits)).ConvertAll(s => s.name);
                 if (!has.Contains(state))
                     yield return $"'{path}' has no state '{state}'; it has " + (has.Count > 0 ? string.Join(", ", has) : "none");
             }

@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Interaction
     [AddComponentMenu("unitytk/Interaction/Target Cue")]
     public sealed class TargetCue : MonoBehaviour
     {
-        [Tooltip("What it shows and hides: an arrow, a glow, any behaviour.")]
+        [Tooltip("What it shows and hides: an arrow, a glow, any behavior.")]
         public Behaviour cue;
 
         [Tooltip("What the cue points out: it shows while one of these can still be acted on (its Target switched on, what it requires " +

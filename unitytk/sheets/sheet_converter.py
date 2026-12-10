@@ -29,7 +29,7 @@ import csv
 import io
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import pythontk as ptk
 
@@ -192,9 +192,12 @@ class SheetConverter(_SheetConverterInternal):
         delivery: str = "",
         out: str = "",
         mapping: str = SOURCE_TEMPLATE,
-        settings: str = "",
         to: str = DEFAULT_TEMPLATE,
         options: Optional[Mapping[str, Any]] = None,
+        extras: Sequence[str] = (),
+        names: Optional[Mapping[str, Any]] = None,
+        aliases: Optional[Mapping[str, str]] = None,
+        base: str = "",
         ctx: Optional["ptk.OpContext"] = None,
         cells: bool = True,
     ) -> Dict[str, Any]:
@@ -204,15 +207,18 @@ class SheetConverter(_SheetConverterInternal):
         column; nothing is read against the delivery.
 
         Parameters:
-            sheet: The old sheet (CSV path or URL); empty where *settings* names it.
-            delivery: Its delivery's FBX or GLB; empty where *settings* names it, or for a sheet already in cells.
+            sheet: The old sheet (CSV path or URL).
+            delivery: Its delivery's FBX, GLB or USD; empty for a sheet already in cells.
             out: The converted sheet's path (CSV).
             mapping: The old sheet's template (``default``: the tolerant reading).
-            settings: The old sheet's settings file (:class:`SheetSettings`): its sheet, delivery
-                (extra files too), template, options, renamed nodes and clause templates, in place of
-                *sheet*, *delivery*, *mapping* and *options*.
             to: The format to write: a template whose reading lists its columns (``interactive``, ``linear``).
             options: The old sheet's template options (as :meth:`SheetPlan.from_sheet`).
+            extras: Files whose nodes join the delivery but whose takes no step plays. The sheet is read
+                with these as its scene keeps them (:class:`SheetInputs`: its template's reading, the
+                project's own clause templates beside it).
+            names: The delivery's own name rules over the template's reading's.
+            aliases: Renamed nodes, ``{old name: new name}``.
+            base: Where the files the sheet names are read from; empty: the sheet's folder.
             ctx: Asked before the file is written: a dry run writes nothing.
             cells: Write the format's cells (a step's own row, then a row per action with its word and
                 its names: the reading's ``cell_columns``); False writes the older sheet of sentences.
@@ -225,25 +231,6 @@ class SheetConverter(_SheetConverterInternal):
         Raises:
             ValueError: No sheet, delivery or out is named, or *to* names a format with no columns.
         """
-        if settings:
-            from unitytk.sheets.sheet_settings import SheetSettings
-
-            loaded = SheetSettings.load(settings)
-            reading = loaded.reading()
-            return cls._convert(
-                loaded.sheet_path(),
-                loaded.index(),
-                out,
-                loaded.template(),
-                reading,
-                loaded.aliases,
-                to=to,
-                options=loaded.options,
-                book=loaded.book(reading),
-                base=str(loaded.base),
-                ctx=ctx,
-                cells=cells,
-            )
         if cells and sheet and out:
             from pythontk.core_utils.engines.shots.manifest.mapping import Mapping as SheetMapping
 
@@ -252,16 +239,34 @@ class SheetConverter(_SheetConverterInternal):
         if not (sheet and delivery and out):
             raise ValueError(
                 "name the old sheet, its delivery and where to write: sheet=, delivery=, out= "
-                "(or settings=<sheet settings file> and out=; a sheet already in cells needs no delivery)"
+                "(a sheet already in cells needs no delivery)"
             )
+        from unitytk.sheets.sheet_inputs import SheetInputs
+
+        loaded = SheetInputs.read(
+            {
+                "sheet": sheet,
+                "mapping": mapping,
+                "options": options,
+                "deliveries": [delivery],
+                "extras": list(extras or ()),
+                "names": names,
+                "aliases": aliases,
+                "base": base,
+            }
+        )
+        reading = loaded.reading()
         return cls._convert(
-            sheet,
-            DeliveryIndex.from_file(delivery),
+            loaded.sheet_path(),
+            loaded.index(),
             out,
-            mapping,
-            None,
+            loaded.template(),
+            reading,
+            loaded.aliases,
             to=to,
-            options=options,
+            options=loaded.options,
+            book=loaded.book(reading),
+            base=str(loaded.folder()),
             ctx=ctx,
             cells=cells,
         )

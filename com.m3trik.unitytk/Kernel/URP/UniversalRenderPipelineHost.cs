@@ -93,6 +93,8 @@ namespace M3trik.Unitytk.Kernel.URP
             SetIfPresent(material, "_SrcBlendAlpha", (float)BlendMode.One);
             SetIfPresent(material, "_DstBlendAlpha", (float)(blended ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
             SetIfPresent(material, "_ZWrite", blended ? 0f : 1f);
+            // Alpha to coverage is a cut surface's alone (BaseShaderGUI's rule): a blended one would lose what its alpha does not cover.
+            SetIfPresent(material, "_AlphaToMask", clipped && !blended ? 1f : 0f);
             if (blended) material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             else material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
@@ -149,7 +151,7 @@ namespace M3trik.Unitytk.Kernel.URP
             }
             if (display.height != DisplaySize || display.width != DisplaySize * DisplaySize)
             {
-                why = $"its table is {display.width} x {display.height}; URP's colour lookup takes only its asset's size, " +
+                why = $"its table is {display.width} x {display.height}; URP's color lookup takes only its asset's size, " +
                       $"{DisplaySize * DisplaySize} x {DisplaySize} (DisplaySize)";
                 return null;
             }
@@ -158,6 +160,26 @@ namespace M3trik.Unitytk.Kernel.URP
 
         /// <inheritdoc/>
         public int DisplaySize => UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.colorGradingLutSize : 0;
+
+        /// <inheritdoc/>
+        /// <remarks>Its pipeline asset's Rendering Layers switch (<c>useRenderingLayers</c>), which its lights' layers are read under.</remarks>
+        public bool LightsByLayer => UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.useRenderingLayers;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// URP's own reading (<c>ForwardLights</c>, <c>DeferredLights</c>): the light's
+        /// <c>UniversalAdditionalLightData.renderingLayers</c> (a light without one reads the project's default rendering
+        /// layer, as one made then does), kept to the layers the project defines. Read only: no light data is added.
+        /// </remarks>
+        public uint LightLayers(Light light)
+        {
+            if (light == null) return 0u;
+            if (!LightsByLayer) return uint.MaxValue;
+            uint layers = light.TryGetComponent(out UniversalAdditionalLightData data)
+                ? (uint)data.renderingLayers
+                : (uint)RenderingLayerMask.defaultRenderingLayerMask;
+            return layers & RenderingLayerMask.GetDefinedRenderingLayersCombinedMaskValue();
+        }
 
         // One display transform shown. Two may show at once over one camera: the camera's post-processing, which the first
         // turned on, is handed on as that one is put away to one still shown over it, and turned off only by the last.

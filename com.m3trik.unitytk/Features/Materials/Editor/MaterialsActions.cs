@@ -187,8 +187,8 @@ namespace M3trik.Unitytk.Materials
             LitTable t = host.Lit;
             var slots = new (string property, TextureRole role)[]
             {
-                (t.BaseMap, TextureRole.Colour), (t.UnlitMap, TextureRole.Colour), (t.MetaMap, TextureRole.Colour),
-                (t.EmissionMap, TextureRole.Colour), (t.MaskMap, TextureRole.Data), (t.OcclusionMap, TextureRole.Data),
+                (t.BaseMap, TextureRole.Color), (t.UnlitMap, TextureRole.Color), (t.MetaMap, TextureRole.Color),
+                (t.EmissionMap, TextureRole.Color), (t.MaskMap, TextureRole.Data), (t.OcclusionMap, TextureRole.Data),
                 (t.NormalMap, TextureRole.Normal),
             };
             var roles = new Dictionary<string, TextureRole>();
@@ -208,20 +208,20 @@ namespace M3trik.Unitytk.Materials
             {
                 if (conflicts.Contains(pair.Key))
                 {
-                    ctx.Raise(RoleConflictCode, $"'{material.name}' reads '{pair.Key}' both as colour or a normal and as data: " +
+                    ctx.Raise(RoleConflictCode, $"'{material.name}' reads '{pair.Key}' both as color or a normal and as data: " +
                                                 "it is left as it is imported.", location: pair.Key);
                     continue;
                 }
                 var importer = (TextureImporter)AssetImporter.GetAtPath(pair.Key);
                 bool normal = pair.Value == TextureRole.Normal;
-                bool srgb = pair.Value == TextureRole.Colour;
+                bool srgb = pair.Value == TextureRole.Color;
                 bool typed = normal ? importer.textureType == TextureImporterType.NormalMap
                                     : importer.textureType != TextureImporterType.NormalMap;
                 bool roled = typed && (normal || importer.sRGBTexture == srgb);
                 int defaultCap = full ? MaterialsTextureRoles.DefaultCap(importer) : 0;
                 bool capped = full && MaterialsTextureRoles.FullSize(importer, false, defaultCap);
                 if (roled && !capped) continue;
-                string role = normal ? "a normal map" : srgb ? "sRGB colour" : "linear data";
+                string role = normal ? "a normal map" : srgb ? "sRGB color" : "linear data";
                 string what = roled ? "import it at its own size" : capped ? $"import it as {role}, at its own size" : $"import it as {role}";
                 fixedCount++;
                 if (ctx != null && !ctx.ShouldWrite(pair.Key + ".meta", what)) continue;

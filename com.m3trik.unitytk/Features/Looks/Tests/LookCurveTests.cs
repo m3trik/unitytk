@@ -11,14 +11,14 @@ namespace M3trik.Unitytk.Looks.Tests
         [TestCase(0.5f, 1f, 0.55759f, 0.55759f, 0.55758f)]
         [TestCase(1f, 1f, 0.7634f, 0.7634f, 0.76339f)]
         [TestCase(0.18f, 0.5f, 0.08026f, 0.08026f, 0.08026f)]
-        public void A_grey_shows_as_three_js_shows_it(float grey, float exposure, float r, float g, float b)
+        public void A_gray_shows_as_three_js_shows_it(float gray, float exposure, float r, float g, float b)
         {
-            Color shown = LookCurve.Show(new Color(grey, grey, grey, 1f), LookCurve.AcesFilmic, exposure);
+            Color shown = LookCurve.Show(new Color(gray, gray, gray, 1f), LookCurve.AcesFilmic, exposure);
             Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { r, g, b }).Within(2e-4f));
         }
 
         [Test]
-        public void A_colour_crosses_its_channels_as_three_js_does_and_the_others_are_plain()
+        public void A_color_crosses_its_channels_as_three_js_does_and_the_others_are_plain()
         {
             Color shown = LookCurve.Show(new Color(0.8f, 0.2f, 0.05f, 1f), LookCurve.AcesFilmic, 1f);
             Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { 0.7814f, 0.2748f, 0.06441f }).Within(2e-4f));
@@ -35,7 +35,7 @@ namespace M3trik.Unitytk.Looks.Tests
         }
 
         [Test]
-        public void Its_table_maps_a_scaled_input_to_the_colour_it_shows()
+        public void Its_table_maps_a_scaled_input_to_the_color_it_shows()
         {
             const int size = 8;
             Texture2D table = LookCurve.Table(LookCurve.AcesFilmic, 1f, size);

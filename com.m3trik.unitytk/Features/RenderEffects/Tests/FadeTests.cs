@@ -217,7 +217,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
-        public void Each_slot_of_a_two_material_renderer_keeps_its_own_colour()
+        public void Each_slot_of_a_two_material_renderer_keeps_its_own_color()
         {
             var red = _stage.Lit("Red", new Color(0.9f, 0.1f, 0.1f, 1f));
             var green = _stage.Lit("Green", new Color(0.1f, 0.9f, 0.1f, 1f));

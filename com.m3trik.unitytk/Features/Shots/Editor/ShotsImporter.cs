@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Shots
     /// entries are the source's.
     /// </summary>
     /// <remarks>
-    /// <para>The join is the clip's take (<see cref="ModelImporterClipAnimation.takeName"/>),
+    /// <para>The join is the clip's take (<see cref="ModelTakes"/>),
     /// never its name: a clip renamed in the model's Animation tab still plays its
     /// shot, and a take split there into several clips gives each of them the shot's
     /// entry, each a part of the shot. A shot no clip is cut from is warned: its take
@@ -117,8 +117,8 @@ namespace M3trik.Unitytk.Shots
                 return;
             }
             _clips.TryGetValue(assetPath, out var built);
-            var resolved = Resolve(payload.shots, ClipsOf(importer), TakesOf(importer),
-                                   built ?? new Dictionary<string, AnimationClip>(), out var noTake, out var noClip);
+            List<TakeSpan> spans = ModelTakes.Of(importer, name => built != null && built.TryGetValue(name, out AnimationClip clip) ? clip : null);
+            var resolved = Resolve(payload.shots, spans, take => ModelTakes.Holds(importer, take), out var noTake, out var noClip);
             var shots = existing != null ? existing : root.AddComponent<ShotList>();
             shots.entries = resolved;
             if (noTake.Count > 0)
@@ -132,29 +132,13 @@ namespace M3trik.Unitytk.Shots
             ImportLog.Info(assetPath, $"wrote {resolved.Count} shot entr{(resolved.Count == 1 ? "y" : "ies")} onto '{root.name}'");
         }
 
-        /// <summary>The clips this import builds: the importer's own list, else the one
-        /// Unity derives from the file's takes; empty when it imports no animation.</summary>
-        static ModelImporterClipAnimation[] ClipsOf(ModelImporter importer)
-        {
-            if (importer == null || !importer.importAnimation) return new ModelImporterClipAnimation[0];
-            var clips = importer.clipAnimations;
-            if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;
-            return clips ?? new ModelImporterClipAnimation[0];
-        }
-
-        static TakeInfo[] TakesOf(ModelImporter importer)
-            => importer == null ? new TakeInfo[0] : importer.importedTakeInfos ?? new TakeInfo[0];
-
         /// <summary>
-        /// Each record shot's entries: one per clip cut from the take the shot names
-        /// (<paramref name="clips"/>' take names, ignoring case), in clip order, each
-        /// referencing the clip this import built of it (<paramref name="built"/>, by
-        /// clip name). A shot no clip is cut from lands in <paramref name="noTake"/>
-        /// when <paramref name="takes"/> holds no take of its name, else in
-        /// <paramref name="noClip"/>.
+        /// Each record shot's entries: one per clip that plays the take the shot names
+        /// (<paramref name="spans"/>), in clip order. A shot no clip plays lands in
+        /// <paramref name="noTake"/> when the file <paramref name="holds"/> no take of its
+        /// name, else in <paramref name="noClip"/>.
         /// </summary>
-        internal static List<Shot> Resolve(IList<AnimationRecord.Shape.Shot> record, ModelImporterClipAnimation[] clips,
-                                           TakeInfo[] takes, IDictionary<string, AnimationClip> built,
+        internal static List<Shot> Resolve(IList<AnimationRecord.Shape.Shot> record, IList<TakeSpan> spans, Func<string, bool> holds,
                                            out List<string> noTake, out List<string> noClip)
         {
             var entries = new List<Shot>();
@@ -162,20 +146,10 @@ namespace M3trik.Unitytk.Shots
             noClip = new List<string>();
             foreach (var shot in record)
             {
-                int found = 0;
-                foreach (var cut in clips)
-                {
-                    if (!string.Equals(cut.takeName, shot.clip, StringComparison.OrdinalIgnoreCase)
-                        || !built.TryGetValue(cut.name, out AnimationClip clip) || clip == null)
-                        continue;
-                    entries.Add(Entry(shot, clip));
-                    found++;
-                }
-                if (found > 0) continue;
-                bool hasTake = false;
-                foreach (var take in takes)
-                    hasTake |= string.Equals(take.name, shot.clip, StringComparison.OrdinalIgnoreCase);
-                (hasTake ? noClip : noTake).Add(shot.clip);
+                int found = entries.Count;
+                foreach (TakeSpan span in spans)
+                    if (span.Plays(shot.clip)) entries.Add(Entry(shot, span.clip));
+                if (entries.Count == found) (holds(shot.clip) ? noClip : noTake).Add(shot.clip);
             }
             return entries;
         }

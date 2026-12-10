@@ -167,7 +167,7 @@ namespace M3trik.Unitytk.Placement
             return length < 1e-12 ? new Vec(0, 0, 0) : new Vec(a.x / length, a.y / length, a.z / length);
         }
 
-        static Vec Centre(Box b) => new Vec((b.low.x + b.high.x) * 0.5, (b.low.y + b.high.y) * 0.5, (b.low.z + b.high.z) * 0.5);
+        static Vec Center(Box b) => new Vec((b.low.x + b.high.x) * 0.5, (b.low.y + b.high.y) * 0.5, (b.low.z + b.high.z) * 0.5);
         static Vec Extents(Box b) => new Vec(Math.Abs(b.high.x - b.low.x) * 0.5, Math.Abs(b.high.y - b.low.y) * 0.5, Math.Abs(b.high.z - b.low.z) * 0.5);
         static double Reach(Vec extents, Vec way) => Math.Abs(extents.x * way.x) + Math.Abs(extents.y * way.y) + Math.Abs(extents.z * way.z);
 
@@ -198,7 +198,7 @@ namespace M3trik.Unitytk.Placement
 
         static List<Vec> Samples(Box target, bool fine)
         {
-            Vec centre = Centre(target), extents = Extents(target);
+            Vec center = Center(target), extents = Extents(target);
             var points = new List<Vec>(27);
             if (fine)
             {
@@ -206,14 +206,14 @@ namespace M3trik.Unitytk.Placement
                 for (int x = -1; x <= 1; x++)
                     for (int y = -1; y <= 1; y++)
                         for (int z = -1; z <= 1; z++)
-                            points.Add(new Vec(centre.x + x * e.x, centre.y + y * e.y, centre.z + z * e.z));
+                            points.Add(new Vec(center.x + x * e.x, center.y + y * e.y, center.z + z * e.z));
                 return points;
             }
             Vec f = extents * 0.6;
-            points.Add(centre);
+            points.Add(center);
             for (int i = 1; i < 9; i++)
-                points.Add(new Vec(centre.x + ((i & 1) == 0 ? f.x : -f.x), centre.y + ((i & 2) == 0 ? f.y : -f.y),
-                                   centre.z + ((i & 4) == 0 ? f.z : -f.z)));
+                points.Add(new Vec(center.x + ((i & 1) == 0 ? f.x : -f.x), center.y + ((i & 2) == 0 ? f.y : -f.y),
+                                   center.z + ((i & 4) == 0 ? f.z : -f.z)));
             return points;
         }
 
@@ -255,7 +255,7 @@ namespace M3trik.Unitytk.Placement
             double u = Unit;
             floor = target.low[Up];
             if (Rays == null) return false;
-            Vec centre = Centre(target), extents = Extents(target);
+            Vec center = Center(target), extents = Extents(target);
             double top = target.high[Up] + 1.0 * u;
             double edge = Math.Max(Math.Abs(Dot(extents, h1)), Math.Abs(Dot(extents, h2)));
             double far = top - target.low[Up] + Math.Max(0.0, depth) * u;
@@ -266,7 +266,7 @@ namespace M3trik.Unitytk.Placement
                 {
                     double a = k * 22.5 * Degrees;
                     double reach = edge + ring * u;
-                    Vec start = (centre + h1 * (Math.Cos(a) * reach) + h2 * (Math.Sin(a) * reach)).With(Up, top);
+                    Vec start = (center + h1 * (Math.Cos(a) * reach) + h2 * (Math.Sin(a) * reach)).With(Up, top);
                     double gone = 0.0;
                     while (far - gone > 0.0 && Rays.Cast(start - up * gone, -up, far - gone, null, out Hit hit))
                     {
@@ -288,12 +288,12 @@ namespace M3trik.Unitytk.Placement
         public Vec Outer(Box target, Box? delivery = null)
         {
             Frame(out _, out _, out Vec h2);
-            Vec centre = Centre(target);
-            Vec middle = delivery.HasValue ? Centre(delivery.Value) : centre;
+            Vec center = Center(target);
+            Vec middle = delivery.HasValue ? Center(delivery.Value) : center;
             bool over = true;
             for (int i = 0; i < 3; i++)
                 if (i != Up && !(target.low[i] <= middle[i] && middle[i] <= target.high[i])) over = false;
-            Vec way = Flat(centre - middle);
+            Vec way = Flat(center - middle);
             return over || Norm(way) < 1e-9 ? h2 : way;
         }
 
@@ -332,7 +332,7 @@ namespace M3trik.Unitytk.Placement
             Frame(out Vec up, out Vec h1, out _);
             double u = Unit;
             int ui = Up;
-            Vec centre = Centre(target), extents = Extents(target);
+            Vec center = Center(target), extents = Extents(target);
             double off = (standOff ?? StandOff) * u;
             double eye = (eyeHeight ?? EyeHeight) * u;
             double radius = Math.Max(0.01, bodyRadius ?? BodyRadius) * u;
@@ -356,7 +356,7 @@ namespace M3trik.Unitytk.Placement
             Vec? outer = delivery.HasValue ? Outer(target, delivery) : (Vec?)null;
             Vec? lead = named ?? outer;
             Vec first = lead ?? h1;
-            Vec floorBase = centre.With(ui, level);
+            Vec floorBase = center.With(ui, level);
             double best = 0.0, bestStanding = 0.0;
             bool any = false, standing = false;
             feet = aim = default;
@@ -396,14 +396,14 @@ namespace M3trik.Unitytk.Placement
                         standing = true;
                         bestStanding = score;
                         standingFeet = spot;
-                        standingAim = centre.With(ui, spot[ui]);
+                        standingAim = center.With(ui, spot[ui]);
                         continue;
                     }
                     if (any && !(score > best + Eps)) continue;
                     any = true;
                     best = score;
                     feet = spot;
-                    aim = centre.With(ui, spot[ui]);
+                    aim = center.With(ui, spot[ui]);
                 }
             if (any) return true;
             if (standing)
@@ -414,7 +414,7 @@ namespace M3trik.Unitytk.Placement
             }
             Vec plain = lead ?? Outer(target);
             feet = floorBase + plain * (Reach(extents, plain) + off);
-            aim = centre.With(ui, level);
+            aim = center.With(ui, level);
             return false;
         }
 
@@ -459,14 +459,14 @@ namespace M3trik.Unitytk.Placement
         {
             Frame(out _, out Vec h1, out Vec h2);
             double u = Unit;
-            Vec centre = Centre(target), extents = Extents(target);
+            Vec center = Center(target), extents = Extents(target);
             double radius = Math.Max(Norm(extents), LeastFramed * u);
             double distance = radius * (margin ?? Margin) / Math.Sin(Math.Min(Math.Max(fieldOfView ?? ViewAngle, 1.0), 179.0) * Degrees * 0.5);
             Vec from = eyes ?? EyesFor(target, delivery, owners);
-            Vec to = from - centre;
+            Vec to = from - center;
             Vec toEyes = Norm(to) > 1e-4 * u ? UnitOf(to) : -h2;
-            at = centre + toEyes * distance;
-            aim = centre;
+            at = center + toEyes * distance;
+            aim = center;
             Vec lead = Flat(toEyes);
             Vec first = Norm(lead) > 0.5 ? lead : h1;
             int axis = Face(extents);
@@ -477,7 +477,7 @@ namespace M3trik.Unitytk.Placement
                 for (int k = 0; k < 18; k++)
                 {
                     Vec way = Turn(first, 20.0 * k * Degrees, elevation * Degrees);
-                    Vec spot = centre + way * distance;
+                    Vec spot = center + way * distance;
                     if (Rays != null && Rays.OccupiedSphere(spot, Free * u)) continue;
                     double seen = Seen(spot, target, owners, fine: true);
                     if (seen <= 0.0) continue;
@@ -516,9 +516,9 @@ namespace M3trik.Unitytk.Placement
             double u = Unit;
             int ui = Up;
             double off = (gap ?? Gap) * u, size = (length ?? Arrow) * u;
-            Vec centre = Centre(target), extents = Extents(target);
+            Vec center = Center(target), extents = Extents(target);
             Vec from = eyes ?? EyesFor(target, delivery, owners);
-            Vec level = Flat(from - centre);
+            Vec level = Flat(from - center);
             Vec toEyes = Norm(level) > 0.5 ? level : -h2;
             Vec side = Cross(up, toEyes);
             // Ways from the world's up and the eyes alone can all be blocked (a button on a door swung open sideways):
@@ -531,10 +531,10 @@ namespace M3trik.Unitytk.Placement
                 UnitOf(up - side), side, -side, UnitOf(face + up), face,
                 -face,  // the other side of what it is mounted on: free where the eyes were guessed on the wrong side
             };
-            Vec TipOf(Vec way) => centre + way * (Reach(extents, way) + off);
-            tip = mount.HasValue ? TipOf(face) : centre + up * (extents[ui] + off);
-            aim = centre;
-            Vec sight = UnitOf(centre - from);
+            Vec TipOf(Vec way) => center + way * (Reach(extents, way) + off);
+            tip = mount.HasValue ? TipOf(face) : center + up * (extents[ui] + off);
+            aim = center;
+            Vec sight = UnitOf(center - from);
             double endOn = 1.0 - Math.Cos(EndOn * Degrees);
             double best = 0.0, bestHidden = 0.0;
             bool any = false, hidden = false;
@@ -590,12 +590,12 @@ namespace M3trik.Unitytk.Placement
         {
             if (Rays == null) return null;
             double u = Unit;
-            Vec centre = Centre(target), extents = Extents(target);
-            Vec toward = centre - eyes;
+            Vec center = Center(target), extents = Extents(target);
+            Vec toward = center - eyes;
             if (Norm(toward) < 1e-4 * u) return null;
             toward = UnitOf(toward);
             double depth = Norm(extents), far = depth + 0.5 * u;
-            Vec origin = centre + toward * -far;
+            Vec origin = center + toward * -far;
             var passed = new List<object>();
             Func<object, bool> mine = owners ?? Nothing;
             Func<object, bool> skip = o => mine(o) || passed.Contains(o);

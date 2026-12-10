@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 
+using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Testing;
 namespace M3trik.Unitytk.Shots.Tests
 {
@@ -27,16 +28,13 @@ namespace M3trik.Unitytk.Shots.Tests
         [TearDown]
         public void TearDown() => AssetDatabase.DeleteAsset(Folder);
 
-        // -- the join, over Unity's own clip and take types ------------------------------
+        // -- the join -------------------------------------------------------------------
 
         static AnimationRecord.Shape.Shot Recorded(string clip, string description = null,
                                                    IDictionary<string, object> metadata = null)
             => new AnimationRecord.Shape.Shot { clip = clip, description = description, metadata = metadata };
 
-        static ModelImporterClipAnimation Cut(string name, string take)
-            => new ModelImporterClipAnimation { name = name, takeName = take };
-
-        static TakeInfo Take(string name) => new TakeInfo { name = name, sampleRate = 30f };
+        static TakeSpan Span(AnimationClip clip, string take) => new TakeSpan { clip = clip, take = take };
 
         [Test]
         public void The_importer_declares_its_version_so_a_change_to_what_it_writes_reimports_the_models()
@@ -55,11 +53,9 @@ namespace M3trik.Unitytk.Shots.Tests
             var loopB = new AnimationClip { name = "Outro B" };
             try
             {
-                var built = new Dictionary<string, AnimationClip> { ["Intro"] = intro, ["Outro A"] = loopA, ["Outro B"] = loopB };
-                var clips = new[] { Cut("Intro", "intro"), Cut("Outro A", "Outro"), Cut("Outro B", "Outro") };
                 var entries = ShotsImporter.Resolve(
                     new[] { Recorded("Intro", "the door"), Recorded("Outro", metadata: new Dictionary<string, object> { ["take"] = 2.0 }) },
-                    clips, new[] { Take("intro"), Take("Outro") }, built, out var noTake, out var noClip);
+                    new[] { Span(intro, "intro"), Span(loopA, "Outro"), Span(loopB, "Outro") }, _ => true, out var noTake, out var noClip);
                 Assert.That(entries.Select(e => e.clip), Is.EqualTo(new[] { intro, loopA, loopB }),
                             "by the take, ignoring case; a split take's parts each get the shot");
                 Assert.That(entries[0].description, Is.EqualTo("the door"));
@@ -81,8 +77,7 @@ namespace M3trik.Unitytk.Shots.Tests
         public void A_shot_with_no_take_or_no_clip_cut_from_it_is_named()
         {
             var entries = ShotsImporter.Resolve(
-                new[] { Recorded("Gone"), Recorded("Cut") }, new ModelImporterClipAnimation[0],
-                new[] { Take("Cut") }, new Dictionary<string, AnimationClip>(), out var noTake, out var noClip);
+                new[] { Recorded("Gone"), Recorded("Cut") }, new TakeSpan[0], take => take == "Cut", out var noTake, out var noClip);
             Assert.That(entries, Is.Empty);
             Assert.That(noTake, Is.EqualTo(new[] { "Gone" }), "the file carries no take of its name: re-export");
             Assert.That(noClip, Is.EqualTo(new[] { "Cut" }), "the take is there, the Animation tab cuts no clip of it");
@@ -100,6 +95,20 @@ namespace M3trik.Unitytk.Shots.Tests
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "UnitytkShotsTests");
             File.WriteAllText(Model, TwoTakeFbx.Write("animation", record), new UTF8Encoding(false));
             AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+        }
+
+        [Test]
+        public void A_take_is_held_by_its_name_lower_cased_as_the_formats_guide_does()
+        {
+            // A take named with a dotted capital I (U+0130), which lower-cases to an i and a combining dot above (str.lower,
+            // toLowerCase): a name OrdinalIgnoreCase, which upper-cases, never joins to it.
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "UnitytkShotsTests");
+            File.WriteAllText(Model, TwoTakeFbx.Write("animation", Record).Replace("Intro", "İntro"), new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
+            Assert.That(importer.importedTakeInfos.Select(t => t.name), Does.Contain("İntro"), "the take as the file names it");
+            Assert.That(ModelTakes.Holds(importer, "i̇NTRO"), Is.True);
+            Assert.That(ModelTakes.Holds(importer, "intro"), Is.False, "a dotted capital I is no plain i");
         }
 
         static Dictionary<string, AnimationClip> Clips()

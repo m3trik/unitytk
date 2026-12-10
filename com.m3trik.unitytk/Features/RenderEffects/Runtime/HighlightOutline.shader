@@ -4,13 +4,13 @@
 // pass) and the ring round a small one (GlowCard: an even band worked out from
 // each pixel's radius, its edges smoothed over a pixel, with an optional dark
 // edge just inside it), each
-// in the highlight's colour as is, blended over the scene, on either pipeline.
+// in the highlight's color as is, blended over the scene, on either pipeline.
 //
 // Legacy CG on purpose, as ShadowPlane.shader: the pass has no LightMode tag and
 // no pipeline includes, so it draws in Built-in and in URP's SRPDefaultUnlit
 // pass. Every switch is a material property, so one pass serves the four draws
 // of each mesh, in queue order:
-//   band   the part's faces where they show (depth-tested), in its colour only
+//   band   the part's faces where they show (depth-tested), in its color only
 //          within _Band pixels of the view's edge: where the part runs past the
 //          frame, the frame's edge over it is its edge;
 //   mask   no depth test: the stencil bit set over all the part covers on
@@ -28,7 +28,7 @@
 // A vertex is pushed along its outline miter, in the object's own axes and
 // rotated into the world with its length kept: one per position (averaged, as
 // long as its corner's miter; HighlightOutline makes them once per mesh), or,
-// round a box (_Radial: a piece outlined round its box), out from its centre
+// round a box (_Radial: a piece outlined round its box), out from its center
 // over its half size, which is that miter on its corners. A box keeps its
 // corners' miters whatever its scale, so a scaled cube (a door, a panel) is
 // outlined exactly; a smooth part scaled unevenly, near enough.
@@ -37,17 +37,17 @@ Shader "Hidden/m3trik/HighlightOutline"
 {
     Properties
     {
-        _Color("Colour (alpha: the opacity)", Color) = (1, 1, 1, 1)
+        _Color("Color (alpha: the opacity)", Color) = (1, 1, 1, 1)
         _MainTex("Opacity (its alpha)", 2D) = "white" {}
         _Ring("Ring (x inner radius, y edge width, w outer radius: shares of the card's; z 1: a ring)", Vector) = (0, 0, 0, 0)
-        _EdgeColor("Ring Edge Colour", Color) = (0, 0, 0, 1)
+        _EdgeColor("Ring Edge Color", Color) = (0, 0, 0, 1)
         _Push("Push (pixels out along the outline normals)", Float) = 0
         _Stand("Stand (a share of its distance toward the eye)", Float) = 0
         _Band("Band (pixels in from the view's edge)", Float) = 0
-        _Radial("Push from the box's centre (no outline normals)", Float) = 0
-        _BoxCenter("Box Centre (object space)", Vector) = (0, 0, 0, 0)
+        _Radial("Push from the box's center (no outline normals)", Float) = 0
+        _BoxCenter("Box Center (object space)", Vector) = (0, 0, 0, 0)
         _BoxExtents("Box Half Size (object space)", Vector) = (1, 1, 1, 0)
-        [Enum(UnityEngine.Rendering.ColorWriteMask)] _ColorMask("Colour Mask", Float) = 14
+        [Enum(UnityEngine.Rendering.ColorWriteMask)] _ColorMask("Color Mask", Float) = 14
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest("Depth Test", Float) = 4
         _Stencil("Stencil Bit", Float) = 8
         [Enum(UnityEngine.Rendering.CompareFunction)] _StencilComp("Stencil Test", Float) = 6
@@ -176,7 +176,7 @@ Shader "Hidden/m3trik/HighlightOutline"
                 float alpha = _Color.a * tex2D(_MainTex, i.uv).a;
                 if (_Band > 0)
                 {
-                    // The band's colour: only within _Band pixels of the view's edge.
+                    // The band's color: only within _Band pixels of the view's edge.
                     float2 px = i.pos.xy;
                     float edge = min(min(px.x, _ScreenParams.x - px.x), min(px.y, _ScreenParams.y - px.y));
                     alpha *= edge < _Band ? 1.0 : 0.0;

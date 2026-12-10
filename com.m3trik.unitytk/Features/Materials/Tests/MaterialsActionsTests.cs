@@ -128,6 +128,18 @@ namespace M3trik.Unitytk.Materials.Tests
         }
 
         [Test]
+        public void Apply_binds_the_image_a_record_names_by_its_file_name_a_percent_sign_and_all()
+        {
+            // The record's image uri is the file's name, as pythontk writes and reads it: never percent-decoded.
+            Image("wall%20a.png", new Color32(10, 20, 30, 255));
+            Image("wall a.png", new Color32(30, 20, 10, 255));
+            var ctx = new OpContext();
+            MaterialsActions.Apply(_material, Gltf.Replace("Crate_BaseColor.png", "wall%20a.png"), ctx: ctx);
+            Assert.That(_material.GetTexture(_table.BaseMap), Is.SameAs(Texture("wall%20a.png")), "the file named so, not 'wall a.png'");
+            Assert.That(ctx.Issues.Select(i => i.code), Has.No.Member(MaterialsActions.MissingImageCode));
+        }
+
+        [Test]
         public void Apply_names_a_gltf_material_glTF_left_unnamed_for_its_target()
         {
             // glTF makes a material's name optional; the record requires one.

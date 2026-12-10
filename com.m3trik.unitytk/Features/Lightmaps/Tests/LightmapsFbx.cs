@@ -61,10 +61,10 @@ namespace M3trik.Unitytk.Lightmaps.Tests
 
         /// <summary>
         /// Write the delivery to <paramref name="path"/>: its carrier holding
-        /// <paramref name="record"/> (none when null), its nodes named with
-        /// <paramref name="ns"/> before each, and <paramref name="files"/> embedded by name.
+        /// <paramref name="record"/> (none when null) and the rendering record <paramref name="rendering"/> (none when null),
+        /// its nodes named with <paramref name="ns"/> before each, and <paramref name="files"/> embedded by name.
         /// </summary>
-        public static void Write(string path, string record, string ns = "", IDictionary<string, byte[]> files = null)
+        public static void Write(string path, string record, string ns = "", IDictionary<string, byte[]> files = null, string rendering = null)
         {
             var w = new Writer();
             Null(w, 100, ns + "room", 0);
@@ -75,7 +75,8 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Mesh(w, 4100, ns + "BODY", 4000, new Vector3(0f, 150f, 0f));
             Null(w, 5000, ns + "MACHINE_B", 100);
             Mesh(w, 5100, ns + "BODY", 5000, new Vector3(150f, 150f, 0f));
-            Model(w, 9000, "data_export", "Null", 0, record == null ? null : P("lightmaps", "KString", "", "U", record));
+            Model(w, 9000, "data_export", "Null", 0, record == null ? null : P("lightmaps", "KString", "", "U", record),
+                  also: rendering == null ? null : P("rendering", "KString", "", "U", rendering));
             long video = 20000;
             foreach (var file in files ?? new Dictionary<string, byte[]>()) w.objects.Add(Video(video++, file.Key, file.Value, w));
 
@@ -137,12 +138,13 @@ namespace M3trik.Unitytk.Lightmaps.Tests
 
         static string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        static void Model(Writer w, long id, string name, string kind, long parent, Node property, Vector3 at = default)
+        static void Model(Writer w, long id, string name, string kind, long parent, Node property, Vector3 at = default, Node also = null)
         {
             w.models++;
             var properties = new Node("Properties70");
             if (at != default) properties.Add(P("Lcl Translation", "Lcl Translation", "", "A", (double)at.x, (double)at.y, (double)at.z));
             if (property != null) properties.Add(property);
+            if (also != null) properties.Add(also);
             w.objects.Add(new Node("Model", id, name + "\0\x01Model", kind)
                           .Add("Version", 232).Add(properties).Add("Shading", true).Add("Culling", "CullingOff"));
             w.links.Add("C", "OO", id, parent);

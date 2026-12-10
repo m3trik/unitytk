@@ -54,32 +54,53 @@ namespace M3trik.Unitytk.Looks
 
         /// <summary>
         /// The look the rendering record <paramref name="json"/> states, on <paramref name="root"/>; null for a
-        /// record refused, one stating no renderer, or one naming a tone mapping unitytk does not show.
+        /// record refused, one stating no renderer, or one naming a tone mapping unitytk does not show. What it warns of is
+        /// said once a version of the file (<see cref="ImportLog.FirstSaid"/>): its extraction's reimport says nothing again.
         /// </summary>
         internal static SceneLook Assemble(GameObject root, string json, string assetPath, IRecordSource records)
         {
             Payload record = records.Read(UnitytkRecords.Rendering, json, RenderingRecord.CurrentVersion, Payload.Read, Tag, assetPath);
-            const string renderer = RenderingPolicy.Renderer.Section;
-            if (!RenderingRecord.States(record, renderer)) return null;
-            string toneMapping = RenderingRecord.Text(record, renderer, RenderingPolicy.Renderer.ToneMapping,
-                                                      RenderingPolicy.Renderer.ToneMappingDefault);
-            float exposure = RenderingRecord.Number(record, renderer, RenderingPolicy.Renderer.ToneMappingExposure,
-                                                    RenderingPolicy.Renderer.ToneMappingExposureDefault);
-            if (!LookCurve.Knows(toneMapping))
+            if (!Stated(record, out string toneMapping, out float exposure, out string refused))
             {
-                ImportLog.Warning(assetPath, $"look: the rendering record's tone mapping '{toneMapping}' is not one unitytk shows ({LookCurve.Names}); " +
-                                             "the project's own look stands.");
+                if (refused != null && ImportLog.FirstSaid(assetPath, refused)) ImportLog.Warning(assetPath, refused);
                 return null;
             }
             SceneLook look = root.GetComponent<SceneLook>();
             if (look == null) look = root.AddComponent<SceneLook>();
             LooksActions.Fill(look, toneMapping, exposure);
             ImportLog.Info(assetPath, $"look: {toneMapping} at exposure {exposure}, the rendering record's, on '{root.name}' (a Scene Look).");
-            IRenderPipelineHost host = RenderPipelineHosts.Current;
-            if (host != null && host.DisplaySize <= 0)
-                ImportLog.Warning(assetPath, $"look: the {host.Name} pipeline shows no look (it reads no colour lookup table), so the " +
-                                             "project's own stands; a URP project shows it.");
+            if (Unshown() is string unshown && ImportLog.FirstSaid(assetPath, unshown)) ImportLog.Warning(assetPath, unshown);
             return look;
+        }
+
+        /// <summary>
+        /// Whether the rendering <paramref name="record"/> (null: none, or one refused, which its reader said) states a look
+        /// unitytk shows: <paramref name="toneMapping"/> at <paramref name="exposure"/>. A tone mapping it does not show is
+        /// <paramref name="refused"/>, in words, for its caller to say where it reports (null otherwise).
+        /// </summary>
+        internal static bool Stated(Payload record, out string toneMapping, out float exposure, out string refused)
+        {
+            toneMapping = null;
+            exposure = 1f;
+            refused = null;
+            const string renderer = RenderingPolicy.Renderer.Section;
+            if (!RenderingRecord.States(record, renderer)) return false;
+            toneMapping = RenderingRecord.Text(record, renderer, RenderingPolicy.Renderer.ToneMapping,
+                                               RenderingPolicy.Renderer.ToneMappingDefault);
+            exposure = RenderingRecord.Number(record, renderer, RenderingPolicy.Renderer.ToneMappingExposure,
+                                              RenderingPolicy.Renderer.ToneMappingExposureDefault);
+            if (LookCurve.Knows(toneMapping)) return true;
+            refused = $"look: the rendering record's tone mapping '{toneMapping}' is not one unitytk shows ({LookCurve.Names}); " +
+                      "the project's own look stands.";
+            return false;
+        }
+
+        /// <summary>That the pipeline drawing now shows no look, in words; null where it shows one.</summary>
+        internal static string Unshown()
+        {
+            IRenderPipelineHost host = RenderPipelineHosts.Current;
+            return host == null || host.DisplaySize > 0 ? null
+                : $"look: the {host.Name} pipeline shows no look (it reads no color lookup table), so the project's own stands; a URP project shows it.";
         }
     }
 }

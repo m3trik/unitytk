@@ -1,13 +1,15 @@
 # !/usr/bin/python
 # coding=utf-8
-"""SheetSync -- one action from a sheet's settings file to a Unity project.
+"""SheetSync -- one action from a sheet, with what it is read with, to a Unity project.
 
 A sheet reaches Unity as three kinds of file under the project's ``Assets``: the plan
 (the sheet as read against its delivery), the delivery's own files, and the files its
 steps name (each step field the reading stages, :attr:`ReadingSpec.staged`: a step's
 sound). :meth:`SheetSync.sync` reads the sheet again and stages all three, writing only
 what differs, so the same call is the first setup and every later update: the Unity
-package's Manifest window then shows what a build would change. A delivery file is read
+package's Manifest window then shows what a build would change. What the sheet is read with (its template,
+its options, its delivery's files: :class:`SheetInputs`) are the action's arguments, as the manifest that
+keeps them hands them over; no file holds them. A delivery file is read
 once for the plan (its media skipped) and compared and copied in chunks, never held whole.
 
 Prior art: a folder a DCC exports into is how a delivery already reaches a project
@@ -20,17 +22,18 @@ import filecmp
 import os
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import pythontk as ptk
 
-from unitytk.sheets.sheet_settings import SheetSettings
+from unitytk.sheets.sheet_inputs import SheetInputs
+from unitytk.sheets.sheet_plan import DEFAULT_TEMPLATE
 
 
 class SheetSync:
     """Stages what a sheet builds from into a Unity project."""
 
-    #: A staged plan's file name: the settings file's stem, then this.
+    #: A staged plan's file name: its name (the sheet's stem where none is given), then this.
     PLAN_SUFFIX = ".plan.json"
 
     #: The issue a staging raises where voiced steps the sheet narrates have no sound yet.
@@ -39,55 +42,91 @@ class SheetSync:
     @classmethod
     def sync(
         cls,
-        settings: str,
+        sheet: str,
         project: str,
         folder: str = "",
+        name: str = "",
+        mapping: str = DEFAULT_TEMPLATE,
+        options: Optional[Mapping[str, Any]] = None,
+        deliveries: Sequence[str] = (),
+        extras: Sequence[str] = (),
+        names: Optional[Mapping[str, Any]] = None,
+        aliases: Optional[Mapping[str, str]] = None,
+        retired: Sequence[str] = (),
+        base: str = "",
         ctx: Optional["ptk.OpContext"] = None,
     ) -> Dict[str, Any]:
         """Read a sheet again and stage its plan, its delivery and its steps' files into a Unity project.
 
-        The plan is read as :meth:`SheetSettings.plan` reads it and written as
-        ``<settings stem>.plan.json``; the delivery's files (and the extras) are copied beside
-        it by name, each file a step names (its staged fields: its sound) at its own path under
-        the folder. A file whose bytes are already there is left alone, so Unity reimports only
-        what changed; nothing is deleted. In the project, Tools > unitytk > Manifest opens the plan's manifest (New...
-        makes it once) and shows what a build would change.
+        The plan is read as :meth:`SheetInputs.plan` reads it, records what it was read with as the project
+        reaches it (``source.inputs``) and is written as ``<name>.plan.json``; the delivery's files (and the
+        extras) are copied beside it by name, each file a step names (its staged fields: its sound) at its own
+        path under the folder. A file whose bytes are already there is left alone, so Unity reimports only
+        what changed; nothing is deleted. In the project, Tools > unitytk > Manifest opens the plan's manifest
+        (New... makes it once) and shows what a build would change.
 
         Parameters:
-            settings: The sheet's settings file (:class:`SheetSettings`).
+            sheet: The sheet (a CSV's path, or its URL); a path not full is read from the current folder, as each below.
             project: The Unity project's folder (the one holding ``Assets``).
-            folder: Where to stage, under the project (``Assets/...``); empty: ``Assets/<settings stem>``.
+            folder: Where to stage, under the project (``Assets/...``); empty: ``Assets/<name>``.
+            name: The staged plan's name; empty: the sheet's file name without its extension.
+            mapping: The sheet's template, by name (a built-in one or the user's own).
+            options: The template's option values (``{"audio": "narrate"}``).
+            deliveries: The delivery's files (FBX, GLB or USD), in order.
+            extras: Files whose nodes join the delivery but whose takes no step plays.
+            names: The delivery's own name rules over the template's reading's.
+            aliases: Renamed nodes, ``{old name: new name}``.
+            retired: Retired step IDs, as the sheet writes them.
+            base: Where the files the sheet names are read from; empty: the sheet's folder.
             ctx: An optional ``ptk.OpContext``, asked before each file is written: a dry run lists them.
 
         Returns:
             ``{plan, folder, written, unchanged, steps, issues, missing_files, silent}``: the
             plan's file, the folder staged into, the files written (or planned), how many were
             there already, the plan's step count, how many issues its rows carry, the files the
-            plan's steps name that are not beside the settings file, and the voiced steps the
+            plan's steps name that are not beside the sheet, and the voiced steps the
             sheet narrates that have no sound yet (said on *ctx* too, with the render as its fix).
 
         Raises:
-            ValueError: *project* is no Unity project, *folder* is not under its ``Assets``, two of
-                the delivery's files share a name (they stage into one folder), or a file a step
-                names lies outside the settings file's folder (its path beside the plan would leave
-                the staged folder). Nothing is written then.
+            ValueError: The inputs do not hold (:meth:`SheetInputs.read`), *project* is no Unity project,
+                *folder* is not under its ``Assets``, two of the delivery's files share a name (they stage
+                into one folder), or a file a step names lies outside the sheet's folder (its path beside
+                the plan would leave the staged folder). Nothing is written then.
         """
-        loaded = SheetSettings.load(settings)
-        root = Path(project).resolve()
+        loaded = SheetInputs.read(
+            {
+                "sheet": sheet,
+                "mapping": mapping,
+                "options": options,
+                "deliveries": list(deliveries or ()),
+                "extras": list(extras or ()),
+                "names": names,
+                "aliases": aliases,
+                "retired": list(retired or ()),
+                "base": base,
+            }
+        )
+        root = Path(os.path.abspath(project))  # as named: no link followed, as a manifest names it
         if not (root / "Assets").is_dir() or not (root / "ProjectSettings").is_dir():
             raise ValueError(
                 f"{project} is no Unity project (no Assets and ProjectSettings folders): "
                 "name the project's own folder"
             )
-        stem = Path(settings).stem
-        target = (root / (folder or f"Assets/{stem}")).resolve()
+        if not name and "://" in sheet:
+            raise ValueError(
+                f"{sheet} is a URL, whose last part names no file to stage the plan under: give name= "
+                "(the plan's name, course for course.plan.json)"
+            )
+        stem = name or Path(sheet).stem
+        target = Path(os.path.abspath(root / (folder or f"Assets/{stem}")))
         if (root / "Assets") not in target.parents and target != root / "Assets":
             raise ValueError(
                 f"{folder} is not under the project's Assets folder: stage where Unity imports (Assets/...)"
             )
 
         plan = loaded.plan()
-        plan.source.settings = cls._reach(loaded.path, root)
+        plan.source.inputs = loaded.reached_from(root)
+        plan.source.name = stem
         written: List[str] = []
         unchanged = 0
 
@@ -120,7 +159,7 @@ class SheetSync:
         if twice:
             raise ValueError(
                 f"two of the delivery's files are named {', '.join(twice)}: they stage into one folder, "
-                "so rename one (and its entry in the settings file)"
+                "so rename one (and its entry in the delivery's files)"
             )
         named, missing = [], []
         staged_fields = loaded.reading().staged
@@ -129,13 +168,13 @@ class SheetSync:
                 value = step.field(field)
                 if not value:
                     continue
-                staged = (target / value).resolve()
+                staged = Path(os.path.abspath(target / value))
                 if target not in staged.parents:
                     raise ValueError(
-                        f"{step.id}'s {field} {value} lies outside the settings file's folder: keep each "
+                        f"{step.id}'s {field} {value} lies outside the sheet's folder: keep each "
                         "file a step names under it, so its path holds beside the plan"
                     )
-                source = loaded.base / value
+                source = loaded.folder() / value
                 if source.is_file():
                     named.append((staged, source, f"{step.id}'s {field}"))
                 else:
@@ -160,7 +199,7 @@ class SheetSync:
         }
 
     @classmethod
-    def _silent(cls, loaded: SheetSettings, plan, ctx) -> List[str]:
+    def _silent(cls, loaded: SheetInputs, plan, ctx) -> List[str]:
         """The voiced steps the sheet narrates that have no sound yet (``SheetCheck.silent``), said once on
         *ctx* as a warning whose fix is the render that makes their lines: staged all the same, since a
         recording may come later, but never silently."""
@@ -176,24 +215,15 @@ class SheetSync:
                 f"{ptk.StrUtils.counted(len(silent), 'voiced step')} {'has' if len(silent) == 1 else 'have'} no sound yet ({named}): the task is silent there. "
                 "Render their narration (or add their recordings), then stage again",
                 "warning",
-                location=str(loaded.path),
+                location=str(loaded.sheet_path()),
                 fix={
                     "op": "narration.render",
                     "args": {
                         "sheet": str(loaded.sheet_path()),
                         "mapping": loaded.mapping,
                         "options": dict(loaded.options or {}),
-                        "base": str(loaded.base),
+                        "base": str(loaded.folder()),
                     },
                 },
             )
         return silent
-
-    @staticmethod
-    def _reach(settings: Path, project: Path) -> str:
-        """How *project* reaches the settings file: a path from its folder (``/`` separated),
-        else the absolute one (another drive)."""
-        try:
-            return Path(os.path.relpath(settings, project)).as_posix()
-        except ValueError:
-            return settings.as_posix()

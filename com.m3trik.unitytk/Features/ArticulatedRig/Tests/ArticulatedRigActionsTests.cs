@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,7 +19,8 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// back, and a second run plans nothing: CreateRig puts a rig on a root; AddJoint puts a
     /// joint on a part, at rest where it stands, turning about its pivot, listed after its
     /// parent, so the rig poses as it stood; SetLimitsFromPose takes each value to its side's
-    /// limit, or only widens; MakeXRGrabbable says so where the XR door is absent.
+    /// limit, or only widens; MakeXRGrabbable says so where the XR door is absent; Attach gives a model another importer
+    /// made the rigs its file states.
     /// </summary>
     public class ArticulatedRigActionsTests
     {
@@ -252,18 +254,108 @@ namespace M3trik.Unitytk.ArticulatedRig
             Assert.That((rz.hasMax, ty.min), Is.EqualTo((false, -0.5f)), "one undo takes the menu's limits back");
         }
 
+        // A Z-axis turn's limits as an importer lands them: a GLB's mirrored X turns it the other way; a USDZ's mirrored Z keeps it.
+        static (float min, float max) Landed(string format, float min, float max) => format == ".glb" ? (-max, -min) : (min, max);
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_gives_another_importers_model_its_deliverys_rig_once(string format)
+        {
+            const string folder = "Assets/UnitytkArticulatedRigActionsTests";
+            string Of(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
+            GameObject Delivered(string record) => new GlbDelivery()
+                .Node("arm_RIG").Under("arm_RIG", "base", Vector3.zero).Under("base", "elbow", new Vector3(-0.1f, 0f, 0f))
+                .Under("elbow", "elbow_geo", new Vector3(-0.05f, 0f, 0f), "paint").Record("articulation", record).Import(folder + "/arm" + format);
+            try
+            {
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(ArmRig.Record));
+                var plan = new OpContext(dryRun: true);
+                Assert.That(ArticulatedRigActions.Attach(model, plan), Is.True);
+                Assert.That(model.GetComponentsInChildren<MonoBehaviour>(true), Is.Empty, "a dry run makes nothing");
+                OpContext.RunMenu("Attach", ctx =>
+                {
+                    Assert.That(ArticulatedRigActions.Attach(model.transform.GetChild(0).gameObject, ctx), Is.True, "named by a part of it");
+                    Assert.That(Of(ctx), Is.EqualTo(Of(plan)));
+                    Assert.That(ctx.Issues, Is.Empty);
+                });
+                ArticulatedRig rig = model.GetComponentInChildren<ArticulatedRig>();
+                Assert.That((rig.name, string.Join(" ", rig.joints.Select(j => j.name)), rig.joints[1].parent), Is.EqualTo(("arm_RIG", "base elbow", rig.joints[0])));
+                Assert.That((rig.joints[0].channels[0].min, rig.joints[0].channels[0].max), Is.EqualTo(Landed(format, -90f, 60f)), "in Unity's axes");
+                Assert.That(rig.grabs.Single().part.GetComponent<Collider>(), Is.Not.Null, "its grab part collides");
+
+                rig.followAnimation = false;  // a person's
+                var again = new OpContext(dryRun: true);
+                Assert.That(ArticulatedRigActions.Attach(model, again), Is.False);
+                Assert.That(again.Changes, Is.Empty, "a second run plans nothing");
+                Delivered(ArmRig.Record.Replace("\"max\": 60", "\"max\": 45"));
+                var changed = new OpContext();
+                Assert.That(ArticulatedRigActions.Attach(model, changed), Is.True, "exported again");
+                Assert.That((changed.Changes.Count, rig.joints[0].channels[0].min, rig.joints[0].channels[0].max, rig.followAnimation),
+                            Is.EqualTo((1, Landed(format, -90f, 45f).min, Landed(format, -90f, 45f).max, false)), Of(changed));
+
+                Delivered(ArmRig.Record.Replace("\"name\": \"elbow\"", "\"name\": \"gone\""));
+                var lost = new OpContext();
+                ArticulatedRigActions.Attach(model, lost);
+                Assert.That(lost.Issues.Select(i => i.code), Is.EqualTo(new[] { ArticulatedRigActions.UnplacedCode }), "a joint the file has not");
+                Assert.That(() => ArticulatedRigActions.Attach(new GameObject("Own")),
+                            Throws.ArgumentException.With.Message.Contains("put the FBX, GLB or USDZ in a scene or a prefab first"));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_plans_one_collider_for_a_mesh_two_grab_parts_hold_and_leaves_an_fbxs_model_alone(string format)
+        {
+            const string folder = "Assets/UnitytkArticulatedRigActionsTests";
+            string Of(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
+            // The elbow and the mesh under it, both grab parts.
+            string record = ArmRig.Record.Replace(@"""grab"": [", @"""grab"": [{""node"": ""elbow"", ""joint"": 1}, ");
+            try
+            {
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(new GlbDelivery()
+                    .Node("arm_RIG").Under("arm_RIG", "base", Vector3.zero).Under("base", "elbow", new Vector3(-0.1f, 0f, 0f))
+                    .Under("elbow", "elbow_geo", new Vector3(-0.05f, 0f, 0f), "paint").Record("articulation", record).Import(folder + "/arm" + format));
+                var plan = new OpContext(dryRun: true);
+                Assert.That(ArticulatedRigActions.Attach(model, plan), Is.True);
+                var live = new OpContext();
+                Assert.That(ArticulatedRigActions.Attach(model, live), Is.True);
+                Assert.That(Of(live), Is.EqualTo(Of(plan)));
+                Assert.That(model.GetComponentInChildren<ArticulatedRig>().grabs.Count, Is.EqualTo(2));
+                Assert.That(model.GetComponentsInChildren<MeshCollider>(true).Length, Is.EqualTo(1));
+
+                const string fbx = folder + "/own.fbx";
+                System.IO.File.WriteAllText(fbx, TwoTakeFbx.Write("articulation", "{\"version\": 2, \"rigs\": []}"));
+                AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceSynchronousImport);
+                var placed = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx));
+                var own = new OpContext(dryRun: true);
+                Assert.That(ArticulatedRigActions.Attach(placed, own), Is.False, "an FBX's has them by its import");
+                Assert.That(own.Changes, Is.Empty);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [Test]
         public void MakeXRGrabbable_without_the_xr_toolkit_says_so_and_changes_nothing()
         {
             Transform lamp = Lamp(out _, out _);
             ArticulatedRig rig = ArticulatedRigActions.CreateRig(lamp.gameObject);
+            ArticulatedRig other = ArticulatedRigActions.CreateRig(Lamp(out _, out _).gameObject);
             IArticulatedRigXRDoor door = ArticulatedRigActions.XRDoor;
             ArticulatedRigActions.XRDoor = null;
             try
             {
                 var ctx = new OpContext();
                 Assert.That(ArticulatedRigActions.MakeXRGrabbable(rig, ctx), Is.False);
-                Assert.That(ctx.Issues.Select(i => i.code), Is.EqualTo(new[] { ArticulatedRigActions.NoXRCode }));
+                Assert.That(ArticulatedRigActions.MakeXRGrabbable(other, ctx), Is.False);
+                Assert.That(ctx.Issues.Select(i => i.code), Is.EqualTo(new[] { ArticulatedRigActions.NoXRCode }),
+                            "said once in the run, however many rigs it is asked for");
                 Assert.That(ctx.Issues[0].message, Does.Contain("com.unity.xr.interaction.toolkit"));
                 Assert.That(ctx.Changes, Is.Empty);
                 LogAssert.Expect(LogType.Warning, new Regex("XR Interaction Toolkit"));

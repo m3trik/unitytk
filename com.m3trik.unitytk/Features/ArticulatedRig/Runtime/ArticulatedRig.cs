@@ -745,17 +745,24 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// </summary>
         public static int AddGrabColliders(Transform node)
         {
-            if (node == null) return 0;
-            int added = 0;
-            foreach (MeshFilter filter in node.GetComponentsInChildren<MeshFilter>(true))
+            List<MeshFilter> bare = BareMeshes(node);
+            foreach (MeshFilter filter in bare)
             {
-                if (filter.sharedMesh == null || filter.GetComponent<Collider>() != null) continue;
                 var collider = filter.gameObject.AddComponent<MeshCollider>();
                 collider.sharedMesh = filter.sharedMesh;
                 collider.convex = true;
-                added++;
             }
-            return added;
+            return bare.Count;
+        }
+
+        /// <summary>The meshes at or under <paramref name="node"/> that have no collider.</summary>
+        internal static List<MeshFilter> BareMeshes(Transform node)
+        {
+            var bare = new List<MeshFilter>();
+            if (node != null)
+                foreach (MeshFilter filter in node.GetComponentsInChildren<MeshFilter>(true))
+                    if (filter.sharedMesh != null && filter.GetComponent<Collider>() == null) bare.Add(filter);
+            return bare;
         }
 
         // -------------------------------------------------------- the conversions

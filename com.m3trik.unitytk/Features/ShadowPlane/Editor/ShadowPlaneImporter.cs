@@ -72,7 +72,8 @@ namespace M3trik.Unitytk.ShadowPlane
     /// embedded media only once extracted, and asks the render pipeline's host
     /// (<see cref="RenderPipelineHosts.Current"/>) whether it draws the package shader.
     /// Unity's material remapping (<c>ModelImporter.SearchAndRemapMaterials</c>) binds a
-    /// project material by name, not a record's maps and per-plane values.
+    /// project material by name, not a record's maps and per-plane values. A model another importer made (a GLB's, a USDZ's)
+    /// is given the same once it is placed (<see cref="ShadowPlaneActions.Attach"/>).
     /// </remarks>
     public class ShadowPlaneImporter : AssetPostprocessor
     {
@@ -82,13 +83,19 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>The name of the switched-off Light the importer hangs under a bare source node.</summary>
         public const string StandInName = "ShadowSource";
 
+        /// <summary>
+        /// The way a light's node shines, in its own axes, where a file holds it as an FBX does and its Light did not come with
+        /// it: an FBX imported with Import Lights off, and a GLB, which states no light (measured: the sample's sun).
+        /// </summary>
+        internal static readonly Vector3 LightAxis = Vector3.down;
+
         /// <summary>The file-name stem a horizon map ends with: its first import is pinned as data.</summary>
         public const string HorizonStemMarker = "_horizon";
 
         const string Tag = "ShadowPlane";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 3;
+        const uint VERSION = 4;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -211,13 +218,12 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <param name="dependsOn">Handed each map file the planes bind (the import's source
         /// dependency, so the model reimports when one changes or goes); null for none.</param>
         /// <param name="frame">The frame the import lands the record in (<see cref="Imports.Frame"/>: the
-        /// model importer's scale); the default frame when null.</param>
+        /// model importer's scale and its axes); the default frame when null.</param>
         internal static int Wire(GameObject root, string json, string assetPath, IRecordSource records, IModelMedia media,
                                  IRenderPipelineHost host, Shader shader, Action<string> dependsOn = null,
                                  GltfFrame? frame = null)
         {
-            Shape.Payload payload = records.Read(
-                UnitytkRecords.Shadows, json, ShadowRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
+            Shape.Payload payload = Read(json, records, assetPath);
             if (payload == null || payload.planes.Count == 0)
             {
                 // Channel absent, emptied or refused -- drop stale planes so the prefab
@@ -243,121 +249,196 @@ namespace M3trik.Unitytk.ShadowPlane
             // Every map rides inside the FBX, and Unity holds embedded media only once
             // extracted into the model's media folder, where the lookups below look, on
             // the one reimport the extraction brings.
-            var wanted = new List<string>();
-            foreach (var rec in payload.planes)
-                if (!wanted.Contains(rec.horizon.texture)) wanted.Add(rec.horizon.texture);
-            bool asked = media.RequestEmbeddedFiles(assetPath, wanted);
+            bool asked = media.RequestEmbeddedFiles(assetPath, Wanted(payload));
             string[] folders = media.MediaFolders(assetPath);
-
-            var renderers = new List<Renderer>(root.GetComponentsInChildren<Renderer>(true));
-            var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
-            RecordNames.Match<Transform>[] matches = RecordNames.Resolve(
-                renderers.ConvertAll(r => r.transform), payload.planes.ConvertAll(p => new RecordNames.Entry(p.name)),
-                t => t.name, t => t.parent, root.transform);
-            var planeRenderers = new HashSet<Renderer>();
-            foreach (var match in matches)
-                if (match.Outcome == RecordNames.Outcome.Bound) planeRenderers.Add(renderers[match.Index]);
-            var standIns = new Dictionary<Transform, Light>();
-            var wiredPlanes = new List<ShadowPlane>();
+            var problems = new List<string>();
             var missing = new List<string>();
-            // One meter of the record as the import's locals.
-            double u = (frame ?? GltfFrame.Default).Meters(1.0);
             Material shared = null;
 
-            for (int i = 0; i < payload.planes.Count; i++)
+            // One shared material on the package shader, else each plane's own on the pipeline's unlit one.
+            Material Wear(Renderer renderer, Shape.Plane rec, Texture2D map)
             {
-                Shape.Plane rec = payload.planes[i];
-                RecordNames.Match<Transform> match = matches[i];
-                if (match.Outcome != RecordNames.Outcome.Bound)
-                {
-                    if (!asked) Unbound(assetPath, "plane", rec.name, match.Outcome, match.Candidates, rec.name);
-                    continue;
-                }
-                Renderer renderer = renderers[match.Index];
-                Transform contact = Node(nodes, rec.contact, "contact", rec.name, root.transform, assetPath, asked);
-                Transform sourceNode = Node(nodes, rec.source, "source", rec.name, root.transform, assetPath, asked);
-                Light light = sourceNode != null ? SourceLight(sourceNode, rec.source_type, standIns, assetPath, asked) : null;
-
-                Shape.PlaneHorizon hz = rec.horizon;
-                string mapPath = MediaFiles.Nearest<Texture2D>(folders, hz.texture);
-                Texture2D map = mapPath != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(mapPath) : null;
-                if (map != null && dependsOn != null && !mapPath.Contains(".fbm/")) dependsOn(mapPath);
-                else if (map == null && !missing.Contains(hz.texture)) missing.Add(hz.texture);
-
-                // ---- material: one shared on the package shader ----
-                var mat = renderer.sharedMaterial;
+                Material mat = renderer.sharedMaterial;
                 if (mat == null)
                 {
-                    if (!asked) ImportLog.Warning(assetPath, $"shadow plane '{rec.name}' has no imported material to rewire -- " +
-                                                             "enable Material Creation Mode on the model importer.");
+                    problems.Add($"shadow plane '{rec.name}' has no imported material to rewire -- enable Material Creation " +
+                                 "Mode on the model importer.");
+                    return null;
                 }
-                else if (useShared)
+                if (useShared)
                 {
-                    if (shared == null)
-                    {
-                        shared = mat;
-                        ConfigureShadowPlane(shared, shader, map);
-                    }
-                    else if (mat != shared)
-                    {
-                        renderer.sharedMaterial = shared;
-                    }
+                    if (shared == null) ConfigureShadowPlane(shared = mat, shader, map);
                     // The cache marches the plane's own UV square: the full unit square,
                     // whatever tile a producer's silhouette atlas remapped it into.
                     var filter = renderer.GetComponent<MeshFilter>();
                     if (filter != null && filter.sharedMesh != null) NormalizeUv(filter.sharedMesh);
+                    return shared;
                 }
-                else if (host != null)
-                {
-                    ConfigureUnlitTransparent(mat, host, assetPath, Mathf.Clamp01((float)rec.intensity.Value));
-                }
-
-                // A shadow must not cast or receive engine shadows or probe light.
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.lightProbeUsage = LightProbeUsage.Off;
-                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-
-                var plane = renderer.GetComponent<ShadowPlane>();
-                if (plane == null) plane = renderer.gameObject.AddComponent<ShadowPlane>();
-                Fill(plane, rec, u, contact, light, map, assetPath);
-                plane.zUpFrames = ZUpFrame(contact, root.transform);
-                plane.target = TargetOf(contact, root.transform, planeRenderers);
-                // The model's frame: the root stands at rest here, so a placed instance's
-                // move, turn and scale are what the plane follows.
-                plane.BindSpace(root.transform);
-                wiredPlanes.Add(plane);
+                if (host != null) ConfigureUnlitTransparent(mat, host, assetPath, Mathf.Clamp01((float)rec.intensity.Value));
+                return mat;
             }
 
-            // The delivered map is current for the delivered geometry: its hash, so a
-            // later edit of a target is what Rebake Stale finds.
-            foreach (ShadowPlane plane in wiredPlanes)
-                if (plane.target != null && plane.horizonMap != null)
-                    plane.horizonHash = ShadowPlaneActions.GeometryHash(plane) ?? "";
-
+            List<ShadowPlane> planes = Place(root.transform, payload, frame ?? GltfFrame.Default, root.transform.localToWorldMatrix, LightAxis, name =>
+            {
+                string path = MediaFiles.Nearest<Texture2D>(folders, name);
+                Texture2D map = path != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(path) : null;
+                if (map == null) missing.Add(name);
+                else if (dependsOn != null && !path.Contains(".fbm/")) dependsOn(path);
+                return map;
+            }, Wear, null, problems, out _);
             if (asked)
+            {
                 ImportLog.Info(assetPath, "shadows: its embedded horizon maps are asked of the extraction; the reimport that " +
                                           "follows binds them.");
-            else
-            {
-                if (missing.Count > 0)
-                    ImportLog.Warning(assetPath, $"shadows: {Core.Counted.Of(missing.Count, "horizon map")} the record names {(missing.Count == 1 ? "is" : "are")} not in the model's " +
-                                                 $"media: {string.Join(", ", missing)}; their planes draw nothing. Re-export the file " +
-                                                 "with its maps embedded.");
-                ImportLog.Info(assetPath, $"shadows: {wiredPlanes.Count} of {payload.planes.Count} shadow plane(s) bound.");
+                return planes.Count;
             }
-            return wiredPlanes.Count;
+            if (missing.Count > 0) problems.Add(Missing(missing));
+            foreach (string problem in problems) ImportLog.Warning(assetPath, problem);
+            ImportLog.Info(assetPath, $"shadows: {planes.Count} of {payload.planes.Count} shadow plane(s) bound.");
+            return planes.Count;
+        }
+
+        /// <summary>The record <paramref name="json"/>, read through <paramref name="records"/>; null for none, and one refused (which it says).</summary>
+        internal static Shape.Payload Read(string json, IRecordSource records, string assetPath)
+            => records.Read(UnitytkRecords.Shadows, json, ShadowRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
+
+        /// <summary>The horizon maps <paramref name="record"/> names, each once.</summary>
+        internal static List<string> Wanted(Shape.Payload record)
+        {
+            var wanted = new List<string>();
+            foreach (Shape.Plane plane in record.planes)
+                if (!wanted.Contains(plane.horizon.texture)) wanted.Add(plane.horizon.texture);
+            return wanted;
+        }
+
+        /// <summary>What is said of the maps <paramref name="names"/>, which the record names and the model's media lacks.</summary>
+        internal static string Missing(ICollection<string> names)
+            => $"shadows: {Core.Counted.Of(names.Count, "horizon map")} the record names {(names.Count == 1 ? "is" : "are")} not in the model's " +
+               $"media: {string.Join(", ", names)}; their planes draw nothing. Re-export the file with its maps embedded.";
+
+        const string Action = "the ground shadow its delivery states";
+        const string StandInAction = "the light its shadow is cast by, switched off";
+
+        /// <summary>
+        /// Give the model <paramref name="root"/> the shadow planes of <paramref name="record"/>: each by reference, wearing what
+        /// <paramref name="wear"/> gives it, its shadow casting and receiving and its probes off. A plane whose name does not
+        /// bind is left out and said.
+        /// </summary>
+        /// <param name="frame">The frame the model's importer landed the record in.</param>
+        /// <param name="rest">The root's matrix as its importer left it, which the record's ground and lengths are stated in.</param>
+        /// <param name="shines">The way a directional light's bare node shines, in its own axes as they landed (<see cref="LightAxis"/>).</param>
+        /// <param name="map">The texture a horizon map's name is, asked once each; null for one not found.</param>
+        /// <param name="wear">The material a plane draws with, given its map; null to leave its own.</param>
+        /// <param name="ctx">An action's context; null for an import, which just makes them.</param>
+        /// <param name="problems">Each thing left out or left unbound, and what to do.</param>
+        /// <param name="changed">Whether it changed anything (in a dry run, would).</param>
+        /// <param name="delivered">For a model placed in a scene: each plane's hash for the geometry its file delivers
+        /// (<see cref="ShadowPlaneActions.GeometryHash"/>), by its path under the root, so an edit of a target in the scene
+        /// reads as stale. Null where <paramref name="root"/> is the delivery itself (an import, a copy of the asset): each
+        /// plane made is then hashed from it.</param>
+        /// <param name="brought">With <paramref name="delivered"/>: whether a map is one the file brought. Another on a
+        /// plane is a bake made in the project (<see cref="ShadowPlaneActions.BakeHorizon"/>), a person's: the plane keeps
+        /// it, and what it was baked at.</param>
+        /// <param name="untargeted">Where a plane placed with no target is said (<see cref="Untargeted"/>); null: among the
+        /// <paramref name="problems"/>.</param>
+        /// <returns>The planes; one a dry run only planned is not among them.</returns>
+        internal static List<ShadowPlane> Place(Transform root, Shape.Payload record, GltfFrame frame, Matrix4x4 rest, Vector3 shines,
+                                                Func<string, Texture2D> map, Func<Renderer, Shape.Plane, Texture2D, Material> wear,
+                                                OpContext ctx, List<string> problems, out bool changed,
+                                                IReadOnlyDictionary<string, string> delivered = null, Func<Texture2D, bool> brought = null,
+                                                List<string> untargeted = null)
+        {
+            changed = false;
+            Vector3 up = (root.localToWorldMatrix * rest.inverse).MultiplyVector(Vector3.up).normalized;
+            var renderers = new List<Renderer>(root.GetComponentsInChildren<Renderer>(true));
+            var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
+            RecordNames.Match<Transform>[] matches = RecordNames.Resolve(
+                renderers.ConvertAll(r => r.transform), record.planes.ConvertAll(p => new RecordNames.Entry(p.name)),
+                t => t.name, t => t.parent, root);
+            var drawn = new HashSet<Renderer>();
+            foreach (var match in matches)
+                if (match.Outcome == RecordNames.Outcome.Bound) drawn.Add(renderers[match.Index]);
+            var maps = new Dictionary<string, Texture2D>();
+            var planes = new List<ShadowPlane>();
+            var fresh = new List<ShadowPlane>();
+            for (int i = 0; i < record.planes.Count; i++)
+            {
+                Shape.Plane rec = record.planes[i];
+                RecordNames.Match<Transform> match = matches[i];
+                if (match.Outcome != RecordNames.Outcome.Bound)
+                {
+                    problems.Add(Unbound("plane", rec.name, match.Outcome, match.Candidates, rec.name));
+                    continue;
+                }
+                Renderer renderer = renderers[match.Index];
+                Transform contact = Node(nodes, rec.contact, "contact", rec.name, root, problems);
+                Transform target = TargetOf(contact, root, drawn);
+                // A target set by hand where the file names none (the remedy Untargeted gives) is the plane's to keep.
+                ShadowPlane had = renderer.GetComponent<ShadowPlane>();
+                if (contact != null && target == null && (had == null || had.target == null))
+                    (untargeted ?? problems).Add(Untargeted(rec.name, contact, root));
+                Transform node = Node(nodes, rec.source, "source", rec.name, root, problems);
+                Light light = node != null ? SourceLight(node, rec.source_type, shines, ctx, problems, ref changed) : null;
+                if (!maps.TryGetValue(rec.horizon.texture, out Texture2D horizon))
+                    maps[rec.horizon.texture] = horizon = map(rec.horizon.texture);
+
+                Material worn = wear(renderer, rec, horizon);
+                // A shadow must not cast or receive engine shadows or probe light.
+                ctx.Set(renderer, r =>
+                {
+                    if (worn != null) r.sharedMaterial = worn;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                    r.lightProbeUsage = LightProbeUsage.Off;
+                    r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                }, Action, ref changed);
+
+                bool made = false;
+                ShadowPlane plane = ctx.Give(renderer.gameObject, renderer.GetComponent<ShadowPlane>(), p =>
+                {
+                    Texture2D was = p.horizonMap;
+                    bool own = brought != null && was != null && !brought(was);
+                    Fill(p, rec, frame, contact, light, problems);
+                    if (!own) FillMap(p, rec.horizon, frame, horizon);
+                    p.contactAxes = ContactAxes(contact, up);
+                    if (target != null) p.target = target;
+                    p.BindSpace(root, rest);
+                    if (own) return;
+                    if (delivered == null)
+                    {
+                        if (p.horizonMap != was) p.horizonHash = "";
+                        return;
+                    }
+                    string at = AnimationUtility.CalculateTransformPath(p.transform, root);
+                    p.horizonHash = p.target != null && p.horizonMap != null && delivered.TryGetValue(at, out string hash) ? hash : "";
+                }, Action, ref made);
+                changed |= made;
+                if (plane == null) continue;
+                planes.Add(plane);
+                if (made) fresh.Add(plane);
+            }
+            if (delivered != null || (ctx != null && ctx.DryRun)) return planes;
+            // The delivered map is current for the delivered geometry: its hash, so a
+            // later edit of a target is what Rebake Stale finds.
+            foreach (ShadowPlane plane in fresh)
+            {
+                if (plane.target == null || plane.horizonMap == null) continue;
+                plane.horizonHash = ShadowPlaneActions.GeometryHash(plane) ?? "";
+                ctx.Edited(plane);
+            }
+            return planes;
         }
 
         /// <summary>
-        /// Copy the record into the plane: each length times <paramref name="u"/> (one meter of
-        /// the record in the import's locals), the angle in degrees, the frame and the canvas in Unity's axes.
+        /// Copy the record into the plane, but for its map (<see cref="FillMap"/>): each length as <paramref name="frame"/>'s
+        /// import lands a meter, the angle in degrees, the frame and the canvas in Unity's axes.
         /// </summary>
-        static void Fill(ShadowPlane plane, Shape.Plane rec, double u, Transform contact, Light light, Texture2D map,
-                         string assetPath)
+        static void Fill(ShadowPlane plane, Shape.Plane rec, GltfFrame frame, Transform contact, Light light, List<string> problems)
         {
+            double u = frame.Meters(1.0);
             plane.contact = contact;
             plane.source = light;
+            plane.sunFallback = false;  // a source that does not resolve draws at the intensity (the format's rule), never from the sun
             plane.radius = (float)(rec.radius.Value * u);
             plane.height = (float)(rec.height.Value * u);
             plane.ground = (float)(rec.ground.Value * u);
@@ -370,8 +451,9 @@ namespace M3trik.Unitytk.ShadowPlane
             double ramp = rec.source_ramp.Value;
             if (!(ramp > 0 && ramp < double.PositiveInfinity))
             {
-                ImportLog.Warning(assetPath, $"shadow plane '{rec.name}' states a source ramp of {ramp} (it must be over 0), so " +
-                                             $"it fades in over {ShadowPlaneModel.SourceRamp} m -- re-export the file from a current DCC exporter.");
+                string problem = $"shadow plane '{rec.name}' states a source ramp of {ramp} (it must be over 0), so it fades in " +
+                                 $"over {ShadowPlaneModel.SourceRamp} m -- re-export the file from a current DCC exporter.";
+                if (!problems.Contains(problem)) problems.Add(problem);
                 ramp = ShadowPlaneModel.SourceRamp;
             }
             plane.sourceRamp = (float)(ramp * u);
@@ -379,83 +461,88 @@ namespace M3trik.Unitytk.ShadowPlane
             plane.sourceAngle = (float)(rec.source_angle.Value * 180.0 / Math.PI);
             plane.followSource = rec.follow_source.Value;
 
-            Shape.PlaneHorizon hz = rec.horizon;
+            // The frame a map is baked in is the record's, whoever baked the map: one baked in another reads as stale.
+            plane.horizonFrameA = Direction(rec.horizon.frame_a, frame, Vector3.right);
+            plane.horizonFrameB = Direction(rec.horizon.frame_b, frame, Vector3.forward);
+        }
+
+        /// <summary>Give the plane the delivered <paramref name="map"/> and what <paramref name="hz"/> says it was baked at: what a bake writes.</summary>
+        static void FillMap(ShadowPlane plane, Shape.PlaneHorizon hz, GltfFrame frame, Texture2D map)
+        {
+            double u = frame.Meters(1.0);
             plane.horizonMap = map;
             plane.horizonSize = hz.size.Value;
             plane.horizonSpans = hz.spans.Value;
             plane.horizonBounds = new Vector4((float)(hz.bounds[0] * u), (float)(hz.bounds[1] * u),
                                               (float)(hz.bounds[2] * u), (float)(hz.bounds[3] * u));
             plane.horizonHeightScale = (float)(hz.height_scale.Value * u);
-            plane.horizonFrameA = FbxToUnity(hz.frame_a, Vector3.right);
-            plane.horizonFrameB = FbxToUnity(hz.frame_b, Vector3.forward);
             plane.horizonRect = new Vector4((float)hz.rect[0], (float)hz.rect[1], (float)hz.rect[2], (float)hz.rect[3]);
-            plane.horizonHash = "";
         }
 
         /// <summary>
         /// The node a plane's <paramref name="role"/> names, or null: none named, or a
-        /// name that is absent or tied (said, on the import that binds).
+        /// name that is absent or tied (said).
         /// </summary>
         static Transform Node(IList<Transform> nodes, string name, string role, string plane, Transform root,
-                              string assetPath, bool asked)
+                              List<string> problems)
         {
             if (string.IsNullOrEmpty(name)) return null;
             RecordNames.Match<Transform> match = RecordNames.Find(nodes, name, t => t.name, t => t.parent, root);
             if (match.Outcome == RecordNames.Outcome.Bound) return match.Item;
-            if (!asked) Unbound(assetPath, role, name, match.Outcome, match.Candidates, plane);
+            problems.Add(Unbound(role, name, match.Outcome, match.Candidates, plane));
             return null;
         }
 
-        static void Unbound(string assetPath, string role, string name, RecordNames.Outcome outcome, string[] candidates,
-                            string plane)
+        static string Unbound(string role, string name, RecordNames.Outcome outcome, string[] candidates, string plane)
         {
             string whose = role == "plane" ? $"shadow plane '{name}'" : $"shadow plane '{plane}''s {role} '{name}'";
-            string fallback = role == "plane" ? "it is left out" : role == "source"
-                ? "it is left unbound, and the plane follows the scene's sun"
-                : "it is left unbound, and the plane draws at its intensity without moving";
-            RecordNamesLog.Unbound(assetPath, whose, outcome, candidates, fallback);
+            string fallback = role == "plane" ? "it is left out" : "it is left unbound, and the plane draws at its intensity without moving";
+            return RecordNamesLog.Message(whose, outcome, candidates, fallback);
         }
 
         /// <summary>
-        /// The Light <paramref name="node"/> casts with: its own, else a switched-off
-        /// stand-in Light of the record's type hung under it (one per node, named
-        /// <see cref="StandInName"/>), turned to shine along the node's local -Z, the
-        /// way a producer's bare source node shines. Enable it to light the scene too.
+        /// The Light <paramref name="node"/> casts with: its own, or one an importer put on a child of it; else a
+        /// switched-off stand-in Light of the record's type hung under it (named <see cref="StandInName"/>), shining the way
+        /// <paramref name="shines"/> says the node does. Enable it to light the scene too. A stand-in already there is given
+        /// the record's type and aim again.
         /// </summary>
-        static Light SourceLight(Transform node, string sourceType, Dictionary<Transform, Light> standIns, string assetPath,
-                                 bool asked)
+        static Light SourceLight(Transform node, string sourceType, Vector3 shines, OpContext ctx, List<string> problems, ref bool changed)
         {
             bool directional = sourceType == "directional";
             Light own = node.GetComponent<Light>();
-            if (own != null)
+            for (int i = 0; own == null && i < node.childCount; i++) own = node.GetChild(i).GetComponent<Light>();
+            if (own != null && own.name == StandInName && own.transform.parent == node)
             {
-                if (!asked && (own.type == LightType.Directional) != directional)
-                    ImportLog.Warning(assetPath, $"shadow source '{node.name}' is a {own.type} light, and the record states a " +
-                                                 $"{sourceType} source: the plane casts as the Light does.");
+                // Its own stand-in, not a light the file brought: it follows the record.
+                ctx.Set(own, l => l.type = directional ? LightType.Directional : LightType.Point, StandInAction, ref changed);
+                ctx.Set(own.transform, t => t.localRotation = Quaternion.FromToRotation(Vector3.forward, shines), StandInAction, ref changed);
                 return own;
             }
-            if (standIns.TryGetValue(node, out Light made)) return made;
-            Transform existing = node.Find(StandInName);
-            Light light = existing != null ? existing.GetComponent<Light>() : null;
-            if (light == null)
+            if (own != null)
             {
-                var go = new GameObject(StandInName);
-                go.transform.SetParent(node, false);
-                light = go.AddComponent<Light>();
+                string problem = $"shadow source '{node.name}' is a {own.type} light, and the record states a {sourceType} source: " +
+                                 "the plane casts as the Light does.";
+                if ((own.type == LightType.Directional) != directional && !problems.Contains(problem)) problems.Add(problem);
+                return own;
             }
-            light.transform.localPosition = Vector3.zero;
-            light.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);  // its +Z along the node's -Z
+            changed = true;
+            if (ctx != null && (ctx.Planned("create", new PlannedObject(StandInName, node).Path)
+                                || !ctx.ShouldCreate(new PlannedObject(StandInName, node).Path, StandInAction)))
+                return null;
+            var light = new GameObject(StandInName).AddComponent<Light>();
+            light.transform.SetParent(node, false);
+            light.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, shines);
             light.type = directional ? LightType.Directional : LightType.Point;
             light.enabled = false;
-            standIns[node] = light;
+            ctx.Created(light.gameObject);
             return light;
         }
 
         /// <summary>
         /// The occluder a contact stands for: the node it hangs on (the producers hang it
         /// on what moves every target with it), when that is neither the model's root nor
-        /// a node with no mesh but the shadow planes'; else null (Bake Horizon then asks
-        /// for one).
+        /// a node with no mesh but the shadow planes'; else null, which the placing says
+        /// (Bake Horizon then asks for one).
         /// </summary>
         static Transform TargetOf(Transform contact, Transform root, HashSet<Renderer> planes)
         {
@@ -471,18 +558,42 @@ namespace M3trik.Unitytk.ShadowPlane
             return null;
         }
 
-        /// <summary>
-        /// Whether <paramref name="contact"/>'s frame is a Z-up producer's: its +Z, not its
-        /// +Y, along the model's up. A Z-up exporter turns only the root nodes upright, so a
-        /// contact below them keeps its Z-up local frame (one that is itself a root is
-        /// turned, and reads as Y-up, as it then is). Read off the contact's own frame, never
-        /// the plane's mesh: how a quad is laid says nothing of the contact.
-        /// </summary>
-        static bool ZUpFrame(Transform contact, Transform root)
+        // That plane's contact stands for no occluder (TargetOf), and what the file's writer does about it: the format names
+        // no target, so none is guessed.
+        static string Untargeted(string plane, Transform contact, Transform root)
         {
-            if (contact == null) return false;
-            Vector3 up = root.up;
-            return Vector3.Dot(contact.forward, up) > Vector3.Dot(contact.up, up);
+            Transform parent = contact.parent;
+            string on = parent == null || parent == root ? "the model's root" : $"'{parent.name}', which holds no mesh but the shadow planes'";
+            return $"shadow plane '{plane}' has no target (the object its shadow is of: the node its contact hangs on); its contact " +
+                   $"'{contact.name}' hangs on {on}. It draws its delivered map, and Bake Horizon and Rebake Stale, which bake from a " +
+                   "target, skip it: set its Target by hand (the next Attach Records keeps it), or export the file with the contact hung " +
+                   "under the object the shadow is of.";
+        }
+
+        // The turns from a contact's own axes to those the map's frame is written in: none for a Y-up producer's contact; a
+        // Z-up producer's, where the import mirrors X, and where it mirrors Z.
+        static readonly Quaternion[] ContactTurns = { Quaternion.identity, Quaternion.Euler(90f, 0f, 0f), Quaternion.Euler(-90f, 0f, 0f) };
+
+        /// <summary>
+        /// The turn from <paramref name="contact"/>'s own axes to those its map's frame is written in, +Y up
+        /// (<see cref="ShadowPlane.contactAxes"/>): the one that puts their +Y along the model's up. A Z-up exporter turns only
+        /// the root nodes upright, so a contact below them keeps its Z-up local frame (one that is itself a root is turned, and
+        /// reads as Y-up, as it then is). Read off the contact's own frame, never the plane's mesh: how a quad is laid says
+        /// nothing of the contact.
+        /// </summary>
+        static Quaternion ContactAxes(Transform contact, Vector3 modelUp)
+        {
+            Quaternion best = Quaternion.identity;
+            float up = float.NegativeInfinity;
+            if (contact != null)
+                foreach (Quaternion turn in ContactTurns)
+                {
+                    float dot = Vector3.Dot(contact.rotation * turn * Vector3.up, modelUp);
+                    if (dot <= up + 1e-3f) continue;
+                    up = dot;
+                    best = turn;
+                }
+            return best;
         }
 
         /// <summary>
@@ -499,12 +610,12 @@ namespace M3trik.Unitytk.ShadowPlane
                         : new Vector4((float)c[0], (float)c[1], (float)-c[3], (float)-c[2]);
 
         /// <summary>
-        /// A direction written in glTF's axes (right-handed Y-up), in Unity's
+        /// A direction written in glTF's axes (right-handed Y-up), as <paramref name="frame"/>'s import lands it
         /// (<see cref="GltfFrame.Direction"/>), as a unit vector; <paramref name="fallback"/> for none.
         /// </summary>
-        static Vector3 FbxToUnity(double[] v, Vector3 fallback)
+        static Vector3 Direction(double[] v, GltfFrame frame, Vector3 fallback)
         {
-            double[] d = GltfFrame.Direction(v);
+            double[] d = frame.Direction(v);
             var u = new Vector3((float)d[0], (float)d[1], (float)d[2]);
             return u.sqrMagnitude > 1e-12f ? u.normalized : fallback;
         }
@@ -512,20 +623,29 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>Stretch a quad's UVs to 0..1 (undoing a producer's silhouette-atlas remap).</summary>
         static void NormalizeUv(Mesh mesh)
         {
-            var uv = mesh.uv;
-            if (uv == null || uv.Length == 0) return;
-            Vector2 min = uv[0], max = uv[0];
-            foreach (var p in uv)
+            if (InUnitSquare(mesh, out Vector2 min, out Vector2 size)) return;
+            Vector2[] uv = mesh.uv;
+            for (int i = 0; i < uv.Length; i++)
+                uv[i] = new Vector2((uv[i].x - min.x) / size.x, (uv[i].y - min.y) / size.y);
+            mesh.uv = uv;
+        }
+
+        /// <summary>Whether <paramref name="mesh"/>'s UVs fill the unit square, as the cache marches them (a mesh with none is left as it is).</summary>
+        internal static bool InUnitSquare(Mesh mesh, out Vector2 min, out Vector2 size)
+        {
+            Vector2[] uv = mesh.uv;
+            min = Vector2.zero;
+            size = Vector2.one;
+            if (uv == null || uv.Length == 0) return true;
+            min = uv[0];
+            Vector2 max = uv[0];
+            foreach (Vector2 p in uv)
             {
                 min = Vector2.Min(min, p);
                 max = Vector2.Max(max, p);
             }
-            Vector2 size = Vector2.Max(max - min, new Vector2(1e-6f, 1e-6f));
-            if (Mathf.Abs(size.x - 1f) < 1e-4f && Mathf.Abs(size.y - 1f) < 1e-4f && min.sqrMagnitude < 1e-8f)
-                return;  // already the unit square
-            for (int i = 0; i < uv.Length; i++)
-                uv[i] = new Vector2((uv[i].x - min.x) / size.x, (uv[i].y - min.y) / size.y);
-            mesh.uv = uv;
+            size = Vector2.Max(max - min, new Vector2(1e-6f, 1e-6f));
+            return Mathf.Abs(size.x - 1f) < 1e-4f && Mathf.Abs(size.y - 1f) < 1e-4f && min.sqrMagnitude < 1e-8f;
         }
 
         /// <summary>

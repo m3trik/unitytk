@@ -42,14 +42,14 @@ namespace M3trik.Unitytk.Kernel
             return (T)Instance(candidates[chosen].type);
         }
 
-        /// <summary>Every real provider of <typeparamref name="T"/> (no stand-in), for a need that takes them all.</summary>
+        /// <summary>Every real provider of <typeparamref name="T"/> (no stand-in), for a need that takes them all: a contract marked <see cref="TakesAllAttribute"/>.</summary>
         public static IReadOnlyList<T> All<T>() where T : class
             => Candidates(typeof(T)).Where(c => !c.provides.StandIn).Select(c => (T)Instance(c.type)).ToList();
 
         /// <summary>
         /// What is wrong with the providers in this editor, for the project doctor: a
-        /// contract two real providers serve, or a provider that does not implement its
-        /// contract or has no public constructor without parameters.
+        /// contract two real providers serve that takes one (<see cref="TakesAllAttribute"/>), or a provider that does not
+        /// implement its contract or has no public constructor without parameters.
         /// </summary>
         public static IReadOnlyList<string> Problems()
         {
@@ -69,7 +69,7 @@ namespace M3trik.Unitytk.Kernel
                     list.Add((type, provides));
                 }
             foreach (var entry in byContract.OrderBy(e => Name(e.Key), StringComparer.Ordinal))
-                if (ProviderRule.Choose(Name(entry.Key), Describe(entry.Value), out string problem) < 0)
+                if (!entry.Key.IsDefined(typeof(TakesAllAttribute), false) && ProviderRule.Choose(Name(entry.Key), Describe(entry.Value), out string problem) < 0)
                     problems.Add(problem);
             return problems;
         }

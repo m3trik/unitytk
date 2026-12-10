@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -8,7 +10,8 @@ using UnityEngine;
 namespace M3trik.Unitytk.ArticulatedRig
 {
     /// <summary>
-    /// The ArticulatedRig feature's actions, in Unity's terms: put a rig on a root
+    /// The ArticulatedRig feature's actions, in Unity's terms: give a placed model the rigs its
+    /// delivery states (<see cref="Attach"/>), put a rig on a root
     /// (<see cref="CreateRig"/>), add a joint to it on a part, turning about the part's
     /// pivot (<see cref="AddJoint"/>), take a joint's limits from the pose it stands at
     /// (<see cref="SetLimitsFromPose"/>), make where a part stands its joint's rest
@@ -32,6 +35,9 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// <summary>A rig lists no grab part, so nothing would be grabbable.</summary>
         public const string NoGrabsCode = "unity.articulated_rig.no_grabs";
 
+        /// <summary>A rig, or a part of one, a delivery states and its placed model does not get.</summary>
+        public const string UnplacedCode = "unity.articulated_rig.unplaced";
+
         /// <summary>The verb of a <see cref="SetLimitsFromPose"/> change that moves a limit in, or bounds an
         /// unbounded side: what a menu asks about before it runs.</summary>
         internal const string Narrow = "narrow";
@@ -41,6 +47,33 @@ namespace M3trik.Unitytk.ArticulatedRig
 
         /// <summary>The XR door, registered as the editor loads when the XR Interaction Toolkit is in the project.</summary>
         internal static IArticulatedRigXRDoor XRDoor { get; set; }
+
+        /// <summary>
+        /// Give the placed <paramref name="model"/> the articulated rigs its delivery states: what the import of an FBX does by
+        /// itself, for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. Each joint's
+        /// part gets its <see cref="ArticulatedJoint"/>, the node they hang under its <see cref="ArticulatedRig"/>, posed as the
+        /// parts stand, and each grab part's meshes a collider. One already there is given the file's joints, limits and grab
+        /// parts again; whether it follows its animation stays the project's. An imported FBX's model is left alone. Run it
+        /// again after the file is exported again.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var problems = new List<string>();
+            ArticulatedRigImporter.Place(root.transform,
+                                         PlacedRecords.Read(path, ArticulationRecord.Channel, ArticulationRecord.CurrentVersion,
+                                                            ArticulationRecord.Shape.Payload.Read, ctx, records),
+                                         Imports.Frame(path), ctx, problems, out bool changed);
+            foreach (string problem in problems) PlacedRecords.RaiseOnce(ctx, UnplacedCode, $"'{path}': {problem}", location: path);
+            return changed;
+        }
 
         /// <summary>
         /// Put an <see cref="ArticulatedRig"/> on <paramref name="root"/>: the rig's space,
@@ -295,9 +328,10 @@ namespace M3trik.Unitytk.ArticulatedRig
             InScene(rig.gameObject);
             if (XRDoor == null)
             {
-                ctx.Raise(NoXRCode, $"'{rig.name}' is not made grabbable: the XR Interaction Toolkit (3.x) is not in the " +
-                                    "project. Add com.unity.xr.interaction.toolkit through the Package Manager, then run it again.",
-                          location: rig.name);
+                // Said once in a run, however many rigs it is asked for: the project lacks it, not the rig.
+                PlacedRecords.RaiseOnce(ctx, NoXRCode, "no rig is made grabbable: the XR Interaction Toolkit (3.x) is not in the " +
+                                                       "project. Add com.unity.xr.interaction.toolkit through the Package Manager, then run it again.",
+                                        location: rig.name);
                 return false;
             }
             bool any = false;

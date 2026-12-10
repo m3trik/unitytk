@@ -13,8 +13,9 @@ namespace M3trik.Unitytk.Shots
     /// one clip of each -- so this holds no frames, windows or player: an Animator,
     /// an Animation or a Timeline plays the clips, and a reader asks
     /// <see cref="Entry"/> what the playing clip is. The importer writes the source's
-    /// entries onto the model at every import (Editor/ShotsImporter.cs); a project
-    /// adds one by picking a clip (<c>ShotsActions.AddEntry</c>, or the inspector).
+    /// entries onto the model at every import (Editor/ShotsImporter.cs; a GLB's,
+    /// once placed, <c>ShotsActions.Attach</c>); a project adds one by picking a clip
+    /// (<c>ShotsActions.AddEntry</c>, or the inspector).
     /// </summary>
     /// <remarks>
     /// Prior art: Unity's Timeline was weighed for the shots and not adopted here: it

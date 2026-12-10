@@ -21,7 +21,7 @@ namespace M3trik.Unitytk.Interaction
     [RequireComponent(typeof(Target))]
     public sealed class SelectNear : MonoBehaviour
     {
-        [Tooltip("How near what the target requires must come, in metres, from its origin to the target's.")]
+        [Tooltip("How near what the target requires must come, in meters, from its origin to the target's.")]
         [Min(0f)]
         public float reach = 0.15f;
 

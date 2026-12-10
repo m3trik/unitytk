@@ -5,7 +5,7 @@
     {
       "id": "sheet.check",
       "title": "Check a build sheet, alone or against its FBX",
-      "summary": "Check a build sheet: alone, or against its delivery (the FBX or GLB), naming each problem's cell and fix; optionally write the take list the artist builds from.",
+      "summary": "Check a build sheet: alone, or against its delivery (an FBX, a GLB or a USD), naming each problem's cell and fix; optionally write the take list the artist builds from.",
       "effect": "files",
       "target": "unitytk.sheets:SheetCheck.check",
       "dry_run": true,
@@ -14,12 +14,12 @@
         "properties": {
           "sheet": {
             "type": "string",
-            "description": "The sheet (CSV path or URL); empty where *settings* names it.",
+            "description": "The sheet (CSV path or URL).",
             "default": ""
           },
           "delivery": {
             "type": "string",
-            "description": "The delivery's FBX or GLB; empty checks the sheet alone.",
+            "description": "The delivery's FBX, GLB or USD; empty checks the sheet alone.",
             "default": ""
           },
           "mapping": {
@@ -32,9 +32,64 @@
             "description": "Where to write the take list (CSV); empty writes none.",
             "default": ""
           },
-          "settings": {
+          "options": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template's option values.",
+            "default": null
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files whose nodes join the delivery but whose takes no step plays.",
+            "default": []
+          },
+          "names": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The delivery's own name rules over the template's reading's.",
+            "default": null
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Renamed nodes, `{old name: new name}`.",
+            "default": null
+          },
+          "retired": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Retired step IDs, as the sheet writes them.",
+            "default": []
+          },
+          "base": {
             "type": "string",
-            "description": "A sheet settings file (`SheetSettings`): its sheet, delivery, template, names, clause templates and retired IDs, in place of *sheet*, *delivery* and *mapping*.",
+            "description": "Where the files the sheet names are read from; empty: the sheet's folder.",
             "default": ""
           }
         },
@@ -56,12 +111,12 @@
         "properties": {
           "sheet": {
             "type": "string",
-            "description": "The old sheet (CSV path or URL); empty where *settings* names it.",
+            "description": "The old sheet (CSV path or URL).",
             "default": ""
           },
           "delivery": {
             "type": "string",
-            "description": "Its delivery's FBX or GLB; empty where *settings* names it, or for a sheet already in cells.",
+            "description": "Its delivery's FBX, GLB or USD; empty for a sheet already in cells.",
             "default": ""
           },
           "out": {
@@ -73,11 +128,6 @@
             "type": "string",
             "description": "The old sheet's template (`default`: the tolerant reading).",
             "default": "default"
-          },
-          "settings": {
-            "type": "string",
-            "description": "The old sheet's settings file (`SheetSettings`): its sheet, delivery (extra files too), template, options, renamed nodes and clause templates, in place of *sheet*, *delivery*, *mapping* and *options*.",
-            "default": ""
           },
           "to": {
             "type": "string",
@@ -95,6 +145,46 @@
             ],
             "description": "The old sheet's template options (as `SheetPlan.from_sheet`).",
             "default": null
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files whose nodes join the delivery but whose takes no step plays. The sheet is read with these as its scene keeps them (`SheetInputs`: its template's reading, the project's own clause templates beside it).",
+            "default": []
+          },
+          "names": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The delivery's own name rules over the template's reading's.",
+            "default": null
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Renamed nodes, `{old name: new name}`.",
+            "default": null
+          },
+          "base": {
+            "type": "string",
+            "description": "Where the files the sheet names are read from; empty: the sheet's folder.",
+            "default": ""
           },
           "cells": {
             "type": "boolean",
@@ -118,9 +208,9 @@
       "args": {
         "type": "object",
         "properties": {
-          "settings": {
+          "sheet": {
             "type": "string",
-            "description": "The sheet's settings file (`SheetSettings`)."
+            "description": "The sheet (a CSV's path, or its URL); a path not full is read from the current folder, as each below."
           },
           "project": {
             "type": "string",
@@ -128,13 +218,91 @@
           },
           "folder": {
             "type": "string",
-            "description": "Where to stage, under the project (`Assets/...`); empty: `Assets/<settings stem>`.",
+            "description": "Where to stage, under the project (`Assets/...`); empty: `Assets/<name>`.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "description": "The staged plan's name; empty: the sheet's file name without its extension.",
+            "default": ""
+          },
+          "mapping": {
+            "type": "string",
+            "description": "The sheet's template, by name (a built-in one or the user's own).",
+            "default": "interactive"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template's option values (`{\"audio\": \"narrate\"}`).",
+            "default": null
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The delivery's files (FBX, GLB or USD), in order.",
+            "default": []
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files whose nodes join the delivery but whose takes no step plays.",
+            "default": []
+          },
+          "names": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The delivery's own name rules over the template's reading's.",
+            "default": null
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Renamed nodes, `{old name: new name}`.",
+            "default": null
+          },
+          "retired": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Retired step IDs, as the sheet writes them.",
+            "default": []
+          },
+          "base": {
+            "type": "string",
+            "description": "Where the files the sheet names are read from; empty: the sheet's folder.",
             "default": ""
           }
         },
         "additionalProperties": false,
         "required": [
-          "settings",
+          "sheet",
           "project"
         ]
       },

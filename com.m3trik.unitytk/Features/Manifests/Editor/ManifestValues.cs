@@ -8,7 +8,7 @@ namespace M3trik.Unitytk.Manifests
 {
     // A setting's or a part's value as the text the manifest keeps (Manifest.Value: an edit's, a build's record, an
     // adjustment), and back: the one codec every value it keeps is written and read by. Numbers invariant and exact, a
-    // colour as its four numbers (exact and past 1, a glow's: a hex code would round and clamp it; a sheet's #RRGGBBAA still
+    // color as its four numbers (exact and past 1, a glow's: a hex code would round and clamp it; a sheet's #RRGGBBAA still
     // reads), a vector as its numbers, a choice by its name. A kind of value it cannot hold reads as null and is never written.
     internal static class ManifestValues
     {
@@ -75,7 +75,7 @@ namespace M3trik.Unitytk.Manifests
             }
         }
 
-        // A plain value (a number, a flag, a text, a choice, a colour, a vector) as the text the manifest keeps; empty for none.
+        // A plain value (a number, a flag, a text, a choice, a color, a vector) as the text the manifest keeps; empty for none.
         internal static string Text(object value)
         {
             switch (value)
@@ -93,7 +93,7 @@ namespace M3trik.Unitytk.Manifests
         }
 
         // text as a plain value of type (Text's kinds); false where it is none. A flag reads a sheet's words for it too (on,
-        // off, yes, no), a choice its name as a sheet spells it (hold_to_play), a colour a hex code (#RRGGBBAA) or a name.
+        // off, yes, no), a choice its name as a sheet spells it (hold_to_play), a color a hex code (#RRGGBBAA) or a name.
         internal static bool Parse(System.Type type, string text, out object value)
         {
             value = null;
@@ -108,7 +108,7 @@ namespace M3trik.Unitytk.Manifests
                 int index = Choice(names, text);
                 if (index >= 0) value = System.Enum.Parse(type, names[index]);
             }
-            else if (type == typeof(Color)) { if (Colour(text, out Color c)) value = c; }
+            else if (type == typeof(Color)) { if (ColorOf(text, out Color c)) value = c; }
             else if (type == typeof(Vector2)) { float[] two = Split(text, 2); if (two != null) value = new Vector2(two[0], two[1]); }
             else if (type == typeof(Vector3)) { float[] three = Split(text, 3); if (three != null) value = new Vector3(three[0], three[1], three[2]); }
             return value != null;
@@ -131,16 +131,16 @@ namespace M3trik.Unitytk.Manifests
             return index;
         }
 
-        // A colour's text: its four numbers (r,g,b,a, as Text writes them), else an HTML colour (a sheet's #RRGGBBAA, a name).
-        static bool Colour(string text, out Color colour)
+        // A color's text: its four numbers (r,g,b,a, as Text writes them), else an HTML color (a sheet's #RRGGBBAA, a name).
+        static bool ColorOf(string text, out Color color)
         {
             float[] four = Split(text, 4);
             if (four != null)
             {
-                colour = new Color(four[0], four[1], four[2], four[3]);
+                color = new Color(four[0], four[1], four[2], four[3]);
                 return true;
             }
-            return ColorUtility.TryParseHtmlString(text.Trim(), out colour);
+            return ColorUtility.TryParseHtmlString(text.Trim(), out color);
         }
 
         // The value of the field named name on target, as text; null where it has none an edit can hold.

@@ -1,5 +1,6 @@
 using System.Linq;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -402,6 +403,48 @@ namespace M3trik.Unitytk.Panels.Tests
             }
         }
 
+        [Test]
+        public void A_shot_from_a_spot_its_import_turned_around_looks_the_way_the_file_has_it_and_a_camera_as_it_stands()
+        {
+            const string Pip = "PiP (turned test)";
+            var part = new GameObject("PART");
+            var node = new GameObject("shot_cam");
+            node.transform.rotation = Quaternion.Euler(0f, 30f, 0f);
+            var under = new GameObject("lens");  // a GLB's importer puts a node's camera on a child turned about
+            under.transform.SetParent(node.transform, false);
+            under.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            Camera lens = under.AddComponent<Camera>();
+            lens.fieldOfView = 31f;
+            try
+            {
+                using (var model = new TurnedModel())
+                {
+                    PanelsActions.MakePip(Pip);
+                    PipShot shot = PanelsActions.AddShot(Pip, "B02", part.transform, "The part");
+                    PipView view = GameObject.Find(Pip).GetComponent<PipView>();
+                    Assert.That(PanelsActions.SetShotFrom(shot, model.Part), Is.True);
+                    shot.Show();
+                    view.Frame();
+                    Assert.That(Vector3.Angle(view.PictureCamera.transform.forward, -model.Part.forward), Is.LessThan(0.01f), "a locator's forward in the file");
+                    Assert.That(PanelsActions.SetShotFrom(shot, model.Part, new OpContext(dryRun: true)), Is.False, "a second run plans nothing");
+
+                    PanelsActions.SetShotFrom(shot, node.transform);
+                    shot.Show();
+                    view.Frame();
+                    Assert.That(Quaternion.Angle(view.PictureCamera.transform.rotation, under.transform.rotation), Is.LessThan(0.01f), "the camera under the spot named");
+                    Assert.That(view.PictureCamera.fieldOfView, Is.EqualTo(31f).Within(1e-3f));
+                    Assert.That((shot.backward, lens.enabled), Is.EqualTo((false, false)));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(part);
+                Object.DestroyImmediate(node);
+                var pip = GameObject.Find(Pip);
+                if (pip != null) Object.DestroyImmediate(pip);
+            }
+        }
+
         // A spot's field of view as it is made, and a picture's camera set to one, were covered only by the Tasks kit's tests.
         [Test]
         public void A_spot_frames_with_the_field_of_view_it_is_made_with_and_a_camera_is_set_to_one_once()
@@ -514,7 +557,7 @@ namespace M3trik.Unitytk.Panels.Tests
         }
 
         [Test]
-        public void Every_windows_pixels_to_the_metre_are_the_packages_world_panels()
+        public void Every_windows_pixels_to_the_meter_are_the_packages_world_panels()
         {
             // Unity keeps a panel settings' scale from scripts (its pixels per unit is internal), so the windows carry it.
             var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelsActions.WorldPanelPath);

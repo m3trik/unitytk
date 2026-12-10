@@ -8,9 +8,10 @@ Manifest's sheet parser, the template's reading (:class:`ReadingSpec`), the
 clause templates (:class:`ClauseBook`), the delivery's nodes and takes
 (:class:`DeliveryIndex`) and the phrase matcher (:class:`NodeMatcher`). :class:`SheetCheck` is the strict check of a sheet,
 alone or against its delivery, and the take list the artist builds from;
-:class:`SheetSettings` is a project's sheet settings file (its sheet, deliveries,
-name rules, renamed nodes, retired step IDs, clause templates and each kit's
-data); :class:`SheetConverter` rewrites a sheet written before a format in it.
+:class:`SheetInputs` is what a sheet is read with (its template's choice, its
+delivery's files, its own names, renamed nodes and retired step IDs: values its
+scene keeps, handed to each operation); :class:`SheetConverter` rewrites a sheet
+written before a format in it.
 """
 
 # A declaration, never an import (CODE_STANDARD section 4): each name loads its
@@ -27,7 +28,7 @@ _lazy_exports(
         "delivery_index": "DeliveryIndex",
         "node_matcher": ["NodeMatcher", "NodeMatch"],
         "sheet_check": ["SheetCheck", "CheckItem"],
-        "sheet_settings": "SheetSettings",
+        "sheet_inputs": "SheetInputs",
         "sheet_converter": "SheetConverter",
         "sheet_sync": "SheetSync",
     },

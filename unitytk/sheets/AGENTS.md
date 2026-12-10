@@ -13,7 +13,7 @@
 - **Row order carries no meaning**: rows are handed on as the sheet writes them; a block places what it makes (as its step starts or ends) and a take follows the one its `after` names, never by position.
 - **A sentence becomes cells in one place**: `SheetConverter` (`_cell_writing.py`). It lists by cell what it could not decide and never invents a value the old sheet does not say (a state, a viewpoint).
 - **An issue names its cell** by the sheet's own header, with its fix; a warning (a row built anyway) is listed apart.
-- **The plan is the contract** (`SheetPlan`, a `SchemaSpec` naming no kit's data): what Unity needs is added there and generated (`m3trik/scripts/sync_unity_contracts.py`), never passed beside it. A kit's own data rides in `extensions`.
+- **The plan is the contract** (`SheetPlan`, a `SchemaSpec` naming no kit's data): what Unity needs is added there and generated (`m3trik/scripts/sync_unity_contracts.py`), never passed beside it. A kit's own data is its settings in the manifest, never the plan's.
 - **The reader places nothing**: a row's helper is the node its With names; no position is computed here or written into the plan.
 - **A project's sheet stays the project's**: a real task lives outside the repo (`UNITYTK_TEST_ASSETS`), its names and paths in no file or test; fixtures are synthetic.
 

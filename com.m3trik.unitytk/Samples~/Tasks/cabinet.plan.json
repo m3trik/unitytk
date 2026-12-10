@@ -1,11 +1,11 @@
 {
-  "version": 5,
+  "version": 6,
   "source": {
+    "name": "",
     "sheet": "cabinet.csv",
     "delivery": "cabinet.fbx",
     "sheet_digest": "0a8f5ecf0416478ea0511375fdbfd882bc56044c6e6117919152cffedb080dee",
-    "settings": "",
-    "settings_digest": "",
+    "inputs": {},
     "clauses": "",
     "clauses_digest": ""
   },
@@ -890,6 +890,5 @@
       ]
     }
   ],
-  "extensions": {},
   "issues": []
 }

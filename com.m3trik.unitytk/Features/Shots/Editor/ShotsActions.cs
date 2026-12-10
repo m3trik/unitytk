@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,6 +22,57 @@ namespace M3trik.Unitytk.Shots
     /// </remarks>
     public static class ShotsActions
     {
+        /// <summary>
+        /// Give the placed <paramref name="model"/> the shots its delivery carries: what the import of an FBX does by itself,
+        /// for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. Its root gets a
+        /// <see cref="ShotList"/> of them, one it has written again. A shot is a clip: those of a file that is one timeline (a
+        /// USD's) are cut from it as the file is imported (<see cref="ShotClips"/>), and here where they are gone. An imported
+        /// FBX's model is left alone. Run it again after the file is exported again.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var record = PlacedRecords.Read(path, UnitytkRecords.Animation, AnimationRecord.CurrentVersion, AnimationRecord.Shape.Payload.Read, ctx,
+                                            records);
+            if (record == null) return false;
+            var shots = root.GetComponent<ShotList>();
+            string Listed(int count) => $"list its delivery's {Counted.Of(count, "shot")}";
+            bool Asked(string action) => ctx == null || (shots != null ? ctx.ShouldChange(shots, action)
+                                                                       : ctx.ShouldCreate(OpContextEdits.Key(root, typeof(ShotList)), action));
+            List<AnimationClip> clips = ModelTakes.Clips(path);
+            List<TakeSpan> uncut = ShotClipsImporter.Uncut(path);
+            bool cut = uncut.Exists(s => !clips.Exists(c => ShotClipsImporter.Named(c, s.take)));
+            if (cut)
+            {
+                if (ctx == null || ctx.ShouldWrite(ShotClips.PathOf(path), "cut a clip per shot from its one timeline")) ShotClipsImporter.Write(path);
+                else
+                {
+                    // A dry run's: the list its live run makes, of the clips there and those it cuts.
+                    Asked(Listed(record.shots.Count(s => uncut.Exists(u => u.Plays(s.clip)) || clips.Exists(c => ShotClipsImporter.Named(c, s.clip)))));
+                    return true;
+                }
+            }
+            List<TakeSpan> whole = ModelTakes.Of(path, records).FindAll(s => ShotClipsImporter.Named(s.clip, s.take));
+            List<Shot> entries = ShotsImporter.Resolve(record.shots, whole, take => false, out _, out _);
+            if (shots != null ? Stated(shots.entries).SequenceEqual(Stated(entries)) : entries.Count == 0) return cut;
+            if (!Asked(Listed(entries.Count))) return true;
+            if (shots == null) shots = ctx.AddComponent<ShotList>(root);
+            shots.entries = entries;
+            ctx.Edited(shots);
+            return true;
+        }
+
+        // What each entry says, for one list held against another.
+        static IEnumerable<(AnimationClip clip, string text)> Stated(IEnumerable<Shot> entries)
+            => entries.Select(s => (s.clip, s.description + "\n" + string.Join("\n", s.metadata.Select(m => m.key + "=" + m.json))));
+
         /// <summary>
         /// Give <paramref name="clip"/> a shot entry on <paramref name="target"/>'s
         /// <see cref="ShotList"/> (added when it has none): how a project with no DCC
@@ -72,7 +127,7 @@ namespace M3trik.Unitytk.Shots
         // delivers through a prefab of the project's own (a variant of the model).
         static bool Delivered(GameObject target, ShotList shots)
         {
-            if (PrefabUtility.IsPartOfModelPrefab(target)) return true;
+            if (PrefabUtility.IsPartOfModelPrefab(target) || Imports.ModelOf(target, out _) == target) return true;
             if (shots == null) return false;
             var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(shots);
             return source != null && source != shots && PrefabUtility.IsPartOfModelPrefab(source);

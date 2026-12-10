@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         const string PlanPath = "Assets/ManifestsActionsTests.plan.json";
 
         const string Json =
-            "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
+            "{\"version\": 6, \"source\": {\"sheet\": \"test.csv\", \"delivery\": \"delivery.fbx\"}, \"steps\": [" +
             "{\"id\": \"S01\", \"name\": \"One\", \"actions\": [" +
             "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]}," +
             "{\"behavior\": \"test_part\", \"text\": \"Part B\", \"targets\": [\"B\"], \"fields\": {\"value\": \"trigger\"}}]}," +
@@ -72,7 +72,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void An_edit_stays_on_its_row_where_the_sheet_writes_a_row_above_it()
         {
             static string Plan(params string[] labels) =>
-                "{\"version\": 5, \"source\": {\"sheet\": \"test.csv\"}, \"steps\": [{\"id\": \"S01\", \"name\": \"Ask\", \"actions\": [" +
+                "{\"version\": 6, \"source\": {\"sheet\": \"test.csv\"}, \"steps\": [{\"id\": \"S01\", \"name\": \"Ask\", \"actions\": [" +
                 string.Join(",", labels.Select(l => "{\"behavior\": \"button\", \"text\": \"" + l + "\", \"fields\": {\"label\": \"" + l + "\", \"to\": \"next\"}}")) +
                 "]}]}";
             var manifest = ScriptableObject.CreateInstance<Manifest>();
@@ -403,7 +403,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         {
             // A marker shown then hidden in one step: one behavior, two rows on one line; an edit or a value is one row's.
             const string twice =
-                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"trigger\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -434,7 +434,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void Given_back_for_every_row_a_behavior_taken_away_from_one_row_comes_back()
         {
             const string twice =
-                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"First\", \"targets\": [\"A\"], \"fields\": {\"value\": \"one\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Second\", \"targets\": [\"A\"], \"fields\": {\"value\": \"two\"}}]}]}";
             var plan = SheetPlan.Read(twice, "test", out _);
@@ -629,6 +629,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 GameObject v1 = PrefabUtility.SaveAsPrefabAsset(_root, Folder + "/delivery v1.prefab");
                 GameObject v2 = PrefabUtility.SaveAsPrefabAsset(_root, Folder + "/delivery v2.prefab");
                 AssetDatabase.CreateFolder(Folder, "delivery v1_Media");
+                AssetDatabase.CreateAsset(new AnimationClip(), Folder + "/delivery v1 Shots.asset");
                 Object.DestroyImmediate(_root);
                 File.WriteAllText(Folder + "/task.plan.json", Json.Replace("delivery.fbx", "delivery v1.prefab"));
                 AssetDatabase.ImportAsset(Folder + "/task.plan.json");
@@ -647,6 +648,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 Assert.That(manifest.delivery, Is.SameAs(v2));
                 Assert.That(AssetDatabase.LoadMainAssetAtPath(Folder + "/delivery v1.prefab"), Is.Null, "the copy it moved off is gone");
                 Assert.That(AssetDatabase.IsValidFolder(Folder + "/delivery v1_Media"), Is.False, "with its media");
+                Assert.That(AssetDatabase.GetMainAssetTypeAtPath(Folder + "/delivery v1 Shots.asset"), Is.Null, "and what its import made beside it");
                 Assert.That(AssetDatabase.LoadMainAssetAtPath(Folder + "/delivery v2.prefab"), Is.Not.Null);
                 _root = ManifestsActions.Placed(v2);
             }
@@ -928,7 +930,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 Assert.That(failed.Issues.Single().severity, Is.EqualTo("error"));
                 Assert.That(failed.Issues.Single().message, Does.Contain("'python' is not recognized").And.Contain("the command"), "why, and what to run by hand");
 
-                // A manifest that does not say where its sheet's settings are has nothing to read again.
+                // A manifest that names no sheet has nothing to read again.
                 manifest.plan = new TextAsset(Json);
                 var none = new OpContext();
                 Assert.That(ManifestsActions.ReadAgain(manifest, none), Is.False);
@@ -936,10 +938,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 Assert.That(none.Issues.Single().message, Does.Contain("Settings"), "where its Sheet is set (Setup's, until 2026-11-30; the Task line's, until 2026-12-01)");
 
                 // One that does: a dry run plans the read, and runs nothing.
-                string settings = Path.Combine(folder, "test.json");
-                File.WriteAllText(settings, "{\"version\": 1, \"sheet\": \"test.csv\"}");
-                Object.DestroyImmediate(manifest.plan);
-                manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"", $"\"sheet\": \"test.csv\", \"settings\": \"{settings.Replace('\\', '/')}\""));
+                manifest.sheet = Path.Combine(folder, "test.csv");
                 var dry = new OpContext(dryRun: true);
                 Assert.That(ManifestsActions.ReadAgain(manifest, dry), Is.False, "planned, not run");
                 Assert.That(dry.Changes.Select(c => (c.kind, c.action)), Is.EqualTo(new[] { ("write", "read its sheet again and stage it (sheet.sync)") }));
@@ -967,7 +966,7 @@ namespace M3trik.Unitytk.Manifests.Tests
             Assert.That(SheetReader.Outcome("} before {"), Is.Null);
 
             // Each issue keeps the severity the reader gave it; a run in part imports what it staged and says so; a
-            // cancelled one imports nothing.
+            // canceled one imports nothing.
             var errors = new OpContext();
             Assert.That(ManifestsActions.Read(new SheetReader.Result { ran = true, printed = Printed("done", "B02 names no take", "error") }, "the command", errors),
                         Is.True);
@@ -978,12 +977,12 @@ namespace M3trik.Unitytk.Manifests.Tests
             Assert.That(part.Issues.Select(i => i.message), Has.Some.Contains("staged in part"));
             var cancelled = new OpContext();
             Assert.That(ManifestsActions.Read(new SheetReader.Result { ran = true, printed = Printed("cancelled", "stopped at B04") }, "the command", cancelled),
-                        Is.False, "a cancelled read imports nothing");
-            Assert.That(cancelled.Issues.Select(i => i.message), Has.Some.Contains("cancelled"));
+                        Is.False, "a canceled read imports nothing");
+            Assert.That(cancelled.Issues.Select(i => i.message), Has.Some.Contains("canceled"));
 
             // No shell reads the arguments: a path with what a shell expands, a space or a quote reaches the reader as written.
-            Assert.That(SheetReader.CommandLine(new[] { "-m", "settings=C:/100%/$HOME/`x`/it's.json" }),
-                        Is.EqualTo("-m \"settings=C:/100%/$HOME/`x`/it's.json\""));
+            Assert.That(SheetReader.CommandLine(new[] { "-m", "sheet=C:/100%/$HOME/`x`/it's.csv" }),
+                        Is.EqualTo("-m \"sheet=C:/100%/$HOME/`x`/it's.csv\""));
             Assert.That(SheetReader.CommandLine(new[] { "a b", "say \"hi\"", @"C:\dir\", "" }),
                         Is.EqualTo("\"a b\" \"say \\\"hi\\\"\" \"C:\\dir\\\\\" \"\""));
         }
@@ -1012,8 +1011,8 @@ namespace M3trik.Unitytk.Manifests.Tests
                         Is.EqualTo((true, true, false)));
 
             // cmd runs a batch file: every character it reads otherwise (& ^ % ( ) and the rest) quoted, a % past its expansion.
-            Assert.That(SheetReader.BatchLine(@"C:\shims\python.bat", new[] { "-m", "pythontk", "settings=C:/100%/a&b^c (x)/it's.json" }),
-                        Is.EqualTo("/d /e:on /v:off /s /c \"\"C:\\shims\\python.bat\" -m pythontk \"settings=C:/100%%cd:~,%/a&b^c (x)/it's.json\"\""));
+            Assert.That(SheetReader.BatchLine(@"C:\shims\python.bat", new[] { "-m", "pythontk", "sheet=C:/100%/a&b^c (x)/it's.csv" }),
+                        Is.EqualTo("/d /e:on /v:off /s /c \"\"C:\\shims\\python.bat\" -m pythontk \"sheet=C:/100%%cd:~,%/a&b^c (x)/it's.csv\"\""));
             Assert.That(SheetReader.BatchLine(@"C:\shims\python.bat", new[] { "say \"hi\"", @"C:\dir\", "" }),
                         Is.EqualTo("/d /e:on /v:off /s /c \"\"C:\\shims\\python.bat\" \"say \"\"hi\"\"\" C:\\dir\\ \"\"\""));
             Assert.Throws<System.ArgumentException>(() => SheetReader.BatchLine(@"C:\shims\python.bat", new[] { "a\nb" }), "a line break, which no batch file is handed");
@@ -1044,19 +1043,15 @@ namespace M3trik.Unitytk.Manifests.Tests
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
-                const string sheetText = "Step,Step Contents\nS01,Part A\n", settingsText = "{\"version\": 1, \"sheet\": \"test.csv\"}";
-                string sheet = Path.Combine(folder, "test.csv"), settings = Path.Combine(folder, "test.json");
+                const string sheetText = "Step,Step Contents\nS01,Part A\n";
+                string sheet = Path.Combine(folder, "test.csv");
                 File.WriteAllText(sheet, sheetText.Replace("\n", "\r\n"));  // another checkout's line endings
-                File.WriteAllText(settings, settingsText);
-                string stamped = Json.Replace("\"sheet\": \"test.csv\"",
-                    $"\"sheet\": \"test.csv\", \"sheet_digest\": \"{Sha(sheetText)}\", " +
-                    $"\"settings\": \"{settings.Replace('\\', '/')}\", \"settings_digest\": \"{Sha(settingsText)}\"");
-                manifest.plan = new TextAsset(stamped);
+                manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"", $"\"sheet\": \"test.csv\", \"sheet_digest\": \"{Sha(sheetText)}\""));
+                manifest.sheet = sheet;  // the manifest keeps what its sheet is read with, as a scene keeps its own
 
                 Assert.That(ManifestsActions.Stale(manifest, out string why), Is.False, why);
-                Assert.That(ManifestsActions.SheetFile(manifest), Is.EqualTo(Path.GetFullPath(settings)), "the path its plan was staged with");
-                Assert.That(ManifestsActions.SyncCommand(manifest),
-                            Does.StartWith("python -m pythontk ops apply sheet.sync \"settings=").And.Contain("/test.json\" \"project="));
+                Assert.That(ManifestsActions.SheetFile(manifest), Is.EqualTo(Path.GetFullPath(sheet).Replace('\\', '/')), "its own sheet, made full");
+                Assert.That(ManifestsActions.SyncCommand(manifest), Does.StartWith("python -m pythontk ops apply sheet.sync --args "));
 
                 File.WriteAllText(sheet, sheetText.Replace("Part A", "Part B"));
                 Assert.That(ManifestsActions.Stale(manifest, out why), Is.True);
@@ -1070,13 +1065,13 @@ namespace M3trik.Unitytk.Manifests.Tests
                     Assert.That(why, Does.StartWith("what the plan was read from cannot be read now"), "and said: it is unchecked");
                 }
                 Assert.That(ManifestsActions.Stale(manifest, out why) || why.Length > 0, Is.False, "let go: all told, nothing changed");
-                File.WriteAllText(settings, settingsText.Replace("1,", "1, \"mapping\": \"linear\","));
-                Assert.That(ManifestsActions.Stale(manifest, out why) && why.Contains("sheet's settings (test.json)"), why);
 
-                Object.DestroyImmediate(manifest.plan);
-                manifest.plan = new TextAsset(Json);
-                Assert.That(ManifestsActions.Stale(manifest, out _), Is.False, "a plan that does not say where it was read from: nothing to tell");
-                Assert.That(ManifestsActions.SyncCommand(manifest), Is.Empty);
+                manifest.sheet = "https://example.com/sheet.csv";
+                Assert.That((ManifestsActions.Stale(manifest, out why), ManifestsActions.SheetFile(manifest)), Is.EqualTo((false, "")),
+                            "a URL's sheet is read again only when asked: nothing to compare");
+                manifest.sheet = "";
+                Assert.That(ManifestsActions.Stale(manifest, out _), Is.False, "a manifest that names no sheet: nothing to tell");
+                Assert.That((ManifestsActions.Readable(manifest), ManifestsActions.SyncCommand(manifest)), Is.EqualTo((false, "")));
             }
             finally
             {
@@ -1087,27 +1082,194 @@ namespace M3trik.Unitytk.Manifests.Tests
         }
 
         [Test]
-        public void A_settings_file_this_editor_cannot_read_leaves_the_rest_unchecked_and_says_so()
+        public void A_manifest_reads_its_sheet_with_what_it_keeps_each_as_the_reader_takes_it()
         {
+            // What a sheet is read with was a settings file beside the sheet (until 2026-12-06): the course's own data in
+            // a file of its own, apart from the scene it builds. It is the manifest's now, as a scene keeps its own.
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                Assert.That(ManifestsActions.ReadArguments(manifest), Is.Null, "no sheet: nothing to read");
+                manifest.sheet = "docs/door.csv";
+                manifest.mapping = "linear";
+                manifest.options.Add(new Manifest.Value { name = "audio", value = "narrate" });
+                manifest.options.Add(new Manifest.Value { name = "loop", value = "True" });
+                manifest.sources.Add("exports/door.fbx");
+                manifest.sources.Add("  ");
+                manifest.extraSources.Add("C:/elsewhere/arrows.fbx");
+                manifest.names.Add(new Manifest.Value { name = "suffixes", value = "GRP, GEO," });
+                manifest.names.Add(new Manifest.Value { name = "arrow", value = "^ARROW_" });
+                manifest.renamed.Add(new Manifest.Value { name = "OLD_DOOR", value = "DOOR_GRP" });
+                manifest.retired.Add("B07");
+                string project = Path.GetDirectoryName(Path.GetFullPath(Application.dataPath)).Replace('\\', '/');
+
+                var arguments = ManifestsActions.ReadArguments(manifest);
+                Assert.That(arguments.Take(5), Is.EqualTo(new[] { "-m", "pythontk", "ops", "apply", "sheet.sync" }));
+                Assert.That(arguments.Skip(5), Is.EqualTo(new[]
+                {
+                    $"sheet={project}/docs/door.csv",  // a path from the project's folder, made full: the reader runs anywhere
+                    $"project={project}",
+                    "mapping=linear",
+                    "options={\"audio\":\"narrate\",\"loop\":true}",  // a choice by its name, a switch as JSON's
+                    $"deliveries=[\"{project}/exports/door.fbx\"]",
+                    "extras=[\"C:/elsewhere/arrows.fbx\"]",
+                    "names={\"arrow\":\"^ARROW_\",\"suffixes\":[\"GRP\",\"GEO\"]}",  // in name order; suffixes apart by commas: a list
+                    "aliases={\"OLD_DOOR\":\"DOOR_GRP\"}",
+                    "retired=[\"B07\"]",
+                }), "in the catalog's order; what is empty (no plan yet, a manifest not saved: no folder, no name) left to the reader");
+                manifest.sheet = "https://example.com/door.csv";
+                manifest.sheetFolder = "docs";
+                arguments = ManifestsActions.ReadArguments(manifest);
+                Assert.That((arguments[5], arguments.Last()), Is.EqualTo(("sheet=https://example.com/door.csv", $"base={project}/docs")),
+                            "a URL as written; where the files it names are read, made full");
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
+        public void The_read_command_hands_the_reader_its_inputs_in_one_file_any_shell_passes_whole()
+        {
+            // The command a person copied gave each input as name=value, a JSON value with its quotes escaped as Windows'
+            // splitter reads them: PowerShell 5.1, a Windows default, drops those quotes, so the reader was handed broken JSON.
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                manifest.sheet = "docs/door.csv";
+                manifest.options.Add(new Manifest.Value { name = "audio", value = "narrate" });
+                manifest.options.Add(new Manifest.Value { name = "loop", value = "True" });
+                manifest.names.Add(new Manifest.Value { name = "suffixes", value = "GRP, GEO" });
+                manifest.sources.Add("exports/door.fbx");
+                Assert.That(ManifestsActions.Readable(manifest), "it names its sheet");
+
+                string command = ManifestsActions.SyncCommand(manifest);
+                const string head = "python -m pythontk ops apply sheet.sync --args ";
+                Assert.That(command, Does.StartWith(head));
+                string file = command.Substring(head.Length).Trim('"');
+                Assert.That(file, Does.StartWith("@"), "the reader's own way to read its arguments from a file");
+                Assert.That(file.Substring(1), Does.Not.Contain("\"").And.Not.Contain("\\"),
+                            "a path no shell reads otherwise: no quote inside, forward slashes");
+                string project = Path.GetDirectoryName(Path.GetFullPath(Application.dataPath)).Replace('\\', '/');
+                Assert.That(file.Substring(1), Does.StartWith(project + "/Temp/"), "in the project's Temp folder: gone with the editor");
+
+                var read = (System.Collections.Generic.IDictionary<string, object>)Core.Json.Parse(File.ReadAllText(file.Substring(1)));
+                Assert.That(read["sheet"], Is.EqualTo(project + "/docs/door.csv"));
+                Assert.That(read["mapping"], Is.EqualTo(Manifest.DefaultMapping));
+                var options = (System.Collections.Generic.IDictionary<string, object>)read["options"];
+                Assert.That((options["audio"] as string, options["loop"] is bool loop && loop), Is.EqualTo(("narrate", true)),
+                            "typed as the reader takes them: a switch is JSON's");
+                var names = (System.Collections.Generic.IDictionary<string, object>)read["names"];
+                Assert.That(((System.Collections.IList)names["suffixes"]).Cast<object>(), Is.EqualTo(new object[] { "GRP", "GEO" }));
+                Assert.That(((System.Collections.IList)read["deliveries"]).Cast<object>(), Is.EqualTo(new object[] { project + "/exports/door.fbx" }));
+
+                var other = ScriptableObject.CreateInstance<Manifest>();
+                try
+                {
+                    other.sheet = "docs/window.csv";
+                    string second = ManifestsActions.SyncCommand(other).Substring(head.Length).Trim('"').Substring(1);
+                    Assert.That(second, Is.Not.EqualTo(file.Substring(1)), "each command its own scratch file: two manifests not saved yet never share one");
+                    read = (System.Collections.Generic.IDictionary<string, object>)Core.Json.Parse(File.ReadAllText(file.Substring(1)));
+                    Assert.That(read["sheet"], Is.EqualTo(project + "/docs/door.csv"), "the first command still reads its own manifest's");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(other);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
+        [Test]
+        public void A_manifest_with_no_plan_takes_the_one_its_read_staged()
+        {
+            const string staged = "Assets/ManifestsActionsTests staged.plan.json";
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            try
+            {
+                File.WriteAllText(staged, Json);
+                AssetDatabase.ImportAsset(staged);
+                string project = Path.GetDirectoryName(Path.GetFullPath(Application.dataPath)).Replace('\\', '/');
+                SheetReader.Result Said(string plan) => new SheetReader.Result
+                {
+                    ran = true, exitCode = 0,
+                    printed = "{\"op\": \"sheet.sync\", \"status\": \"done\", \"dry_run\": false, \"result\": {\"plan\": " + Core.Json.Write(plan) +
+                              "}, \"changes\": [], \"issues\": []}",  // the operations' outcome, as the reader prints it
+                };
+
+                var ctx = new OpContext();
+                ManifestsActions.TakeStaged(manifest, Said(project + "/Assets/elsewhere.plan.json"), ctx);
+                Assert.That((manifest.plan == null, ctx.Issues.Single().code), Is.EqualTo((true, ManifestsActions.ReadCode)),
+                            "a plan it cannot load: said, and none taken");
+                ctx = new OpContext();
+                ManifestsActions.TakeStaged(manifest, Said(project + "/" + staged), ctx);
+                Assert.That(AssetDatabase.GetAssetPath(manifest.plan), Is.EqualTo(staged), "the one staged, taken: " + string.Join("; ", ctx.Issues.Select(i => i.message)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(manifest);
+                AssetDatabase.DeleteAsset(staged);
+            }
+        }
+
+        [Test]
+        public void A_manifest_with_no_plan_yet_stages_one_under_its_own_name()
+        {
+            // Under the sheet's name, two manifests of one sheet in one folder (a narrated course and a silent one) staged
+            // one plan between them, each read rewriting the other's.
+            const string path = "Assets/ManifestsActionsTests own.manifest.asset";
+            var manifest = ScriptableObject.CreateInstance<Manifest>();
+            manifest.sheet = "docs/door.csv";
+            AssetDatabase.CreateAsset(manifest, path);
+            try
+            {
+                Assert.That(ManifestsActions.ReadArguments(manifest),
+                            Does.Contain("folder=Assets").And.Contain("name=ManifestsActionsTests own"));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
+        }
+
+        [Test]
+        public void A_field_the_sheet_is_read_with_changed_since_its_plan_was_read_makes_the_plan_stale()
+        {
+            // The plan records what its sheet was read with; a template, an option or a delivery's file changed in the
+            // manifest's Settings since builds from a plan read otherwise until the sheet is read again.
             string folder = FileUtil.GetUniqueTempPathInProject();
             Directory.CreateDirectory(folder);
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
-                string settings = Path.Combine(folder, "test.json");
-                foreach (var (text, said) in new[]
-                         {
-                             ("{\"version\": 1, \"sheet\": ", "cannot be read here ("),  // not JSON
-                             ("{\"version\": 99, \"sheet\": \"test.csv\"}", "version 99; this editor reads"),
-                         })
-                {
-                    File.WriteAllText(settings, text);  // as the plan was read from it: its digest the plan's
-                    Object.DestroyImmediate(manifest.plan);
-                    manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"",
-                        $"\"sheet\": \"test.csv\", \"settings\": \"{settings.Replace('\\', '/')}\", \"settings_digest\": \"{Sha(text)}\""));
-                    Assert.That(ManifestsActions.Stale(manifest, out string why), Is.False, "nothing it can tell changed");
-                    Assert.That(why, Does.Contain(said).And.Contain("are unchecked"), "never read as all told");
-                }
+                const string sheetText = "Step,Step Contents\nS01,Part A\n";
+                string sheet = Path.Combine(folder, "test.csv");
+                File.WriteAllText(sheet, sheetText);
+                string reached = folder.Replace('\\', '/') + "/test.csv";  // as the reader records it: from the project's folder
+                manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"",
+                    $"\"sheet\": \"test.csv\", \"sheet_digest\": \"{Sha(sheetText)}\", \"inputs\": {{\"sheet\": \"{reached}\", " +
+                    "\"mapping\": \"interactive\", \"options\": {\"pages\": \"every\", \"audio\": \"narrate\"}}"));
+                manifest.sheet = sheet;
+                manifest.options.Add(new Manifest.Value { name = "audio", value = "narrate" });
+                manifest.options.Add(new Manifest.Value { name = "pages", value = "every" });
+
+                Assert.That(ManifestsActions.Stale(manifest, out string why), Is.False, "the same, listed in another order: " + why);
+                manifest.mapping = "linear";
+                Assert.That(ManifestsActions.Stale(manifest, out why), Is.True);
+                Assert.That(why, Is.EqualTo("the manifest's Mapping changed since its plan was read"));
+                manifest.mapping = "";
+                Assert.That(ManifestsActions.Stale(manifest, out why), Is.False,
+                            "an empty Mapping reads with the reader's default, which the plan records (stale forever, else): " + why);
+                manifest.mapping = "interactive";
+                manifest.options[1].value = "first";
+                Assert.That(ManifestsActions.Stale(manifest, out why) && why.Contains("Options"), why);
+                manifest.options[1].value = "every";
+                manifest.sources.Add("exports/door.fbx");
+                Assert.That(ManifestsActions.Stale(manifest, out why) && why.Contains("Sources"), why);
             }
             finally
             {
@@ -1127,13 +1289,14 @@ namespace M3trik.Unitytk.Manifests.Tests
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
-                string settingsText = $"{{\"version\": 1, \"sheet\": \"test.csv\", \"deliveries\": [\"{name}\"]}}";
-                string settings = Path.Combine(folder, "test.json");
-                File.WriteAllText(settings, settingsText);
-                File.WriteAllText(PlanPath, Json.Replace("\"sheet\": \"test.csv\"",
-                    $"\"sheet\": \"test.csv\", \"settings\": \"{settings.Replace('\\', '/')}\", \"settings_digest\": \"{Sha(settingsText)}\""));
+                const string sheetText = "Step,Step Contents\nS01,Part A\n";
+                string sheet = Path.Combine(folder, "test.csv");
+                File.WriteAllText(sheet, sheetText);
+                File.WriteAllText(PlanPath, Json.Replace("\"sheet\": \"test.csv\"", $"\"sheet\": \"test.csv\", \"sheet_digest\": \"{Sha(sheetText)}\""));
                 AssetDatabase.ImportAsset(PlanPath);
                 manifest.plan = AssetDatabase.LoadAssetAtPath<TextAsset>(PlanPath);
+                manifest.sheet = sheet;
+                manifest.sources.Add(source);
                 bool Stale(byte[] now, out string why)
                 {
                     File.WriteAllBytes(copy, new byte[] { 1, 2, 3, 4 });
@@ -1166,20 +1329,25 @@ namespace M3trik.Unitytk.Manifests.Tests
             var manifest = ScriptableObject.CreateInstance<Manifest>();
             try
             {
-                const string settingsText = "{\"version\": 1, \"sheet\": \"test.csv\"}";
-                string settings = Path.Combine(folder, "test.json"), clause = Path.Combine(folder, "clauses", "go.json");
-                File.WriteAllText(settings, settingsText);
+                const string sheetText = "Step,Step Contents\nS01,Part A\n";
+                string sheet = Path.Combine(folder, "test.csv"), clause = Path.Combine(folder, "clauses", "go.json");
+                File.WriteAllText(sheet, sheetText);
                 foreach (var (name, text) in FixedClauses) File.WriteAllText(Path.Combine(folder, "clauses", name), text);
                 manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"",
-                    $"\"sheet\": \"test.csv\", \"settings\": \"{settings.Replace('\\', '/')}\", " +
-                    $"\"settings_digest\": \"{Sha(settingsText)}\", \"clauses\": \"clauses\", \"clauses_digest\": \"{FixedClausesDigest}\""));
+                    $"\"sheet\": \"test.csv\", \"sheet_digest\": \"{Sha(sheetText)}\", \"clauses\": \"clauses\", \"clauses_digest\": \"{FixedClausesDigest}\""));
+                manifest.sheet = sheet;
 
                 Assert.That(ManifestsActions.Stale(manifest, out string why), Is.False, "the reader's golden digest of the fixed folder: " + why);
                 File.WriteAllText(clause, FixedClauses[0].text.Replace("go on", "carry on"));
                 Assert.That(ManifestsActions.Stale(manifest, out why), Is.True);
-                Assert.That(why, Is.EqualTo("the sheet's clause templates (clauses) changed since the plan was read"));
+                Assert.That(why, Is.EqualTo("the project's clause templates (clauses) changed since the plan was read"));
                 File.Delete(clause);
                 Assert.That(ManifestsActions.Stale(manifest, out _), Is.True, "a template gone is a change too");
+
+                // A folder of them made beside the sheet after it was read is a change too: the plan was read without it.
+                Object.DestroyImmediate(manifest.plan);
+                manifest.plan = new TextAsset(Json.Replace("\"sheet\": \"test.csv\"", $"\"sheet\": \"test.csv\", \"sheet_digest\": \"{Sha(sheetText)}\""));
+                Assert.That(ManifestsActions.Stale(manifest, out why) && why.Contains("clause templates"), why);
             }
             finally
             {
@@ -1224,6 +1392,36 @@ namespace M3trik.Unitytk.Manifests.Tests
                         "the kit whose rows the plan holds, and no other");
         }
         [Test]
+        public void A_manifest_made_from_a_staged_plan_keeps_what_its_sheet_was_read_with()
+        {
+            // A plan staged in a terminal says what its sheet was read with; the manifest made from it keeps that as its own,
+            // and reads the sheet again with it under the plan's name.
+            const string planPath = "Assets/ManifestsActionsTests inputs.plan.json";
+            File.WriteAllText(planPath, Json.Replace("\"sheet\": \"test.csv\"",
+                "\"sheet\": \"test.csv\", \"name\": \"door\", \"inputs\": {\"sheet\": \"../docs/door.csv\", \"mapping\": \"linear\", " +
+                "\"options\": {\"audio\": \"narrate\", \"loop\": true}, \"deliveries\": [\"../exports/door.fbx\"], " +
+                "\"names\": {\"suffixes\": [\"GRP\", \"GEO\"]}, \"aliases\": {\"OLD\": \"NEW\"}, \"retired\": [\"B07\"], \"base\": \"../docs\"}"));
+            AssetDatabase.ImportAsset(planPath);
+            try
+            {
+                Manifest made = ManifestsActions.Create(AssetDatabase.LoadAssetAtPath<TextAsset>(planPath), new OpContext());
+                Assert.That((made.sheet, made.mapping, made.sheetFolder), Is.EqualTo(("../docs/door.csv", "linear", "../docs")));
+                Assert.That(made.options.Select(v => (v.name, v.value)), Is.EqualTo(new[] { ("audio", "narrate"), ("loop", "true") }));
+                Assert.That(made.sources, Is.EqualTo(new[] { "../exports/door.fbx" }));
+                Assert.That(made.names.Select(v => (v.name, v.value)), Is.EqualTo(new[] { ("suffixes", "GRP, GEO") }), "a list apart by commas");
+                Assert.That(made.renamed.Select(v => (v.name, v.value)), Is.EqualTo(new[] { ("OLD", "NEW") }));
+                Assert.That(made.retired, Is.EqualTo(new[] { "B07" }));
+                Assert.That(ManifestsActions.ReadArguments(made), Does.Contain("folder=Assets").And.Contain("name=ManifestsActionsTests inputs"),
+                            "read again beside its plan, under its name");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset("Assets/ManifestsActionsTests inputs.manifest.asset");
+                AssetDatabase.DeleteAsset(planPath);
+            }
+        }
+
+        [Test]
         public void Keeping_a_kits_settings_in_the_manifest_is_undone_with_what_it_made()
         {
             var manifest = ScriptableObject.CreateInstance<Manifest>();
@@ -1253,7 +1451,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 return scene.Source("S01");
             }
             string row(string extra) =>
-                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"]" +
                 extra + "}]}]}";
             string plain = Source(row(""));
             Assert.That(Source(row(", \"to\": \"S02\"")), Is.Not.EqualTo(plain), "the step it goes to");
@@ -1267,7 +1465,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void An_assessment_finds_only_the_fields_a_behavior_says_name_nodes_or_takes()
         {
             const string rows =
-                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Its tool is a word\", \"targets\": [\"A\"], \"fields\": {\"tool\": \"no node\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"Its anchor is a node\", \"targets\": [\"A\"], \"fields\": {\"anchor\": \"NOPE\"}}," +
                 "{\"behavior\": \"test_part\", \"text\": \"It plays a take\", \"targets\": [\"A\"], \"clip\": \"Z99\"}]}]}";
@@ -1282,7 +1480,7 @@ namespace M3trik.Unitytk.Manifests.Tests
         public void A_setting_no_field_of_its_kit_holds_is_said_and_never_shares_a_name_with_a_rows_field()
         {
             const string rows =
-                "{\"version\": 5, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
+                "{\"version\": 6, \"steps\": [{\"id\": \"S01\", \"actions\": [" +
                 "{\"behavior\": \"test_part\", \"text\": \"Part A\", \"targets\": [\"A\"], \"settings\": {\"sise\": 2}}]}]}";
             var build = new OpContext();
             ManifestAssessment built = ManifestsActions.Build(SheetPlan.Read(rows, "test", out _), _scene, build);
@@ -1537,7 +1735,7 @@ namespace M3trik.Unitytk.Manifests.Tests
                 var sheet = AssetDatabase.LoadAssetAtPath<TextAsset>(SheetPath);
                 manifest.plan = sheet;
                 Assert.That(ManifestsActions.Plan(manifest, out string refusal), Is.Null);
-                Assert.That(refusal, Does.Contain("is a sheet, not its plan").And.Contain("sheet.sync"), "what it is and how to stage it");
+                Assert.That(refusal, Does.Contain("is a sheet, not its plan").And.Contain("Sheet (Settings) and Read Again"), "what it is and how to stage it");
                 var refused = new OpContext();
                 Assert.That(ManifestsActions.Create(sheet, refused), Is.Null, "New... refuses it alike");
                 Assert.That(refused.Issues.Single().message, Is.EqualTo(refusal));

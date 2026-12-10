@@ -534,10 +534,12 @@ namespace M3trik.Unitytk.Placement
         /// <param name="side">The side.</param>
         /// <param name="of">The part whose side it is (null: none).</param>
         /// <param name="stoodAt">Where the person stood, for <see cref="StandSide.Other"/> (null: unknown).</param>
+        /// <param name="turned">The part's import turned it around, so its front in the file is its back here (a USD's).</param>
         /// <returns>The way; null where it names none (no part, or the other side of an unknown spot).</returns>
-        public static Vector3? SideDirection(StandSide side, Transform of, Vector3? stoodAt = null)
+        public static Vector3? SideDirection(StandSide side, Transform of, Vector3? stoodAt = null, bool turned = false)
         {
             if (of == null) return null;
+            if (turned && side != StandSide.Other) return -SideDirection(side, of);
             switch (side)
             {
                 case StandSide.Front: return of.forward;

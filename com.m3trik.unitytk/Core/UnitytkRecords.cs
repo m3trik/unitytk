@@ -1,9 +1,13 @@
 // The record reader every unitytk part reads its scene records with, and the JSON
-// it reads them from: engine-free, in the core assembly, so every importer and
-// `dotnet test` read a record the same way (no runtime component reads one: the
-// importers fill components by reference). Kept in the global namespace: project scripts call it.
+// it reads them from: engine-free, in the core assembly, so every importer, a built
+// player that loads a delivery itself and `dotnet test` read a record the same way.
+// Kept in the global namespace: project scripts call it.
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+// The tests' delivery builder writes a GLB's transport by the names the readers read it by (GlbMediaType, GlbScale).
+[assembly: InternalsVisibleTo("M3trik.Unitytk.Testing")]
 
 /// <summary>
 /// The records unitytk reads off a model's <c>data_export</c> carrier. Each
@@ -21,12 +25,14 @@ using System.Collections.Generic;
 /// </summary>
 public static partial class UnitytkRecords
 {
-    public const string Animation = "animation";             // channel → ShotsImporter
-    public const string Audio = "audio";                     // channel → AnimationAudioImporter
+    /// <summary>The animation record: every feature that plays a take reads it, so its reader
+    /// sits in the contracts.</summary>
+    public const string Animation = "animation";             // channel → AnimationRecord
+    public const string Audio = "audio";                     // channel → DeliveredCues
     public const string Lightmaps = "lightmaps";             // channel → LightmapsImporter
     public const string Shadows = "shadows";                 // channel → ShadowPlaneImporter
     public const string Lods = "lods";                       // channel → LodsImporter
-    public const string RenderEffects = "render_effects";    // channel → RenderEffectsImporter
+    public const string RenderEffects = "render_effects";    // channel → DeliveredEffects
     public const string Articulation = "articulation";       // channel → ArticulationRecord
     /// <summary>The rendering record: two features read it (LooksImporter, LightmapsImporter),
     /// so its reader sits in the contracts.</summary>
@@ -78,7 +84,7 @@ public static partial class UnitytkRecords
         }
         catch (FormatException e)
         {
-            refusal = $"'{where}' carries a {key} record that is not JSON ({e.Message}), so it is not read -- " +
+            refusal = $"'{where}' carries the {key} record, which is not JSON ({e.Message}), so it is not read -- " +
                       Again + " from a current DCC exporter.";
             return null;
         }
@@ -94,7 +100,7 @@ public static partial class UnitytkRecords
         }
         catch (Exception e) when (e is FormatException || e is InvalidCastException || e is OverflowException)
         {
-            refusal = $"'{where}' carries a {key} record v{version} that fails its declared shape ({e.Message}), " +
+            refusal = $"'{where}' carries the {key} record v{version}, which fails its declared shape ({e.Message}), " +
                       "so it is not read -- " + Again + " from a current DCC exporter.";
             return null;
         }
@@ -102,14 +108,15 @@ public static partial class UnitytkRecords
 
     /// <summary>
     /// The record <paramref name="key"/> a node's user properties hold: the value
-    /// of the property named <paramref name="key"/> (ignoring case), a string that
-    /// is not empty. The one rule every record source reads a node by.
+    /// of the property named exactly <paramref name="key"/> (one key per record, in
+    /// every file: one of another case is another tool's), a string that is not
+    /// empty. The one rule every record source reads a node by.
     /// </summary>
     public static bool TryGetProperty(string[] names, object[] values, string key, out string json)
     {
         for (int i = 0; i < names.Length; i++)
         {
-            if (string.Equals(names[i], key, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(names[i], key, StringComparison.Ordinal))
             {
                 json = values[i] as string;
                 return !string.IsNullOrEmpty(json);

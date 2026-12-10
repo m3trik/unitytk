@@ -9,7 +9,7 @@ namespace M3trik.Unitytk.RenderEffects
 {
     /// <summary>
     /// A highlight's outline: the edges a part shows, a constant number of pixels wide on each camera's screen, in the
-    /// highlight's colour, wherever they are, so a part that fills or overflows the view is still marked; where it runs
+    /// highlight's color, wherever they are, so a part that fills or overflows the view is still marked; where it runs
     /// past the frame, the band just inside the frame's edge over it is drawn too, so a part filling the whole view is
     /// framed. It is the outline of the part's outer silhouette: never inside it (an opening through a piece, a glass
     /// window, a piece in front of another), never over anything standing before the part. It stands a tenth of its
@@ -102,7 +102,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>The longest a miter is, a share of the width: a corner sharper than a cube's is pushed no further.</summary>
         const float MaxMiter = 3f;
 
-        static readonly int ColourId = Shader.PropertyToID("_Color");
+        static readonly int ColorId = Shader.PropertyToID("_Color");
         static readonly int RadialId = Shader.PropertyToID("_Radial");
         static readonly int BoxCenterId = Shader.PropertyToID("_BoxCenter");
         static readonly int BoxExtentsId = Shader.PropertyToID("_BoxExtents");
@@ -167,7 +167,7 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         static Material Make(Shader shader, string name, int queue, float push, float band, CompareFunction depth,
-                             CompareFunction stencil, StencilOp pass, ColorWriteMask colour, float stand = 0f)
+                             CompareFunction stencil, StencilOp pass, ColorWriteMask color, float stand = 0f)
         {
             var material = new Material(shader) { name = name, hideFlags = HideFlags.HideAndDontSave, renderQueue = queue };
             material.SetFloat("_Push", push);
@@ -177,13 +177,13 @@ namespace M3trik.Unitytk.RenderEffects
             material.SetFloat("_Stencil", StencilBit);
             material.SetFloat("_StencilComp", (float)stencil);
             material.SetFloat("_StencilPass", (float)pass);
-            material.SetFloat("_ColorMask", (float)colour);
+            material.SetFloat("_ColorMask", (float)color);
             return material;
         }
 
         /// <summary>
         /// Draw the outline of <paramref name="renderers"/> (one part, however many meshes: the edges of all of them
-        /// together) for <paramref name="camera"/>, in <paramref name="colour"/> (linear, its alpha the opacity), each
+        /// together) for <paramref name="camera"/>, in <paramref name="color"/> (linear, its alpha the opacity), each
         /// renderer as strongly as it shows (<see cref="Fade.AlphaAt"/>). Before any outline, every piece masks the pixels it
         /// draws (<see cref="Own"/>), and each piece that is the part's silhouette (<see cref="Silhouette"/>) its region too
         /// (<see cref="Hull"/> where its mesh is read, else its box), so the outline is the part's outer silhouette alone. A
@@ -191,7 +191,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// its triangles; any other outlined only round a box adds none, so no kind of renderer leaves a part unmarked and
         /// none strays. Call <see cref="Ready"/> first.
         /// </summary>
-        internal void Draw(Camera camera, List<Renderer> renderers, Color colour)
+        internal void Draw(Camera camera, List<Renderer> renderers, Color color)
         {
             if (_mask == null || renderers == null) return;
             // Each piece's box on screen, and the largest: what is the part's silhouette.
@@ -209,7 +209,7 @@ namespace M3trik.Unitytk.RenderEffects
                 if (renderer == null) continue;
                 float shown = Fade.AlphaAt(renderer.transform);
                 if (shown <= 0f) continue;
-                _props.SetColor(ColourId, MaterialColor.Encode(new Color(colour.r, colour.g, colour.b, colour.a * shown)));
+                _props.SetColor(ColorId, MaterialColor.Encode(new Color(color.r, color.g, color.b, color.a * shown)));
                 _props.SetFloat(RadialId, 0f);
                 int layer = renderer.gameObject.layer;
                 Mesh source = OwnMesh(renderer);

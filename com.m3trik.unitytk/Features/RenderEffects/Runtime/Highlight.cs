@@ -68,7 +68,7 @@ namespace M3trik.Unitytk.RenderEffects
             return new Color(bright.r * under, bright.g * under, bright.b * under, bright.a);
         }
 
-        [Tooltip("How strong the glow is, 0 at rest to 1 at its colour.")]
+        [Tooltip("How strong the glow is, 0 at rest to 1 at its color.")]
         [Range(0f, 1f)]
         public float intensity;
 
@@ -81,10 +81,10 @@ namespace M3trik.Unitytk.RenderEffects
         [ColorUsage(false, true)]
         public Color colorDim = DefaultColorDim;
 
-        [Tooltip("Swing the glow between its two colours on its own, within the intensity.")]
+        [Tooltip("Swing the glow between its two colors on its own, within the intensity.")]
         public bool pulse;
 
-        [Tooltip("How many times it pulses, then it comes up once more and holds lit at its colour until it goes off; -1: " +
+        [Tooltip("How many times it pulses, then it comes up once more and holds lit at its color until it goes off; -1: " +
                  "it pulses as long as it is on. Counted from when it is switched on, or a look is given it.")]
         [Min(-1f)]
         public int pulseCount = EffectRecipeDefaults.PulseCount;
@@ -109,7 +109,7 @@ namespace M3trik.Unitytk.RenderEffects
         [Range(0f, 1f)]
         public float pulseFloor;
 
-        [Tooltip("Mark the part instead of glowing on it, in its colour, by the pulse, with no tint on its surfaces at any size, so it " +
+        [Tooltip("Mark the part instead of glowing on it, in its color, by the pulse, with no tint on its surfaces at any size, so it " +
                  "shows its own look. By the part's size on screen, for each camera: a ring of glow around a small or mid-size part (a " +
                  "soft halo round a small one, a thin rim round a larger one), and the outline of the edges it shows round a large one, " +
                  "which stays on screen however much of the view the part fills.")]
@@ -124,9 +124,9 @@ namespace M3trik.Unitytk.RenderEffects
                  "outline does. Off (default): the ring alone, plain.")]
         public bool ringEdge;
 
-        [Tooltip("While it glows on the part itself, draw the part in a neutral gray, its own colours and map set aside, so the " +
-                 "glow reads as its own colour on any surface (a red door glows blue, not pink); the part's own material comes " +
-                 "back as the glow ends. Off: the glow is added to the part's own colours.")]
+        [Tooltip("While it glows on the part itself, draw the part in a neutral gray, its own colors and map set aside, so the " +
+                 "glow reads as its own color on any surface (a red door glows blue, not pink); the part's own material comes " +
+                 "back as the glow ends. Off: the glow is added to the part's own colors.")]
         public bool neutral;
 
         [Tooltip("How long it takes to come and go, in seconds: it fades in as it is switched on and, asked to go by a step, " +
@@ -134,8 +134,8 @@ namespace M3trik.Unitytk.RenderEffects
         [Min(0f)]
         public float ease;
 
-        [Tooltip("The ring's least diameter, in metres: 0 hugs the part; wider leaves a gap round a small part (a light a few " +
-                 "millimetres across), so the ring is not read as part of it. Never inside the part's outline.")]
+        [Tooltip("The ring's least diameter, in meters: 0 hugs the part; wider leaves a gap round a small part (a light a few " +
+                 "millimeters across), so the ring is not read as part of it. Never inside the part's outline.")]
         [Min(0f)]
         public float ringSize;
 
@@ -305,14 +305,14 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// Whether any of a ring's band, from <paramref name="inner"/> to <paramref name="outer"/> pixels round
-        /// <paramref name="centre"/> (screen pixels), lies in a view <paramref name="width"/> by <paramref name="height"/>
+        /// <paramref name="center"/> (screen pixels), lies in a view <paramref name="width"/> by <paramref name="height"/>
         /// pixels: it reaches the view's nearest point, and the view's farthest corner lies past its inside.
         /// </summary>
-        internal static bool RingInView(Vector2 centre, float inner, float outer, float width, float height)
+        internal static bool RingInView(Vector2 center, float inner, float outer, float width, float height)
         {
-            float nearX = Mathf.Clamp(centre.x, 0f, width) - centre.x, nearY = Mathf.Clamp(centre.y, 0f, height) - centre.y;
-            float farX = Mathf.Max(Mathf.Abs(centre.x), Mathf.Abs(width - centre.x));
-            float farY = Mathf.Max(Mathf.Abs(centre.y), Mathf.Abs(height - centre.y));
+            float nearX = Mathf.Clamp(center.x, 0f, width) - center.x, nearY = Mathf.Clamp(center.y, 0f, height) - center.y;
+            float farX = Mathf.Max(Mathf.Abs(center.x), Mathf.Abs(width - center.x));
+            float farY = Mathf.Max(Mathf.Abs(center.y), Mathf.Abs(height - center.y));
             return nearX * nearX + nearY * nearY <= outer * outer && farX * farX + farY * farY >= inner * inner;
         }
 
@@ -424,8 +424,8 @@ namespace M3trik.Unitytk.RenderEffects
             if (!placed || shape == MarkShape.Outline) share = 1f;
             else if (shape == MarkShape.Ring)
             {
-                Vector2 centre = (Vector2)camera.WorldToScreenPoint(position) - camera.pixelRect.position;
-                share = perPixel <= 0f || RingInView(centre, inner / perPixel, outer / perPixel, camera.pixelWidth, camera.pixelHeight) ? 0f : 1f;
+                Vector2 center = (Vector2)camera.WorldToScreenPoint(position) - camera.pixelRect.position;
+                share = perPixel <= 0f || RingInView(center, inner / perPixel, outer / perPixel, camera.pixelWidth, camera.pixelHeight) ? 0f : 1f;
             }
             else share = perPixel > 0f ? OutlineShare(inner / perPixel, Mathf.Min(camera.pixelWidth, camera.pixelHeight)) : 0f;
             Color mark = HaloAt(seconds);

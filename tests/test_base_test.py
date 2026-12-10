@@ -213,6 +213,9 @@ class UnityEnvTest(unittest.TestCase):
     #: as a bare ``skipTest`` literal is invisible to ``SKIPPED (env)``.
     REASON_RE = re.compile(r"batch license|batch project creation", re.IGNORECASE)
 
+    def setUp(self):
+        UnityEnv.a_drive_with_room(self)  # these cases fake Unity: the real drive is not their subject
+
     def test_both_reasons_are_environment_marked(self):
         for reason in (
             UnityEnv.project_creation_reason(),
