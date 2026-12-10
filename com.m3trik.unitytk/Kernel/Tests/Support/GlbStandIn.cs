@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -121,7 +122,8 @@ namespace M3trik.Unitytk.Testing
                              && ((IDictionary<string, object>)extensions).TryGetValue("KHR_materials_emissive_strength", out object stated)
                 ? Convert.ToSingle(((IDictionary<string, object>)stated)["emissiveStrength"])
                 : 1f;
-            material.SetColor("_EmissionColor", new Color(e[0] * strength, e[1] * strength, e[2] * strength, 1f));
+            // Stored as the property stores a color (the Built-in Standard's is no HDR one), so the material shows it.
+            MaterialColor.Set(material, "_EmissionColor", new Color(e[0] * strength, e[1] * strength, e[2] * strength, 1f));
             material.EnableKeyword("_EMISSION");
             // Not EmissiveIsBlack, the pipeline default's: the editor's validation of the material turns its keyword off then.
             material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;

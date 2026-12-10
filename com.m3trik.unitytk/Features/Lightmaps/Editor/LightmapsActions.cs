@@ -303,6 +303,14 @@ namespace M3trik.Unitytk.Lightmaps
             Payload record = PlacedRecords.Read(path, UnitytkRecords.Lightmaps, LightmapRecord.CurrentVersion, Payload.Read, ctx, records);
             if (record?.objects == null || record.objects.Count == 0) return false;
             LightmapSet set = root.GetComponent<LightmapSet>();
+            RenderingRecord.Shape.Payload rendering = PlacedRecords.Read(path, UnitytkRecords.Rendering, RenderingRecord.CurrentVersion,
+                                                                         RenderingRecord.Shape.Payload.Read, ctx, records);
+            // What the set a run leaves cannot keep is said in every outcome, a dry run's and a repeat's too: one it makes
+            // keeps the delivery's lights off its maps and switches them as the rendering record says, as its import makes an FBX's.
+            string unlayered = set != null
+                ? LightmapsImporter.Unlayered(set, RenderPipelineHosts.Current)
+                : LightmapsImporter.Unlayered(root.transform, true, LightmapsImporter.LightsOff(rendering), RenderPipelineHosts.Current);
+            if (unlayered != null) PlacedRecords.RaiseOnce(ctx, UnlayeredCode, unlayered, "warning", path);
             GltfFrame frame = Imports.Frame(path);
             string at = ProbeCube.PathOf(path), why = null;
             DeliveredLightmaps.ProbePlace place = default;
@@ -385,15 +393,11 @@ namespace M3trik.Unitytk.Lightmaps
             bool fresh = set == null;
             if (fresh) set = ctx.AddComponent<LightmapSet>(root);
             set.Release();
-            RenderingRecord.Shape.Payload rendering = PlacedRecords.Read(path, UnitytkRecords.Rendering, RenderingRecord.CurrentVersion,
-                                                                         RenderingRecord.Shape.Payload.Read, ctx, records);
             if (fresh)
             {
                 set.lightsSkipMaps = true;  // as its import sets an FBX's
                 LightmapsImporter.Hold(set, rendering);
             }
-            if (LightmapsImporter.Unlayered(set, RenderPipelineHosts.Current) is string limit)
-                PlacedRecords.RaiseOnce(ctx, UnlayeredCode, limit, "warning", path);
             if (cube != null)
             {
                 set.probeSource = AssetDatabase.AssetPathToGUID(panorama);

@@ -258,13 +258,24 @@ namespace M3trik.Unitytk.Lightmaps
         internal static void Hold(LightmapSet set, RenderingRecord.Shape.Payload record)
         {
             if (set == null || record == null) return;
-            const string env = RenderingPolicy.Environment.Section, key = RenderingPolicy.KeyLight.Section;
+            const string env = RenderingPolicy.Environment.Section;
             set.environment = RenderingRecord.States(record, env)
                               && RenderingRecord.Text(record, env, RenderingPolicy.Environment.Source, RenderingPolicy.Environment.SourceDefault) == "probe";
             set.environmentIntensity = Mathf.Max(0f, RenderingRecord.Number(record, env, RenderingPolicy.Environment.ProbeIntensity,
                                                                             RenderingPolicy.Environment.ProbeIntensityDefault));
-            set.lightsOff = RenderingRecord.States(record, key)
-                            && RenderingRecord.Text(record, key, RenderingPolicy.KeyLight.DisabledWhen, RenderingPolicy.KeyLight.DisabledWhenDefault) == "lightmapped";
+            set.lightsOff = LightsOff(record);
+        }
+
+        /// <summary>
+        /// Whether the file's <c>rendering</c> record <paramref name="record"/> switches its lights off where its maps light
+        /// (<c>keyLight.disabledWhen</c> lightmapped): what <see cref="Hold"/> makes a set's <see cref="LightmapSet.lightsOff"/>.
+        /// False for no record, as a set keeps it then.
+        /// </summary>
+        internal static bool LightsOff(RenderingRecord.Shape.Payload record)
+        {
+            const string key = RenderingPolicy.KeyLight.Section;
+            return RenderingRecord.States(record, key)
+                   && RenderingRecord.Text(record, key, RenderingPolicy.KeyLight.DisabledWhen, RenderingPolicy.KeyLight.DisabledWhenDefault) == "lightmapped";
         }
 
         /// <summary>
@@ -278,13 +289,24 @@ namespace M3trik.Unitytk.Lightmaps
         /// <param name="set">The model's set; null: none.</param>
         /// <param name="host">The render pipeline's host.</param>
         internal static string Unlayered(LightmapSet set, IRenderPipelineHost host)
+            => set == null ? null : Unlayered(set.transform, set.lightsSkipMaps, set.lightsOff, host);
+
+        /// <summary>
+        /// The same limit for a set at <paramref name="root"/> with these switches, made or still to be made (what a dry
+        /// run's set would hold).
+        /// </summary>
+        /// <param name="root">The set's root; null: none.</param>
+        /// <param name="lightsSkipMaps">The set's <see cref="LightmapSet.lightsSkipMaps"/>.</param>
+        /// <param name="lightsOff">The set's <see cref="LightmapSet.lightsOff"/>.</param>
+        /// <param name="host">The render pipeline's host.</param>
+        internal static string Unlayered(Transform root, bool lightsSkipMaps, bool lightsOff, IRenderPipelineHost host)
         {
-            if (set == null || !set.lightsSkipMaps || host != null && host.LightsByLayer) return null;
+            if (root == null || !lightsSkipMaps || host != null && host.LightsByLayer) return null;
             var names = new List<string>();
-            foreach (Light light in set.GetComponentsInChildren<Light>(true))
-                if (LightmapSet.LightsAtRunTime(light, set.transform)) names.Add(light.name);
+            foreach (Light light in root.GetComponentsInChildren<Light>(true))
+                if (LightmapSet.LightsAtRunTime(light, root)) names.Add(light.name);
             if (names.Count == 0) return null;
-            string alone = set.lightsOff ? " (save by one that lights them alone: the set switches it off as it binds)" : "";
+            string alone = lightsOff ?" (save by one that lights them alone: the set switches it off as it binds)" : "";
             return $"lightmaps: the {RenderPipelineHosts.NameOf(host)} pipeline lights by no rendering layer, so the renderers the " +
                    $"file's maps light are lit by its {Counted.Of(names.Count, "light")} ({string.Join(", ", names)}) too, over " +
                    $"the light the maps hold{alone}: draw it with URP, its Rendering Layers on, or switch those lights off.";
