@@ -15,6 +15,7 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any, List, Optional, Set, Tuple
+from unittest import mock
 
 # Make the sibling ecosystem repos importable when a test file runs outside
 # the runner. Derived from this file's location so any checkout works. Insert
@@ -252,6 +253,19 @@ class UnityEnv:
     def no_room_reason(cls) -> str:
         """Env-marked reason for a drive without room for a project."""
         return EnvSkip.reason(cls.NO_ROOM)
+
+    #: The free space :meth:`a_drive_with_room` reports.
+    ROOMY_BYTES = UnityProject.ROOM_BYTES * 4
+
+    @classmethod
+    def a_drive_with_room(cls, case: unittest.TestCase) -> None:
+        """Stand *case* on a drive with room for a project (:attr:`ROOMY_BYTES` free), for a test that
+        fakes Unity: its projects are folders in a temp directory, and this machine's free space is
+        not its subject. A test of the room check patches the reading again, inside. Never for a
+        test that makes a real project: there the real drive is what the check is for."""
+        patcher = mock.patch("shutil.disk_usage", return_value=mock.Mock(free=cls.ROOMY_BYTES))
+        patcher.start()
+        case.addCleanup(patcher.stop)
 
     #: The editor ran but exited unlicensed (:meth:`is_licence_failure`).
     BATCH_LICENSE = (

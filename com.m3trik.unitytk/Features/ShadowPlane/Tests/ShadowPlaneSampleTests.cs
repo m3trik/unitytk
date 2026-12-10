@@ -471,6 +471,45 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
+        public void A_marched_plane_draws_black_whatever_its_material()
+        {
+            // Every reader draws a marched shadow black: the colors its material carries (an import rewires the material in
+            // place, so a tinted factor stays on it) take nothing from that black.
+            Type recipe = Type.GetType(Recipe);
+            Assert.That(recipe, Is.Not.Null, "the sample's editor assembly is missing: it did not compile, or the sample is not imported");
+            var scene = (Scene)recipe.GetMethod("Build").Invoke(null, new object[] { Folder() });
+            GameObject model = scene.GetRootGameObjects().Single(go => PrefabUtility.GetCorrespondingObjectFromSource(go) == Prefab());
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                Assert.Inconclusive("no graphics device draws here (-nographics): the planes' pixels are not measured");
+            Camera camera = Camera.main;
+            ShadowPlane box = ByName(model)["Box_Lamp_shadow"];
+            var renderer = box.GetComponent<Renderer>();
+            renderer.enabled = false;
+            Color32[] without = Render(camera);
+            renderer.enabled = true;
+            Color32[] drawn = Render(camera);
+            var tinted = new Material(renderer.sharedMaterial) { name = "tinted" };
+            _made.Add(tinted);
+            foreach (string name in new[] { "_Color", "_BaseColor", "_UnlitColor", "_TintColor", "_ShadowColor", "_EmissionColor" })
+                tinted.SetColor(name, Color.red);
+            renderer.sharedMaterial = tinted;
+            Color32[] red = Render(camera);
+            int shaded = 0, black = 0;
+            for (int i = 0; i < drawn.Length; i++)
+            {
+                if (Gray(without[i]) - Gray(drawn[i]) < 12) continue;  // not under its shadow
+                shaded++;
+                // Black takes from every channel and gives none back; the tinted material draws the very same pixel.
+                bool takes = drawn[i].r <= without[i].r + 1 && drawn[i].g <= without[i].g + 1 && drawn[i].b <= without[i].b + 1;
+                bool same = Mathf.Abs(red[i].r - drawn[i].r) <= 2 && Mathf.Abs(red[i].g - drawn[i].g) <= 2 && Mathf.Abs(red[i].b - drawn[i].b) <= 2;
+                if (takes && same) black++;
+            }
+            TestContext.Out.WriteLine($"{shaded} pixels under the box's shadow, {black} of them black whatever its material");
+            Assert.That(shaded, Is.GreaterThan(30), "the box's shadow, in view");
+            Assert.That(black, Is.EqualTo(shaded), "a marched shadow draws black, whatever its material");
+        }
+
+        [Test]
         public void At_scale_factor_2_the_planes_scale_with_the_meshes()
             => PlanesKeepToTheMeshes(importer => importer.globalScale = 2f, 2f);
 

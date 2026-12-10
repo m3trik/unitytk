@@ -13,6 +13,9 @@ namespace M3trik.Unitytk.Shots
         public string Key => UnitytkRecords.Animation;
 
         /// <inheritdoc/>
+        public int Order => 0;
+
+        /// <inheritdoc/>
         public bool Attach(GameObject model, OpContext ctx = null) => ShotsActions.Attach(model, ctx);
     }
 }

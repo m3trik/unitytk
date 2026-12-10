@@ -15,6 +15,13 @@ namespace M3trik.Unitytk.Contracts
         string Key { get; }
 
         /// <summary>
+        /// Where it runs among the others, lowest first, as Unity orders its callbacks (<c>IOrderedCallback.callbackOrder</c>):
+        /// 0 for one whose parts the others place theirs on (the shots' clips, which sounds and effects play from), 1 for
+        /// the rest; those of one order run as they are provided.
+        /// </summary>
+        int Order { get; }
+
+        /// <summary>
         /// Give the placed <paramref name="model"/> what its delivery's record states, and bring what is there up to date;
         /// nothing for a delivery that carries none, and for a model its importer gave it all already.
         /// </summary>

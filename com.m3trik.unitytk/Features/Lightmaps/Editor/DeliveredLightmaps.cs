@@ -104,9 +104,9 @@ namespace M3trik.Unitytk.Lightmaps
                               "Export with the lightmap UVs as the second set.");
             if (_missing.Count > 0)
                 yield return (LightmapsActions.UnboundCode,
-                              $"lightmaps: {Counted.Of(_missing.Count, "map")} the record names {(_missing.Count == 1 ? "is" : "are")} not in the model's " +
-                              $"media: {string.Join(", ", _missing)}; their objects are left unbound. Re-export " +
-                              "the file with its maps embedded, a GLB's as PNG: Unity reads no WebP or KTX2 map.");
+                              $"lightmaps: {Counted.Of(_missing.Count, "map")} the record names {(_missing.Count == 1 ? "is" : "are")} not among the " +
+                              $"model's extracted media: {string.Join(", ", _missing)}; their objects are left unbound. Embed each map as an EXR " +
+                              "or a PNG (a GLB's HDR map as a PNG or JPEG picture named as the map, '.exr'), and export the file again.");
             if (_unencoded.Count > 0)
                 yield return (LightmapsActions.MisreadCode,
                               $"lightmaps: {Counted.Of(_unencoded.Count, "map")} {(_unencoded.Count == 1 ? "is" : "are")} not imported as lightmaps, so Unity " +
@@ -125,11 +125,12 @@ namespace M3trik.Unitytk.Lightmaps
                (_absent > 0 ? $" ({_absent} not in this file)" : "") +
                (probe != null ? $", with the reflection probe '{probe}'." : ".");
 
-        /// <summary>Where a record's probe stands under its model's root, in the root's space, at a scale of 1.</summary>
+        /// <summary>Where a record's probe stands under its model's root, at a scale of 1.</summary>
         internal struct ProbePlace
         {
-            /// <summary>The capture point.</summary>
+            /// <summary>The capture point, and the turn its box is square to, in the root's space.</summary>
             internal Vector3 position;
+            internal Quaternion rotation;
 
             /// <summary>The middle of its box, from the capture point, and the box's size.</summary>
             internal Vector3 center, size;
@@ -139,16 +140,18 @@ namespace M3trik.Unitytk.Lightmaps
         }
 
         /// <summary>
-        /// Where <paramref name="record"/>'s probe stands under <paramref name="root"/>: the capture point and the record's
-        /// box (an open scene's reaches the model's bounds), its meters and axes landed as <paramref name="frame"/>'s import
-        /// lands the meshes (<see cref="GltfFrame"/>). False, with <paramref name="why"/>, where the record cannot place it.
+        /// Where <paramref name="record"/>'s probe stands under <paramref name="model"/>'s root: the capture point and the
+        /// record's box (an open scene's reaches the model's bounds), its meters and axes landed as <paramref name="frame"/>'s
+        /// import lands the meshes (<see cref="GltfFrame"/>). False, with <paramref name="why"/>, where the record cannot place it.
         /// </summary>
-        internal static bool Place(Transform root, Payload record, GltfFrame frame, out ProbePlace place, out string why)
+        /// <param name="model">The model as its importer left it, no placed instance: a file whose up axis is not Unity's can
+        /// come in with a turned root (Unity's USD importer, measured), and a record's places are the stood model's.</param>
+        internal static bool Place(Transform model, Payload record, GltfFrame frame, out ProbePlace place, out string why)
         {
             place = default;
             why = null;
             var probe = record.probe;
-            if (!Point(probe.position, frame, out place.position))
+            if (!Point(probe.position, frame, out Vector3 at))
             {
                 why = "the record's probe has no finite position";
                 return false;
@@ -165,9 +168,11 @@ namespace M3trik.Unitytk.Lightmaps
                 box = new Bounds(a, Vector3.zero);
                 box.Encapsulate(b);
             }
-            else if (!SceneBounds.TryOfMeshes(root, out box, root))
-                box = new Bounds(place.position, Vector3.one * 10f);  // nothing to light: Unity's default reach
-            place.center = box.center - place.position;
+            else if (!SceneBounds.TryOfMeshes(model, out box))
+                box = new Bounds(at, Vector3.one * 10f);  // nothing to light: Unity's default reach
+            place.position = model.InverseTransformPoint(at);
+            place.rotation = Quaternion.Inverse(model.rotation);
+            place.center = box.center - at;
             place.size = box.size;
             return true;
         }
@@ -182,6 +187,7 @@ namespace M3trik.Unitytk.Lightmaps
             var go = new GameObject(LightmapsImporter.ProbeName);
             go.transform.SetParent(root, false);
             go.transform.localPosition = place.position;
+            go.transform.localRotation = place.rotation;
             var rp = go.AddComponent<ReflectionProbe>();
             rp.mode = ReflectionProbeMode.Custom;
             rp.customBakedTexture = cube;
@@ -196,10 +202,15 @@ namespace M3trik.Unitytk.Lightmaps
             return go;
         }
 
+        /// <summary>Whether <paramref name="probe"/> is one <see cref="Put"/> made under <paramref name="root"/>, never a person's own.</summary>
+        internal static bool Made(Transform root, ReflectionProbe probe)
+            => probe != null && probe.transform.parent == root && probe.name == LightmapsImporter.ProbeName;
+
         /// <summary>Whether <paramref name="set"/>'s probe reads <paramref name="cube"/> and stands at <paramref name="place"/>.</summary>
         internal static bool Stands(LightmapSet set, ProbePlace place, Cubemap cube)
             => set.probe != null && set.probe.customBakedTexture == cube && set.probe.boxProjection == place.boxed
-               && set.probe.transform.localPosition == place.position && set.probeCenter == place.center && set.probeSize == place.size;
+               && set.probe.transform.localPosition == place.position && set.probe.transform.localRotation == place.rotation
+               && set.probeCenter == place.center && set.probeSize == place.size;
 
         /// <summary>
         /// Which renderer under <paramref name="root"/> (inactive ones included) each of

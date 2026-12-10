@@ -270,6 +270,19 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
+        public void One_take_spelled_two_ways_is_one_take_by_its_name_lower_cased()
+        {
+            // The Kelvin sign lower-cases to 'k' (str.lower, toLowerCase); upper-casing, as OrdinalIgnoreCase does, parts
+            // them, and a take parted from itself reads as a second take that only holds what the first left.
+            List<EffectCurve> placed = Place(EffectsFbx.Stated(new[]
+            {
+                EffectsFbx.Curve("key", "Box", "opacity", false, (0f, 0.5f), (2f, 0.5f)),
+            }), new TakeSpan { clip = _a, take = "Key", length = 2f, slack = 1f / 60f },
+                new TakeSpan { clip = _b, take = "KEY", length = 2f, slack = 1f / 60f });
+            Assert.That(placed.Select(p => (p.clip, p.held)), Is.EqualTo(new[] { (_a, false), (_b, false) }));
+        }
+
+        [Test]
         public void Two_keys_at_one_time_are_a_jump_and_a_straight_run_stays_straight()
         {
             List<EffectCurve> placed = Place(EffectsFbx.Stated(new[]

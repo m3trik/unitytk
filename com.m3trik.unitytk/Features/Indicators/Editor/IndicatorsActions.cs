@@ -324,7 +324,7 @@ namespace M3trik.Unitytk.Indicators
             return ctx.PlanChange(key, ColorAction);
         }
 
-        const string ColorAction = "give its ring its colour";
+        const string ColorAction = "give its ring its color";
 
         /// <summary>
         /// Take away the indicator on <paramref name="target"/>'s child <paramref name="name"/>, with its child (one a

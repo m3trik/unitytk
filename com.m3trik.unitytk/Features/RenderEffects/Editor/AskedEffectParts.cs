@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using M3trik.Unitytk.Kernel;
-using UnityEditor;
 using UnityEngine;
 
 namespace M3trik.Unitytk.RenderEffects
@@ -36,17 +35,9 @@ namespace M3trik.Unitytk.RenderEffects
                 Asked = true;
                 return _ctx == null || _ctx.ShouldCreate(key, Action) ? Made(node, fill) : null;
             }
-            if (fill == null) return Kept(part);
-            string was = EditorJsonUtility.ToJson(part);
-            fill(part);
-            if (EditorJsonUtility.ToJson(part) == was) return Kept(part);
-            EditorJsonUtility.FromJsonOverwrite(was, part);
-            Asked = true;
-            if (_ctx == null || _ctx.ShouldChange(part, "its delivery's settings"))
-            {
-                fill(part);
-                _ctx.Edited(part);
-            }
+            bool changed = false;
+            if (fill != null) _ctx.Set(part, fill, "its delivery's settings", ref changed);
+            Asked |= changed;
             return Kept(part);
         }
 

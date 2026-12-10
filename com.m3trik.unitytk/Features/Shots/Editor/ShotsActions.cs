@@ -39,8 +39,8 @@ namespace M3trik.Unitytk.Shots
             GameObject root = Imports.PlacedModel(model, out string path);
             if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
             var records = Provided.One<IRecordSource>();
-            var record = records.Read(UnitytkRecords.Animation, records.Record(path, UnitytkRecords.Animation), AnimationRecord.CurrentVersion,
-                                      AnimationRecord.Shape.Payload.Read, "Shots", path);
+            var record = PlacedRecords.Read(path, UnitytkRecords.Animation, AnimationRecord.CurrentVersion, AnimationRecord.Shape.Payload.Read, ctx,
+                                            records);
             if (record == null) return false;
             var shots = root.GetComponent<ShotList>();
             string Listed(int count) => $"list its delivery's {Counted.Of(count, "shot")}";

@@ -13,7 +13,7 @@ namespace M3trik.Unitytk.Kernel.Tests
     /// Standard and Unlit shaders (in any project: they are always there), URP's Lit
     /// and Unlit (in the URP project; inconclusive in a Built-in one), and HDRP's row
     /// against stand-in shaders holding HDRP Lit's and Unlit's property names (no
-    /// project here has HDRP), and the glTF and USD importers' shaders the same way. Each row: the base colour, the mask with its occlusion,
+    /// project here has HDRP), and the glTF and USD importers' shaders the same way. Each row: the base color, the mask with its occlusion,
     /// the normal map, emission above 1, the three alpha modes, double-sided, unlit,
     /// the UV transform, a complete state (nothing an earlier mapping left survives),
     /// and no write where there is no host or shader; and per row the effects' twins
@@ -44,7 +44,7 @@ namespace M3trik.Unitytk.Kernel.Tests
 
         Texture2D Map(string name) => Made(new Texture2D(4, 4) { name = name });
 
-        static void AssertColour(Color stored, Color linear, string why)
+        static void AssertColor(Color stored, Color linear, string why)
         {
             var encoded = MaterialColor.Encode(linear);
             Assert.That(new[] { stored.r, stored.g, stored.b, stored.a },
@@ -72,7 +72,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             var surface = new LitSurface { baseColor = new Color(0.25f, 0.5f, 0.75f, 0.6f), metallic = 0.3f, roughness = 0.4f, alpha = LitAlpha.Blend };
             Assert.That(MaterialWriter.Write(m, surface, RenderPipelineHosts.BuiltIn, losses), Is.True);
             Assert.That(m.shader.name, Is.EqualTo("Standard"));
-            AssertColour(m.GetColor("_Color"), surface.baseColor, "the linear factor, encoded, its alpha the opacity");
+            AssertColor(m.GetColor("_Color"), surface.baseColor, "the linear factor, encoded, its alpha the opacity");
             Assert.That(m.GetFloat("_Glossiness"), Is.EqualTo(0.6f).Within(1e-5f), "1 - roughness");
             float metal = QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.LinearToGammaSpace(0.3f) : 0.3f;
             Assert.That(m.GetFloat("_Metallic"), Is.EqualTo(metal).Within(1e-5f), "Standard's [Gamma] metal, encoded");
@@ -124,7 +124,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             var glow = new Color(4f, 2f, 0.5f, 1f);
             var map = Map("Glow_Emissive");
             MaterialWriter.Write(m, new LitSurface { emission = glow, emissionMap = map }, RenderPipelineHosts.BuiltIn);
-            AssertShows(m, "_EmissionColor", glow, "the HDR colour, factor x strength");
+            AssertShows(m, "_EmissionColor", glow, "the HDR color, factor x strength");
             Assert.That(m.GetColor("_EmissionColor").r, Is.GreaterThan(1f), "above 1 kept");
             Assert.That(m.GetTexture("_EmissionMap"), Is.SameAs(map));
             Assert.That(m.IsKeywordEnabled("_EMISSION"), Is.True);
@@ -160,7 +160,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             MaterialWriter.Write(m, new LitSurface { unlit = true, baseColor = new Color(0f, 1f, 0f, 0.5f), alpha = LitAlpha.Blend },
                                  RenderPipelineHosts.BuiltIn, losses);
             Assert.That(m.shader.name, Is.EqualTo("Unlit/Color"));
-            AssertColour(m.GetColor("_Color"), new Color(0f, 1f, 0f, 0.5f), "its colour");
+            AssertColor(m.GetColor("_Color"), new Color(0f, 1f, 0f, 0.5f), "its color");
             Assert.That(losses, Has.Some.Contains("draws opaque"));
         }
 
@@ -174,8 +174,8 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(m.GetFloat("_BumpScale"), Is.EqualTo(0.5f));
             Assert.That(m.IsKeywordEnabled("_NORMALMAP"), Is.True);
 
-            var colour = Map("Tile_BaseColor");
-            MaterialWriter.Write(m, new LitSurface { baseMap = colour, tiling = new Vector2(3f, 2f), offset = new Vector2(0.25f, -1.5f) },
+            var color = Map("Tile_BaseColor");
+            MaterialWriter.Write(m, new LitSurface { baseMap = color, tiling = new Vector2(3f, 2f), offset = new Vector2(0.25f, -1.5f) },
                                  RenderPipelineHosts.BuiltIn);
             Assert.That(m.GetTextureScale("_MainTex"), Is.EqualTo(new Vector2(3f, 2f)));
             Assert.That(m.GetTextureOffset("_MainTex"), Is.EqualTo(new Vector2(0.25f, -1.5f)));
@@ -237,21 +237,21 @@ namespace M3trik.Unitytk.Kernel.Tests
         {
             var host = Universal();
             var m = Blank();
-            var colour = Map("Ball_BaseColor");
+            var color = Map("Ball_BaseColor");
             var mask = Map("Ball_ORM_MetallicSmoothness");
             var normal = Map("Ball_Normal");
             var surface = new LitSurface
             {
-                baseColor = new Color(0.8f, 0.2f, 0.1f, 1f), baseMap = colour, maskMap = mask, maskHasOcclusion = true,
+                baseColor = new Color(0.8f, 0.2f, 0.1f, 1f), baseMap = color, maskMap = mask, maskHasOcclusion = true,
                 normalMap = normal, emission = new Color(3f, 3f, 3f, 1f),
             };
             Assert.That(MaterialWriter.Write(m, surface, host), Is.True);
             Assert.That(m.shader.name, Is.EqualTo("Universal Render Pipeline/Lit"));
             Assert.That(m.GetFloat("_WorkflowMode"), Is.EqualTo(1f), "metallic");
-            AssertColour(m.GetColor("_BaseColor"), surface.baseColor, "its base colour");
-            Assert.That(m.GetTexture("_BaseMap"), Is.SameAs(colour));
-            Assert.That(m.GetTexture("_MainTex"), Is.SameAs(colour), "the hidden pair URP bakes lighting from");
-            AssertColour(m.GetColor("_Color"), surface.baseColor, "the hidden pair's colour");
+            AssertColor(m.GetColor("_BaseColor"), surface.baseColor, "its base color");
+            Assert.That(m.GetTexture("_BaseMap"), Is.SameAs(color));
+            Assert.That(m.GetTexture("_MainTex"), Is.SameAs(color), "the hidden pair URP bakes lighting from");
+            AssertColor(m.GetColor("_Color"), surface.baseColor, "the hidden pair's color");
             Assert.That(m.GetTexture("_MetallicGlossMap"), Is.SameAs(mask));
             Assert.That(m.IsKeywordEnabled("_METALLICSPECGLOSSMAP"), Is.True);
             Assert.That(m.GetFloat("_Smoothness"), Is.EqualTo(1f), "scales the mask's alpha");
@@ -343,18 +343,18 @@ namespace M3trik.Unitytk.Kernel.Tests
         {
             var host = Hdrp();
             var m = Blank();
-            var colour = Map("Ball_BaseColor");
+            var color = Map("Ball_BaseColor");
             var mask = Map("Ball_ORM_MetallicSmoothness");
             var normal = Map("Ball_Normal");
             var surface = new LitSurface
             {
-                baseColor = new Color(0.5f, 0.5f, 0.5f, 1f), baseMap = colour, maskMap = mask, maskHasOcclusion = true,
+                baseColor = new Color(0.5f, 0.5f, 0.5f, 1f), baseMap = color, maskMap = mask, maskHasOcclusion = true,
                 normalMap = normal, normalScale = 0.7f, emission = new Color(5f, 0f, 0f, 1f), alpha = LitAlpha.Mask,
                 alphaCutoff = 0.35f, doubleSided = true,
             };
             Assert.That(MaterialWriter.Write(m, surface, host), Is.True);
             Assert.That(m.shader.name, Is.EqualTo(HdrpLit));
-            Assert.That(m.GetTexture("_BaseColorMap"), Is.SameAs(colour));
+            Assert.That(m.GetTexture("_BaseColorMap"), Is.SameAs(color));
             Assert.That(m.GetTexture("_MaskMap"), Is.SameAs(mask), "HDRP's mask map is Unity's layout exactly");
             Assert.That(m.IsKeywordEnabled("_MASKMAP"), Is.True);
             foreach (string remap in new[] { "_MetallicRemap", "_SmoothnessRemap", "_AORemap" })
@@ -366,7 +366,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(m.GetFloat("_NormalScale"), Is.EqualTo(0.7f).Within(1e-6f));
             Assert.That(m.IsKeywordEnabled("_NORMALMAP") && m.IsKeywordEnabled("_NORMALMAP_TANGENT_SPACE"), Is.True);
             AssertShows(m, "_EmissiveColor", surface.emission, "shown as it is stated, above 1 too");
-            Assert.That(m.GetFloat("_UseEmissiveIntensity"), Is.EqualTo(0f), "the colour carries the intensity");
+            Assert.That(m.GetFloat("_UseEmissiveIntensity"), Is.EqualTo(0f), "the color carries the intensity");
             Assert.That(m.IsKeywordEnabled("_EMISSIVE_COLOR_MAP"), Is.False, "a keyword for the map alone, and it has none");
             Assert.That(m.GetFloat("_AlphaCutoffEnable"), Is.EqualTo(1f));
             Assert.That(m.GetFloat("_AlphaCutoff"), Is.EqualTo(0.35f).Within(1e-6f));
@@ -379,7 +379,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         }
 
         [Test]
-        public void Hdrps_row_writes_unlit_to_its_own_colour_and_map()
+        public void Hdrps_row_writes_unlit_to_its_own_color_and_map()
         {
             var host = Hdrp();
             var m = Blank();
@@ -387,7 +387,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             MaterialWriter.Write(m, new LitSurface { unlit = true, baseMap = map, baseColor = Color.green, alpha = LitAlpha.Blend }, host);
             Assert.That(m.shader.name, Is.EqualTo(HdrpUnlit));
             Assert.That(m.GetTexture("_UnlitColorMap"), Is.SameAs(map));
-            AssertColour(m.GetColor("_UnlitColor"), Color.green, "its colour");
+            AssertColor(m.GetColor("_UnlitColor"), Color.green, "its color");
             Assert.That(host.Blended, Has.Some.EqualTo((m, true)), "blended through the host's switch");
         }
 
@@ -441,12 +441,12 @@ namespace M3trik.Unitytk.Kernel.Tests
             MaterialWriter.SetTwinValues(twin, original, host, 0.5f, new Color(2f, 1f, 0f, 1f));
             Color stored = original.GetColor("_Color");
             Assert.That(twin.GetColor("_Color").a, Is.EqualTo(stored.a * 0.5f).Within(1e-5f), "the original's alpha times the fade");
-            Assert.That(twin.GetColor("_Color").r, Is.EqualTo(stored.r).Within(1e-5f), "its colour kept");
+            Assert.That(twin.GetColor("_Color").r, Is.EqualTo(stored.r).Within(1e-5f), "its color kept");
             AssertShows(twin, "_EmissionColor", new Color(2f, 1f, 0f, 1f), "the emission given");
             Assert.That(original.GetColor("_Color").a, Is.EqualTo(stored.a), "the original untouched");
         }
 
-        // A full highlight's glow added to a red door read pink (walked 2026-11-28): drawn neutral, the glow reads as its own colour.
+        // A full highlight's glow added to a red door read pink (walked 2026-11-28): drawn neutral, the glow reads as its own color.
         [Test]
         public void A_neutral_twin_shows_a_neutral_base_and_its_originals_again_when_not()
         {
@@ -462,16 +462,16 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(neutral.a, Is.EqualTo(stored.a).Within(1e-5f), "its own opacity kept");
             Assert.That(twin.GetTexture("_MainTex"), Is.Null, "its map set aside");
             MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f));
-            Assert.That(twin.GetColor("_Color"), Is.EqualTo(stored).Using(new UnityEngine.TestTools.Utils.ColorEqualityComparer(1e-4f)), "its own colour again");
+            Assert.That(twin.GetColor("_Color"), Is.EqualTo(stored).Using(new UnityEngine.TestTools.Utils.ColorEqualityComparer(1e-4f)), "its own color again");
             Assert.That(twin.GetTexture("_MainTex"), Is.SameAs(paint), "and its own map");
             Assert.That(original.GetTexture("_MainTex"), Is.SameAs(paint), "the original untouched");
         }
 
-        // scripts-a6's frames (2026-11-29): a neutral highlight easing out went gray, then its own colour in one frame. A
-        // neutral base is a share: its colour that far from the original's to the neutral gray, its map kept until it is
-        // wholly neutral (a twin cannot weigh a map: it goes once the colour has).
+        // scripts-a6's frames (2026-11-29): a neutral highlight easing out went gray, then its own color in one frame. A
+        // neutral base is a share: its color that far from the original's to the neutral gray, its map kept until it is
+        // wholly neutral (a twin cannot weigh a map: it goes once the color has).
         [Test]
-        public void A_twin_part_way_neutral_shows_its_colour_part_way_to_grey_and_keeps_its_map_until_wholly_neutral()
+        public void A_twin_part_way_neutral_shows_its_color_part_way_to_gray_and_keeps_its_map_until_wholly_neutral()
         {
             var host = RenderPipelineHosts.BuiltIn;
             Texture2D paint = Map("Paint");
@@ -480,7 +480,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             Color stored = original.GetColor("_Color");
             MaterialWriter.SetTwinValues(twin, original, host, 1f, new Color(0f, 0f, 1f, 1f), 0.5f);
             Color half = twin.GetColor("_Color");
-            Assert.That(half.r, Is.EqualTo((stored.r + MaterialWriter.NeutralColor.r) / 2f).Within(1e-4f), "half way to grey");
+            Assert.That(half.r, Is.EqualTo((stored.r + MaterialWriter.NeutralColor.r) / 2f).Within(1e-4f), "half way to gray");
             Assert.That(half.g, Is.EqualTo((stored.g + MaterialWriter.NeutralColor.g) / 2f).Within(1e-4f));
             Assert.That(half.a, Is.EqualTo(stored.a).Within(1e-5f), "its own opacity kept");
             Assert.That(twin.GetTexture("_MainTex"), Is.SameAs(paint), "its map kept part way");
@@ -557,7 +557,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         // A glow at half its weight read brighter than half, and a blue one pale: the writer stored an emission encoded where
         // the shader shows it as stored.
         [Test]
-        public void An_emission_shows_as_given_whether_its_shader_converts_the_colour_or_not()
+        public void An_emission_shows_as_given_whether_its_shader_converts_the_color_or_not()
         {
             var glow = new Color(0.25f, 0.5f, 3f, 1f);
             foreach (string flag in new[] { "", "[HDR] " })
@@ -735,7 +735,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             var faded = Made(MaterialWriter.Twin(original, TwinState.Blended, host));
             Assert.That(host.Blended, Has.Some.EqualTo((faded, true)), "blended through the host's switch");
             MaterialWriter.SetTwinValues(glowing, original, host, 1f, new Color(0f, 3f, 0f, 1f));
-            Assert.That(glowing.GetColor("_EmissiveColor").g, Is.GreaterThan(1f), "the emission colour slot, above 1 kept");
+            Assert.That(glowing.GetColor("_EmissiveColor").g, Is.GreaterThan(1f), "the emission color slot, above 1 kept");
         }
 
         // The one rule every writer of an emission keeps (a material's, a twin's, a plain glowing part's) had no test of its

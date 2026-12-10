@@ -96,7 +96,7 @@ namespace M3trik.Unitytk.Materials
             /// <summary>What each written material became, for one log line.</summary>
             public readonly List<string> shaded = new List<string>();
             /// <summary>Every image its materials name, for the extraction request.</summary>
-            public readonly HashSet<string> wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly HashSet<string> wanted = new HashSet<string>(Core.NameCase.Comparer);
             /// <summary>The images not found in its media folders.</summary>
             public readonly List<string> missing = new List<string>();
         }
@@ -110,9 +110,10 @@ namespace M3trik.Unitytk.Materials
 
         // An image's file name -> per model, what it holds, read on the texture's FIRST
         // import (no .meta yet) only, in the model's folder of its own
-        // (IModelMedia.InOwnMediaFolder), where every extraction imports its files first.
+        // (IModelMedia.InOwnMediaFolder), where every extraction imports its files first. The record's name joins the
+        // file's as the format's file-name rule joins them (NameCase); a model is a project path.
         static readonly Dictionary<string, Dictionary<string, TextureRole>> _roles =
-            new Dictionary<string, Dictionary<string, TextureRole>>(StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, Dictionary<string, TextureRole>>(Core.NameCase.Comparer);
 
         // The pipeline no host serves, once said this session: by its name, so a session
         // that switches to another such pipeline is told of that one too.
@@ -262,8 +263,8 @@ namespace M3trik.Unitytk.Materials
         static void NoteRoles(Payload record, Entry e, string assetPath)
         {
             var p = e.pbrMetallicRoughness;
-            Note(MaterialRecord.ImageOf(record, p?.baseColorTexture?.index), TextureRole.Colour, assetPath);
-            Note(MaterialRecord.ImageOf(record, e.emissiveTexture?.index), TextureRole.Colour, assetPath);
+            Note(MaterialRecord.ImageOf(record, p?.baseColorTexture?.index), TextureRole.Color, assetPath);
+            Note(MaterialRecord.ImageOf(record, e.emissiveTexture?.index), TextureRole.Color, assetPath);
             Note(MaterialRecord.ImageOf(record, p?.metallicRoughnessTexture?.index), TextureRole.Data, assetPath);
             Note(MaterialRecord.ImageOf(record, e.occlusionTexture?.index), TextureRole.Data, assetPath);
             Note(MaterialRecord.ImageOf(record, e.normalTexture?.index), TextureRole.Normal, assetPath);
@@ -275,7 +276,7 @@ namespace M3trik.Unitytk.Materials
             if (string.IsNullOrEmpty(file)) return;
             if (!_roles.TryGetValue(file, out var byModel))
                 _roles[file] = byModel = new Dictionary<string, TextureRole>(StringComparer.OrdinalIgnoreCase);
-            if (role == TextureRole.Colour || !byModel.TryGetValue(assetPath, out var known) || known != TextureRole.Colour)
+            if (role == TextureRole.Color || !byModel.TryGetValue(assetPath, out var known) || known != TextureRole.Color)
                 byModel[assetPath] = role;
         }
 
@@ -337,7 +338,7 @@ namespace M3trik.Unitytk.Materials
             bool asked = delivery.wanted.Count > 0 && media.RequestEmbeddedFiles(assetPath, delivery.wanted);
             if (!asked && delivery.missing.Count > 0)
                 ImportLog.Warning(assetPath, $"its materials record names {delivery.missing.Count} image(s) its media do not " +
-                                             $"hold: {string.Join(", ", delivery.missing)}. Each reads as absent (a colour or " +
+                                             $"hold: {string.Join(", ", delivery.missing)}. Each reads as absent (a color or " +
                                              "emission its factor alone, a flat normal, no occlusion, metal and roughness " +
                                              "dielectric and matte); re-export the file with its images embedded.");
         }

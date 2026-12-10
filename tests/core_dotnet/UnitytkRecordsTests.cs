@@ -126,12 +126,13 @@ namespace M3trik.Unitytk.Core.Tests
         }
 
         [Test]
-        public void TryGetProperty_matches_the_key_ignoring_case()
+        public void TryGetProperty_matches_the_key_exactly()
         {
-            string[] names = { "Other", "SHADOWS" };
-            object[] values = { "{}", "{\"version\": 1}" };
+            string[] names = { "SHADOWS", "Shadows", "shadows" };
+            object[] values = { "{}", "{}", "{\"version\": 1}" };
             Assert.That(UnitytkRecords.TryGetProperty(names, values, "shadows", out string json), Is.True);
-            Assert.That(json, Is.EqualTo("{\"version\": 1}"));
+            Assert.That(json, Is.EqualTo("{\"version\": 1}"), "a key of another case is another tool's, as DeliveryFile reads it");
+            Assert.That(UnitytkRecords.TryGetProperty(new[] { "Audio" }, new object[] { "{}" }, "audio", out json), Is.False);
         }
 
         [Test]
@@ -148,7 +149,7 @@ namespace M3trik.Unitytk.Core.Tests
         [Test]
         public void TryGetProperty_reads_the_first_property_of_the_name()
         {
-            string[] names = { "shadows", "Shadows" };
+            string[] names = { "shadows", "shadows" };
             object[] values = { "", "{\"version\": 1}" };
             Assert.That(UnitytkRecords.TryGetProperty(names, values, "shadows", out string json), Is.False,
                 "the first property of the name decides, as every record source reads a node");

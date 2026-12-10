@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using Unity.Collections;
 using UnityEditor;
@@ -21,7 +22,8 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
     /// none, one undo takes the scene edits back, a second run plans nothing); BakeHorizon
     /// writes the C# baker's bytes, imported as data, and the shader's march of that map
     /// agrees with the baker's oracle (<see cref="HeightFieldMap.Alpha"/>) where a graphics
-    /// device draws it; RebakeStale rebakes only the planes whose target changed.
+    /// device draws it; RebakeStale rebakes only the planes whose target changed; Attach gives a model another importer
+    /// made the planes its file states.
     /// </summary>
     public class ShadowPlaneActionsTests
     {
@@ -47,6 +49,172 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             foreach (Object o in _made) Object.DestroyImmediate(o);
             _made.Clear();
             AssetDatabase.DeleteAsset(Folder);
+        }
+
+        static string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_gives_another_importers_model_its_deliverys_shadows_once(string format)
+        {
+            const string map = "crate_horizon.png";
+            var picture = new Texture2D(256, 64);
+            _made.Add(picture);
+            GameObject Delivered(string intensity) => new GlbDelivery()
+                .Node("Crate", "wood").Under("Crate", "Crate_contact", new Vector3(0f, -0.5f, 0f)).Node("Sun")
+                .Quad("Crate_shadow", new Rect(0.5f, 0f, 0.5f, 0.5f), "shade")
+                .Record("shadows", ShadowPlaneImporterTests.Record(source: "Sun", sourceType: "directional", map: map, intensity: intensity))
+                .File(map, picture.EncodeToPNG()).Import(Folder + "/crate" + format);
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered("0.8"));
+            Transform quad = model.transform.Find("Crate_shadow");
+            Mesh own = quad.GetComponent<MeshFilter>().sharedMesh;
+
+            var plan = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(model, plan), Is.True);
+            Assert.That(model.GetComponentsInChildren<ShadowPlane>(true), Is.Empty, "a dry run makes nothing");
+            Assert.That(AssetDatabase.IsValidFolder(Maps) || File.Exists(Folder + "/" + map), Is.False, "...and writes nothing");
+            Assert.That(quad.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(own));
+            Assert.That(plan.Changes.Count(c => c.kind == "write" && c.target == Maps + "/" + ShadowPlaneActions.MaterialFile), Is.EqualTo(2),
+                        "the shared material's file is asked of twice: the material, then the quad kept in it");
+            OpContext.RunMenu("Attach", ctx =>
+            {
+                Assert.That(ShadowPlaneActions.Attach(quad.gameObject, ctx), Is.True, "named by a part of it");
+                Assert.That(Plans(ctx), Is.EqualTo(Plans(plan)));
+                Assert.That(ctx.Issues, Is.Empty);
+            });
+
+            var plane = quad.GetComponent<ShadowPlane>();
+            Transform sun = model.transform.Find("Sun"), crate = model.transform.Find("Crate");
+            Assert.That((plane.source.name, plane.source.transform.parent, plane.source.enabled), Is.EqualTo((ShadowPlaneImporter.StandInName, sun, false)));
+            // A GLB's bare light node shines as an FBX's does; a USD's along its +Z: a USD light's -Z, its Z mirrored.
+            Vector3 shines = format == ".usdz" ? sun.forward : -sun.up;
+            Assert.That(Vector3.Dot(plane.source.transform.forward, shines), Is.EqualTo(1f).Within(1e-5f), "as its format's light node shines");
+            Assert.That((plane.target, plane.contact, plane.space), Is.EqualTo((crate, crate.Find("Crate_contact"), model.transform)));
+            Assert.That(AssetDatabase.GetAssetPath(plane.horizonMap), Is.EqualTo(Folder + "/" + map), "the map the file embeds");
+            Assert.That(plane.horizonHash, Is.Not.Empty);
+            Assert.That(AssetDatabase.GetAssetPath(quad.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(Maps + "/" + ShadowPlaneActions.MaterialFile));
+            Mesh whole = quad.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(whole.uv, Is.EqualTo(new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up }), "a quad of the whole, for one in an atlas");
+            Assert.That(ShadowPlane.InXY(whole), Is.EqualTo(ShadowPlane.InXY(own)), "lying as its own does");
+
+            var again = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(model, again), Is.False);
+            Assert.That(again.Changes, Is.Empty, "a second run plans nothing");
+            Delivered("0.5");
+            var changed = new OpContext();
+            Assert.That(ShadowPlaneActions.Attach(model, changed), Is.True, "exported again");
+            Assert.That((changed.Changes.Count, plane.intensity), Is.EqualTo((1, 0.5f)), Plans(changed));
+            Assert.That(() => ShadowPlaneActions.Attach(Box("Own", Vector3.zero, Vector3.one)),
+                        Throws.ArgumentException.With.Message.Contains("put the FBX, GLB or USDZ in a scene or a prefab first"));
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_holds_a_plane_current_for_its_delivery_and_an_edit_in_the_scene_stale(string format)
+        {
+            const string map = "crate_horizon.png";
+            var picture = new Texture2D(256, 64);
+            _made.Add(picture);
+            GameObject Delivered(float lid) => new GlbDelivery()
+                .Node("Crate", "wood").Under("Crate", "Crate_contact", new Vector3(0f, -0.5f, 0f))
+                .Under("Crate", "Crate_lid", new Vector3(0f, lid, 0f), "wood").Node("Sun")
+                .Quad("Crate_shadow", new Rect(0f, 0f, 1f, 1f), "shade")
+                .Record("shadows", ShadowPlaneImporterTests.Record(source: "Sun", sourceType: "directional", map: map))
+                .File(map, picture.EncodeToPNG()).Import(Folder + "/crate" + format);
+            bool Current(ShadowPlane p) => ShadowPlaneActions.Matches(p.horizonHash, ShadowPlaneActions.GeometryHash(p));
+
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(0.75f));
+            ShadowPlaneActions.Attach(model);
+            var plane = model.transform.Find("Crate_shadow").GetComponent<ShadowPlane>();
+            Assert.That(Current(plane), Is.True, "the delivered map is current for the delivered geometry");
+            string first = plane.horizonHash;
+
+            Delivered(1.25f);  // exported again: the lid moved, the record as it was
+            Transform lid = model.transform.Find("Crate/Crate_lid");
+            Assert.That(lid.localPosition.y, Is.EqualTo(1.25f).Within(1e-5f), "the placed model follows its file");
+            ShadowPlaneActions.Attach(model);
+            Assert.That(plane.horizonHash, Is.Not.EqualTo(first));
+            Assert.That(Current(plane), Is.True, "exported again: its map is the new geometry's");
+
+            lid.localPosition += new Vector3(0.4f, 0f, 0f);  // a person's edit of the target
+            Assert.That(Current(plane), Is.False);
+            var again = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(model, again), Is.False, Plans(again));
+            ShadowPlaneActions.Attach(model);
+            Assert.That(Current(plane), Is.False, "an edit in the scene stays stale: Rebake Stale finds it");
+
+            // The file's own, wherever its model stands.
+            var other = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "/crate" + format));
+            other.transform.SetPositionAndRotation(new Vector3(3f, 1f, -2f), Quaternion.Euler(20f, 130f, -15f));
+            other.transform.localScale = Vector3.one * 2.5f;
+            ShadowPlaneActions.Attach(other);
+            var twin = other.transform.Find("Crate_shadow").GetComponent<ShadowPlane>();
+            Assert.That(twin.horizonHash, Is.EqualTo(plane.horizonHash));
+            Assert.That(Current(twin), Is.True, "turned and scaled, the same plane");
+            Assert.That(Quaternion.Angle(twin.contactAxes, plane.contactAxes), Is.EqualTo(0f).Within(1e-3f));
+
+            // A map baked here is a person's: the next run leaves it, and what it was baked at.
+            Assert.That(ShadowPlaneActions.RebakeStale(), Is.EqualTo(1), "the edited one alone");
+            Texture2D baked = plane.horizonMap;
+            Assert.That(AssetDatabase.GetAssetPath(baked), Does.StartWith(Maps + "/"));
+            var kept = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(model, kept), Is.False, Plans(kept));
+            ShadowPlaneActions.Attach(model);
+            Assert.That((plane.horizonMap, Current(plane)), Is.EqualTo((baked, true)));
+            Assert.That(twin.horizonMap, Is.Not.SameAs(baked), "the file's own, on the model nobody edited");
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_makes_one_stand_in_for_a_source_two_planes_share_and_turns_it_as_the_file_states(string format)
+        {
+            const string map = "crate_horizon.png";
+            var picture = new Texture2D(256, 64);
+            _made.Add(picture);
+            var unit = new Rect(0f, 0f, 1f, 1f);
+            GameObject Delivered(string type)
+            {
+                string Of(string name) => ShadowPlaneImporterTests.Record(name: name + "_shadow", source: "Sun", contact: name + "_contact",
+                                                                           sourceType: type, map: map);
+                string crate = Of("Crate"), drum = Of("Drum");
+                return new GlbDelivery()
+                    .Node("Crate", "wood").Under("Crate", "Crate_contact", new Vector3(0f, -0.5f, 0f))
+                    .Node("Drum", "wood").Under("Drum", "Drum_contact", new Vector3(0f, -0.5f, 0f)).Node("Sun")
+                    .Quad("Crate_shadow", unit, "shade").Quad("Drum_shadow", unit, "shade")
+                    .Record("shadows", crate.Substring(0, crate.LastIndexOf("]}")) + ", " + drum.Substring(drum.IndexOf('[') + 1))
+                    .File(map, picture.EncodeToPNG()).Import(Folder + "/pair" + format);
+            }
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered("directional"));
+            var plan = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(model, plan), Is.True);
+            var live = new OpContext();
+            Assert.That(ShadowPlaneActions.Attach(model, live), Is.True);
+            Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
+            ShadowPlane[] planes = model.GetComponentsInChildren<ShadowPlane>(true);
+            Assert.That(planes.Length, Is.EqualTo(2));
+            Light standIn = planes[0].source;
+            Assert.That(standIn, Is.Not.Null.And.SameAs(planes[1].source), "one light for the one source");
+            Assert.That((model.transform.Find("Sun").childCount, standIn.type), Is.EqualTo((1, LightType.Directional)));
+
+            Delivered("point");
+            var turned = new OpContext();
+            Assert.That(ShadowPlaneActions.Attach(model, turned), Is.True, "exported again, the source a point");
+            Assert.That(standIn.type, Is.EqualTo(LightType.Point));
+            Assert.That(turned.Issues, Is.Empty, "its own stand-in is no light the file brought");
+            var again = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(model, again), Is.False, Plans(again));
+        }
+
+        [Test]
+        public void Attach_leaves_an_fbxs_own_model_to_its_import()
+        {
+            const string fbx = Folder + "/own.fbx";
+            File.WriteAllText(fbx, TwoTakeFbx.Write("shadows", "{\"version\": " + ShadowRecord.CurrentVersion + ", \"planes\": []}"));
+            AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceSynchronousImport);
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx));
+            var ctx = new OpContext(dryRun: true);
+            Assert.That(ShadowPlaneActions.Attach(placed, ctx), Is.False, "an FBX's has them by its import");
+            Assert.That(ctx.Changes, Is.Empty);
         }
 
         /// <summary>A box of <paramref name="size"/> standing on the ground at <paramref name="at"/> (its base center).</summary>
@@ -303,7 +471,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Assert.That(plane, Is.Not.Null);
             Assert.That(plane.transform.parent, Is.SameAs(target.transform), "under its target");
             Assert.That(plane.target, Is.SameAs(target.transform));
-            Assert.That(plane.contact.position, Is.EqualTo(new Vector3(1f, 0f, 2f)), "the footprint's centre, underneath");
+            Assert.That(plane.contact.position, Is.EqualTo(new Vector3(1f, 0f, 2f)), "the footprint's center, underneath");
             Assert.That(plane.radius, Is.EqualTo(0.5f).Within(1e-5f), "half the footprint's diagonal");
             Assert.That(plane.height, Is.EqualTo(1f).Within(1e-5f));
             Assert.That(plane.ground, Is.EqualTo(0f).Within(1e-5f));
@@ -580,7 +748,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Assert.Throws<OperationCancelledException>(() => ShadowPlaneActions.RebakeStale(cancelled));
             Assert.That(reports, Has.Count.EqualTo(1));
             Assert.That(reports[0], Does.Contain("Crate_shadow"), "the report names the plane");
-            Assert.That((a.horizonHash, b.horizonHash), Is.EqualTo((hashA, hashB)), "cancelled before any bake");
+            Assert.That((a.horizonHash, b.horizonHash), Is.EqualTo((hashA, hashB)), "canceled before any bake");
 
             reports.Clear();
             var fractions = new List<double>();

@@ -111,6 +111,34 @@ namespace M3trik.Unitytk.Lods.Tests
         }
 
         [Test]
+        public void Two_groups_that_join_one_node_never_both_take_it()
+        {
+            // A node holds one LOD group, so the groups bind as one assignment: the exact name keeps the node and its
+            // namesake's leaf is not in the file, where binding each alone let the last silently rewrite the first.
+            GameObject root = UnityImport();
+            string twins =
+                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}, " +
+                @"{""name"": ""props:chair"", ""levels"": [""props:chair_LOD0"", ""props:chair_LOD1"", ""props:chair_LOD2""], ""heights"": [0.5, 0.25, 0.0]}";
+            Assert.That(LodsImporter.Build(root, Record(twins), Model, new PureRecordSource()), Is.EqualTo(1));
+            Assert.That(root.transform.Find("chair").GetComponent<LODGroup>().GetLODs()[0].screenRelativeTransitionHeight,
+                        Is.EqualTo(0.6f));
+        }
+
+        [Test]
+        public void Two_children_of_one_level_name_are_a_tie_and_neither_is_taken()
+        {
+            GameObject root = UnityImport();
+            var twin = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            twin.name = "chair_LOD1";
+            twin.transform.SetParent(root.transform.Find("chair"), false);
+            string chair =
+                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.05]}";
+            Assert.That(LodsImporter.Build(root, Record(chair), Model, new PureRecordSource()), Is.EqualTo(1));
+            LOD[] lods = root.transform.Find("chair").GetComponent<LODGroup>().GetLODs();
+            Assert.That(lods.Select(l => l.renderers.Single().name), Is.EqualTo(new[] { "chair_LOD0", "chair_LOD2" }), "no guess");
+        }
+
+        [Test]
         public void A_level_the_file_lacks_gives_its_range_to_the_next_and_the_last_keeps_the_cull()
         {
             GameObject root = UnityImport();

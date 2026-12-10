@@ -557,7 +557,7 @@ namespace M3trik.Unitytk.Panels.Tests
         }
 
         [Test]
-        public void Every_windows_pixels_to_the_metre_are_the_packages_world_panels()
+        public void Every_windows_pixels_to_the_meter_are_the_packages_world_panels()
         {
             // Unity keeps a panel settings' scale from scripts (its pixels per unit is internal), so the windows carry it.
             var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelsActions.WorldPanelPath);

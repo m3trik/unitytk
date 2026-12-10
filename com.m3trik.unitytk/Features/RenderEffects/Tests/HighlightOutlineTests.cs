@@ -159,10 +159,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         {
             const int size = 160;
             Camera eye = _stage.Eye(size, size);
-            Material grey = _stage.Lit("Grey", new Color(0.4f, 0.4f, 0.4f, 1f));
+            Material gray = _stage.Lit("Grey", new Color(0.4f, 0.4f, 0.4f, 1f));
             var door = _stage.Node("Door");
-            GameObject panel = Box("Panel", door.transform, new Vector3(0f, 0f, 1.5f), new Vector3(0.6f, 0.6f, 0.05f), grey);
-            GameObject wall = Box("Wall", null, new Vector3(0.25f, 0f, 1.2f), new Vector3(0.4f, 2f, 0.05f), grey);
+            GameObject panel = Box("Panel", door.transform, new Vector3(0f, 0f, 1.5f), new Vector3(0.6f, 0.6f, 0.05f), gray);
+            GameObject wall = Box("Wall", null, new Vector3(0.25f, 0f, 1.2f), new Vector3(0.4f, 2f, 0.05f), gray);
             var shown = new List<Renderer> { panel.GetComponent<Renderer>() };
             using (var outline = new HighlightOutline(Highlight.OutlinePixels))
             {
@@ -206,9 +206,9 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         {
             const int size = 160;
             Camera eye = _stage.Eye(size, size);
-            Material grey = _stage.Lit("Grey", new Color(0.4f, 0.4f, 0.4f, 1f));
-            GameObject panel = Box("Panel", null, new Vector3(0f, 0f, 1.5f), new Vector3(0.6f, 0.6f, 0.05f), grey);
-            Box("Jamb", null, new Vector3(-0.4f, 0f, 1.505f), new Vector3(0.2f, 2f, 0.1f), grey);  // against its left edge, 2 cm proud
+            Material gray = _stage.Lit("Grey", new Color(0.4f, 0.4f, 0.4f, 1f));
+            GameObject panel = Box("Panel", null, new Vector3(0f, 0f, 1.5f), new Vector3(0.6f, 0.6f, 0.05f), gray);
+            Box("Jamb", null, new Vector3(-0.4f, 0f, 1.505f), new Vector3(0.2f, 2f, 0.1f), gray);  // against its left edge, 2 cm proud
             var shown = new List<Renderer> { panel.GetComponent<Renderer>() };
             using (var outline = new HighlightOutline(Highlight.OutlinePixels))
             {

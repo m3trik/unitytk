@@ -97,8 +97,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             Transform about = string.IsNullOrEmpty(faces) ? null : scene.Node(faces);
             if (about == null) return;
             // Its middle as its travel faces it (TravelTo.Stand): what it shows, a renderer switched off for now too.
-            Vector3 centre = SceneBounds.Of(about, includeDisabled: true).center;
-            Vector3 to = Vector3.ProjectOnPlane(centre - view.position, Vector3.up);
+            Vector3 center = SceneBounds.Of(about, includeDisabled: true).center;
+            Vector3 to = Vector3.ProjectOnPlane(center - view.position, Vector3.up);
             Vector3 forward = Vector3.ProjectOnPlane(Imports.Facing(view) * Vector3.forward, Vector3.up);
             if (to.sqrMagnitude < 1e-6f || forward.sqrMagnitude < 1e-6f || Vector3.Dot(to.normalized, forward.normalized) >= 0f) return;
             ctx.Raise(TaskKit.FacesAwayCode, $"{step.id}: the viewpoint '{view.name}' faces away from '{about.name}', which its row says the user is " +

@@ -13,6 +13,9 @@ namespace M3trik.Unitytk.AnimationAudio
         public string Key => UnitytkRecords.Audio;
 
         /// <inheritdoc/>
+        public int Order => 1;
+
+        /// <inheritdoc/>
         public bool Attach(GameObject model, OpContext ctx = null) => AnimationAudioActions.Attach(model, ctx);
     }
 }

@@ -57,7 +57,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         [Test]
-        public void No_two_parts_overlap_so_a_faded_colour_is_laid_once_on_every_pixel()
+        public void No_two_parts_overlap_so_a_faded_color_is_laid_once_on_every_pixel()
         {
             foreach (int depth in new[] { 0, 1, 2 })
             foreach (bool children in new[] { false, true })

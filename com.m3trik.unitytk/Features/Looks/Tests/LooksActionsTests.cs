@@ -91,14 +91,15 @@ namespace M3trik.Unitytk.Looks.Tests
             }
         }
 
-        [Test]
-        public void Attach_gives_another_importers_model_its_deliverys_look_once()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_gives_another_importers_model_its_deliverys_look_once(string format)
         {
             const string folder = "Assets/UnitytkLooksActionsTests";
             GameObject placed = null;
             try
             {
-                GameObject Delivered(string rendering) => new GlbDelivery().Node("Wall", "wallMat").Record("rendering", rendering).Import(folder + "/room.glb");
+                GameObject Delivered(string rendering) => new GlbDelivery().Node("Wall", "wallMat").Record("rendering", rendering).Import(folder + "/room" + format);
                 const string stated = "{\"version\": 1, \"renderer\": {\"toneMapping\": \"ACESFilmic\", \"toneMappingExposure\": 1.25}}";
                 placed = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(stated));
                 var plan = new OpContext(dryRun: true);
@@ -121,6 +122,47 @@ namespace M3trik.Unitytk.Looks.Tests
 
                 Delivered("{\"version\": 1, \"renderer\": {\"toneMapping\": \"NoSuchToneMapping\"}}");
                 Assert.That(LooksActions.Attach(placed), Is.False, "one it does not show");
+                Assert.That(placed.GetComponent<SceneLook>(), Is.Null);
+            }
+            finally
+            {
+                if (placed != null) Object.DestroyImmediate(placed);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
+        public void A_tone_mapping_it_does_not_show_is_said_in_each_runs_outcome_and_not_in_the_console()
+        {
+            // A dry run, the run and a repeat each logged the refusal as a warning of their own (measured, 2026-12-08): an
+            // action says what it found in its run's outcome, which the Console shows once for a menu's run.
+            const string folder = "Assets/UnitytkLooksActionsTests";
+            GameObject placed = null;
+            var heard = new System.Collections.Generic.List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (text.Contains("tone mapping")) heard.Add(text);
+            }
+            try
+            {
+                placed = (GameObject)PrefabUtility.InstantiatePrefab(new GlbDelivery().Node("Wall", "wallMat")
+                    .Record("rendering", "{\"version\": 1, \"renderer\": {\"toneMapping\": \"neutral\"}}").Import(folder + "/room.glb"));
+                var runs = new[] { new OpContext(dryRun: true), new OpContext(), new OpContext(dryRun: true) };
+                Application.logMessageReceived += Hear;
+                try
+                {
+                    foreach (OpContext ctx in runs) Assert.That(LooksActions.Attach(placed, ctx), Is.False, "the project's own look stands");
+                }
+                finally
+                {
+                    Application.logMessageReceived -= Hear;
+                }
+                Assert.That(heard, Is.Empty, "nothing in the Console");
+                foreach (OpContext ctx in runs)
+                {
+                    Assert.That(ctx.Issues.Select(i => (i.code, i.severity)), Is.EqualTo(new[] { (LooksActions.UnknownToneMappingCode, "warning") }));
+                    Assert.That(ctx.Issues[0].message, Does.Contain("'neutral'").And.Contain("the project's own look stands"));
+                }
                 Assert.That(placed.GetComponent<SceneLook>(), Is.Null);
             }
             finally

@@ -70,7 +70,7 @@ namespace M3trik.Unitytk.Kernel
                 SetMap(material, table.UnlitMap ?? table.BaseMap, surface.baseMap, mapped);
                 bool tinted = baseColor.r < 0.999f || baseColor.g < 0.999f || baseColor.b < 0.999f;
                 if (!table.UnlitTints && surface.baseMap != null && tinted)
-                    losses?.Add($"{shader.name} takes no tint over its map: its colour factor is not shown");
+                    losses?.Add($"{shader.name} takes no tint over its map: its color factor is not shown");
                 if (shaderName == table.UnlitUntextured && surface.alpha != LitAlpha.Opaque)
                     losses?.Add($"{shader.name} draws opaque: its opacity is not shown");
             }

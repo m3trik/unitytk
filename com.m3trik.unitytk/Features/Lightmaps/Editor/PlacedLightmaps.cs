@@ -13,6 +13,9 @@ namespace M3trik.Unitytk.Lightmaps
         public string Key => UnitytkRecords.Lightmaps;
 
         /// <inheritdoc/>
+        public int Order => 1;
+
+        /// <inheritdoc/>
         public bool Attach(GameObject model, OpContext ctx = null) => LightmapsActions.Attach(model, ctx);
     }
 }

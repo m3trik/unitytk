@@ -4,6 +4,7 @@
 // properties, and those of a model another importer made, which hands over none.
 // ----------------------------------------------------------------------------
 using System;
+using System.Collections.Generic;
 using System.IO;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
@@ -75,9 +76,24 @@ public static class CarrierFile
             ImportLog.Warning(assetPath, $"its data_export carrier could not be read off the file ({e.Message}) " +
                                          "-- its records are read as absent.");
         }
+        // Each name it holds no file of for two of its files joining it, said once a version (a run says those it asks for).
+        if (found != null && Tied(found.Tied) is string tied && ImportLog.FirstSaid(assetPath, tied)) ImportLog.Warning(assetPath, tied);
         _path = assetPath;
         _stamp = stamp;
         _length = info.Length;
         return _file = found;
+    }
+
+    /// <summary>
+    /// Why the files <paramref name="names"/> are not read, each the name of more than one file a delivery carries, which
+    /// the format's media join holds none of: one sentence naming each, with what the file's writer does; null for none.
+    /// </summary>
+    internal static string Tied(IEnumerable<string> names)
+    {
+        var tied = new List<string>(names);
+        if (tied.Count == 0) return null;
+        return $"{string.Join(", ", tied.ConvertAll(n => $"'{n}'"))} {(tied.Count == 1 ? "is the name" : "are each the name")} of more " +
+               "than one file it carries, so it holds none of them (a file joins its name ignoring case): give each file a name " +
+               "of its own, then export the file again.";
     }
 }

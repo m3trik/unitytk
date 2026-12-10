@@ -75,13 +75,13 @@ namespace M3trik.Unitytk.ArticulatedRig
             [Tooltip("Whether the value stops at Min.")]
             public bool hasMin;
 
-            [Tooltip("The lowest value (degrees; for a slide, the rig's units: metres for an unscaled space).")]
+            [Tooltip("The lowest value (degrees; for a slide, the rig's units: meters for an unscaled space).")]
             public float min;
 
             [Tooltip("Whether the value stops at Max.")]
             public bool hasMax;
 
-            [Tooltip("The highest value (degrees; for a slide, the rig's units: metres for an unscaled space).")]
+            [Tooltip("The highest value (degrees; for a slide, the rig's units: meters for an unscaled space).")]
             public float max;
 
             [Tooltip("How readily a grab moves this channel against the others: 2 twice as readily as 1, 0 not at all.")]
@@ -127,13 +127,13 @@ namespace M3trik.Unitytk.ArticulatedRig
         [Tooltip("The turn about the anchor's z axis, in degrees (when the joint has that channel).")]
         public float rz;
 
-        [Tooltip("The slide along the anchor's x axis, in the rig's units, metres for an unscaled space (when the joint has that channel).")]
+        [Tooltip("The slide along the anchor's x axis, in the rig's units, meters for an unscaled space (when the joint has that channel).")]
         public float tx;
 
-        [Tooltip("The slide along the anchor's y axis, in the rig's units, metres for an unscaled space (when the joint has that channel).")]
+        [Tooltip("The slide along the anchor's y axis, in the rig's units, meters for an unscaled space (when the joint has that channel).")]
         public float ty;
 
-        [Tooltip("The slide along the anchor's z axis, in the rig's units, metres for an unscaled space (when the joint has that channel).")]
+        [Tooltip("The slide along the anchor's z axis, in the rig's units, meters for an unscaled space (when the joint has that channel).")]
         public float tz;
 
         [Tooltip("Fired with the channel and its new value whenever one moves (a clip, a grab, a script).")]

@@ -99,7 +99,7 @@ namespace M3trik.Unitytk.ShadowPlane
             /// and across it — <c>ShadowModel.placement</c>.
             /// </summary>
             public void Placement(double u0, double u1, double w0, double w1,
-                out double centreX, out double centreZ, out double along, out double across)
+                out double centerX, out double centerZ, out double along, out double across)
             {
                 // The far edge in top radii from where the head lands; the near
                 // edge as a fraction of it, so the anchor -- a grounded target's
@@ -110,8 +110,8 @@ namespace M3trik.Unitytk.ShadowPlane
                 double wHi = w1 * width;
                 double cu = 0.5 * (uLo + uHi);
                 double cw = 0.5 * (wLo + wHi);
-                centreX = anchorX + bearingX * cu + AcrossX * cw;
-                centreZ = anchorZ + bearingZ * cu + AcrossZ * cw;
+                centerX = anchorX + bearingX * cu + AcrossX * cw;
+                centerZ = anchorZ + bearingZ * cu + AcrossZ * cw;
                 along = uHi - uLo;
                 across = wHi - wLo;
             }

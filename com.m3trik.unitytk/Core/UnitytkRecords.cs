@@ -4,6 +4,10 @@
 // Kept in the global namespace: project scripts call it.
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+// The tests' delivery builder writes a GLB's transport by the names the readers read it by (GlbMediaType, GlbScale).
+[assembly: InternalsVisibleTo("M3trik.Unitytk.Testing")]
 
 /// <summary>
 /// The records unitytk reads off a model's <c>data_export</c> carrier. Each
@@ -104,14 +108,15 @@ public static partial class UnitytkRecords
 
     /// <summary>
     /// The record <paramref name="key"/> a node's user properties hold: the value
-    /// of the property named <paramref name="key"/> (ignoring case), a string that
-    /// is not empty. The one rule every record source reads a node by.
+    /// of the property named exactly <paramref name="key"/> (one key per record, in
+    /// every file: one of another case is another tool's), a string that is not
+    /// empty. The one rule every record source reads a node by.
     /// </summary>
     public static bool TryGetProperty(string[] names, object[] values, string key, out string json)
     {
         for (int i = 0; i < names.Length; i++)
         {
-            if (string.Equals(names[i], key, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(names[i], key, StringComparison.Ordinal))
             {
                 json = values[i] as string;
                 return !string.IsNullOrEmpty(json);

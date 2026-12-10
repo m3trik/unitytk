@@ -231,6 +231,31 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That(Asked(), Is.True, "the same version asks no more, its ask kept");
         }
 
+        // -- names, lower-cased as the format's guide does ---------------------------------
+
+        // The Kelvin sign lower-cases to 'k' (str.lower, toLowerCase); upper-casing, as OrdinalIgnoreCase does, parts them.
+        static AudioRecord.Shape.Payload Kelvin(IDictionary<string, object> media = null)
+            => new AudioRecord.Shape.Payload
+            {
+                cues = new List<AudioRecord.Shape.Cue>
+                {
+                    new AudioRecord.Shape.Cue { clip = "", sound = "Key.wav", time = 0, offset = 0, stop = 1 },
+                    new AudioRecord.Shape.Cue { clip = "", sound = "KEY.wav", time = 1, offset = 0, stop = 2 },
+                },
+                media = media,
+            };
+
+        [Test]
+        public void A_records_sounds_are_each_once_by_their_name_lower_cased()
+            => Assert.That(DeliveredCues.Sounds(Kelvin()), Is.EqualTo(new[] { "Key.wav" }));
+
+        [Test]
+        public void A_sounds_digest_is_found_by_its_name_lower_cased()
+        {
+            var sounds = new DeliveredSounds(Model, Kelvin(new Dictionary<string, object> { ["key.WAV"] = "9f86d0" }), new PureModelMedia());
+            Assert.That(sounds.Embedded, Is.EqualTo(new[] { "Key.wav" }), "the delivery carries the file its digest names");
+        }
+
         // -- the placement ----------------------------------------------------------------
 
         static (float time, float offset, float stop)[] Placed(TakeSpan span, string clip, float time, float offset, float stop)

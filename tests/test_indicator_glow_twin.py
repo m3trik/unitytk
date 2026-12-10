@@ -73,20 +73,20 @@ class TestIndicatorGlowTwin(unittest.TestCase):
         sides: a mesh of fourteen lights is fourteen cards (2026-11-27: one card
         the whole mesh's size washed the view). Added: 2026-11-26"""
         self.assertRegex(self.js, r"function islands\(geometry\)")
-        self.assertRegex(self.cs, r"static List<\(Vector3 centre, float radius\)> Islands\(Mesh mesh")
+        self.assertRegex(self.cs, r"static List<\(Vector3 center, float radius\)> Islands\(Mesh mesh")
         self.assertIn("* 1e5)", self.js)
         self.assertIn("* 1e5f", self.cs)
         self.assertRegex(self.js, r"radius\s*\*\s*Math\.max\(scale\.x,\s*scale\.y,\s*scale\.z\)")
         self.assertRegex(self.cs, r"radius\s*\*\s*largest")
 
-    def test_the_card_is_occluded_at_its_lights_centre_as_the_viewers(self):
+    def test_the_card_is_occluded_at_its_lights_center_as_the_viewers(self):
         """The card stands at its light's center, depth-tested, never moved toward
         the eye: moved by the light's radius, its lower half stood before the case
         the light sits in, which could not hide it. Added: 2026-11-27"""
         self.assertRegex(self.js, r"depthTest:\s*true")
         self.assertRegex(self.js, r"mesh\.localToWorld\(world\.copy\(centre\)\);\s*card\.position\.copy\(world\);")
         self.assertNotIn("addScaledVector(toEye", self.js)
-        self.assertRegex(self.cs, r"position\s*=\s*centre\s*;")
+        self.assertRegex(self.cs, r"position\s*=\s*center\s*;")
         self.assertRegex(self.cs, r"_ZTest")
 
 

@@ -96,5 +96,19 @@ namespace M3trik.Unitytk.Kernel
         /// <param name="options">Its weight, the effects it quiets and its cameras (null: the defaults, <see cref="DisplayOptions"/>).</param>
         /// <returns>The transform while shown; null where this pipeline cannot show one.</returns>
         System.IDisposable Display(Texture2D display, float scale, out string why, DisplayOptions options = null);
+
+        /// <summary>
+        /// Whether a realtime light lights only the renderers whose <see cref="Renderer.renderingLayerMask"/> shares one of
+        /// its rendering layers (<see cref="LightLayers"/>) now: URP with its Rendering Layers on. The Built-in pipeline
+        /// has no rendering layers: its lights light a renderer whatever its layers.
+        /// </summary>
+        bool LightsByLayer { get; }
+
+        /// <summary>
+        /// The rendering layers <paramref name="light"/> lights, as this pipeline reads them where it lights by layer
+        /// (<see cref="LightsByLayer"/>): only the layers the project defines; every layer where it does not; none for no light.
+        /// </summary>
+        /// <param name="light">A light; null: none.</param>
+        uint LightLayers(Light light);
     }
 }

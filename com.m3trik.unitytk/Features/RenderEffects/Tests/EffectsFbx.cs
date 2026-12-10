@@ -148,6 +148,19 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             return Document(w, ("TakeA", 0f, 1f));
         }
 
+        /// <summary>
+        /// A file with the one node <c>a:box</c>, in one take (TakeA, 0-1 s) that fades each node the record names in
+        /// <paramref name="nodes"/>.
+        /// </summary>
+        public static string WriteOneBox(params string[] nodes)
+        {
+            var w = new Writer();
+            Mesh(w, 1000, "a:box", 0, "aMat");
+            Carrier(w, Stated(System.Array.ConvertAll(nodes, node => Curve("TakeA", node, "opacity", false, (0f, 1f), (1f, 0f)))));
+            Take(w, 0, "TakeA", 0f, 1f);
+            return Document(w, ("TakeA", 0f, 1f));
+        }
+
         // The file around what the writer holds: header, settings, definitions, objects, links and takes.
         static string Document(Writer w, params (string name, float start, float stop)[] takes)
         {

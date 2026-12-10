@@ -6,6 +6,7 @@ using M3trik.Unitytk.Carrier;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -33,7 +34,7 @@ namespace M3trik.Unitytk.Carrier.Tests
             var cases = new (string[] names, object[] values, string key, bool found, string json)[]
             {
                 (new[] { "audio" }, new object[] { "{}" }, "audio", true, "{}"),
-                (new[] { "AUDIO" }, new object[] { "{}" }, "audio", true, "{}"),
+                (new[] { "AUDIO" }, new object[] { "{}" }, "audio", false, null),  // the key exactly: one of another case is another tool's
                 (new[] { "audio" }, new object[] { "" }, "audio", false, ""),
                 (new[] { "audio" }, new object[] { 3 }, "audio", false, null),
                 (new[] { "other" }, new object[] { "{}" }, "audio", false, null),
@@ -130,7 +131,9 @@ namespace M3trik.Unitytk.Carrier.Tests
                 var own = new GameObject(CarrierImport.CARRIER);
                 own.transform.SetParent(root.transform);
                 Assert.That(DeliveryFile.IsSceneCarrier(own.name, true), Is.True);
-                Assert.That(DeliveryFile.IsSceneCarrier("Module|data_export", true), Is.False);
+                Assert.That(DeliveryFile.IsSceneCarrier("Module|data_export", false), Is.False);
+                Assert.That(DeliveryFile.IsSceneCarrier("Module|data_export", true), Is.True,
+                            "its name is the last '|' segment (the guide); where it sits is the reader's to say");
                 Assert.That(DeliveryFile.IsSceneCarrier("MOD:data_export", true), Is.False);
 
                 foreach (var order in new[] { new[] { nested, own }, new[] { own, nested } })
@@ -190,6 +193,25 @@ namespace M3trik.Unitytk.Carrier.Tests
             Assert.That(ctx.Issues.Single().code, Is.EqualTo(Records.RefusedCode));
             Assert.That(ctx.Issues.Single().location, Is.EqualTo("Assets/Old.fbx"));
             Assert.That(ctx.Changes, Is.Empty, "the audit reads only");
+        }
+
+        [Test]
+        public void The_audit_of_the_project_reads_a_delivery_another_importer_made()
+        {
+            const string folder = "Assets/UnitytkRecordsAudit";
+            var reader = ReadsRecordAttribute.Read(AppDomain.CurrentDomain.GetAssemblies()).First(r => r.Value > 1);
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(folder));
+            try
+            {
+                new GlbDelivery().Node("Crate").Record(reader.Key, "{\"version\": " + (reader.Value - 1) + "}").Import(folder + "/old.glb");
+                var refused = Records.Audit(ctx: new OpContext());
+                Assert.That(refused.Select(r => (r.assetPath, r.key)), Has.Member((folder + "/old.glb", reader.Key)),
+                            "a GLB's model is no Model to a search by type, and is a delivery all the same");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
         }
     }
 }

@@ -36,11 +36,11 @@ using UnityEngine;
 /// </remarks>
 public static class CarrierImport
 {
-    /// <summary>Case-insensitive presence check on an FBX user-property array.</summary>
+    /// <summary>Whether an FBX user-property array holds a property named exactly <paramref name="attr"/>, as a record's key is read (<see cref="UnitytkRecords.TryGetProperty"/>).</summary>
     public static bool HasProp(string[] names, string attr)
     {
         for (int i = 0; i < names.Length; i++)
-            if (string.Equals(names[i], attr, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(names[i], attr, StringComparison.Ordinal))
                 return true;
         return false;
     }
@@ -91,7 +91,7 @@ public static class CarrierImport
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, object> _fromOwn =
         new System.Runtime.CompilerServices.ConditionalWeakTable<string, object>();
 
-    /// <summary>Case-insensitive string read from an FBX user-property array.</summary>
+    /// <summary>The string an FBX user-property array holds under the key <paramref name="attr"/>, exactly (<see cref="UnitytkRecords.TryGetProperty"/>).</summary>
     public static bool TryGetProp(
         string[] names, object[] values, string attr, out string value)
         => UnitytkRecords.TryGetProperty(names, values, attr, out value);
@@ -322,9 +322,11 @@ public static class CarrierImport
     /// <summary>
     /// <see cref="RequestEmbeddedFiles"/>, extracted now: for an action on a placed model, outside any import, so
     /// whatever the version asked before. A model Unity's FBX importer makes is reimported once, as a batch's end does
-    /// it; another importer's is left as it is. True when one of the files was not held.
+    /// it; another importer's is left as it is. True when one of the files was not held. Where the action's run
+    /// <paramref name="asked"/> to write them, that is its word of it and the extraction logs no line of its own; else
+    /// (a run with no context) it logs its line. A file it cannot write is the action's to say (<see cref="Unextractable"/>).
     /// </summary>
-    public static bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null)
+    public static bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null, bool asked = false)
     {
         holds = holds ?? (n => HoldsCurrent(assetPath, n));
         var missing = new List<string>();
@@ -332,13 +334,14 @@ public static class CarrierImport
             if (!string.IsNullOrEmpty(name) && !holds(name)) missing.Add(name);
         if (missing.Count == 0 || !File.Exists(assetPath)) return false;
         Ask(assetPath, missing);
-        ApplyPending();
+        ApplyPending(assetPath, asked);
         return true;
     }
 
     /// <summary>
     /// Whether the delivery at <paramref name="assetPath"/> holds the file <paramref name="name"/> (by stem when it has no
-    /// extension) as one an extraction can write: a map held as a picture Unity does not read (<see cref="MapPicture"/>) is not.
+    /// extension) as one an extraction can write: a map held as a picture Unity cannot make it of (<see cref="MapPicture"/>)
+    /// is not. Says nothing: why one is not is <see cref="Unextractable"/>.
     /// </summary>
     public static bool Embeds(string assetPath, string name)
     {
@@ -347,6 +350,29 @@ public static class CarrierImport
         foreach (string held in file.Files)
             if (Named(name, held) && Writable(file, held)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// Why the files <paramref name="names"/> (each by stem where it has no extension) the delivery at
+    /// <paramref name="assetPath"/> holds as pictures an extraction cannot make them of, or under a name more than one of
+    /// its files join (it holds none of them: <see cref="CarrierFile.Tied"/>), are not extracted, in a sentence for each cause
+    /// naming every one, with what the file's writer does; null where it holds none such.
+    /// </summary>
+    public static string Unextractable(string assetPath, IEnumerable<string> names)
+    {
+        DeliveryFile file = CarrierFile.At(assetPath);
+        if (file == null) return null;
+        var wanted = new List<string>(names);
+        var refused = new List<(string name, string mediaType)>();
+        foreach (string held in file.Files)
+            if (wanted.Exists(n => !string.IsNullOrEmpty(n) && Named(n, held)) && file.IsPicture(held, out string mediaType, out _)
+                && !MapPicture.Reads(held, mediaType))
+                refused.Add((held, mediaType));
+        var tied = new List<string>();
+        foreach (string name in file.Tied)
+            if (wanted.Exists(n => !string.IsNullOrEmpty(n) && Named(n, name))) tied.Add(name);
+        string pictures = refused.Count == 0 ? null : MapPicture.Refusal(refused), named = CarrierFile.Tied(tied);
+        return pictures == null ? named : named == null ? pictures : pictures + " " + named;
     }
 
     /// <summary>
@@ -737,15 +763,16 @@ public static class CarrierImport
         return landed;
     }
 
-    // The file as an extraction writes it: a map held as a picture of it made the map; null where it cannot be (said where it should).
+    // The file as an extraction writes it: a map held as a picture of it made the map; null where it cannot be (Unextractable).
     static byte[] Written(DeliveryFile file, string name, string assetPath)
     {
         if (!Writable(file, name)) return null;
         byte[] bytes = file.Bytes(name);
-        if (!file.IsPicture(name, out _, out double scale)) return bytes;
+        bool picture = file.IsPicture(name, out string mediaType, out double scale);
+        if (!picture && !MapPicture.IsRadianceExr(name, mediaType)) return bytes;
         try
         {
-            return MapPicture.ToExr(bytes, scale);
+            return picture ? MapPicture.ToExr(bytes, scale) : MapPicture.RadianceToExr(bytes);
         }
         catch (FormatException e)
         {
@@ -754,20 +781,24 @@ public static class CarrierImport
         }
     }
 
-    // Whether an extraction can write the file as what its name says it is.
+    // Whether an extraction can write the file as what its name says it is (Unextractable says why one is not).
     static bool Writable(DeliveryFile file, string name)
         => !file.IsPicture(name, out string mediaType, out _) || MapPicture.Reads(name, mediaType);
 
-    // Whether a record's name denotes the file, ignoring case: by its stem where the name has no extension.
+    // Whether a record's name denotes the file, lower-cased as the format's media join compares names (NameCase): by its
+    // stem where the name has no extension.
     static bool Named(string name, string file)
-        => string.Equals(Path.GetFileName(name), Path.HasExtension(name) ? file : Path.GetFileNameWithoutExtension(file),
-                         StringComparison.OrdinalIgnoreCase);
+        => NameCase.Same(Path.GetFileName(name), Path.HasExtension(name) ? file : Path.GetFileNameWithoutExtension(file));
 
     /// <summary>Extract for every model asked for; called from
     /// <c>UnitytkImportConfigurator.OnPostprocessAllAssets</c> (after the
     /// import batch, when reimporting is legal). Reimports only a model whose
     /// files actually changed, so one that holds them never loops.</summary>
-    public static void ApplyPending()
+    public static void ApplyPending() => ApplyPending(null, false);
+
+    // action: the model an action extracts for, which says what it cannot write; asked: its run says what it writes, so
+    // its extraction logs no line of its own.
+    static void ApplyPending(string action, bool asked)
     {
         if (_toExtract.Count == 0) return;
 
@@ -785,7 +816,7 @@ public static class CarrierImport
                 _toExtract.Remove(pair.Key);
                 try
                 {
-                    Extract(pair.Key, pair.Value);
+                    Extract(pair.Key, pair.Value, pair.Key == action, said: pair.Key != action || !asked);
                 }
                 catch (Exception e)
                 {
@@ -799,7 +830,9 @@ public static class CarrierImport
         }
     }
 
-    static void Extract(string assetPath, List<string> names)
+    // action: an action's, which says the files it cannot write in its run; said: whether what it did is logged (an
+    // import's, a run's with no context), or its caller's run says it.
+    static void Extract(string assetPath, List<string> names, bool action, bool said)
     {
         // Into the model's media folder (beside it, unless it shares its folder or has
         // one of its own: MediaFolder), so each importer's by-name search finds the
@@ -808,6 +841,9 @@ public static class CarrierImport
         // imported before the model: reimported first, it would miss them by name and
         // request a second round (measured).
         if (AssetImporter.GetAtPath(assetPath) == null) return;
+        // One line for every picture it cannot write, once a version (an action says them in its run).
+        if (!action && Unextractable(assetPath, names) is string refused && ImportLog.FirstSaid(assetPath, refused))
+            ImportLog.Warning(assetPath, refused);
         string folder = MediaFolder(assetPath);
         string done;
         var wrote = new List<string>();
@@ -831,7 +867,7 @@ public static class CarrierImport
         if (done == null) return;
         // Unity's own model import binds the files by name, so it runs again; another importer's binds none of them.
         bool again = AssetImporter.GetAtPath(assetPath) is ModelImporter;
-        ImportLog.Info(assetPath, done + (again ? " -- reimporting it once." : "."));
+        if (said) ImportLog.Info(assetPath, done + (again ? " -- reimporting it once." : "."));
         if (again) AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
     }
 
@@ -840,14 +876,14 @@ public static class CarrierImport
     /// one way a record is read (<see cref="UnitytkRecords.Read{T}"/>): through
     /// its generated shape's <paramref name="read"/>, at <paramref name="current"/>
     /// alone. Else null, with the refusal (which names the file) warned in the
-    /// import log under <paramref name="tag"/> -- and the importer reads nothing
-    /// of the record.
+    /// import log under <paramref name="tag"/>, once per version of the model however
+    /// many of its importers read it -- and the importer reads nothing of the record.
     /// </summary>
     public static T Read<T>(string key, string json, int current, Func<object, T> read,
                             string tag, string assetPath) where T : class
     {
         var record = UnitytkRecords.Read(key, json, current, read, assetPath, out string refusal);
-        if (refusal != null) ImportLog.Warning(null, $"[{tag}] {refusal}");
+        if (refusal != null && ImportLog.FirstSaid(assetPath, refusal)) ImportLog.Warning(null, $"[{tag}] {refusal}");
         return record;
     }
 }

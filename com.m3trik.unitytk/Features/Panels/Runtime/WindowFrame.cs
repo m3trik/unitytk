@@ -137,9 +137,9 @@ namespace M3trik.Unitytk.Panels
         /// </summary>
         internal void Drag(Vector2 pixels, float radius, float maxSwing, float maxLift, float pixelsPerMetre)
         {
-            float perMetre = Mathf.Max(1e-3f, pixelsPerMetre);
-            Swing = Mathf.Clamp(Swing + pixels.x / perMetre / Mathf.Max(0.1f, radius) * Mathf.Rad2Deg, -maxSwing, maxSwing);
-            Lift = Mathf.Clamp(Lift - pixels.y / perMetre, -maxLift, maxLift);
+            float perMeter = Mathf.Max(1e-3f, pixelsPerMetre);
+            Swing = Mathf.Clamp(Swing + pixels.x / perMeter / Mathf.Max(0.1f, radius) * Mathf.Rad2Deg, -maxSwing, maxSwing);
+            Lift = Mathf.Clamp(Lift - pixels.y / perMeter, -maxLift, maxLift);
         }
 
         /// <summary>Where <paramref name="at"/> (beside <paramref name="eyes"/>) stands once swung and lifted as the user left it.</summary>

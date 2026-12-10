@@ -412,9 +412,7 @@ namespace M3trik.Unitytk.Manifests
                 // Kept while anything else places it (a scene saved with it that is not open, another manifest beside it): a
                 // missing model there loses every instance and what was put on it, and a deleted asset is not undone.
                 string used = staged == null ? null : StillPlaced(manifest, was, placed, staged);
-                if (used != null)
-                    ctx.Raise(ManifestCode, $"the staged copy {staged} is kept: {used} still places it. Delete it, with its media folder, " +
-                                            "once nothing does", "info", staged);
+                if (used != null) Kept(ctx, staged, used);
                 bool drop = staged != null && used == null && (ctx == null || ctx.ShouldDelete(staged, SupersededAction));
                 if (!into) continue;
                 if (over)
@@ -447,9 +445,7 @@ namespace M3trik.Unitytk.Manifests
                 bool gone = placed != null && (ctx == null || ctx.ShouldDelete(placed, "the instance of a model its manifest builds no more"));
                 string staged = was == null ? null : Staged(manifest, was);
                 string used = staged == null ? null : StillPlaced(manifest, was, placed, staged);  // its instance, which this run takes out
-                if (used != null)
-                    ctx.Raise(ManifestCode, $"the staged copy {staged} is kept: {used} still places it. Delete it, with its media folder, " +
-                                            "once nothing does", "info", staged);
+                if (used != null) Kept(ctx, staged, used);
                 bool drop = staged != null && used == null && (ctx == null || ctx.ShouldDelete(staged, UnnamedAction));
                 if (!off) continue;
                 if (gone) ctx.Destroy(placed);
@@ -458,6 +454,11 @@ namespace M3trik.Unitytk.Manifests
                 if (drop && Placed(was) == null) DeleteStaged(staged);
             }
         }
+
+        // Said where a staged copy a run would delete is kept, for what still places it.
+        static void Kept(OpContext ctx, string staged, string used)
+            => ctx.Raise(ManifestCode, $"the staged copy {staged} is kept: {used} still places it. Delete it, " + MadeBeside + ", once nothing does",
+                         "info", staged);
 
         // A staged model's copy, with what was made of it beside it.
         static void DeleteStaged(string staged)
@@ -471,11 +472,14 @@ namespace M3trik.Unitytk.Manifests
             }
         }
 
-        const string UnnamedAction = "the staged copy of a model its manifest builds no more, with its media folder (staging again brings it back)";
+        // What goes with a staged copy (DeleteStaged), as a plan and a message name it.
+        const string MadeBeside = "with what was made beside it (its media folder, shot clips, probe cube and twins)";
+
+        const string UnnamedAction = "the staged copy of a model its manifest builds no more, " + MadeBeside + " (staging again brings it back)";
 
         // The staged copy of was, a model the manifest moves off: its path where it was staged beside the plan (the reader's
         // copy of a delivery's file the manifest names, which staging again brings back); null for a model of the project's own
-        // elsewhere, which is never touched. It goes with its media folder once nothing open places it.
+        // elsewhere, which is never touched. It goes with what was made beside it once nothing open places it.
         static string Staged(Manifest manifest, GameObject was)
         {
             string path = AssetDatabase.GetAssetPath(was), plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
@@ -483,7 +487,7 @@ namespace M3trik.Unitytk.Manifests
             return string.Equals(Path.GetDirectoryName(path), Path.GetDirectoryName(plan), StringComparison.OrdinalIgnoreCase) ? path : null;
         }
 
-        const string SupersededAction = "the staged copy of the model the manifest moved off, with its media folder (staging again brings it back)";
+        const string SupersededAction = "the staged copy of the model the manifest moved off, " + MadeBeside + " (staging again brings it back)";
 
         // What places was (its staged copy at staged) besides placed, the instance a move swaps over: an object of any open
         // scene, the manifest's own scene saved with it where that is not open, another manifest beside it that builds it;
@@ -542,7 +546,7 @@ namespace M3trik.Unitytk.Manifests
         {
             why = "";
             SheetPlan.Shape.Payload plan = Plan(manifest, out _);
-            string sheet = Reach(manifest?.sheet);
+            string sheet = Reach(manifest != null ? manifest.sheet : null);
             if (plan == null || plan.source == null || sheet.Length == 0) return false;
             if (!IsUrl(sheet) && !File.Exists(sheet)) return false;
             try
@@ -641,7 +645,7 @@ namespace M3trik.Unitytk.Manifests
         /// <param name="manifest">The manifest.</param>
         public static string SheetFile(Manifest manifest)
         {
-            string sheet = Reach(manifest?.sheet);
+            string sheet = Reach(manifest != null ? manifest.sheet : null);
             return IsUrl(sheet) ? "" : sheet;
         }
 
@@ -694,17 +698,17 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>Whether the manifest names its sheet (a path or a URL), so <see cref="ReadAgain"/> and its command can read it.</summary>
         /// <param name="manifest">The manifest.</param>
-        public static bool Readable(Manifest manifest) => Reach(manifest?.sheet).Length > 0;
+        public static bool Readable(Manifest manifest) => Reach(manifest != null ? manifest.sheet : null).Length > 0;
 
         // The reader's arguments that read the manifest's sheet again: sheet.sync with its inputs (ReadValues) in one JSON file
-        // in the project's Temp folder, written here, one per manifest. JSON given as name=value lost its quotes to
-        // PowerShell 5.1, a Windows default; a file's path passes any shell whole. Null where it names no sheet.
+        // of the command's own in the project's Temp folder (emptied as the editor quits), written here, so no two manifests'
+        // commands, saved or not, read one file. JSON given as name=value lost its quotes to PowerShell 5.1, a Windows default;
+        // a file's path passes any shell whole. Null where it names no sheet.
         static List<string> ReadCommand(Manifest manifest)
         {
             Dictionary<string, object> values = ReadValues(manifest);
             if (values == null) return null;
-            string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(manifest));
-            string file = $"{ProjectFolder}/Temp/unitytk/read-{(string.IsNullOrEmpty(guid) ? "manifest" : guid)}.json";
+            string file = $"{ProjectFolder}/{FileUtil.GetUniqueTempPathInProject().Replace('\\', '/')}.json";
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             File.WriteAllText(file, Core.Json.Write(values));
             return new List<string> { "-m", "pythontk", "ops", "apply", SyncOperation, "--args", "@" + file };
@@ -729,7 +733,7 @@ namespace M3trik.Unitytk.Manifests
         // records), anything else empty is left out (the reader's default). Null where it names no sheet.
         static Dictionary<string, object> ReadValues(Manifest manifest)
         {
-            string sheet = Reach(manifest?.sheet);
+            string sheet = Reach(manifest != null ? manifest.sheet : null);
             if (sheet.Length == 0) return null;
             string plan = manifest.plan != null ? AssetDatabase.GetAssetPath(manifest.plan) : "";
             string own = AssetDatabase.GetAssetPath(manifest);
@@ -867,7 +871,7 @@ namespace M3trik.Unitytk.Manifests
 
         // What a reader's run came to, said: its issues raised as the reader rated them, the staged files imported where it
         // staged them (all of the sheet, or, partial, what it could: its issues say what it left). One that failed, printed
-        // no outcome or was cancelled imports nothing.
+        // no outcome or was canceled imports nothing.
         internal static bool Read(SheetReader.Result result, string command, OpContext ctx)
         {
             Core.Outcome outcome = SheetReader.Outcome(result.printed);
@@ -885,7 +889,7 @@ namespace M3trik.Unitytk.Manifests
             }
             if (status == "cancelled")
             {
-                ctx.Raise(ReadCode, "the sheet's reader was cancelled before it finished: nothing it staged is imported; read it again" +
+                ctx.Raise(ReadCode, "the sheet's reader was canceled before it finished: nothing it staged is imported; read it again" +
                                     (string.IsNullOrEmpty(outcome.error) ? "" : $" ({outcome.error})"));
                 return false;
             }
@@ -2112,7 +2116,7 @@ namespace M3trik.Unitytk.Manifests
                 settings = Written(edit.settings),
                 targets = own ? new List<string>() : new List<string> { edit.target },
                 text = $"{edit.behavior} {leaf} (added in this project)",
-            }, manifest?.TuneOf(edit.step, edit.target ?? "", edit.behavior));
+            }, manifest != null ? manifest.TuneOf(edit.step, edit.target ?? "", edit.behavior) : null);
             if (string.IsNullOrEmpty(edit.part)) added.chip = SheetWords.Chip(edit.behavior, ChipSettings(added), Cells(added));
             return added;
         }

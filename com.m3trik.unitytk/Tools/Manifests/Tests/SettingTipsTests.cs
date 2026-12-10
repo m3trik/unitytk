@@ -26,7 +26,7 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
         }
 
         [Test]
-        public void A_settings_value_stands_out_and_a_colour_shows_itself()
+        public void A_settings_value_stands_out_and_a_color_shows_itself()
         {
             // 2026-11-27 (user): the tooltips had no text or color formatting, which readability needs.
             Assert.That(SettingTips.For(Kit, nameof(ToolTestSettings.pace), ("2", ManifestsActions.SettingLevel.Sheet)),

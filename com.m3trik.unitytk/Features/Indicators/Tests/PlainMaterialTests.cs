@@ -30,7 +30,7 @@ namespace M3trik.Unitytk.Indicators.Tests
         // glowing twice it, the course's arrow came out a pale cyan beside the highlight ring's blue of the same color: a cue
         // that glows shows its color as it is, as the ring does, with nothing lit or glinting over it.
         [Test]
-        public void A_plain_material_is_a_new_one_on_the_pipelines_Lit_lit_in_its_colour_or_glowing_it_as_it_is()
+        public void A_plain_material_is_a_new_one_on_the_pipelines_Lit_lit_in_its_color_or_glowing_it_as_it_is()
         {
             // It was read off a primitive made for it (in a player too, where a primitive's is not the pipeline's).
             IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
@@ -46,9 +46,9 @@ namespace M3trik.Unitytk.Indicators.Tests
             Assert.That(plain.IsKeywordEnabled(host.Lit.EmissionKeyword), Is.True);
             Assert.That(plain.globalIlluminationFlags, Is.EqualTo(MaterialGlobalIlluminationFlags.None), "none of it baked");
 
-            Material dull = Made(PlainMaterial.Of("Dull", Color.grey, host: host));
+            Material dull = Made(PlainMaterial.Of("Dull", Color.gray, host: host));
             Assert.That(dull, Is.Not.SameAs(plain), "each its own");
-            Assert.That(dull.GetColor(host.Lit.BaseColor), Is.EqualTo(Color.grey), "lit in its colour");
+            Assert.That(dull.GetColor(host.Lit.BaseColor), Is.EqualTo(Color.gray), "lit in its colour");
             Assert.That(dull.IsKeywordEnabled(host.Lit.EmissionKeyword), Is.False, "no glow: its emission as the shader has it");
             PlainMaterial.Paint(null, Color.red);  // nothing to paint: no throw
         }

@@ -365,6 +365,27 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
+        public void Each_animated_node_name_binds_alone_as_the_format_says()
+        {
+            // The render_effects record is none of the format's lists of objects: 'box' joins the one node its leaf
+            // names though 'a:box' names it exactly.
+            var said = new System.Collections.Generic.List<string>();
+            Application.LogCallback hear = (text, trace, type) => said.Add(text);
+            Application.logMessageReceived += hear;
+            GameObject model;
+            try
+            {
+                model = ImportFile(EffectsFbx.WriteOneBox("a:box", "box"));
+            }
+            finally
+            {
+                Application.logMessageReceived -= hear;
+            }
+            Assert.That(said.Where(s => s.Contains("animates the node 'box'")), Is.Empty, "bound, not left out");
+            Assert.That(model.transform.Find("a:box").GetComponent<Fade>(), Is.Not.Null);
+        }
+
+        [Test]
         public void A_file_without_the_record_keeps_unitys_import()
         {
             GameObject model = ImportFile(EffectsFbx.Write(null));

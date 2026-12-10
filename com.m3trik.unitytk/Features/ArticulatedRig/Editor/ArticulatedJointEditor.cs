@@ -107,8 +107,8 @@ namespace M3trik.Unitytk.ArticulatedRig
             int index = (int)channel.axis % 3;
             Vector3 axis = axes * Unit(index);
             float value = joint.GetValue(channel.axis);
-            Color colour = index == 0 ? Handles.xAxisColor : index == 1 ? Handles.yAxisColor : Handles.zAxisColor;
-            using (new Handles.DrawingScope(colour))
+            Color color = index == 0 ? Handles.xAxisColor : index == 1 ? Handles.yAxisColor : Handles.zAxisColor;
+            using (new Handles.DrawingScope(color))
             {
                 if (channel.axis <= ArticulatedJoint.Axis.Rz)
                 {

@@ -14,9 +14,10 @@ namespace M3trik.Unitytk.AnimationAudio
     /// media folder (<see cref="IModelMedia.MediaFolder"/>, <see cref="IModelMedia.IsOwnMedia"/>), and a same-named clip
     /// nothing will rewrite or take away (<see cref="IModelMedia.IsReusableBy"/>: a library's, never another model's
     /// extraction). With the record's <c>media</c> digest: the own copy, or else the first such clip, whose bytes hash to
-    /// it; else the own copy as it is (one edited after extraction) or none. Without one (the delivery carries no file
-    /// for the sound): the own copy, else such a clip in the media folder, else the first found (beside the model, an
-    /// Audio, Sounds or SFX folder, the project).
+    /// it; else the own copy as it is (one edited after extraction) or none. Without one, where the delivery carries the
+    /// sound (a raw export states no digest), embedded or under a name two of its files join, which it holds neither of:
+    /// the own copy alone, extracted where missing, since nothing can show a same-named clip to be it. Where it carries no file for the sound: the own copy, else such a clip in the media
+    /// folder, else the first found (beside the model, an Audio, Sounds or SFX folder, the project).
     /// </summary>
     /// <remarks>
     /// Prior art: <see cref="AssetDatabase.FindAssets(string, string[])"/> finds a clip by a part of its name; the record
@@ -29,9 +30,10 @@ namespace M3trik.Unitytk.AnimationAudio
 
         readonly string _model;
         readonly IModelMedia _media;
-        readonly Dictionary<string, string> _digests = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, string> _digests = new Dictionary<string, string>(Core.NameCase.Comparer);
         readonly Dictionary<string, (AudioClip clip, bool held)> _found =
-            new Dictionary<string, (AudioClip, bool)>(StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, (AudioClip, bool)>(Core.NameCase.Comparer);
+        readonly HashSet<string> _carried;  // Carried, to look up
 
         /// <summary>The sounds of <paramref name="record"/>, the model's at <paramref name="assetPath"/>.</summary>
         /// <param name="assetPath">The delivery.</param>
@@ -45,11 +47,24 @@ namespace M3trik.Unitytk.AnimationAudio
                 foreach (var pair in record.media)
                     if (pair.Value is string digest && digest.Length > 0)
                         _digests[pair.Key.Trim()] = digest;
-            Embedded = DeliveredCues.Sounds(record).Where(_digests.ContainsKey).ToList();
+            Embedded = DeliveredCues.Sounds(record).Where(n => _digests.ContainsKey(n) || _media.Embeds(_model, n)).ToList();
+            Carried = DeliveredCues.Sounds(record)
+                .Where(n => Embedded.Contains(n, Core.NameCase.Comparer) || _media.Unextractable(_model, new[] { n }) != null).ToList();
+            _carried = new HashSet<string>(Carried, Core.NameCase.Comparer);
         }
 
-        /// <summary>The sounds the cues name that the delivery carries the file of.</summary>
+        /// <summary>
+        /// The sounds the cues name that the delivery carries the file of: each its digest lists, and each the file embeds
+        /// under the sound's name, digest or not (<see cref="IModelMedia.Embeds"/>).
+        /// </summary>
         internal List<string> Embedded { get; }
+
+        /// <summary>
+        /// The sounds the cues name that the delivery carries a file of, written or not: each <see cref="Embedded"/>, and
+        /// each it holds as a file no extraction writes (<see cref="IModelMedia.Unextractable"/>: two of its files join the
+        /// name, and it holds neither). With no digest, none is found as a same-named clip elsewhere.
+        /// </summary>
+        internal List<string> Carried { get; }
 
         /// <summary>The sounds asked for that the project has no clip of.</summary>
         internal List<string> Missing => _found.Where(p => p.Value.clip == null).Select(p => p.Key).ToList();
@@ -71,7 +86,7 @@ namespace M3trik.Unitytk.AnimationAudio
         {
             if (_found.TryGetValue(name, out var found)) return found;
             _digests.TryGetValue(name, out string digest);
-            found.clip = Resolve(name, Usable(name, digest), out found.held);
+            found.clip = Resolve(name, Usable(name, digest), digest == null && _carried.Contains(name), out found.held);
             return _found[name] = found;
         }
 
@@ -89,7 +104,8 @@ namespace M3trik.Unitytk.AnimationAudio
             return any ? null : digest;
         }
 
-        AudioClip Resolve(string name, string digest, out bool held)
+        // ownAlone: the delivery carries the sound and states no digest of it, so its own copy alone is it.
+        AudioClip Resolve(string name, string digest, bool ownAlone, out bool held)
         {
             List<string> paths = PathsOf(name);
             string folder = _media.MediaFolder(_model);
@@ -99,7 +115,7 @@ namespace M3trik.Unitytk.AnimationAudio
             if (string.IsNullOrEmpty(digest))
             {
                 held = _media.HoldsCurrent(_model, name);
-                bound = own ?? reusable.FirstOrDefault(p => FolderOf(p) == folder) ?? reusable.FirstOrDefault();
+                bound = own ?? (ownAlone ? null : reusable.FirstOrDefault(p => FolderOf(p) == folder) ?? reusable.FirstOrDefault());
             }
             else
             {

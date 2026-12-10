@@ -165,7 +165,7 @@ namespace M3trik.Unitytk.Materials.Tests
         }
 
         [Test]
-        public void The_glow_is_four_times_its_colour()
+        public void The_glow_is_four_times_its_color()
         {
             var table = Table();
             var glow = Material("Glow_MAT");
@@ -176,7 +176,7 @@ namespace M3trik.Unitytk.Materials.Tests
         }
 
         [Test]
-        public void The_flat_sphere_is_the_pipelines_unlit_colour()
+        public void The_flat_sphere_is_the_pipelines_unlit_color()
         {
             var table = Table();
             var flat = Material("Flat_MAT");

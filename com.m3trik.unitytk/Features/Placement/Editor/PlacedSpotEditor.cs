@@ -22,7 +22,7 @@ namespace M3trik.Unitytk.Placement
     [CanEditMultipleObjects]
     internal sealed class PlacedSpotEditor : Editor
     {
-        const int Millimetres = 4, Degrees = 2;  // the decimals shown: a tenth of a millimeter, a hundredth of a degree
+        const int Millimeters = 4, Degrees = 2;  // the decimals shown: a tenth of a millimeter, a hundredth of a degree
         const string BuildOpen = "unitytk.PlacedSpot.buildOpen";
 
         static readonly GUIContent EditLabel = new GUIContent("Edit in Scene",
@@ -107,7 +107,7 @@ namespace M3trik.Unitytk.Placement
         {
             Pose now = spot.Relative;
             Vector3 turn = Signed(now.rotation.eulerAngles);
-            Vector3 shownAt = Tidy(now.position, Millimetres), shownTurn = Tidy(turn, Degrees);
+            Vector3 shownAt = Tidy(now.position, Millimeters), shownTurn = Tidy(turn, Degrees);
             EditorGUI.BeginChangeCheck();
             Vector3 at = EditorGUILayout.Vector3Field(PositionLabel, shownAt);
             Vector3 turned = EditorGUILayout.Vector3Field(RotationLabel, shownTurn);
@@ -129,7 +129,7 @@ namespace M3trik.Unitytk.Placement
                     EditorGUILayout.LabelField(" ", "Where its build placed it.", Note);
                     return;
                 }
-                string placed = $"{Text(spot.placedPosition, Millimetres)} m, {Text(Signed(spot.placedRotation.eulerAngles), Degrees)}°";
+                string placed = $"{Text(spot.placedPosition, Millimeters)} m, {Text(Signed(spot.placedRotation.eulerAngles), Degrees)}°";
                 EditorGUILayout.LabelField(new GUIContent(" "), new GUIContent("Moved from the build's place.",
                     TooltipFormat.Of("Moved").Says("A person moved it from where its build placed it: an adjustment every build keeps.")
                                  .Row("Placed", placed)), Note);

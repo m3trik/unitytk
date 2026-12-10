@@ -2,6 +2,7 @@ using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace M3trik.Unitytk.Kernel.Tests
 {
@@ -120,6 +121,41 @@ namespace M3trik.Unitytk.Kernel.Tests
                 frame = Imports.Frame((ModelImporter)AssetImporter.GetAtPath(model));
                 Assert.That(frame.FileScale, Is.EqualTo(0.01).Within(1e-12), "a centimeter file's header");
                 Assert.That(frame.Meters(1.0), Is.EqualTo(200.0).Within(1e-4), "a meter is 100 file units, each landed as 2");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
+        public void A_header_it_cannot_read_is_said_once_a_version_however_many_readers_ask()
+        {
+            const string folder = "Assets/UnitytkImportsTests";
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "UnitytkImportsTests");
+            try
+            {
+                string model = folder + "/unreadable.fbx";
+                File.WriteAllText(model, M3trik.Unitytk.Testing.TwoTakeFbx.Write("unread", "{}", 1.0));  // a record no importer reads
+                AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceSynchronousImport);
+                var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+                importer.useFileScale = false;
+                importer.SaveAndReimport();
+                // The file written again behind the import's back, its header's unit no length: it no longer reads.
+                const string header = "; FBX 7.4.0 project file\nP: \"UnitScaleFactor\", \"double\", \"Number\", \"\",";
+                File.WriteAllText(model, header + "0\n");
+                var unreadable = new System.Text.RegularExpressions.Regex("header could not be read for its unit");
+                LogAssert.Expect(LogType.Warning, unreadable);
+                for (int reader = 0; reader < 4; reader++)  // the lights', the lightmaps', the shadows' and the rig's
+                    Assert.That(Imports.Frame(importer).FileScale, Is.EqualTo(0.01).Within(1e-12), "read as centimeters");
+                LogAssert.NoUnexpectedReceived();
+
+                File.WriteAllText(model, header + "-1\n");  // another version of it
+                File.SetLastWriteTimeUtc(model, System.DateTime.UtcNow.AddMinutes(1));
+                LogAssert.Expect(LogType.Warning, unreadable);
+                Imports.Frame(importer);
+                Imports.Frame(importer);
+                LogAssert.NoUnexpectedReceived();
             }
             finally
             {

@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -15,7 +17,8 @@ using UnityEngine.SceneManagement;
 namespace M3trik.Unitytk.ShadowPlane
 {
     /// <summary>
-    /// The ShadowPlane feature's actions, in Unity's terms: put a shadow plane under a
+    /// The ShadowPlane feature's actions, in Unity's terms: give a placed model the ground
+    /// shadows its delivery states (<see cref="Attach"/>), put a shadow plane under a
     /// target (<see cref="Create"/>), bake or rebake a plane's horizon map from its
     /// target's meshes (<see cref="BakeHorizon"/>, the ported baker
     /// <see cref="ShadowHorizonBaker"/>), and rebake every plane whose target changed
@@ -47,12 +50,141 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>The render pipeline does not draw the plane's shader.</summary>
         public const string NotDrawnCode = "unity.shadow_plane.not_drawn";
 
+        /// <summary>A shadow plane, or a part of one, a delivery states and its placed model does not get.</summary>
+        public const string UnplacedCode = "unity.shadow_plane.unplaced";
+        /// <summary>
+        /// A delivered plane placed with no target, the object its shadow is of: the file names none, so no bake rebakes its
+        /// map until one is set by hand.
+        /// </summary>
+        public const string UntargetedCode = "unity.shadow_plane.untargeted";
+
         /// <summary>The name a plane's contact takes: its target's, then this.</summary>
         public const string ContactSuffix = "_contact";
         /// <summary>The name a plane takes: its target's, then this.</summary>
         public const string PlaneSuffix = "_shadow";
         /// <summary>The shared material's file name, in the folder the maps go to.</summary>
         public const string MaterialFile = "ShadowPlane.mat";
+
+        /// <summary>
+        /// Give the placed <paramref name="model"/> the ground shadows its delivery states: what the import of an FBX does by
+        /// itself, for a model another importer made (a GLB's, a USDZ's), which lets nobody add to what it imports. The horizon
+        /// maps are extracted beside the file, and each plane gets its <see cref="ShadowPlane"/> and the planes' shared material
+        /// (<see cref="MaterialFile"/>, beside the scene, as <see cref="Create"/>'s). One already there is given the file's
+        /// values again, and its map unless it wears one baked in the project (<see cref="BakeHorizon"/>), which it keeps:
+        /// clear a plane's map to take the file's again. Each plane's hash is the delivered geometry's, so a target edited in
+        /// the scene reads as stale (<see cref="RebakeStale"/>). Nothing a later export left out is removed. An imported
+        /// FBX's model is left alone. Run it again after the file is exported again.
+        /// </summary>
+        /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
+        /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
+        /// <returns>Whether it changed anything (in a dry run, would change).</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="model"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="model"/> is no placed delivery's: place the FBX, GLB or USDZ first.</exception>
+        public static bool Attach(GameObject model, OpContext ctx = null)
+        {
+            GameObject root = Imports.PlacedModel(model, out string path);
+            if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
+            var records = Provided.One<IRecordSource>();
+            var media = Provided.One<IModelMedia>();
+            var record = PlacedRecords.Read(path, UnitytkRecords.Shadows, ShadowRecord.CurrentVersion, ShadowRecord.Shape.Payload.Read, ctx, records);
+            if (record == null || record.planes.Count == 0) return false;
+
+            Shader shader = Shader.Find(ShadowPlaneImporter.ShaderName);
+            IRenderPipelineHost host = RenderPipelineHosts.Current;
+            if (shader == null || host == null || !host.Draws(shader))
+            {
+                PlacedRecords.RaiseOnce(ctx, NotDrawnCode, $"the {RenderPipelineHosts.NameOf(host)} render pipeline does not draw '{ShadowPlaneImporter.ShaderName}': " +
+                                                     $"the ground shadows of '{path}' keep the material they came with, and hold still.", location: path);
+                return false;
+            }
+            bool changed = false;
+            List<string> lacking = ShadowPlaneImporter.Wanted(record).FindAll(n => !media.HoldsCurrent(path, n) && media.Embeds(path, n));
+            PlacedRecords.Unextractable(path, ShadowPlaneImporter.Wanted(record).FindAll(n => !media.HoldsCurrent(path, n)), ctx, media);
+            if (lacking.Count > 0)
+            {
+                changed = true;
+                if (ctx == null || ctx.ShouldWrite(media.MediaFolder(path), $"extract the {Counted.Of(lacking.Count, "horizon map")} '{path}' carries"))
+                    media.ExtractEmbeddedFiles(path, lacking, asked: ctx != null);
+            }
+            string[] folders = media.MediaFolders(path);
+            GltfFrame frame = Imports.Frame(path);
+            string materialPath = FolderFor(root) + "/" + MaterialFile;
+            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                changed = true;
+                if (ctx == null || ctx.ShouldWrite(materialPath, "write the shadow planes' shared material")) material = SharedMaterial(materialPath, shader);
+            }
+            var problems = new List<string>();
+            var untargeted = new List<string>();
+            var missing = new List<string>();
+            var found = new Dictionary<string, Texture2D>();
+            Texture2D Map(string name)
+            {
+                if (found.TryGetValue(name, out Texture2D held)) return held;
+                string at = MediaFiles.Nearest<Texture2D>(folders, name);
+                if (at == null && !lacking.Contains(name)) missing.Add(name);
+                return found[name] = at != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(at) : null;
+            }
+            bool laid = false;
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            // A light's bare node shines as an FBX's does in a GLB; in a USD, whose Z the import mirrors, along its -Z.
+            Vector3 shines = frame.Turned ? Vector3.forward : ShadowPlaneImporter.LightAxis;
+            ShadowPlaneImporter.Place(root.transform, record, frame, asset.transform.localToWorldMatrix, shines, Map, (renderer, plane, map) =>
+            {
+                // The cache marches a plane's own UV square: one a producer packed into an atlas draws a quad of the whole.
+                var filter = renderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null || ShadowPlaneImporter.InUnitSquare(filter.sharedMesh, out _, out _))
+                    return material;
+                laid = true;
+                bool inXY = ShadowPlane.InXY(filter.sharedMesh);
+                Mesh quad = HeldQuad(materialPath, inXY);
+                // Asked once a file and lie: the planes of an atlas share the quad.
+                string keep = $"keep in it the quad lying in {(inXY ? "XY" : "XZ")} that a plane of an atlas's UVs draws";
+                bool keeps = quad == null && (ctx == null || !ctx.Planned("write", materialPath, keep) && ctx.ShouldWrite(materialPath, keep));
+                if (ctx == null || ctx.ShouldChange(filter, $"draw its shadow over the whole of a quad, kept in '{materialPath}'"))
+                {
+                    if (keeps) quad = KeepQuad(materialPath, inXY);
+                    if (quad != null)
+                    {
+                        filter.sharedMesh = quad;
+                        ctx.Edited(filter);
+                    }
+                }
+                return material;
+            }, ctx, problems, out bool placed, DeliveredHashes(asset, record, frame, shines, Map),
+               texture => Array.IndexOf(folders, (Path.GetDirectoryName(AssetDatabase.GetAssetPath(texture)) ?? "").Replace('\\', '/')) >= 0,
+               untargeted);
+            if (missing.Count > 0) problems.Add(ShadowPlaneImporter.Missing(missing));
+            foreach (string problem in problems) PlacedRecords.RaiseOnce(ctx, UnplacedCode, $"'{path}': {problem}", location: path);
+            foreach (string plane in untargeted) PlacedRecords.RaiseOnce(ctx, UntargetedCode, $"'{path}': {plane}", location: path);
+            return changed || laid || placed;
+        }
+
+        /// <summary>
+        /// Each plane's hash for the geometry <paramref name="asset"/> delivers, by its path under the model's root: read off
+        /// a copy of the asset, which no edit made in a scene is in, as an FBX's planes are hashed at its import. The copy
+        /// lives in a preview scene, so nothing open changes (a dry run asks it too).
+        /// </summary>
+        static Dictionary<string, string> DeliveredHashes(GameObject asset, ShadowRecord.Shape.Payload record, GltfFrame frame,
+                                                          Vector3 shines, Func<string, Texture2D> map)
+        {
+            var hashes = new Dictionary<string, string>();
+            Scene scratch = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var copy = (GameObject)UnityEngine.Object.Instantiate((UnityEngine.Object)asset, scratch);
+                foreach (ShadowPlane plane in ShadowPlaneImporter.Place(copy.transform, record, frame, asset.transform.localToWorldMatrix,
+                                                                         shines, map, (renderer, rec, texture) => null, null,
+                                                                         new List<string>(), out _))
+                    hashes[AnimationUtility.CalculateTransformPath(plane.transform, copy.transform)] = plane.horizonHash;
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scratch);
+            }
+            return hashes;
+        }
 
         /// <summary>
         /// Put a shadow plane under <paramref name="target"/>: its contact at the center of
@@ -208,7 +340,8 @@ namespace M3trik.Unitytk.ShadowPlane
         /// since its map was baked (its signature differs: a mesh, its points, its pose in
         /// the plane's frame or the ground), at the plane's own size and spans
         /// (<see cref="BakeHorizon"/>), each plane a progress report. A plane with no
-        /// target, contact or mesh is skipped.
+        /// target, contact or mesh is skipped, and said: one issue for each cause, naming
+        /// its planes (<see cref="NoTargetCode"/>, <see cref="NoContactCode"/>, <see cref="NoMeshesCode"/>).
         /// </summary>
         /// <param name="ctx">The run's context: a dry run lists each write; null just bakes.</param>
         /// <returns>How many planes it rebaked (in a dry run, would).</returns>
@@ -216,20 +349,39 @@ namespace M3trik.Unitytk.ShadowPlane
         {
             int baked = 0;
             List<ShadowPlane> planes = OpenPlanes();
+            List<string> untargeted = new List<string>(), uncontacted = new List<string>(), empty = new List<string>();
             for (int i = 0; i < planes.Count; i++)
             {
                 ShadowPlane plane = planes[i];
                 ctx?.Progress((double)i / planes.Count, $"'{plane.name}' ({i + 1} of {planes.Count})");
-                if (plane.target == null || plane.contact == null) continue;
+                if (plane.target == null || plane.contact == null)
+                {
+                    (plane.target == null ? untargeted : uncontacted).Add($"'{plane.name}'");
+                    continue;
+                }
                 using (Gathered meshes = Gather(plane.target))
                 {
-                    if (meshes.Parts.Count == 0) continue;
+                    if (meshes.Parts.Count == 0)
+                    {
+                        empty.Add($"'{plane.name}'");
+                        continue;
+                    }
                     if (Current(plane, meshes, BakedSize(plane.horizonSize), Math.Max(1, plane.horizonSpans))) continue;
                 }
                 if (BakeHorizon(plane, force: true, ctx: ctx)) baked++;
             }
-            ctx?.Progress(1.0, $"{baked} plane(s) rebaked");
-            if (ctx == null || !ctx.DryRun) ctx.Log($"Rebake Stale Shadow Planes: {baked} plane(s) rebaked.");
+            if (untargeted.Count > 0)
+                ctx.Raise(NoTargetCode, $"Rebake Stale skipped {Counted.Of(untargeted.Count, "shadow plane")} with no target to bake from " +
+                                        $"({string.Join(", ", untargeted)}): set each one's Target to the object whose meshes its shadow is of.");
+            if (uncontacted.Count > 0)
+                ctx.Raise(NoContactCode, $"Rebake Stale skipped {Counted.Of(uncontacted.Count, "shadow plane")} with no contact, the frame " +
+                                         $"a map is baked in ({string.Join(", ", uncontacted)}): set each one's Contact (the footprint's " +
+                                         "center under its target).");
+            if (empty.Count > 0)
+                ctx.Raise(NoMeshesCode, $"Rebake Stale skipped {Counted.Of(empty.Count, "shadow plane")} whose target holds no mesh to " +
+                                        $"bake ({string.Join(", ", empty)}): set each one's Target to the object whose meshes its shadow is of.");
+            ctx?.Progress(1.0, $"{Counted.Of(baked, "plane")} rebaked");
+            if (ctx == null || !ctx.DryRun) ctx.Log($"Rebake Stale Shadow Planes: {Counted.Of(baked, "plane")} rebaked.");
             return baked;
         }
 
@@ -556,7 +708,7 @@ namespace M3trik.Unitytk.ShadowPlane
             if (plane.contact == null)
             {
                 ctx.Raise(NoContactCode, $"'{plane.name}' has no contact, the frame its map is baked in: set its Contact " +
-                                         "(the footprint's centre under the target).", location: plane.name);
+                                         "(the footprint's center under the target).", location: plane.name);
                 return false;
             }
             return true;
@@ -681,23 +833,35 @@ namespace M3trik.Unitytk.ShadowPlane
             return bounds;
         }
 
-        /// <summary>A unit quad lying in XZ, normal +Y, its UVs the unit square.</summary>
-        static Mesh Quad()
+        /// <summary>A unit quad lying in XZ, normal +Y (<paramref name="inXY"/>: in XY, normal +Z), its UVs the unit square.</summary>
+        static Mesh Quad(bool inXY = false)
         {
+            Vector3 Corner(float x, float y) => inXY ? new Vector3(x, y, 0f) : new Vector3(x, 0f, y);
             var mesh = new Mesh
             {
-                name = "ShadowPlaneQuad",
-                vertices = new[]
-                {
-                    new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 0f, -0.5f),
-                    new Vector3(0.5f, 0f, 0.5f), new Vector3(-0.5f, 0f, 0.5f),
-                },
+                name = inXY ? "ShadowPlaneQuadXY" : "ShadowPlaneQuad",
+                vertices = new[] { Corner(-0.5f, -0.5f), Corner(0.5f, -0.5f), Corner(0.5f, 0.5f), Corner(-0.5f, 0.5f) },
                 uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up },
-                triangles = new[] { 0, 2, 1, 0, 3, 2 },
+                triangles = inXY ? new[] { 0, 1, 2, 0, 2, 3 } : new[] { 0, 2, 1, 0, 3, 2 },
             };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        // The quad in the shared material's file, which a plane of an atlas's UVs draws in place of its own, lying as it does;
+        // null where the file keeps none.
+        static Mesh HeldQuad(string materialPath, bool inXY)
+            => AssetDatabase.LoadAllAssetsAtPath(materialPath).OfType<Mesh>().FirstOrDefault(m => ShadowPlane.InXY(m) == inXY);
+
+        // Keep such a quad in the shared material's file (already asked).
+        static Mesh KeepQuad(string materialPath, bool inXY)
+        {
+            Mesh quad = Quad(inXY);
+            AssetDatabase.AddObjectToAsset(quad, materialPath);
+            EditorUtility.SetDirty(quad);
+            AssetDatabase.SaveAssetIfDirty(AssetDatabase.GUIDFromAssetPath(materialPath));
+            return quad;
         }
 
         // The planes' shared material at path, written there the first time (already asked).

@@ -24,6 +24,7 @@ public static partial class UnitytkRecords
         {
             case "lightmaps": return "pythontk 0.29.0";
             case "shadows": return "pythontk 0.29.0";
+            case "render_effects": return "pythontk 0.31.0";
             default: return null;
         }
     }

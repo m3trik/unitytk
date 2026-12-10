@@ -9,7 +9,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 {
     /// <summary>
     /// An indicator light read from where a person stands: a lit Emission Track with states is drawn a glow card at
-    /// each renderer wearing its material, in the emission's colour (as its shader is handed it), never under MinPixels
+    /// each renderer wearing its material, in the emission's color (as its shader is handed it), never under MinPixels
     /// across, the light's size its mesh's bounding sphere; an off one, or a track without states, none. Each track's
     /// card is its own, made once, said once where it cannot be (however many ask), blended where the pipeline has no
     /// additive switch, and gone, with its render callback, as its track is switched off. The WebXR viewer's twin is
@@ -30,7 +30,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         static int Cards() => Resources.FindObjectsOfTypeAll<Material>().Count(m => m.name == "Indicator Glow");
 
         [Test]
-        public void A_lit_indicator_is_carded_in_its_colour_and_an_off_one_or_a_plain_track_is_not()
+        public void A_lit_indicator_is_carded_in_its_color_and_an_off_one_or_a_plain_track_is_not()
         {
             var material = _stage.Lit("lens_led", new LitSurface { emission = Color.white });
             var model = _stage.Node("Board");
@@ -51,8 +51,8 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 track.Apply();
                 var card = track.Glow.Cards().Single();
                 Assert.That(card.renderer, Is.SameAs(lens), "at the renderer wearing its material");
-                Stage.AssertRgb(card.colour, new Color(0f, 1f, 0f), "the emission's colour");
-                Assert.That(card.colour.a, Is.EqualTo(1f));
+                Stage.AssertRgb(card.color, new Color(0f, 1f, 0f), "the emission's color");
+                Assert.That(card.color.a, Is.EqualTo(1f));
 
                 track.states.Clear();  // a track without states is no indicator
                 Assert.That(track.Glow.Cards(), Is.Empty);
@@ -91,11 +91,11 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 track.Apply();
                 var whole = track.Glow.Cards().Single();
                 Assert.That(whole.renderer, Is.SameAs(lens), "under a Fade at 1: carded still");
-                Assert.That(whole.colour.a, Is.EqualTo(1f).Within(1e-4f));
+                Assert.That(whole.color.a, Is.EqualTo(1f).Within(1e-4f));
 
                 fade.alpha = 0.5f;
                 fade.Apply();
-                Assert.That(track.Glow.Cards().Single().colour.a, Is.EqualTo(0.5f).Within(1e-4f), "at the Fade's alpha");
+                Assert.That(track.Glow.Cards().Single().color.a, Is.EqualTo(0.5f).Within(1e-4f), "at the Fade's alpha");
 
                 fade.alpha = 0f;
                 fade.Apply();
@@ -108,7 +108,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         // Fourteen board lights combined into one mesh drew one card sized by the whole mesh, meters across: the view washed in
-        // their colour each time they lit (2026-11-27, the course's walk 5). Each light, an island of the mesh, is carded alone.
+        // their color each time they lit (2026-11-27, the course's walk 5). Each light, an island of the mesh, is carded alone.
         [Test]
         public void Lights_combined_into_one_mesh_are_carded_each_alone_at_its_own_size()
         {
@@ -141,7 +141,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 var cards = track.Glow.Cards();
                 Assert.That(cards.Count, Is.EqualTo(2), "a card per light");
                 Assert.That(cards.Max(c => c.radius), Is.LessThan(0.002f), "each its own size, never the mesh's");
-                Assert.That(Vector3.Distance(cards[0].centre, cards[1].centre), Is.EqualTo(1f).Within(1e-3f), "each at its own light");
+                Assert.That(Vector3.Distance(cards[0].center, cards[1].center), Is.EqualTo(1f).Within(1e-3f), "each at its own light");
             }
             finally
             {
@@ -150,9 +150,9 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         // Moved toward the eye by its light's radius, a card's lower half stood before the case the light sits in, and
-        // drew through it: at the light's centre, depth-tested, the case hides it.
+        // drew through it: at the light's center, depth-tested, the case hides it.
         [Test]
-        public void A_card_sits_at_its_lights_centre_and_never_under_its_least_size()
+        public void A_card_sits_at_its_lights_center_and_never_under_its_least_size()
         {
             var target = _stage.Made(new RenderTexture(100, 200, 16));
             var camera = _stage.Node("Eye").AddComponent<Camera>();
@@ -162,7 +162,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             const float radius = 0.002f;  // a 4 mm lens, 10 m off
 
             IndicatorGlow.Place(camera, new Vector3(0f, 0f, 10f), radius, out Vector3 position, out float size);
-            Assert.That(position, Is.EqualTo(new Vector3(0f, 0f, 10f)), "at the lens's centre, never before it");
+            Assert.That(position, Is.EqualTo(new Vector3(0f, 0f, 10f)), "at the lens's center, never before it");
             float least = IndicatorGlow.MinPixels / 200f * 2f * Mathf.Tan(30f * Mathf.Deg2Rad) * 10f;
             Assert.That(size, Is.EqualTo(least).Within(1e-5f), "far off: MinPixels across");
             Assert.That(size, Is.GreaterThan(2f * radius * IndicatorGlow.Halo));
@@ -179,28 +179,28 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             var lens = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Sphere));  // its mesh: a sphere of radius 0.5
             lens.transform.position = new Vector3(1f, 2f, 3f);
             lens.transform.localScale = new Vector3(2f, 3f, 1f);
-            IndicatorGlow.Sphere(lens.GetComponent<Renderer>(), out Vector3 centre, out float radius);
-            Assert.That(Vector3.Distance(centre, lens.transform.position), Is.LessThan(1e-4f), "about its mesh's centre, placed");
+            IndicatorGlow.Sphere(lens.GetComponent<Renderer>(), out Vector3 center, out float radius);
+            Assert.That(Vector3.Distance(center, lens.transform.position), Is.LessThan(1e-4f), "about its mesh's center, placed");
             Assert.That(radius, Is.EqualTo(0.5f * 3f).Within(1e-3f), "its farthest vertex times its largest scale");
             Assert.That(radius, Is.LessThan(lens.GetComponent<Renderer>().bounds.extents.magnitude - 0.1f), "never its box's corner");
         }
 
-        // Unity takes a colour handed through SetColor for sRGB and converts it in a Linear project, so the emission is
+        // Unity takes a color handed through SetColor for sRGB and converts it in a Linear project, so the emission is
         // handed as a material stores it: an amber (1, 0.5, 0) handed as linear would glow (1, 0.21, 0).
         [Test]
-        public void A_cards_colour_reaches_its_shader_as_the_emission_it_glows()
+        public void A_cards_color_reaches_its_shader_as_the_emission_it_glows()
         {
             var track = _stage.Node("lens_led").AddComponent<EmissionTrack>();
             var amber = new Color(1f, 0.5f, 0f, 0.8f);
             track.ShowGlow();
             try
             {
-                MaterialPropertyBlock block = track.Glow.Colour(amber, "_BaseColor");
+                MaterialPropertyBlock block = track.Glow.ColorBlock(amber, "_BaseColor");
                 Vector4 stored = block.GetVector("_BaseColor");  // what the shader is handed, as Unity stored it
                 Color expected = QualitySettings.activeColorSpace == ColorSpace.Linear ? amber : MaterialColor.Encode(amber);
                 Assert.That(new[] { stored.x, stored.y, stored.z, stored.w },
                             Is.EqualTo(new[] { expected.r, expected.g, expected.b, expected.a }).Within(2e-3f),
-                            "the emission as a material's colour reaches its shader, its alpha the opacity");
+                            "the emission as a material's color reaches its shader, its alpha the opacity");
             }
             finally
             {

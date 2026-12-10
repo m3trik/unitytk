@@ -374,7 +374,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
-        public void A_lamp_turned_on_glows_in_its_rows_colour()
+        public void A_lamp_turned_on_glows_in_its_rows_color()
         {
             // A turn_on row's color (the sheet's color, a highlight's) was read by no one: the glow kept the kit's.
             var lamp = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1839,7 +1839,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         // User 2026-11-28: "The default for arrows, rings, and similar should all be the same color": the task's one color, every
         // cue's (TaskSettings.color), reached the arrows and the highlights but never the teleport's ring, made white.
         [Test]
-        public void A_teleports_ring_wears_the_tasks_cue_colour_as_its_arrows_and_highlights_do()
+        public void A_teleports_ring_wears_the_tasks_cue_color_as_its_arrows_and_highlights_do()
         {
             Assert.That(ScriptableObject.CreateInstance<TaskSettings>().color, Is.EqualTo(M3trik.Unitytk.Indicators.Indicator.DefaultColor),
                         "one default for every cue: the task's (its highlights', arrows' and rings') is the cue blue");

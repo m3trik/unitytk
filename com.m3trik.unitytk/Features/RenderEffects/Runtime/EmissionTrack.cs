@@ -16,7 +16,7 @@ namespace M3trik.Unitytk.RenderEffects
         [Tooltip("The state's name, as SetState names it.")]
         public string name;
 
-        [Tooltip("The colour the emission colour (or map) is multiplied by in this state, linear RGB.")]
+        [Tooltip("The color the emission color (or map) is multiplied by in this state, linear RGB.")]
         [ColorUsage(false, true)]
         public Color tint;
 
@@ -53,19 +53,19 @@ namespace M3trik.Unitytk.RenderEffects
         [Tooltip("The material whose emission this animates, on every renderer in scope wearing it.")]
         public Material material;
 
-        [Tooltip("The emission's weight, 0 dark to 1 at its colour and strength.")]
+        [Tooltip("The emission's weight, 0 dark to 1 at its color and strength.")]
         [Range(0f, 1f)]
         public float weight = 1f;
 
-        [Tooltip("The emission's colour at weight 1.")]
+        [Tooltip("The emission's color at weight 1.")]
         [ColorUsage(false, true)]
         public Color color = Color.white;
 
-        [Tooltip("A multiplier of the colour: above 1 for a glow brighter than white.")]
+        [Tooltip("A multiplier of the color: above 1 for a glow brighter than white.")]
         [Min(0f)]
         public float strength = 1f;
 
-        [Tooltip("The colour the emission colour (or map) is multiplied by, linear RGB: white keeps the material's own.")]
+        [Tooltip("The color the emission color (or map) is multiplied by, linear RGB: white keeps the material's own.")]
         [ColorUsage(false, true)]
         public Color tint = Color.white;
 

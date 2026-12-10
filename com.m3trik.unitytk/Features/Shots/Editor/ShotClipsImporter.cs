@@ -50,7 +50,7 @@ namespace M3trik.Unitytk.Shots
         }
 
         /// <summary>Whether a clip is the take's by its name, as every reader of the record joins the two.</summary>
-        internal static bool Named(AnimationClip clip, string take) => string.Equals(clip.name, take, StringComparison.OrdinalIgnoreCase);
+        internal static bool Named(AnimationClip clip, string take) => NameCase.Same(clip.name, take);
 
         /// <summary>Write the clips of the shots <see cref="Uncut"/> in the delivery at <paramref name="assetPath"/> beside it; whether any changed.</summary>
         internal static bool Write(string assetPath)

@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.ShadowPlane
 {
     /// <summary>
     /// A ground shadow of <see cref="target"/>, cast by <see cref="source"/> (the
-    /// scene's sun when none is set) from its horizon map, re-placed and faded each
+    /// scene's sun when none is set and <see cref="sunFallback"/> is on) from its horizon map, re-placed and faded each
     /// frame from where the source and the <see cref="contact"/> stand. Lengths are
     /// meters in its <see cref="space"/>. <see cref="ApplyNow"/> places it at once.
     /// </summary>
@@ -58,10 +58,10 @@ namespace M3trik.Unitytk.ShadowPlane
         public Transform target;
 
         [Tooltip("The light the shadow is cast by: a Directional light shines along its +Z, a Point " +
-                 "or Spot light from its position. Empty: the scene's sun (Lighting > Sun Source).")]
+                 "or Spot light from its position. Empty: the scene's sun (Lighting > Sun Source) while Sun Fallback is on.")]
         public Light source;
 
-        [Tooltip("The footprint's centre on the target's underside: the shadow is anchored here, " +
+        [Tooltip("The footprint's center on the target's underside: the shadow is anchored here, " +
                  "and the horizon map is baked and marched in its frame.")]
         public Transform contact;
 
@@ -132,6 +132,11 @@ namespace M3trik.Unitytk.ShadowPlane
                  "transform (an imported animation) stays, and only the fade follows them.")]
         public bool followSource = true;
 
+        [Tooltip("With no Source, cast from the scene's sun (Lighting > Sun Source). Off: with no Source the plane draws " +
+                 "at its intensity, unplaced, as a delivery's plane whose source does not resolve does (its import turns " +
+                 "this off).")]
+        public bool sunFallback = true;
+
         // ------------------------------------------------------------- Horizon
         [Header("Horizon Map")]
         [Tooltip("The height-field map the shadow is marched from (data: linear, no mips, clamp, point).")]
@@ -156,9 +161,9 @@ namespace M3trik.Unitytk.ShadowPlane
         [Tooltip("The footprint's second axis, in the contact's local frame.")]
         public Vector3 horizonFrameB = Vector3.forward;
 
-        [Tooltip("The contact's frame is a Z-up producer's (the import sets it from the contact's own frame): " +
-                 "the frame vectors, written in FBX's Y-up axes, are read on its +Z as up. Off: its +Y is up.")]
-        public bool zUpFrames;
+        [Tooltip("The turn from the contact's own axes to those Frame A and Frame B are written in, where +Y is up " +
+                 "(the import sets it from the contact's frame). None: the contact's +Y is up.")]
+        public Quaternion contactAxes = Quaternion.identity;
 
         [Tooltip("The map's rect in its image (scale xy, offset zw; origin bottom-left): a shared atlas's tile.")]
         public Vector4 horizonRect = new Vector4(1f, 1f, 0f, 0f);
@@ -234,8 +239,8 @@ namespace M3trik.Unitytk.ShadowPlane
         public bool CanMarch =>
             horizonMap != null && HorizonRefusal(horizonSize, horizonSpans, horizonHeightScale, horizonBounds) == null;
 
-        /// <summary>The light the shadow is cast by now: <see cref="source"/>, else the scene's sun (null when neither).</summary>
-        public Light SourceLight => source != null ? source : RenderSettings.sun;
+        /// <summary>The light the shadow is cast by now: <see cref="source"/>, else the scene's sun where <see cref="sunFallback"/> is on; null when neither.</summary>
+        public Light SourceLight => source != null ? source : sunFallback ? RenderSettings.sun : null;
 
         /// <summary>The source shines along one direction rather than from its position (a Directional light).</summary>
         public bool IsDirectional
@@ -259,11 +264,14 @@ namespace M3trik.Unitytk.ShadowPlane
         /// now on. Its matrix NOW is taken as its rest, so a later move, turn or scale of
         /// it is the instance's placement, which the plane follows. Null: the world.
         /// </summary>
-        public void BindSpace(Transform frame)
+        public void BindSpace(Transform frame) => BindSpace(frame, frame != null ? frame.localToWorldMatrix : Matrix4x4.identity);
+
+        /// <summary><see cref="BindSpace(Transform)"/>, its matrix at its rest given: for one that stands elsewhere by now.</summary>
+        public void BindSpace(Transform frame, Matrix4x4 rest)
         {
             space = frame;
             spaceBound = frame;
-            spaceRest = frame != null ? frame.localToWorldMatrix : Matrix4x4.identity;
+            spaceRest = rest;
         }
 
         /// <summary>
@@ -406,20 +414,12 @@ namespace M3trik.Unitytk.ShadowPlane
         static readonly Quaternion ZUpPlaneAxes = Quaternion.LookRotation(Vector3.up, Vector3.forward);
 
         /// <summary>
-        /// A Z-up node's frame read in FBX (Y-up) axes: the inverse of the turn a
-        /// Z-up exporter gives its roots (FBX +Y is the node's +Z, FBX -Z its +Y), so
-        /// the frame vectors -- written in FBX axes -- land on the contact's own axes
-        /// (<see cref="zUpFrames"/>).
-        /// </summary>
-        static readonly Quaternion ZUpFrameAxes = Quaternion.Euler(90f, 0f, 0f);
-
-        /// <summary>
         /// The plane's quad lies in its local XY (normal along Z), as a Z-up producer's
         /// arrives -- its FBX exporter turns only the ROOT nodes upright (-90 deg about X),
         /// so the plane below them keeps its Z-up local frame -- and as Unity's own Quad
         /// does; a Y-up producer's quad, and <c>Create</c>'s, lie in XZ. How the quad is laid
         /// is the mesh's own, so it is read off the mesh; the contact's frame is not, and
-        /// is <see cref="zUpFrames"/>.
+        /// is <see cref="contactAxes"/>.
         /// </summary>
         internal bool LiesInXY
         {
@@ -431,11 +431,12 @@ namespace M3trik.Unitytk.ShadowPlane
                     var filter = GetComponent<MeshFilter>();
                     mesh = filter != null ? filter.sharedMesh : null;
                 }
-                if (mesh == null) return false;
-                Vector3 size = mesh.bounds.size;
-                return size.z < size.y;
+                return InXY(mesh);
             }
         }
+
+        /// <summary>Whether <paramref name="mesh"/>, a quad, lies in its XY (see <see cref="LiesInXY"/>); false for none.</summary>
+        internal static bool InXY(Mesh mesh) => mesh != null && mesh.bounds.size.z < mesh.bounds.size.y;
 
         /// <summary>
         /// Place the plane at <paramref name="m"/>, in the SPACE's frame
@@ -471,7 +472,7 @@ namespace M3trik.Unitytk.ShadowPlane
 
         /// <summary>
         /// The plane's local transform from its matrix in its parent's frame:
-        /// the position, the rotation of its orthonormalised axes and each axis's
+        /// the position, the rotation of its orthonormalized axes and each axis's
         /// length -- the quad's normal axis held at 1 (a parent's scale would
         /// otherwise land there).
         /// </summary>
@@ -500,18 +501,12 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>
         /// The frame the horizon map is baked and marched in, world space: the
         /// contact's position and rotation, unit scale (the map's lengths are
-        /// metric, whatever the node's scale); a Z-up contact's rotation
-        /// (<see cref="zUpFrames"/>) is read in the FBX axes its frame vectors are
-        /// written in (<see cref="ZUpFrameAxes"/>).
+        /// metric, whatever the node's scale), in the axes its frame vectors are
+        /// written in (<see cref="contactAxes"/>).
         /// </summary>
         internal Matrix4x4 ContactFrame()
         {
-            if (contact != null)
-            {
-                var rotation = contact.rotation;
-                if (zUpFrames) rotation *= ZUpFrameAxes;
-                return Matrix4x4.TRS(contact.position, rotation, Vector3.one);
-            }
+            if (contact != null) return Matrix4x4.TRS(contact.position, contact.rotation * contactAxes, Vector3.one);
             return Matrix4x4.TRS(transform.position, Quaternion.identity, Vector3.one);
         }
 

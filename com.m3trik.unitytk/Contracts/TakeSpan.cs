@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using M3trik.Unitytk.Core;
 using UnityEngine;
 
 namespace M3trik.Unitytk.Contracts
@@ -40,7 +41,7 @@ namespace M3trik.Unitytk.Contracts
         /// <summary>Whether it plays the take a record names <paramref name="name"/> (ignoring case; "" the file's one take).</summary>
         /// <param name="name">The take as the record names it.</param>
         public bool Plays(string name)
-            => string.IsNullOrEmpty(name) ? only : string.Equals(take, name, StringComparison.OrdinalIgnoreCase);
+            => string.IsNullOrEmpty(name) ? only : NameCase.Same(take, name);
 
         /// <summary>
         /// What each of <paramref name="clips"/> plays, for a model whose importer says no more of a clip than its name:
@@ -64,7 +65,7 @@ namespace M3trik.Unitytk.Contracts
             foreach (AnimationRecord.Shape.Shot shot in shots)
             {
                 foreach (AnimationClip clip in all)
-                    if (string.Equals(clip.name, shot.clip, StringComparison.OrdinalIgnoreCase))
+                    if (NameCase.Same(clip.name, shot.clip))
                         spans.Add(Whole(clip, shot.clip, shots.Count == 1, slack));
             }
             List<AnimationClip> rest = all.Except(spans.Select(s => s.clip)).ToList();

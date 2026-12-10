@@ -126,7 +126,7 @@ namespace M3trik.Unitytk.RenderEffects
             Nodes(root, record, curves.Select(c => c.Key).ToList(), parts, animated, problems);
             Materials(root, record, curves.Select(c => c.Key).ToList(), host, parts, animated, problems);
 
-            List<TakeSpan> takes = spans.GroupBy(s => s.take, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            List<TakeSpan> takes = spans.GroupBy(s => s.take, NameCase.Comparer).Select(g => g.First()).ToList();
             List<IGrouping<AnimationClip, TakeSpan>> clips = spans.GroupBy(s => s.clip).ToList();
             var placed = new List<EffectCurve>();
             foreach (Animated each in animated)
@@ -135,7 +135,7 @@ namespace M3trik.Unitytk.RenderEffects
                 var resting = new List<Key> { new Key { value = rest, step = true } };
                 // What each take does with it. One that states nothing shows it at rest, which is a change of its own where the
                 // take before left it elsewhere; one that only holds what the take before left changes nothing.
-                var stated = new Dictionary<string, (List<Key> keys, bool held)>(StringComparer.OrdinalIgnoreCase);
+                var stated = new Dictionary<string, (List<Key> keys, bool held)>(NameCase.Comparer);
                 float left = rest;
                 foreach (TakeSpan take in takes)
                 {
@@ -173,8 +173,8 @@ namespace M3trik.Unitytk.RenderEffects
             List<IGrouping<string, EffectChannel>> named = stated.Where(s => !OfMaterial(s.channel)).GroupBy(s => s.name, s => s.channel).ToList();
             if (named.Count == 0) return;
             List<Transform> nodes = root.GetComponentsInChildren<Transform>(true).Where(t => t != root).ToList();
-            RecordNames.Match<Transform>[] found = RecordNames.Resolve(nodes, named.ConvertAll(n => new RecordNames.Entry(n.Key)),
-                                                                       t => t.name, t => t.parent, root);
+            // Each name binds alone (the format's name rule: the record is none of its lists of objects).
+            List<RecordNames.Match<Transform>> found = named.ConvertAll(n => RecordNames.Find(nodes, n.Key, t => t.name, t => t.parent, root));
             for (int i = 0; i < named.Count; i++)
             {
                 string name = named[i].Key;

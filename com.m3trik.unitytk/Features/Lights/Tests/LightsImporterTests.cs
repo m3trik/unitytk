@@ -28,7 +28,7 @@ namespace M3trik.Unitytk.Lights.Tests
         }
 
         [Test]
-        public void A_centimetre_files_point_and_spot_lights_light_the_scene_as_they_lit_the_file()
+        public void A_centimeter_files_point_and_spot_lights_light_the_scene_as_they_lit_the_file()
         {
             _root = new GameObject("delivery");
             Light spot = Add(LightType.Spot, 17877.87f), point = Add(LightType.Point, 3000f);
@@ -44,7 +44,7 @@ namespace M3trik.Unitytk.Lights.Tests
         }
 
         [Test]
-        public void A_file_kept_in_its_units_or_in_metres_is_left_as_it_is()
+        public void A_file_kept_in_its_units_or_in_meters_is_left_as_it_is()
         {
             _root = new GameObject("delivery");
             Light spot = Add(LightType.Spot, 12f);

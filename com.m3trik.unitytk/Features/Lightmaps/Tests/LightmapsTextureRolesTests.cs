@@ -70,6 +70,15 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [Test]
+        public void A_file_the_record_names_is_found_by_its_name_lower_cased_as_the_formats_guide_does()
+        {
+            // The extraction writes the delivery's spelling; the record's joins it lower-cased (str.lower, toLowerCase), and
+            // the Kelvin sign is a 'k' there, which upper-casing, as OrdinalIgnoreCase does, never joins.
+            LightmapsTextureRoles.Note("UnitytkRoleKelvin_key.exr", LightmapsTextureRoles.Role.Lightmap, Model);
+            Assert.That(Import(Own + "/UnitytkRoleKelvin_Key.exr").textureType, Is.EqualTo(TextureImporterType.Lightmap));
+        }
+
+        [Test]
         public void A_texture_no_record_names_resolves_no_media_provider()
         {
             int resolved = 0;

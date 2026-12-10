@@ -21,7 +21,7 @@ namespace M3trik.Unitytk.Materials
     /// one the record states for every reader: a map it names that cannot be found
     /// reads as absent (<see cref="MetallicWithoutMap"/>: a metal factor
     /// of 1 dielectric, a constant metal and the roughness factor kept; no emission
-    /// over a missing emission map; a colour its factor alone; a flat normal; no
+    /// over a missing emission map; a color its factor alone; a flat normal; no
     /// occlusion), never as the factor 1 that stood in for it. Samplers are the texture importer's (wrap and filter are a
     /// texture's settings in Unity, not a material's): they are not read.
     /// </remarks>
@@ -105,7 +105,7 @@ namespace M3trik.Unitytk.Materials
         static bool Contains(ICollection<string> names, string name)
         {
             foreach (string n in names)
-                if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return true;
+                if (Core.NameCase.Same(n, name)) return true;
             return false;
         }
 
@@ -126,14 +126,14 @@ namespace M3trik.Unitytk.Materials
         /// <c>(u, v)</c> and scale <c>(su, sv)</c> are Unity's offset <c>(u, 1 - sv - v)</c>
         /// and the same scale. A pipeline's Lit applies one transform to every map, the
         /// base map's: the one <see cref="ChosenTransform"/> chooses (the base
-        /// colour map's, else the first stated), the difference said.
+        /// color map's, else the first stated), the difference said.
         /// </summary>
         static void Transform(Entry e, LitSurface surface, ICollection<string> losses)
         {
             TextureTransform chosen = ChosenTransform(e, out bool differs);
             if (differs)
                 losses?.Add("its maps state different UV transforms, and the pipeline's Lit applies one to every map: " +
-                            $"the {(e.pbrMetallicRoughness?.baseColorTexture != null ? "base colour map's" : "first map's")} is applied");
+                            $"the {(e.pbrMetallicRoughness?.baseColorTexture != null ? "base color map's" : "first map's")} is applied");
             (surface.tiling, surface.offset) = Unity(chosen);
         }
 
@@ -156,7 +156,7 @@ namespace M3trik.Unitytk.Materials
 
         /// <summary>
         /// The UV transform a reader that applies ONE transform to every map applies (a
-        /// render pipeline's Lit: the base map's): the base colour map's, else the first
+        /// render pipeline's Lit: the base map's): the base color map's, else the first
         /// bound map's that states one; null where none does. <paramref name="differs"/>
         /// is whether another bound map states a different one (which that reader cannot
         /// show). In glTF's UV space, as the record states it.

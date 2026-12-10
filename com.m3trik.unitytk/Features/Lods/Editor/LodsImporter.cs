@@ -47,7 +47,7 @@ namespace M3trik.Unitytk.Lods
         const string Tag = "Lods";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 1;
+        const uint VERSION = 2;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -88,18 +88,14 @@ namespace M3trik.Unitytk.Lods
         /// never culled (pythontk's <c>LodChain.default_heights</c>).</summary>
         static float DefaultHeight(int k, int count) => k == count - 1 ? 0f : 0.5f * Mathf.Pow(0.5f, k);
 
-        /// <summary>The child of <paramref name="node"/> that is level <paramref name="name"/>:
-        /// exactly, else by namespace-stripped leaf, as the record binds its group
-        /// (<see cref="RecordNames"/>); null when none is, or several are.</summary>
+        /// <summary>The child of <paramref name="node"/> that is level <paramref name="name"/>,
+        /// by the format's name rule over its children (<see cref="RecordNames.Find{T}"/>):
+        /// null when none is, or several are (a tie, two exact ones included).</summary>
         static Transform LevelOf(Transform node, string name, out bool ambiguous)
         {
-            ambiguous = false;
-            Transform[] children = node.Cast<Transform>().ToArray();
-            Transform exact = children.FirstOrDefault(c => c.name == name);
-            if (exact != null) return exact;
-            Transform[] leaves = children.Where(c => RecordNames.Leaf(c.name) == RecordNames.Leaf(name)).ToArray();
-            ambiguous = leaves.Length > 1;
-            return leaves.Length == 1 ? leaves[0] : null;
+            RecordNames.Match<Transform> match = RecordNames.Find(node.Cast<Transform>().ToArray(), name, t => t.name, t => t.parent, node);
+            ambiguous = match.Outcome == RecordNames.Outcome.Ambiguous;
+            return match.Outcome == RecordNames.Outcome.Bound ? match.Item : null;
         }
 
         /// <summary>
@@ -114,6 +110,8 @@ namespace M3trik.Unitytk.Lods
                 UnitytkRecords.Lods, json, LodsRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
             if (payload == null || payload.groups.Count == 0) return 0;
             var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
+            // The groups bind as one assignment, as the format's lists of objects do: a node holds one LOD group, so two
+            // never take one.
             RecordNames.Match<Transform>[] matches = RecordNames.Resolve(
                 nodes, payload.groups.ConvertAll(g => new RecordNames.Entry(g.name)),
                 t => t.name, t => t.parent, root.transform);

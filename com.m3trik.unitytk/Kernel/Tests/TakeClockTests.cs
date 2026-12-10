@@ -297,5 +297,15 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(kept.Of(other), Is.Null);
             Assert.That(kept.Of(null), Is.Null);
         }
+
+        [Test]
+        public void A_clips_name_is_found_lower_cased_as_the_formats_guide_does()
+        {
+            // The Kelvin sign lower-cases to 'k' (str.lower, toLowerCase); upper-casing, as OrdinalIgnoreCase does, parts them.
+            AnimationClip kelvin = Clip("Key"), plain = Clip("KEY");
+            var kept = new ClipLookup<string>();
+            kept.Keep(kelvin, "cues");
+            Assert.That(kept.Of(plain), Is.EqualTo("cues"));
+        }
     }
 }

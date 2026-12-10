@@ -48,6 +48,22 @@ namespace M3trik.Unitytk.Shots.Tests
         }
 
         [Test]
+        public void A_clip_is_a_takes_by_its_name_lower_cased_as_the_formats_guide_does()
+        {
+            // The Kelvin sign lower-cases to 'k' (str.lower, toLowerCase); upper-casing, as OrdinalIgnoreCase does, parts them.
+            var clip = new AnimationClip { name = "Key" };
+            try
+            {
+                Assert.That(ShotClipsImporter.Named(clip, "KEY"), Is.True);
+                Assert.That(ShotClipsImporter.Named(clip, "kex"), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(clip);
+            }
+        }
+
+        [Test]
         public void A_timelines_shots_are_clips_of_their_own_beside_it()
         {
             GameObject model = Timeline(6f, Shot("Intro", 1f, 3f), Shot("Outro", 3f, 6f));

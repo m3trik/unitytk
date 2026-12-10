@@ -48,9 +48,22 @@ namespace M3trik.Unitytk.Shots.Tests
             Assert.That(spans[0].slack, Is.EqualTo(0.5f / 24f).Within(1e-6f));
         }
 
+        // The guide: a name matched ignoring case is matched with both lower-cased as str.lower and toLowerCase do,
+        // so a dotted capital I (U+0130) is an i and a combining dot above (U+0307), never a plain i.
+        [Test]
+        public void A_clip_joins_its_take_ignoring_case_as_the_guide_lower_cases_a_name()
+        {
+            AnimationClip dotted = Clip("İ", 1f);
+            List<TakeSpan> spans = TakeSpan.Of(new[] { dotted }, Record(("i̇", null, null), ("B", null, null)));
+            Assert.That(spans.Select(s => s.clip), Is.EqualTo(new[] { dotted }), "U+0130 lower-cases to an i and a dot above");
+            Assert.That(spans[0].Plays("İ"), Is.True);
+            Assert.That(spans[0].Plays("i"), Is.False, "a dotted capital I is no plain i");
+        }
+
         // A USD is one timeline: its shots are stretches of the one clip, wherever its importer starts that.
         [TestCase(6f, 1f, TestName = "From the timeline's zero")]
         [TestCase(5f, 0f, TestName = "From its first frame")]
+        [TestCase(5.5f, 0.5f, TestName = "From a first frame before its first shot")]
         public void A_timelines_shots_are_stretches_of_its_one_clip(float seconds, float first)
         {
             AnimationClip timeline = Clip("Scene", seconds);

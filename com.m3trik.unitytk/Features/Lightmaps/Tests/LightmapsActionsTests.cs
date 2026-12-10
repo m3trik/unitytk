@@ -352,7 +352,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 Lightmapping.Cancel();
             }
             Assert.That(Lightmapping.isRunning, Is.False);
-            Assert.That(set.Bound, Is.True, "cancelled, the scene's last bake stands, and it is none: the set binds again");
+            Assert.That(set.Bound, Is.True, "canceled, the scene's last bake stands, and it is none: the set binds again");
             Assert.That(LightmapSettings.lightmaps[part.lightmapIndex].lightmapColor.name, Is.EqualTo("Room_Lightmap"));
         }
 
@@ -512,8 +512,20 @@ namespace M3trik.Unitytk.Lightmaps.Tests
 
         static string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
 
-        // A GLB of two lightmapped objects, its maps and its probe's panorama inside it.
-        static GameObject Delivered(string wallRect = "1, 0.5, 0, 0.5", bool panorama = true, string picture = null, double scale = 3)
+        // The delivery's place in the format its extension names (a GLB, a USDZ), and its probe's cube beside it.
+        static string At(string format) => Folder + "/room" + format;
+        static string CubeAt(string format) => Folder + "/room_" + format.TrimStart('.') + " Probe.exr";
+
+        // A point stated in the delivery's frame (glTF's and USD's: right-handed, Y up, meters), as the format's importer lands it.
+        static Vector3 Landed(string format, float x, float y, float z)
+        {
+            var (a, b, c) = Imports.Frame(At(format)).Point(x, y, z);
+            return new Vector3((float)a, (float)b, (float)c);
+        }
+
+        // A GLB (or, by its format, a USDZ) of two lightmapped objects, its maps and its probe's panorama inside it.
+        static GameObject Delivered(string wallRect = "1, 0.5, 0, 0.5", bool panorama = true, string picture = null, double scale = 3,
+                                    string format = ".glb")
         {
             GlbDelivery delivery = new GlbDelivery().Node("Crate", "crateMat").Node("Wall", "wallMat");
             foreach (var file in LightmapsFbx.Files())
@@ -527,13 +539,14 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                     "\"box\": {\"min\": [-5, 0, -4], \"max\": [3, 4, 6]}}}")
                 .Record("rendering", "{\"version\": " + RenderingRecord.CurrentVersion + ", \"environment\": {\"source\": \"probe\", \"probeIntensity\": 0.8}, " +
                     "\"keyLight\": {\"disabledWhen\": \"lightmapped\"}, \"lightmappedMaterials\": {\"envMapIntensity\": 0.6}}")
-                .Import(Glb);
+                .Import(At(format));
         }
 
-        [Test]
-        public void Attach_lights_another_importers_model_by_its_deliverys_maps_and_probe()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_lights_another_importers_model_by_its_deliverys_maps_and_probe(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(format: format));
             Assert.That(model.GetComponent<LightmapSet>() == null, "its importer knows nothing of them");
 
             var plan = new OpContext(dryRun: true);
@@ -557,24 +570,26 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 Assert.That(((TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(map.color))).textureType,
                             Is.EqualTo(TextureImporterType.Lightmap), "imported as the lightmap it is");
             Assert.That((set.environment, set.environmentIntensity, set.lightsOff), Is.EqualTo((true, 0.8f, true)), "the rendering record's rules");
-            ImportScaleCheck.Near(set.probe.transform.localPosition, new Vector3(-1f, 1.5f, -2f), "the capture point, X mirrored, in meters");
+            Assert.That(set.lightsSkipMaps, Is.True, "its lights light what no map lights, not what the maps do");
+            ImportScaleCheck.Near(set.probe.transform.localPosition, Landed(format, 1f, 1.5f, -2f), "the capture point, mirrored as its model, in meters");
             ImportScaleCheck.Near(set.probe.size, new Vector3(8f, 4f, 10f), "its box");
-            ImportScaleCheck.Near(set.probe.center, new Vector3(2f, 0.5f, 3f), "the box's middle, from the probe");
+            ImportScaleCheck.Near(set.probe.center, Landed(format, -2f, 0.5f, 3f), "the box's middle, from the probe");
             Assert.That(set.probe.intensity, Is.EqualTo(0.6f).Within(1e-6f), "the record's reflection");
             Assert.That(set.ambient.Length, Is.EqualTo(27), "the room's light on what no map lights");
             var cube = (Cubemap)set.probe.customBakedTexture;
-            Assert.That(AssetDatabase.GetAssetPath(cube), Is.EqualTo(Folder + "/room_glb Probe.exr"));
-            Assert.That(((TextureImporter)AssetImporter.GetAtPath(Folder + "/room_glb Probe.exr")).sRGBTexture, Is.False);
+            Assert.That(AssetDatabase.GetAssetPath(cube), Is.EqualTo(CubeAt(format)));
+            Assert.That(((TextureImporter)AssetImporter.GetAtPath(CubeAt(format))).sRGBTexture, Is.False);
 
             var again = new OpContext(dryRun: true);
             Assert.That(LightmapsActions.Attach(model, again), Is.False);
             Assert.That(again.Changes, Is.Empty, "a second run plans nothing");
         }
 
-        [Test]
-        public void Attach_is_undone_by_one_ctrl_z_and_keeps_the_projects_own_as_it_brings_a_model_up_to_date()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_is_undone_by_one_ctrl_z_and_keeps_the_projects_own_as_it_brings_a_model_up_to_date(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(format: format));
             Assert.That(OpContext.RunMenu("Attach", ctx => LightmapsActions.Attach(model, ctx)), Is.True);
             Undo.PerformUndo();
             Assert.That(model.GetComponent<LightmapSet>() == null && model.transform.Find(LightmapsImporter.ProbeName) == null);
@@ -583,11 +598,11 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             LightmapSet set = model.GetComponent<LightmapSet>();
             set.environment = false;
             set.probe.intensity = 0.3f;
-            Delivered("0.5, 0.5, 0.5, 0");
+            Delivered("0.5, 0.5, 0.5, 0", format: format);
             var live = new OpContext();
             Assert.That(LightmapsActions.Attach(model, live), Is.True);
             Assert.That(live.Changes.Last().kind, Is.EqualTo("change"), "the set it has");
-            Assert.That(live.Changes.Select(c => c.target), Has.None.EqualTo(Folder + "/room_glb Probe.exr"), "the same panorama's cube is left");
+            Assert.That(live.Changes.Select(c => c.target), Has.None.EqualTo(CubeAt(format)), "the same panorama's cube is left");
             Assert.That(set.receivers[1].scaleOffset, Is.EqualTo(new Vector4(0.5f, 0.5f, 0.5f, 0f)), "the file's new rect");
             Assert.That((set.environment, set.probe.intensity), Is.EqualTo((false, 0.3f)), "what the project chose stays");
             Assert.That(model.transform.Cast<Transform>().Count(t => t.name == LightmapsImporter.ProbeName), Is.EqualTo(1));
@@ -595,6 +610,34 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             UnityEngine.Object.DestroyImmediate(set.probe.gameObject);
             Assert.That(LightmapsActions.Attach(model), Is.True);
             Assert.That(set.probe != null && Mathf.Approximately(set.probe.intensity, 0.6f), Is.True, "a probe taken off is made again");
+        }
+
+        [Test]
+        public void Attach_asks_before_it_replaces_the_probe_it_made_and_never_deletes_a_persons_own()
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered());
+            LightmapsActions.Attach(model);
+            LightmapSet set = model.GetComponent<LightmapSet>();
+            ReflectionProbe made = set.probe;
+            made.transform.localPosition += Vector3.up;  // no longer where the delivery captured it
+
+            var plan = new OpContext(dryRun: true);
+            Assert.That(LightmapsActions.Attach(model, plan), Is.True);
+            Assert.That(made != null, "a dry run deletes nothing");
+            Assert.That(plan.Changes.Select(c => (c.kind, c.target)), Has.Member(("delete", OpContextEdits.Label(made.gameObject))),
+                        "the probe it replaces is in its plan");
+            var live = new OpContext();
+            Assert.That(LightmapsActions.Attach(model, live), Is.True);
+            Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
+            Assert.That(made == null && set.probe != null && set.probe.transform.parent == model.transform, Is.True, "its own, replaced");
+
+            var mine = new GameObject("Mine").AddComponent<ReflectionProbe>();
+            set.probe = mine;
+            var again = new OpContext();
+            Assert.That(LightmapsActions.Attach(model, again), Is.True);
+            Assert.That(mine != null, "a probe a person gave the set is theirs");
+            Assert.That(again.Changes.Select(c => c.kind), Has.No.Member("delete"));
+            Assert.That(set.probe != mine && set.probe.name == LightmapsImporter.ProbeName, Is.True, "the set reads the delivery's");
         }
 
         [Test]
@@ -615,10 +658,11 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(again.Changes, Is.Empty);
         }
 
-        [Test]
-        public void Attach_lights_a_model_whose_panorama_is_not_in_the_file_and_says_so()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_lights_a_model_whose_panorama_is_not_in_the_file_and_says_so(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(panorama: false));
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(panorama: false, format: format));
             var plan = new OpContext(dryRun: true);
             LightmapsActions.Attach(model, plan);
             var live = new OpContext();
@@ -665,6 +709,87 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That((high.r, high.g, high.b), Is.EqualTo((3f, 0f, 0f)), "the way up it was");
         }
 
+        [Test]
+        public void A_probe_a_glb_states_as_radiance_under_its_exr_name_lands_as_the_exr_it_is_named()
+        {
+            // The guide: a view's extras.mimeType states its bytes, and a probe a file written before states as Radiance
+            // RGBE (image/vnd.radiance) a reader still decodes. Its bytes landed under the record's .exr name as they were.
+            // A Radiance file of 2 x 2, flat as every row narrower than 8 is: its top row (1, 0.5, 0.25) and black, its
+            // bottom row (2, 2, 2) twice.
+            Texture2D probe = RadianceProbe(2, 2, new byte[] { 128, 64, 32, 129, 0, 0, 0, 0, 128, 128, 128, 130, 128, 128, 128, 130 });
+            Color top = probe.GetPixel(0, 1), black = probe.GetPixel(1, 1), bottom = probe.GetPixel(1, 0);
+            Assert.That((top.r, top.g, top.b), Is.EqualTo((1f, 0.5f, 0.25f)), "its top row on top, linear");
+            Assert.That((black.r, black.g, black.b), Is.EqualTo((0f, 0f, 0f)));
+            Assert.That((bottom.r, bottom.g, bottom.b), Is.EqualTo((2f, 2f, 2f)));
+        }
+
+        [Test]
+        public void A_radiance_probe_8_or_more_wide_reads_its_run_length_encoded_rows()
+        {
+            // Every row 8 to 32767 wide is run-length encoded: 2, 2, its width, then each channel's runs (a count past 128
+            // repeats one byte) and literals (a count of 128 or less of bytes as they are), as OpenCV's writer makes it and
+            // reads these. 9 x 2: its top row (1, 0.5, 0.25) five times, then red at 1, 0.5, 0.25 and 0.125; its bottom
+            // row (2, 2, 2) throughout, its channels a literal and a run, a run, nine literals and a run.
+            Texture2D probe = RadianceProbe(9, 2, new byte[]
+            {
+                2, 2, 0, 9, 134, 128, 3, 64, 32, 16, 133, 64, 132, 0, 133, 32, 132, 0, 137, 129,
+                2, 2, 0, 9, 2, 128, 128, 135, 128, 137, 128, 9, 128, 128, 128, 128, 128, 128, 128, 128, 128, 137, 130,
+            });
+            Color first = probe.GetPixel(0, 1), fifth = probe.GetPixel(4, 1), half = probe.GetPixel(6, 1), last = probe.GetPixel(8, 1);
+            Assert.That((first.r, first.g, first.b), Is.EqualTo((1f, 0.5f, 0.25f)), "its top row on top");
+            Assert.That((fifth.r, fifth.g, fifth.b), Is.EqualTo((1f, 0.5f, 0.25f)), "a run");
+            Assert.That((half.r, half.g, half.b), Is.EqualTo((0.5f, 0f, 0f)), "a literal");
+            Assert.That((last.r, last.g, last.b), Is.EqualTo((0.125f, 0f, 0f)));
+            for (int x = 0; x < 9; x++)
+            {
+                Color bottom = probe.GetPixel(x, 0);
+                Assert.That((bottom.r, bottom.g, bottom.b), Is.EqualTo((2f, 2f, 2f)), $"its bottom row at {x}");
+            }
+        }
+
+        [Test]
+        public void A_radiance_texel_past_the_largest_half_float_is_clamped_to_it_as_the_exr_writer_does()
+        {
+            // RGBE holds up to 255 x 2^119; an EXR's half float holds 65504, and a value past it is infinity. pythontk's EXR
+            // writer clamps there (ImgUtils.HALF_FLOAT_MAX). A texel of 255 x 2^64, and one of (1, 0.5, 0.25).
+            Texture2D probe = RadianceProbe(2, 1, new byte[] { 255, 255, 128, 200, 128, 64, 32, 129 });
+            Color bright = probe.GetPixel(0, 0), plain = probe.GetPixel(1, 0);
+            Assert.That((bright.r, bright.g, bright.b), Is.EqualTo((65504f, 65504f, 65504f)));
+            Assert.That((plain.r, plain.g, plain.b), Is.EqualTo((1f, 0.5f, 0.25f)));
+        }
+
+        // The probe a GLB carries as the Radiance file of width x height whose rows are `rows`, under its OpenEXR name, as
+        // the action lands it: the EXR the name says, imported uncompressed and readable.
+        Texture2D RadianceProbe(int width, int height, byte[] rows)
+        {
+            byte[] radiance = System.Text.Encoding.ASCII.GetBytes($"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y {height} +X {width}\n")
+                .Concat(rows).ToArray();
+            GlbDelivery delivery = new GlbDelivery().Node("Crate", "crateMat").Node("Wall", "wallMat");
+            foreach (var file in LightmapsFbx.Files())
+                delivery.File(file.Key, file.Key == LightmapsFbx.Probe ? radiance : file.Value,
+                              file.Key == LightmapsFbx.Probe ? "image/vnd.radiance" : null);
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(delivery
+                .Record("lightmaps", "{\"version\": " + LightmapRecord.CurrentVersion + ", \"objects\": [" +
+                    "{\"name\": \"Crate\", \"map\": \"" + LightmapsFbx.CrateMap + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}], " +
+                    "\"probe\": {\"map\": \"" + LightmapsFbx.Probe + "\", \"position\": [1, 1.5, -2], \"box\": null}}")
+                .Record("rendering", "{\"version\": " + RenderingRecord.CurrentVersion + ", \"environment\": {\"source\": \"probe\", \"probeIntensity\": 0.8}, " +
+                    "\"keyLight\": {\"disabledWhen\": \"lightmapped\"}, \"lightmappedMaterials\": {\"envMapIntensity\": 0.6}}")
+                .Import(Glb));
+            var live = new OpContext();
+            LightmapsActions.Attach(model, live);
+            Assert.That(live.Issues, Is.Empty);
+            string path = Directory.GetFiles(Folder, LightmapsFbx.Probe, SearchOption.AllDirectories).Single().Replace('\\', '/');
+            Assert.That(File.ReadAllBytes(path).Take(4), Is.EqualTo(new byte[] { 0x76, 0x2f, 0x31, 0x01 }), "an .exr holds an EXR");
+
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureShape = TextureImporterShape.Texture2D;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.sRGBTexture = false;
+            importer.isReadable = true;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
         [TestCase("image/webp")]
         [TestCase("image/ktx2")]
         public void A_picture_unity_cannot_read_is_never_written_as_the_map_and_is_said(string mediaType)
@@ -676,8 +801,91 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             LightmapsActions.Attach(model, live);
             Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
             Assert.That(File.Exists(Folder + "/" + LightmapsFbx.CrateMap) || File.Exists(Folder + "/" + LightmapsFbx.RoomMap), Is.False);
-            Assert.That(live.Issues.Select(i => i.code), Is.EqualTo(new[] { LightmapsActions.UnboundCode }));
-            Assert.That(live.Issues[0].message, Does.Contain(LightmapsFbx.CrateMap).And.Contain("PNG"));
+            // Said in the run's outcome, once for every picture, with what the file's writer does; then what it leaves unlit.
+            string type = mediaType == "image/webp" ? "WEBP" : "KTX2";
+            string refused = $"'{LightmapsFbx.CrateMap}' (a {type}), '{LightmapsFbx.RoomMap}' (a {type}) are held as a picture Unity does not " +
+                             $"decode (it decodes PNG and JPEG): embed '{LightmapsFbx.CrateMap}', '{LightmapsFbx.RoomMap}' as a PNG or JPEG";
+            Assert.That(live.Issues.Select(i => i.code), Is.EqualTo(new[] { PlacedRecords.UnextractableCode, LightmapsActions.UnboundCode }));
+            Assert.That(live.Issues[1].message, Does.Contain(LightmapsFbx.CrateMap).And.Contain("PNG"));
+            foreach (OpContext ctx in new[] { plan, live })
+                Assert.That(ctx.Issues.Where(i => i.code == PlacedRecords.UnextractableCode).Select(i => i.message),
+                            Has.Exactly(1).Matches<string>(m => m.Contains("2 pictures of an HDR map are not extracted: " + refused)));
+            // A run with no context says it in the Console, in the same words.
+            var heard = new System.Collections.Generic.List<string>();
+            void Hear(string text, string stack, LogType logged)
+            {
+                if (logged == LogType.Warning && text.Contains("not extracted")) heard.Add(text);
+            }
+            Application.logMessageReceived += Hear;
+            try
+            {
+                LightmapsActions.Attach(model);
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+            Assert.That(heard, Has.Exactly(1).Matches<string>(t => t.Contains(refused)), string.Join(" | ", heard));
+        }
+
+        [Test]
+        public void A_run_with_no_context_says_what_it_extracts_in_the_console()
+        {
+            // A run's ask to write the maps is its word of them; a run with none to ask wrote them without a word.
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered());
+            var heard = new System.Collections.Generic.List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (text.Contains("its embedded media extracted")) heard.Add(text);
+            }
+            Application.logMessageReceived += Hear;
+            try
+            {
+                Assert.That(LightmapsActions.Attach(model), Is.True);
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+            Assert.That(heard, Has.Count.EqualTo(1), "its one line of what it wrote");
+        }
+
+        [Test]
+        public void A_picture_of_a_map_not_named_as_the_map_is_refused_once_with_its_cause()
+        {
+            // A GLB's HDR map rides as a picture under the map's own name (.exr); one under its own (.png) was dropped without
+            // a word, then said to be missing from the file, which holds it (measured, 2026-12-08).
+            const string named = "Crate_Lightmap.png";
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(new GlbDelivery().Node("Crate", "crateMat").File(named, Picture(), "image/png", 3)
+                .Record("lightmaps", "{\"version\": " + LightmapRecord.CurrentVersion + ", \"objects\": [" +
+                    "{\"name\": \"Crate\", \"map\": \"" + named + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}]}")
+                .Import(Glb));
+            var heard = new System.Collections.Generic.List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (type == LogType.Warning && text.Contains(named)) heard.Add(text);
+            }
+            var runs = new[] { new OpContext(dryRun: true), new OpContext(), new OpContext(dryRun: true) };
+            Application.logMessageReceived += Hear;
+            try
+            {
+                foreach (OpContext ctx in runs) LightmapsActions.Attach(model, ctx);
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+            Assert.That(heard, Is.Empty, "said in each run's outcome, not the Console: " + string.Join(" | ", heard));
+            Assert.That(File.Exists(Folder + "/" + named) || File.Exists(Folder + "/Crate_Lightmap.exr"), Is.False, "which pictures are read is unchanged");
+            foreach (OpContext ctx in runs)
+            {
+                Assert.That(ctx.Issues.Select(i => i.code), Is.EqualTo(new[] { PlacedRecords.UnextractableCode, LightmapsActions.UnboundCode }));
+                Assert.That(ctx.Issues[0].message, Does.Contain($"1 picture of an HDR map is not extracted: '{named}' (a PNG) is made the map only " +
+                                                                $"under the map's own name: rename '{named}' to 'Crate_Lightmap.exr'"),
+                            "with the name it is read under");
+                Assert.That(ctx.Issues[1].message, Does.Contain(named).And.Not.Contain("not in the model's media").And.Not.Contain("a GLB's as PNG"),
+                            "never contradicting the cause");
+            }
         }
 
         [Test]
@@ -700,6 +908,15 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(DeliveredLightmaps.Place(root.transform, record, Imports.Frame("Assets/room.usdz"), out var place, out _), Is.True);
             ImportScaleCheck.Near(place.position, new Vector3(1f, 1.5f, 2f), "Z mirrored, X kept");
             ImportScaleCheck.Near(place.center, new Vector3(-2f, 0.5f, -3f), "the box's middle, from the probe");
+            Vector3 size = place.size;
+
+            // Unity's USD importer stands a Z-up file's model up by turning its root: the probe stands where it did, its box square to the room.
+            root.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            Assert.That(DeliveredLightmaps.Place(root.transform, record, Imports.Frame("Assets/room.usdz"), out place, out _), Is.True);
+            ImportScaleCheck.Near(root.transform.TransformPoint(place.position), new Vector3(1f, 1.5f, 2f), "under a turned root");
+            Assert.That(Quaternion.Angle(root.transform.rotation * place.rotation, Quaternion.identity), Is.LessThan(0.01f));
+            ImportScaleCheck.Near(place.center, new Vector3(-2f, 0.5f, -3f), "the box as it was");
+            ImportScaleCheck.Near(place.size, size, "...and its size");
         }
     }
 }

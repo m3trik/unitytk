@@ -67,7 +67,8 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// the record's lengths are scaled by that conversion, read off the importer
     /// (<see cref="Imports.Frame"/>, <see cref="GltfFrame.Length"/>), nothing measured;
     /// and the import mirrors X, or Z with Bake Axis Conversion on (<see cref="GltfFrame.Point(double[])"/>,
-    /// <see cref="GltfFrame.Rotation(double[])"/>), which the components take as they are.
+    /// <see cref="GltfFrame.Rotation(double[])"/>), which the components take as they are. A model another importer made
+    /// (a GLB's, a USDZ's) is given the same once it is placed (<see cref="ArticulatedRigActions.Attach"/>).
     /// </remarks>
     public class ArticulatedRigImporter : AssetPostprocessor
     {
@@ -112,51 +113,71 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         /// <summary>
-        /// Fill the rigs of the model <paramref name="root"/> from the record
-        /// <paramref name="json"/> read through <paramref name="records"/>, each by reference;
-        /// a rig whose joints do not all bind, or whose root joint is the model's root, is left
-        /// out and reported. Every rig and joint component under the root the record does
-        /// not fill goes (a re-export without it, a refused record, a rig left out). Returns
-        /// the rigs wired.
+        /// The import's work on the model <paramref name="root"/>: the rigs of the record <paramref name="json"/>, read through
+        /// <paramref name="records"/>, placed (<see cref="Place"/>), and every rig and joint component under the root the record
+        /// does not fill gone (a re-export without it, a refused record, a rig left out). Returns the rigs wired.
         /// </summary>
         /// <param name="assetPath">The model's file, for the import log and a refusal.</param>
         /// <param name="frame">The frame the import lands the record in (<see cref="Imports.Frame"/>); the default frame when null.</param>
         internal static List<ArticulatedRig> Wire(GameObject root, string json, string assetPath, IRecordSource records,
                                                   GltfFrame? frame = null)
         {
-            GltfFrame unit = frame ?? GltfFrame.Default;
-            Shape.Payload payload = records.Read(
-                ArticulationRecord.Channel, json, ArticulationRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
-            var wired = new List<ArticulatedRig>();
-            var filled = new HashSet<ArticulatedJoint>();
-            if (payload != null)
-            {
-                var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
-                foreach (Shape.Rig spec in payload.rigs)
-                {
-                    ArticulatedRig rig = WireRig(root.transform, spec, nodes, wired, filled, assetPath, unit);
-                    if (rig != null) wired.Add(rig);
-                }
-            }
-            int joints = 0, colliders = 0;
-            foreach (ArticulatedRig rig in wired)
-            {
-                joints += rig.joints.Count;
-                colliders += rig.EnsureGrabColliders();
-            }
+            var problems = new List<string>();
+            List<ArticulatedRig> wired = Place(root.transform, Read(json, records, assetPath), frame ?? GltfFrame.Default, null, problems, out _);
+            foreach (string problem in problems) ImportLog.Warning(assetPath, problem);
             // What the record does not fill is stale: the prefab matches the re-exported source.
+            var filled = new HashSet<ArticulatedJoint>();
+            foreach (ArticulatedRig rig in wired) filled.UnionWith(rig.joints);
             foreach (ArticulatedRig stale in root.GetComponentsInChildren<ArticulatedRig>(true))
                 if (!wired.Contains(stale)) UnityEngine.Object.DestroyImmediate(stale, true);
             foreach (ArticulatedJoint stale in root.GetComponentsInChildren<ArticulatedJoint>(true))
                 if (!filled.Contains(stale)) UnityEngine.Object.DestroyImmediate(stale, true);
-            if (wired.Count > 0)
-                ImportLog.Info(assetPath, $"wired {wired.Count} articulated rig(s) ({joints} joint(s), {colliders} grab " +
-                                          "collider(s) added)");
+            if (wired.Count > 0) ImportLog.Info(assetPath, $"wired {wired.Count} articulated rig(s) ({filled.Count} joint(s))");
             return wired;
         }
 
-        static ArticulatedRig WireRig(Transform root, Shape.Rig spec, List<Transform> nodes, List<ArticulatedRig> wired,
-                                      HashSet<ArticulatedJoint> filled, string assetPath, GltfFrame unit)
+        /// <summary>The record <paramref name="json"/>, read through <paramref name="records"/>; null for none, and one refused (which it says).</summary>
+        internal static Shape.Payload Read(string json, IRecordSource records, string assetPath)
+            => records.Read(ArticulationRecord.Channel, json, ArticulationRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
+
+        /// <summary>
+        /// Give the model <paramref name="root"/> the rigs of <paramref name="record"/>, each by reference, its grab parts given
+        /// colliders; a rig whose joints do not all bind, or whose root joint is the model's root, is left out and said. A rig
+        /// made or changed takes the pose its parts stand at; one that is what the record states is left alone.
+        /// </summary>
+        /// <param name="record">The record; null for none.</param>
+        /// <param name="frame">The frame the model's importer landed it in.</param>
+        /// <param name="ctx">An action's context; null for an import, which just makes them.</param>
+        /// <param name="problems">Each thing left out, and what to do.</param>
+        /// <param name="changed">Whether it changed anything (in a dry run, would).</param>
+        /// <returns>The rigs; one a dry run only planned is not among them.</returns>
+        internal static List<ArticulatedRig> Place(Transform root, Shape.Payload record, GltfFrame frame, OpContext ctx,
+                                                   List<string> problems, out bool changed)
+        {
+            var wired = new List<ArticulatedRig>();
+            changed = false;
+            if (record == null) return wired;
+            var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
+            // Every rig's joints bind as one assignment (the format's name rule), so two rigs never take one node.
+            var entries = new List<RecordNames.Entry>();
+            foreach (Shape.Rig spec in record.rigs) entries.AddRange(spec.joints.ConvertAll(j => new RecordNames.Entry(j.name)));
+            RecordNames.Match<Transform>[] all = RecordNames.Resolve(nodes, entries, t => t.name, t => t.parent, root);
+            int at = 0;
+            foreach (Shape.Rig spec in record.rigs)
+            {
+                var matches = new RecordNames.Match<Transform>[spec.joints.Count];
+                Array.Copy(all, at, matches, 0, matches.Length);
+                at += matches.Length;
+                ArticulatedRig rig = PlaceRig(root, spec, matches, wired, frame, ctx, problems, ref changed);
+                if (rig != null) wired.Add(rig);
+            }
+            return wired;
+        }
+
+        const string Action = "the articulated rig its delivery states";
+
+        static ArticulatedRig PlaceRig(Transform root, Shape.Rig spec, RecordNames.Match<Transform>[] matches, List<ArticulatedRig> wired,
+                                       GltfFrame frame, OpContext ctx, List<string> problems, ref bool changed)
         {
             try
             {
@@ -164,19 +185,17 @@ namespace M3trik.Unitytk.ArticulatedRig
             }
             catch (ArgumentException e)
             {
-                ImportLog.Warning(assetPath, $"articulated rig '{spec.name}' is not one the model poses ({e.Message}): it is " +
-                                             "left out. Re-export it from a current DCC exporter.");
+                problems.Add($"articulated rig '{spec.name}' is not one the model poses ({e.Message}): it is " +
+                             "left out. Re-export it from a current DCC exporter.");
                 return null;
             }
             var names = spec.joints.ConvertAll(j => j.name);
-            RecordNames.Match<Transform>[] matches = RecordNames.Resolve(
-                nodes, names.ConvertAll(n => new RecordNames.Entry(n)), t => t.name, t => t.parent, root);
             bool bound = true;
             for (int j = 0; j < matches.Length; j++)
             {
                 if (matches[j].Outcome == RecordNames.Outcome.Bound) continue;
                 bound = false;
-                Unbound(assetPath, $"articulated rig '{spec.name}''s joint '{names[j]}'", matches[j], "the rig is left out");
+                problems.Add(Unbound($"articulated rig '{spec.name}''s joint '{names[j]}'", matches[j], "the rig is left out"));
             }
             if (!bound) return null;
             var parts = Array.ConvertAll(matches, m => m.Item);
@@ -190,56 +209,75 @@ namespace M3trik.Unitytk.ArticulatedRig
                 Transform above = parts[j].parent;
                 if (above == null)
                 {
-                    ImportLog.Warning(assetPath, $"articulated rig '{spec.name}''s root joint '{names[j]}' is the model's root, " +
-                                                 "which leaves its chain no space to pose in: it is left out. Group the rig " +
-                                                 "under a node in the DCC.");
+                    problems.Add($"articulated rig '{spec.name}''s root joint '{names[j]}' is the model's root, which leaves " +
+                                 "its chain no space to pose in: it is left out. Group the rig under a node in the DCC.");
                     return null;
                 }
                 home = home == null ? above : Shared(home, above);
             }
-            // A node may hold several rigs (each poses in its roots' spaces): a reimport refills
+            // A node may hold several rigs (each poses in its roots' spaces): a second run refills
             // the ones it held, in order.
-            ArticulatedRig rig = null;
+            ArticulatedRig was = null;
             foreach (ArticulatedRig held in home.GetComponents<ArticulatedRig>())
                 if (!wired.Contains(held))
                 {
-                    rig = held;
+                    was = held;
                     break;
                 }
-            if (rig == null) rig = home.gameObject.AddComponent<ArticulatedRig>();
 
-            rig.joints.Clear();
+            bool fresh = false;
+            var joints = new List<ArticulatedJoint>();
             for (int j = 0; j < parts.Length; j++)
             {
-                ArticulatedJoint joint = parts[j].GetComponent<ArticulatedJoint>();
-                if (joint == null) joint = parts[j].gameObject.AddComponent<ArticulatedJoint>();
                 Shape.Joint js = spec.joints[j];
-                Fill(joint, js, js.parent.HasValue ? rig.joints[js.parent.Value] : null, unit);
-                rig.joints.Add(joint);
-                filled.Add(joint);
+                ArticulatedJoint parent = js.parent.HasValue ? joints[js.parent.Value] : null;
+                joints.Add(ctx.Give(parts[j].gameObject, parts[j].GetComponent<ArticulatedJoint>(),
+                                    joint => Fill(joint, js, parent, frame), Action, ref fresh));
             }
-            rig.grabs.Clear();
+            var grabs = new List<ArticulatedRig.GrabPart>();
             foreach (Shape.Grab grab in spec.grab)
             {
                 int j = grab.joint.Value;
                 if (j < 0 || j >= parts.Length)
                 {
-                    ImportLog.Warning(assetPath, $"articulated rig '{spec.name}''s grab part '{grab.node}' rides joint {j}, " +
-                                                 "which the rig does not have: it is not grabbable. Re-export the rig.");
+                    problems.Add($"articulated rig '{spec.name}''s grab part '{grab.node}' rides joint {j}, which the rig does " +
+                                 "not have: it is not grabbable. Re-export the rig.");
                     continue;
                 }
                 var under = new List<Transform>(parts[j].GetComponentsInChildren<Transform>(true));
                 RecordNames.Match<Transform> match = RecordNames.Find(under, grab.node, t => t.name, t => t.parent, root);
                 if (match.Outcome == RecordNames.Outcome.Bound)
-                    rig.grabs.Add(new ArticulatedRig.GrabPart { part = match.Item, joint = rig.joints[j] });
+                    grabs.Add(new ArticulatedRig.GrabPart { part = match.Item, joint = joints[j] });
                 else
-                    Unbound(assetPath, $"articulated rig '{spec.name}''s grab part '{grab.node}' (under '{parts[j].name}')",
-                            match, "it is not grabbable");
+                    problems.Add(Unbound($"articulated rig '{spec.name}''s grab part '{grab.node}' (under '{parts[j].name}')",
+                                         match, "it is not grabbable"));
             }
-            // The delivery's clips animate the parts: the rig follows them, from the file's own pose.
-            rig.followAnimation = true;
+            ArticulatedRig rig = ctx.Give(home.gameObject, was, r =>
+            {
+                r.joints = new List<ArticulatedJoint>(joints);
+                r.grabs = new List<ArticulatedRig.GrabPart>(grabs);
+                // The delivery's clips animate the parts: the rig follows them, until a person says otherwise.
+                if (was == null) r.followAnimation = true;
+            }, Action, ref fresh);
+            // One collider a mesh, whichever grab parts hold it (one may lie under another).
+            var bares = new List<MeshFilter>();
+            foreach (ArticulatedRig.GrabPart grab in grabs)
+                foreach (MeshFilter bare in ArticulatedRig.BareMeshes(grab.part))
+                    if (!bares.Contains(bare)) bares.Add(bare);
+            foreach (MeshFilter bare in bares)
+                ctx.Give<MeshCollider>(bare.gameObject, null, collider =>
+                {
+                    collider.sharedMesh = bare.sharedMesh;
+                    collider.convex = true;
+                }, "a collider to grab it by", ref changed);
+            if (!fresh) return rig;
+            changed = true;
+            if (rig == null || ctx != null && ctx.DryRun) return rig;
+            // From the pose the parts stand at: the file's own.
+            foreach (ArticulatedJoint joint in joints) joint.rx = joint.ry = joint.rz = joint.tx = joint.ty = joint.tz = 0f;
             rig.Rebuild();
             rig.ReadPose();
+            foreach (ArticulatedJoint joint in joints) ctx.Edited(joint);
             return rig;
         }
 
@@ -251,8 +289,8 @@ namespace M3trik.Unitytk.ArticulatedRig
             return a.root;
         }
 
-        static void Unbound(string assetPath, string what, RecordNames.Match<Transform> match, string fallback)
-            => RecordNamesLog.Unbound(assetPath, what, match.Outcome, match.Candidates, fallback);
+        static string Unbound(string what, RecordNames.Match<Transform> match, string fallback)
+            => RecordNamesLog.Message(what, match.Outcome, match.Candidates, fallback);
 
         /// <summary>
         /// <paramref name="joint"/> filled from the record's <paramref name="spec"/>, in Unity's
@@ -260,7 +298,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// channels with the limits of those that turn or slide the other way in Unity negated
         /// and swapped; every length -- rest, anchor point, a slide's limits -- as the import
         /// scales the file (<paramref name="frame"/>, the default frame when null). Its values
-        /// start at rest (the import reads the file's pose after).
+        /// are its pose's, read off the part after.
         /// </summary>
         internal static void Fill(ArticulatedJoint joint, Shape.Joint spec, ArticulatedJoint parent, GltfFrame? frame = null)
         {
@@ -290,7 +328,6 @@ namespace M3trik.Unitytk.ArticulatedRig
                     weight = (float)c.weight.Value,
                 });
             }
-            joint.rx = joint.ry = joint.rz = joint.tx = joint.ty = joint.tz = 0f;
             joint.MarkChanged();
         }
 

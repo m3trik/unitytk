@@ -97,6 +97,20 @@ namespace M3trik.Unitytk.Shots.Tests
             AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
         }
 
+        [Test]
+        public void A_take_is_held_by_its_name_lower_cased_as_the_formats_guide_does()
+        {
+            // A take named with a dotted capital I (U+0130), which lower-cases to an i and a combining dot above (str.lower,
+            // toLowerCase): a name OrdinalIgnoreCase, which upper-cases, never joins to it.
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "UnitytkShotsTests");
+            File.WriteAllText(Model, TwoTakeFbx.Write("animation", Record).Replace("Intro", "İntro"), new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
+            Assert.That(importer.importedTakeInfos.Select(t => t.name), Does.Contain("İntro"), "the take as the file names it");
+            Assert.That(ModelTakes.Holds(importer, "i̇NTRO"), Is.True);
+            Assert.That(ModelTakes.Holds(importer, "intro"), Is.False, "a dotted capital I is no plain i");
+        }
+
         static Dictionary<string, AnimationClip> Clips()
             => AssetDatabase.LoadAllAssetsAtPath(Model).OfType<AnimationClip>()
                             .Where(c => !c.name.StartsWith("__preview__"))

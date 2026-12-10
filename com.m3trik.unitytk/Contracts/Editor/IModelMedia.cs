@@ -23,15 +23,24 @@ namespace M3trik.Unitytk.Contracts
 
         /// <summary>
         /// <see cref="RequestEmbeddedFiles"/>, extracted now: for an action on a placed model, outside any import; true
-        /// when a request was made.
+        /// when a request was made. Where the action's run <paramref name="asked"/> to write them, that is its word of
+        /// it, and the extraction logs no line of its own; else it logs one.
         /// </summary>
-        bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null);
+        bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null, bool asked = false);
 
         /// <summary>
         /// Whether the file at <paramref name="assetPath"/> holds the file <paramref name="name"/>, by its file name, as one
-        /// an extraction can write: an HDR map a GLB holds as a WebP or KTX2 picture, which Unity does not read, is not.
+        /// an extraction can write: an HDR map held as a picture Unity cannot make it of (one that is no PNG or JPEG, or one
+        /// not named as the map) is not. Says nothing: <see cref="Unextractable"/> says why.
         /// </summary>
         bool Embeds(string assetPath, string name);
+
+        /// <summary>
+        /// Why the files <paramref name="names"/> the file at <paramref name="assetPath"/> holds that an extraction cannot
+        /// write (<see cref="Embeds"/>) are not extracted, in one sentence naming each, with what the file's writer does;
+        /// null where it holds none such.
+        /// </summary>
+        string Unextractable(string assetPath, IEnumerable<string> names);
 
         /// <summary>Whether the model's media folder holds an extracted copy of <paramref name="name"/> as current as the model.</summary>
         bool HoldsCurrent(string assetPath, string name);
@@ -79,10 +88,13 @@ namespace M3trik.Unitytk.Contracts
         public bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null) => false;
 
         /// <inheritdoc/>
-        public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null) => false;
+        public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null, bool asked = false) => false;
 
         /// <inheritdoc/>
         public bool Embeds(string assetPath, string name) => false;
+
+        /// <inheritdoc/>
+        public string Unextractable(string assetPath, IEnumerable<string> names) => null;
 
         /// <inheritdoc/>
         public bool HoldsCurrent(string assetPath, string name) => false;

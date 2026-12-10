@@ -45,7 +45,7 @@ namespace M3trik.Unitytk.AnimationAudio
             if (record == null) return null;
             AnimationRecord.Shape.Payload shots = AnimationRecord.Read(file.Record(UnitytkRecords.Animation), model.name, out refusal);
             if (refusal != null) problems.Add(refusal);
-            var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var missing = new HashSet<string>(NameCase.Comparer);
             List<AnimationCue> cues = Place(record, TakeSpan.Of(clips, shots), name =>
             {
                 AudioClip found = sound(name);
@@ -106,8 +106,8 @@ namespace M3trik.Unitytk.AnimationAudio
             return placed;
         }
 
-        /// <summary>The sounds <paramref name="record"/>'s cues name, each once, ignoring case.</summary>
+        /// <summary>The sounds <paramref name="record"/>'s cues name, each once, lower-cased as the media join compares them (<see cref="NameCase"/>).</summary>
         internal static List<string> Sounds(Payload record)
-            => record.cues.Select(c => c.sound.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            => record.cues.Select(c => c.sound.Trim()).Where(n => n.Length > 0).Distinct(NameCase.Comparer).ToList();
     }
 }

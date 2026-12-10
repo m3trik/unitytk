@@ -53,7 +53,7 @@ Shader "m3trik/ShadowPlane"
         _AxisUp("Frame Up (WORLD)", Vector) = (0, 1, 0, 0)
         _Source("Source (xyz WORLD; w 1 = position, 0 = shine direction)", Vector) = (0, 10, 0, 1)
         _SourceRadius("Source Size (x diameter in scene units, y angular diameter rad)", Vector) = (0, 0, 0, 0)
-        _CacheRect("Cache Rect (x0, y0, w, h in the atlas, normalised)", Vector) = (0, 0, 1, 1)
+        _CacheRect("Cache Rect (x0, y0, w, h in the atlas, normalized)", Vector) = (0, 0, 1, 1)
         [Toggle] _Cached("Draw the cached march", Float) = 0
         // The frame travels as an origin and three world-space axes rather
         // than a world-to-contact matrix: every binding is then a Vector, so

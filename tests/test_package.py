@@ -61,7 +61,7 @@ class TestPackageRoot(UnityTkTestCase):
             },
         )
 
-    def test_the_unity_manifests_edits_wear_the_shot_manifests_colour(self):
+    def test_the_unity_manifests_edits_wear_the_shot_manifests_color(self):
         """An edit reads alike in both manifests: ``EditorLook``'s edit color
         (and its style sheet's) is pythontk's ``StepStatus.EDIT_COLOR``.
         Added: 2026-11-27"""

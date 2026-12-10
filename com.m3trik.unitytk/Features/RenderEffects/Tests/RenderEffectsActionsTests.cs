@@ -74,7 +74,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
-        public void Key_pulse_keys_a_triangle_every_period_and_sets_its_colour()
+        public void Key_pulse_keys_a_triangle_every_period_and_sets_its_color()
         {
             Color blue = MaterialColor.Encode(new Color(0f, 0f, 1f, 1f));
             Assert.That(RenderEffectsActions.KeyPulse(_door, _clip, 0f, 2f, 1f, blue), Is.True);
@@ -86,7 +86,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
-        public void A_dry_run_plans_the_pulse_and_its_colour_as_the_run_makes_them()
+        public void A_dry_run_plans_the_pulse_and_its_color_as_the_run_makes_them()
         {
             Color blue = MaterialColor.Encode(new Color(0f, 0f, 1f, 1f));
             var plan = new OpContext(dryRun: true);
@@ -145,24 +145,28 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         static string Plans(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
 
-        // A GLB fading its box and switching its lamp on, placed in the scene; its takes a second each.
-        static GameObject PlacedGlb(float until = 0f)
+        // A GLB fading its box and switching its lamp on, placed in the scene; its takes a second each. Or a USDZ, whose one
+        // timeline its record cuts into the two.
+        static GameObject PlacedGlb(float until = 0f, string format = ".glb")
         {
+            bool timeline = format == ".usdz";
             GameObject model = new GlbDelivery().Node("box", "boxMat").Node("hull", "lampMat", "hullMat").Take("TakeA", 1f).Take("TakeB", 1f)
-                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"TakeA\"}, {\"clip\": \"TakeB\"}]}")
+                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"TakeA\"" + (timeline ? ", \"start\": 0, \"end\": 1" : "") +
+                                     "}, {\"clip\": \"TakeB\"" + (timeline ? ", \"start\": 1, \"end\": 2" : "") + "}]}")
                 .Record("render_effects", EffectsFbx.Stated(new[]
                 {
                     EffectsFbx.Curve("TakeA", "box", "opacity", false, (0f, 1f), (1f, until)),
                     EffectsFbx.Curve("TakeB", "lampMat", "emission", false, (0f, 0f), (1f, 1f)),
                 }, "", "{\"material\": \"lampMat\", \"emission_color\": [1.0, 0.5, 0.25], \"emission_strength\": 2.0}"))
-                .Import(Folder + "/effects.glb");
+                .Import(Folder + "/effects" + format);
             return model;
         }
 
-        [Test]
-        public void Attach_gives_another_importers_model_its_deliverys_effects_and_their_twins()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_gives_another_importers_model_its_deliverys_effects_and_their_twins(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(PlacedGlb());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(PlacedGlb(format: format));
             _stage.Made(model);
             Assert.That(model.GetComponentsInChildren<RenderEffect>(true), Is.Empty, "its importer knows nothing of them");
 
@@ -189,10 +193,11 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(again.Changes, Is.Empty);
         }
 
-        [Test]
-        public void Attach_is_undone_by_one_ctrl_z_and_brings_an_exported_again_models_effects_up_to_date()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_is_undone_by_one_ctrl_z_and_brings_an_exported_again_models_effects_up_to_date(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(PlacedGlb());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(PlacedGlb(format: format));
             _stage.Made(model);
             Assert.That(OpContext.RunMenu("Attach", ctx => RenderEffectsActions.Attach(model, ctx)), Is.True);
             Undo.PerformUndo();
@@ -200,7 +205,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(model.transform.Find("data_export").childCount, Is.Zero);
 
             RenderEffectsActions.Attach(model);
-            PlacedGlb(until: 0.5f);
+            PlacedGlb(until: 0.5f, format: format);
             var live = new OpContext();
             Assert.That(RenderEffectsActions.Attach(model, live), Is.True);
             Assert.That(live.Changes.Select(c => c.kind), Is.EqualTo(new[] { "change" }), "its player's curves alone");

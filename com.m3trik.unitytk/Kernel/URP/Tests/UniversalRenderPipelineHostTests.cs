@@ -126,6 +126,40 @@ namespace M3trik.Unitytk.Kernel.URP.Tests
             }
         }
 
+        // URP lights by rendering layer where its asset turns Rendering Layers on: a light's layers are its additional
+        // data's (Unity's default, Default, where it has none), those the project names. Off, every light lights every layer.
+        [Test]
+        public void A_light_lights_its_rendering_layers_where_the_asset_turns_them_on_and_every_layer_where_not()
+        {
+            UniversalRenderPipelineAsset asset = UniversalRenderPipeline.asset;
+            Assume.That(asset, Is.Not.Null, "a project that draws with URP");
+            var light = new GameObject("LAMP").AddComponent<Light>();
+            var so = new UnityEditor.SerializedObject(asset);
+            UnityEditor.SerializedProperty on = so.FindProperty("m_SupportsLightLayers");
+            bool was = on.boolValue;
+            try
+            {
+                on.boolValue = true;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                uint named = RenderingLayerMask.GetDefinedRenderingLayersCombinedMaskValue();
+                Assert.That(_host.LightsByLayer, Is.True);
+                Assert.That(_host.LightLayers(light), Is.EqualTo((uint)RenderingLayerMask.defaultRenderingLayerMask & named), "Unity's default: Default");
+                light.GetUniversalAdditionalLightData().renderingLayers = uint.MaxValue;
+                Assert.That(_host.LightLayers(light), Is.EqualTo(named), "the layers the project names, of every one");
+                on.boolValue = false;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(_host.LightsByLayer, Is.False);
+                Assert.That(_host.LightLayers(light), Is.EqualTo(uint.MaxValue), "off: it lights every renderer");
+                Assert.That(_host.LightLayers(null), Is.Zero);
+            }
+            finally
+            {
+                on.boolValue = was;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                Object.DestroyImmediate(light.gameObject);
+            }
+        }
+
         [Test]
         public void It_serves_a_urp_asset_alone()
         {
@@ -206,7 +240,7 @@ namespace M3trik.Unitytk.Kernel.URP.Tests
         }
 
         [Test]
-        public void Its_unlit_shader_holds_its_base_map_and_colour_and_blends()
+        public void Its_unlit_shader_holds_its_base_map_and_color_and_blends()
         {
             var material = new Material(Shader.Find(_host.UnlitShader(true)));
             try
@@ -226,7 +260,7 @@ namespace M3trik.Unitytk.Kernel.URP.Tests
 
         // Additive: its color times its alpha added to what is behind it, writing no depth.
         [Test]
-        public void Its_unlit_shader_adds_its_colour_over_the_scene_as_urps_inspector_sets_additive()
+        public void Its_unlit_shader_adds_its_color_over_the_scene_as_urps_inspector_sets_additive()
         {
             var material = new Material(Shader.Find(_host.UnlitShader(true)));
             var standard = new Material(Shader.Find("Standard"));

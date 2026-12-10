@@ -36,6 +36,7 @@ namespace M3trik.Unitytk.Core
 
         struct Span
         {
+            public string name;  // as the file spells it
             public long start;
             public long length;
             public string mediaType;
@@ -44,9 +45,11 @@ namespace M3trik.Unitytk.Core
 
         readonly Func<Stream> _open;
         readonly Dictionary<string, string> _records = new Dictionary<string, string>(StringComparer.Ordinal);
-        readonly Dictionary<string, Span> _files = new Dictionary<string, Span>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, Span> _files = new Dictionary<string, Span>(FileNameJoin.Instance);
+        readonly Dictionary<string, bool> _unheld = new Dictionary<string, bool>(FileNameJoin.Instance);  // names held by none: true where two files join it, false where its one lies out of reach
         readonly HashSet<string> _own = new HashSet<string>(StringComparer.Ordinal);  // the records the scene's own carrier states
         readonly HashSet<string> _atRoot = new HashSet<string>(StringComparer.Ordinal);
+        readonly List<(string material, double[] factor, double strength)> _strengths = new List<(string, double[], double)>();
         bool _carried;
 
         DeliveryFile(Func<Stream> open) => _open = open;
@@ -108,7 +111,23 @@ namespace M3trik.Unitytk.Core
         /// <summary>The names of the files it carries, each once.</summary>
         public IEnumerable<string> Files => _files.Keys;
 
-        /// <summary>The bytes of the file named <paramref name="name"/> (ignoring case) it carries, or null where it carries none.</summary>
+        /// <summary>
+        /// The names it holds no file of because two or more of its files join each (the format's media join: by file name,
+        /// lower-cased), each once, as the first of them spells it: a reader names each, and takes none of their bytes.
+        /// </summary>
+        public IEnumerable<string> Tied
+        {
+            get
+            {
+                foreach (var pair in _unheld)
+                    if (pair.Value) yield return pair.Key;
+            }
+        }
+
+        /// <summary>
+        /// The bytes of the file named <paramref name="name"/> it carries, joined by file name lower-cased (the format's media
+        /// join), or null where it carries none: none too where two of its files join that name.
+        /// </summary>
         /// <param name="name">A file's name, extension included.</param>
         /// <exception cref="IOException">The delivery cannot be read any more.</exception>
         public byte[] Bytes(string name)
@@ -123,7 +142,7 @@ namespace M3trik.Unitytk.Core
         /// are the map.
         /// </summary>
         /// <param name="name">A file's name, extension included, ignoring case.</param>
-        /// <param name="mediaType">What the picture is (<c>image/png</c>).</param>
+        /// <param name="mediaType">What the file's view states its bytes are (<c>image/png</c>), a picture or not; null where it states none.</param>
         /// <param name="scale">What gives the map its range back.</param>
         public bool IsPicture(string name, out string mediaType, out double scale)
         {
@@ -133,6 +152,14 @@ namespace M3trik.Unitytk.Core
             scale = held ? span.scale : 0;
             return scale > 0;
         }
+
+        /// <summary>
+        /// A GLB's materials that state an emission strength other than 1 (<c>KHR_materials_emissive_strength</c>), each by
+        /// its name, with its <c>emissiveFactor</c> (linear RGB) and that strength: the emission they state is the two
+        /// multiplied. None for a material whose factor is black, and none in an FBX or a USDZ, whose emission states its
+        /// strength in its color.
+        /// </summary>
+        public IReadOnlyList<(string material, double[] factor, double strength)> EmissionStrengths => _strengths;
 
         /// <summary>
         /// Whether <paramref name="text"/> is a value of the scene's own carrier; true too where the file holds no
@@ -152,8 +179,7 @@ namespace M3trik.Unitytk.Core
         /// <param name="name">The node's name, or its path.</param>
         public static bool IsCarrier(string name)
         {
-            string leaf = name ?? "";
-            leaf = RecordNames.Leaf(leaf.Substring(leaf.LastIndexOf('|') + 1));
+            string leaf = RecordNames.Leaf(NodeName(name));
             if (!leaf.StartsWith(PersistedStrings.Carrier, StringComparison.Ordinal)) return false;
             int digits = PersistedStrings.Carrier.Length;
             if (digits == leaf.Length) return true;
@@ -172,7 +198,11 @@ namespace M3trik.Unitytk.Core
         /// <param name="name">The node's name, or its path.</param>
         /// <param name="rootLevel">Whether the node stands at the root of the file.</param>
         public static bool IsSceneCarrier(string name, bool rootLevel)
-            => rootLevel && (name ?? "").Trim('|') == PersistedStrings.Carrier;
+            => rootLevel && NodeName(name) == PersistedStrings.Carrier;
+
+        // A node's name as the format's guide reads it: the last '|' segment of what names it, a '|' separating a path's
+        // nodes. RecordNames.Leaf sets a namespace aside and keeps a path whole, so it comes after this.
+        static string NodeName(string name) => name == null ? "" : name.Substring(name.LastIndexOf('|') + 1);
 
         // One value of a node, in file order: kept by the precedence.
         void Keep(string node, bool rootLevel, string key, string text)
@@ -187,12 +217,37 @@ namespace M3trik.Unitytk.Core
             if (own) _own.Add(key);
         }
 
-        // A file it carries, by the name's last part; the first of a name that holds any bytes.
-        void Carry(string path, long start, long length, string mediaType = null, double scale = 0)
+        // A file it carries, by its name's last segment: two that join one name hold neither, their bytes alike or not, and
+        // their lengths aside (the format's media join, which counts every named view). One it cannot reach (not reached)
+        // still takes its name, so it ties as in every reader, and is held by none.
+        void Carry(string path, long start, long length, string mediaType = null, double scale = 0, bool reached = true)
         {
-            string name = path == null ? "" : path.Substring(path.LastIndexOfAny(new[] { '/', '\\' }) + 1);
-            if (name.Length > 0 && length > 0 && !_files.ContainsKey(name))
-                _files[name] = new Span { start = start, length = length, mediaType = mediaType, scale = scale };
+            string name = FileNameJoin.FileName(path);
+            if (name.Length == 0) return;
+            if (_unheld.ContainsKey(name)) _unheld[name] = true;
+            else if (_files.TryGetValue(name, out Span first) && _files.Remove(name)) _unheld[first.name] = true;
+            else if (!reached) _unheld[name] = false;
+            else _files[name] = new Span { name = name, start = start, length = length, mediaType = mediaType, scale = scale };
+        }
+
+        /// <summary>
+        /// Two names as the format's media join compares them: by their last path segment, both lower-cased
+        /// (<see cref="NameCase"/>), as pythontk's <c>GlbMedia.fold</c> (<c>str.lower</c>) and the browser viewer
+        /// (<c>toLowerCase</c>) do.
+        /// </summary>
+        sealed class FileNameJoin : IEqualityComparer<string>
+        {
+            static readonly char[] Separators = { '/', '\\' };
+
+            internal static readonly FileNameJoin Instance = new FileNameJoin();
+
+            internal static string FileName(string path) => path == null ? "" : path.Substring(path.LastIndexOfAny(Separators) + 1);
+
+            static string Fold(string name) => NameCase.Lower(FileName(name));
+
+            public bool Equals(string a, string b) => string.Equals(Fold(a), Fold(b), StringComparison.Ordinal);
+
+            public int GetHashCode(string name) => StringComparer.Ordinal.GetHashCode(Fold(name));
         }
 
         // -- an FBX ------------------------------------------------------------------------
@@ -250,13 +305,16 @@ namespace M3trik.Unitytk.Core
             foreach (var (key, text) in FbxProperties(file, model, wide)) rows.Add((id, name, key, text));
         }
 
-        // A media object's bytes, where they lie: its Content, the raw property that holds the file.
+        // A media object's bytes, where they lie: its Content, the raw property that holds the file. The file's name is a
+        // Video's RelativeFilename, an Audio's RelPath property, never another field or the object's own name.
         void FbxFile(FbxRecords.Source file, FbxRecords.Head media, bool wide)
         {
+            bool video = media.name == "Video";
             string named = null;
             long start = 0, length = 0;
-            foreach (var (key, text) in FbxProperties(file, media, wide))
-                if (key == "RelPath" || (key == "Path" && named == null)) named = text;
+            if (!video)
+                foreach (var (key, text) in FbxProperties(file, media, wide))
+                    if (key == "RelPath") named = text;
             foreach (FbxRecords.Head part in FbxRecords.Children(file, media, wide))
             {
                 if (part.name == "Content" && part.propsLength > 5 && (char)file.Byte(part.props) == 'R')
@@ -265,13 +323,13 @@ namespace M3trik.Unitytk.Core
                     length = file.UInt32(part.props + 1);
                     if (start + length > part.end) throw new FormatException("a truncated or corrupt FBX record");
                 }
-                else if (named == null && (part.name == "RelativeFilename" || part.name == "Filename"))
+                else if (video && part.name == "RelativeFilename")
                 {
                     List<object> stated = FbxRecords.Scalars(file, part);
                     if (stated.Count > 0) named = Text(stated[0]);
                 }
             }
-            Carry(named, start, length);
+            if (length > 0) Carry(named, start, length);  // an object with no Content only refers to a file another embeds
         }
 
         // The string values of an object's Properties70 rows, in row order.
@@ -325,16 +383,21 @@ namespace M3trik.Unitytk.Core
                     Keep(name, root.Contains(i), pair.Key,
                          pair.Value is string text ? text : pair.Value is Dictionary<string, object> ? Json.Write(pair.Value) : null);
             }
+            foreach (object each in List(gltf, "materials"))
+                if (each is Dictionary<string, object> material && Strength(material) is double strength && strength != 1
+                    && Factor(material) is double[] factor && (factor[0] > 0 || factor[1] > 0 || factor[2] > 0))
+                    _strengths.Add((material.TryGetValue("name", out object named) ? named as string : null, factor, strength));
             if (binary < 0) return;
+            // Every named view counts for the join; only buffer 0's, the GLB's own binary chunk, are bytes it reads.
             foreach (object each in List(gltf, "bufferViews"))
-                if (each is Dictionary<string, object> view && view.TryGetValue("name", out object named) && named is string file
-                    && Number(view, "buffer") == 0)
+                if (each is Dictionary<string, object> view && view.TryGetValue("name", out object named) && named is string file)
                 {
                     var stated = view.TryGetValue("extras", out object held) ? held as Dictionary<string, object> : null;
                     object type = null, scale = null;
                     stated?.TryGetValue(UnitytkRecords.GlbMediaType, out type);
                     stated?.TryGetValue(UnitytkRecords.GlbScale, out scale);
-                    Carry(file, binary + Number(view, "byteOffset"), Number(view, "byteLength"), type as string, scale is double s ? s : 0);
+                    Carry(file, binary + Number(view, "byteOffset"), Number(view, "byteLength"), type as string, scale is double s ? s : 0,
+                          Number(view, "buffer") == 0);
                 }
         }
 
@@ -362,6 +425,24 @@ namespace M3trik.Unitytk.Core
                 else level.Add(i);
             }
             return level;
+        }
+
+        // The emission strength a glTF material states (KHR_materials_emissive_strength), or null where it states none.
+        static double? Strength(Dictionary<string, object> material)
+            => material.TryGetValue("extensions", out object held) && held is Dictionary<string, object> extensions
+               && extensions.TryGetValue("KHR_materials_emissive_strength", out object stated) && stated is Dictionary<string, object> extension
+               && extension.TryGetValue("emissiveStrength", out object strength) && strength is double value
+                ? value
+                : (double?)null;
+
+        // A glTF material's emissiveFactor, linear RGB: black where it states none, as glTF's default is.
+        static double[] Factor(Dictionary<string, object> material)
+        {
+            var factor = new double[3];
+            List<object> stated = List(material, "emissiveFactor");
+            for (int c = 0; c < 3 && c < stated.Count; c++)
+                if (stated[c] is double value) factor[c] = value;
+            return factor;
         }
 
         static List<object> List(Dictionary<string, object> of, string key)
@@ -401,7 +482,7 @@ namespace M3trik.Unitytk.Core
                         throw new FormatException($"its root layer '{name}' is not text, so its records cannot be read without OpenUSD");
                     layer = Encoding.UTF8.GetString(text);
                 }
-                else Carry(name, start, size);
+                else if (!_files.ContainsKey(name)) Carry(name, start, size);  // the format states no tie for a package's entries: the first stands
                 pos = start + size;
             }
             if (layer == null) throw new FormatException("a USDZ with no root layer");

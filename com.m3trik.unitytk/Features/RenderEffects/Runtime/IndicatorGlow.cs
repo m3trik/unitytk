@@ -11,13 +11,13 @@ namespace M3trik.Unitytk.RenderEffects
     /// An indicator light seen from where a person stands. An indicator is an <see cref="EmissionTrack"/> with
     /// <see cref="EmissionTrack.states"/> (off, green, amber...). A real one is a few millimeters across, a pixel
     /// or two of a headset's view at a standing distance, and a delivery's look keeps bloom off, so neither its
-    /// colour nor its blinking would read from afar. While it is lit, each renderer wearing its material is drawn
-    /// a glow card: a soft camera-facing disc in the emission's colour, <see cref="Halo"/> times the light's size
+    /// color nor its blinking would read from afar. While it is lit, each renderer wearing its material is drawn
+    /// a glow card: a soft camera-facing disc in the emission's color, <see cref="Halo"/> times the light's size
     /// close up and never under <see cref="MinPixels"/> across, drawn for each camera as it renders, a headset's
     /// too: nothing is added to the scene and nothing is saved. Nothing asks for it, as an indicator always needs
     /// to be seen; the WebXR viewer draws the same (pythontk <c>net_utils/preview/kernel/indicators.js</c>), by the
-    /// same rule: the light's size is its mesh's bounding sphere (about its box's centre) times its largest scale,
-    /// the card is added over the scene in its colour times its opacity, and the three constants are its
+    /// same rule: the light's size is its mesh's bounding sphere (about its box's center) times its largest scale,
+    /// the card is added over the scene in its color times its opacity, and the three constants are its
     /// <c>MIN_PIXELS</c>, <c>HALO</c> and <c>LIT</c> (held to it by <c>unitytk/tests/test_indicator_glow_twin.py</c>).
     /// </summary>
     /// <remarks>
@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// </remarks>
     public sealed class IndicatorGlow : IDisposable
     {
-        /// <summary>The least a lit indicator's glow covers on screen, in pixels across: enough for its colour and its
+        /// <summary>The least a lit indicator's glow covers on screen, in pixels across: enough for its color and its
         /// flashing to read from where a person stands, no more (at 10 a board's LEDs drew as balls several lenses wide; at 6
         /// they read as specks, a step too small: the user, 2026-11-29).</summary>
         public const float MinPixels = 8f;
@@ -49,21 +49,21 @@ namespace M3trik.Unitytk.RenderEffects
         public const float LitAbove = 0.01f;
 
         readonly EmissionTrack _track;
-        readonly List<(Renderer renderer, Color colour, Vector3 centre, float radius)> _cards = new List<(Renderer, Color, Vector3, float)>();
+        readonly List<(Renderer renderer, Color color, Vector3 center, float radius)> _cards = new List<(Renderer, Color, Vector3, float)>();
         // Each mesh's lights of the track's material: its islands, measured once (Islands).
-        readonly Dictionary<(Mesh, Material), List<(Vector3 centre, float radius)>> _islands = new Dictionary<(Mesh, Material), List<(Vector3, float)>>();
-        readonly List<(Vector3 centre, float radius)> _unmeshed = new List<(Vector3, float)>(1);
+        readonly Dictionary<(Mesh, Material), List<(Vector3 center, float radius)>> _islands = new Dictionary<(Mesh, Material), List<(Vector3, float)>>();
+        readonly List<(Vector3 center, float radius)> _unmeshed = new List<(Vector3, float)>(1);
         readonly List<Renderer> _lights = new List<Renderer>();  // its scope's renderers wearing its material, whoever writes them
         readonly List<Renderer> _found = new List<Renderer>();
         EffectWriter _scannedFor;  // the track's writer the lights were found under: another (a rescan, a Fade's taking them) finds them again
         Material _scannedMaterial;
         bool _scanned;
-        readonly MaterialPropertyBlock _colour = new MaterialPropertyBlock();
-        readonly Dictionary<Mesh, (Vector3 centre, float radius)> _spheres = new Dictionary<Mesh, (Vector3, float)>();
+        readonly MaterialPropertyBlock _color = new MaterialPropertyBlock();
+        readonly Dictionary<Mesh, (Vector3 center, float radius)> _spheres = new Dictionary<Mesh, (Vector3, float)>();
         Material _material;
         Texture2D _disc;
         Mesh _quad;
-        string _colourProperty;
+        string _colorProperty;
         bool _tried, _failed;                  // the card was made, or could not be (failed), for _triedFor
         IRenderPipelineHost _triedFor;
         bool _disposed;
@@ -89,23 +89,23 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// Where a light of bounding sphere <paramref name="centre"/>, <paramref name="radius"/> has its card for
-        /// <paramref name="camera"/>, and how wide: at the light's centre, depth-tested there, so what stands before the
+        /// Where a light of bounding sphere <paramref name="center"/>, <paramref name="radius"/> has its card for
+        /// <paramref name="camera"/>, and how wide: at the light's center, depth-tested there, so what stands before the
         /// light (the case it sits in) hides it (moved toward the eye, its lower half stood before that case),
         /// <see cref="Halo"/> times its size, at least <see cref="MinPixels"/> across on the camera's screen at its
         /// distance from the eye.
         /// </summary>
         /// <param name="camera">The camera drawing.</param>
-        /// <param name="centre">The light's bounding sphere's centre, world space (<see cref="Sphere"/>).</param>
+        /// <param name="center">The light's bounding sphere's center, world space (<see cref="Sphere"/>).</param>
         /// <param name="radius">Its radius, world units.</param>
-        /// <param name="position">The card's centre.</param>
+        /// <param name="position">The card's center.</param>
         /// <param name="size">Its width, world units.</param>
-        public static void Place(Camera camera, Vector3 centre, float radius, out Vector3 position, out float size)
+        public static void Place(Camera camera, Vector3 center, float radius, out Vector3 position, out float size)
         {
-            position = centre;
+            position = center;
             float least = 0f;
             if (!camera.orthographic && camera.pixelHeight > 0)
-                least = MinPixels / camera.pixelHeight * 2f * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * Vector3.Distance(camera.transform.position, centre);
+                least = MinPixels / camera.pixelHeight * 2f * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * Vector3.Distance(camera.transform.position, center);
             size = Mathf.Max(2f * radius * Halo, least);
         }
 
@@ -115,35 +115,35 @@ namespace M3trik.Unitytk.RenderEffects
         /// renderer's transform, its radius times the transform's largest scale; a renderer with no mesh, its bounds'.
         /// </summary>
         /// <param name="renderer">The light's renderer.</param>
-        /// <param name="centre">The sphere's centre.</param>
+        /// <param name="center">The sphere's center.</param>
         /// <param name="radius">Its radius, world units.</param>
-        public static void Sphere(Renderer renderer, out Vector3 centre, out float radius) => Sphere(renderer, null, out centre, out radius);
+        public static void Sphere(Renderer renderer, out Vector3 center, out float radius) => Sphere(renderer, null, out center, out radius);
 
         // The sphere, each mesh measured once into spheres where one is given (a glow's, measured as it draws).
-        static void Sphere(Renderer renderer, Dictionary<Mesh, (Vector3 centre, float radius)> spheres, out Vector3 centre, out float radius)
+        static void Sphere(Renderer renderer, Dictionary<Mesh, (Vector3 center, float radius)> spheres, out Vector3 center, out float radius)
         {
             Mesh mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh
                       : renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
             if (mesh == null)
             {
                 Bounds bounds = renderer.bounds;
-                centre = bounds.center;
+                center = bounds.center;
                 radius = bounds.extents.magnitude;
                 return;
             }
-            (Vector3 centre, float radius) local;
+            (Vector3 center, float radius) local;
             if (spheres == null) local = Measure(mesh);
             else if (!spheres.TryGetValue(mesh, out local)) spheres[mesh] = local = Measure(mesh);
             Transform at = renderer.transform;
             Vector3 scale = at.lossyScale;
-            centre = at.TransformPoint(local.centre);
+            center = at.TransformPoint(local.center);
             radius = local.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
         }
 
-        // A mesh's bounding sphere in its own space, as three.js's computeBoundingSphere makes it: its box's centre and
+        // A mesh's bounding sphere in its own space, as three.js's computeBoundingSphere makes it: its box's center and
         // the farthest vertex from it; the box's corners where its vertices cannot be read (a player, Read/Write off:
         // the editor reads every mesh).
-        static (Vector3 centre, float radius) Measure(Mesh mesh)
+        static (Vector3 center, float radius) Measure(Mesh mesh)
         {
             Bounds box = mesh.bounds;
             if (!mesh.isReadable && !Application.isEditor) return (box.center, box.extents.magnitude);
@@ -156,11 +156,11 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// The cards drawn now: where its track is lit (its states, its emission above <see cref="LitAbove"/>), each
-        /// shown renderer wearing its material, with the colour it glows (its emission, its alpha the emission's
+        /// shown renderer wearing its material, with the color it glows (its emission, its alpha the emission's
         /// largest channel, at most 1); none where it is not. One list, filled again on each call: a frame allocates
         /// nothing.
         /// </summary>
-        internal List<(Renderer renderer, Color colour, Vector3 centre, float radius)> Cards()
+        internal List<(Renderer renderer, Color color, Vector3 center, float radius)> Cards()
         {
             _cards.Clear();
             EmissionTrack track = _track;
@@ -175,20 +175,20 @@ namespace M3trik.Unitytk.RenderEffects
                 if (renderer == null || !renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy) continue;
                 float shown = Fade.AlphaAt(renderer.transform);
                 if (shown <= 0f) continue;
-                var colour = new Color(emission.r, emission.g, emission.b, Mathf.Min(1f, lit) * shown);
+                var color = new Color(emission.r, emission.g, emission.b, Mathf.Min(1f, lit) * shown);
                 Transform at = renderer.transform;
                 Vector3 scale = at.lossyScale;
                 float largest = Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
-                List<(Vector3 centre, float radius)> lights = Islands(renderer, track.material);
+                List<(Vector3 center, float radius)> lights = Islands(renderer, track.material);
                 for (int i = 0; i < lights.Count; i++)
-                    _cards.Add((renderer, colour, at.TransformPoint(lights[i].centre), lights[i].radius * largest));
+                    _cards.Add((renderer, color, at.TransformPoint(lights[i].center), lights[i].radius * largest));
             }
             return _cards;
         }
 
         // The lights renderer draws of material, in its mesh's space: an island each of its submeshes' triangles wearing it
         // (one mesh may hold many: a board's fourteen lights combined), measured once per mesh. Its bounds where it has no mesh.
-        List<(Vector3 centre, float radius)> Islands(Renderer renderer, Material material)
+        List<(Vector3 center, float radius)> Islands(Renderer renderer, Material material)
         {
             Mesh mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh
                       : renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
@@ -199,7 +199,7 @@ namespace M3trik.Unitytk.RenderEffects
                 _unmeshed.Add((box.center, box.extents.magnitude));
                 return _unmeshed;
             }
-            if (_islands.TryGetValue((mesh, material), out List<(Vector3 centre, float radius)> found)) return found;
+            if (_islands.TryGetValue((mesh, material), out List<(Vector3 center, float radius)> found)) return found;
             var submeshes = new List<int>();
             Material[] worn = renderer.sharedMaterials;
             for (int i = 0; i < worn.Length && i < mesh.subMeshCount; i++)
@@ -212,14 +212,14 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>
         /// The separate lights the triangles of <paramref name="submeshes"/> of <paramref name="mesh"/> make: each island of
         /// them (welded by position, a lens's hard edges splitting its vertices), a sphere in the mesh's space as three.js
-        /// measures one, about its box's centre and reaching its farthest vertex, as the viewer measures each light; a
+        /// measures one, about its box's center and reaching its farthest vertex, as the viewer measures each light; a
         /// submesh's bounds where a player cannot read the mesh (the editor reads every one).
         /// </summary>
         /// <param name="mesh">The mesh.</param>
         /// <param name="submeshes">The submeshes wearing the light's material.</param>
-        internal static List<(Vector3 centre, float radius)> Islands(Mesh mesh, IReadOnlyList<int> submeshes)
+        internal static List<(Vector3 center, float radius)> Islands(Mesh mesh, IReadOnlyList<int> submeshes)
         {
-            var found = new List<(Vector3 centre, float radius)>();
+            var found = new List<(Vector3 center, float radius)>();
             if (submeshes.Count == 0) return found;
             if (!mesh.isReadable && !Application.isEditor)
             {
@@ -301,14 +301,14 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// The colour its cards are drawn in, <paramref name="colour"/> (linear, its alpha the opacity), as the card's
-        /// shader is handed it: stored as a material stores a colour (<see cref="MaterialColor.Encode"/>), which Unity
+        /// The color its cards are drawn in, <paramref name="color"/> (linear, its alpha the opacity), as the card's
+        /// shader is handed it: stored as a material stores a color (<see cref="MaterialColor.Encode"/>), which Unity
         /// converts back to linear on upload in a Linear project.
         /// </summary>
-        internal MaterialPropertyBlock Colour(Color colour, string property)
+        internal MaterialPropertyBlock ColorBlock(Color color, string property)
         {
-            _colour.SetColor(property, MaterialColor.Encode(colour));
-            return _colour;
+            _color.SetColor(property, MaterialColor.Encode(color));
+            return _color;
         }
 
         void Draw(Camera camera)
@@ -320,20 +320,20 @@ namespace M3trik.Unitytk.RenderEffects
                 return;
             }
             if (camera == null || camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;
-            List<(Renderer renderer, Color colour, Vector3 centre, float radius)> cards = Cards();
+            List<(Renderer renderer, Color color, Vector3 center, float radius)> cards = Cards();
             if (cards.Count == 0 || !Ready(RenderPipelineHosts.Current)) return;
             Quaternion facing = camera.transform.rotation;  // the quad's front (-Z) toward the camera
-            Color shown = cards[0].colour;
-            var draw = new RenderParams(_material) { camera = camera, matProps = Colour(shown, _colourProperty) };
+            Color shown = cards[0].color;
+            var draw = new RenderParams(_material) { camera = camera, matProps = ColorBlock(shown, _colorProperty) };
             for (int i = 0; i < cards.Count; i++)
             {
                 var card = cards[i];
-                if (card.colour != shown)  // a light under a fade of its own: its own opacity
+                if (card.color != shown)  // a light under a fade of its own: its own opacity
                 {
-                    shown = card.colour;
-                    draw.matProps = Colour(shown, _colourProperty);
+                    shown = card.color;
+                    draw.matProps = ColorBlock(shown, _colorProperty);
                 }
-                Place(camera, card.centre, card.radius, out Vector3 position, out float size);
+                Place(camera, card.center, card.radius, out Vector3 position, out float size);
                 draw.layer = card.renderer.gameObject.layer;
                 Graphics.RenderMesh(draw, _quad, 0, Matrix4x4.TRS(position, facing, Vector3.one * size));
             }
@@ -374,7 +374,7 @@ namespace M3trik.Unitytk.RenderEffects
             _failed = false;
             _material = material;
             _disc = disc;
-            _colourProperty = host.Lit.UnlitColor ?? host.Lit.BaseColor;
+            _colorProperty = host.Lit.UnlitColor ?? host.Lit.BaseColor;
             _quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             return true;
         }
@@ -391,7 +391,7 @@ namespace M3trik.Unitytk.RenderEffects
             _triedFor = null;
         }
 
-        // A soft disc, opaque at its centre, gone at its rim (white: the colour is the card's).
+        // A soft disc, opaque at its center, gone at its rim (white: the color is the card's).
         static Texture2D Disc()
         {
             const int size = 64;

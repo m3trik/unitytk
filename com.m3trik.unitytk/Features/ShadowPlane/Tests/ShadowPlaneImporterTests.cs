@@ -37,24 +37,25 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
 
         /// <summary>A record (the current version unless <paramref name="version"/>), every length in
         /// meters, its silhouette an extension Unity ignores.</summary>
-        static string Record(string name = Plane, string source = "Lamp", string contact = "Crate_contact",
-                             string sourceType = "point", int version = ShadowRecord.CurrentVersion,
-                             string sourceRamp = "0.01")
+        internal static string Record(string name = Plane, string source = "Lamp", string contact = "Crate_contact",
+                                      string sourceType = "point", int version = ShadowRecord.CurrentVersion,
+                                      string sourceRamp = "0.01", string map = MapFile, string intensity = "0.8")
             => @"{""version"": " + version + @", ""planes"": [" +
-               PlaneRecord(name, source, contact, sourceType, sourceRamp) + "]}";
+               PlaneRecord(name, source, contact, sourceType, sourceRamp, map, intensity) + "]}";
 
         /// <summary>A record of several planes, each <c>(name, source, contact)</c>.</summary>
         static string Records(params (string name, string source, string contact)[] planes)
             => @"{""version"": " + ShadowRecord.CurrentVersion + @", ""planes"": [" +
                string.Join(", ", planes.Select(p => PlaneRecord(p.name, p.source, p.contact, "directional"))) + "]}";
 
-        static string PlaneRecord(string name, string source, string contact, string sourceType, string sourceRamp = "0.01")
+        static string PlaneRecord(string name, string source, string contact, string sourceType, string sourceRamp = "0.01",
+                                  string map = MapFile, string intensity = "0.8")
             => @"{
             ""name"": """ + name + @""", ""source"": """ + source + @""", ""contact"": """ + contact + @""",
-            ""intensity"": 0.8, ""source_type"": """ + sourceType + @""", ""source_size"": 0.05, ""source_angle"": 0.0093,
+            ""intensity"": " + intensity + @", ""source_type"": """ + sourceType + @""", ""source_size"": 0.05, ""source_angle"": 0.0093,
             ""follow_source"": true, ""ground"": 0, ""radius"": 0.4, ""height"": 0.9, ""max_stretch"": 4,
             ""canvas"": " + Canvas + @", ""falloff_power"": 1.5, ""fade_height"": 1.8, ""source_ramp"": " + sourceRamp + @",
-            ""horizon"": {""texture"": """ + MapFile + @""", ""size"": 64, ""spans"": 2, ""bounds"": [-0.5, 0.6, -0.4, 0.4],
+            ""horizon"": {""texture"": """ + map + @""", ""size"": 64, ""spans"": 2, ""bounds"": [-0.5, 0.6, -0.4, 0.4],
                          ""height_scale"": 0.95, ""frame_a"": [1, 0, 0], ""frame_b"": [0, 0, 1], ""rect"": [1, 1, 0, 0]},
             ""silhouette"": {""texture"": ""crate_shadow.png"", ""draw"": true}}";
 
@@ -64,8 +65,9 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             public bool Asks;
             public string[] Folders;
             public bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, System.Func<string, bool> holds = null) => Asks;
-            public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, System.Func<string, bool> holds = null) => Asks;
+            public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, System.Func<string, bool> holds = null, bool asked = false) => Asks;
             public bool Embeds(string assetPath, string name) => Asks;
+            public string Unextractable(string assetPath, IEnumerable<string> names) => null;
             public bool HoldsCurrent(string assetPath, string name) => false;
             public string MediaFolder(string assetPath) => Folders[0];
             public string[] MediaFolders(string assetPath) => Folders;
@@ -204,8 +206,37 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Assert.That(light.transform.parent, Is.SameAs(_root.transform.Find("Sun_locator")), "hung under the node");
             Assert.That(light.type, Is.EqualTo(LightType.Directional), "the record's type");
             Assert.That(light.enabled, Is.False, "it lights nothing");
-            Assert.That(Vector3.Dot(light.transform.forward, -light.transform.parent.forward), Is.EqualTo(1f).Within(1e-5f),
-                        "shining along the node's -Z, as a bare source node shines");
+            Assert.That(Vector3.Dot(light.transform.forward, -light.transform.parent.up), Is.EqualTo(1f).Within(1e-5f),
+                        "shining along the node's -Y, as the light an FBX or a GLB holds there does");
+        }
+
+        [Test]
+        public void A_source_that_does_not_resolve_draws_at_its_intensity_never_from_the_scenes_sun()
+        {
+            Light was = RenderSettings.sun;
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            try
+            {
+                sun.type = LightType.Directional;
+                sun.transform.rotation = Quaternion.LookRotation(Vector3.down + Vector3.forward * 0.5f);
+                RenderSettings.sun = sun;
+                LogAssert.Expect(LogType.Warning, new Regex("source 'Nowhere' is not in the file: .*draws at its intensity"));
+                Wire(Record(source: "Nowhere"));
+                ShadowPlane plane = Component;
+                Assert.That(plane.SourceLight == null, "the format's rule, not the scene's sun");
+                Vector3 before = plane.transform.position;
+                plane.ApplyNow();
+                Assert.That(plane.Fade, Is.EqualTo(0.8f), "its intensity");
+                Assert.That(plane.transform.position, Is.EqualTo(before), "unplaced");
+
+                Wire(Record(source: ""));
+                Assert.That(Component.SourceLight == null, "a record that names no source alike");
+            }
+            finally
+            {
+                RenderSettings.sun = was;
+                Object.DestroyImmediate(sun.gameObject);
+            }
         }
 
         [Test]
@@ -367,20 +398,44 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_contact_with_no_occluder_of_its_own_names_no_target()
+        public void A_contact_with_no_occluder_of_its_own_names_no_target_and_says_so_once()
         {
-            Child(_root.transform, "Root_contact");
-            Wire(Record(contact: "Root_contact"));
-            Assert.That(Component.contact, Is.Not.Null);
-            Assert.That(Component.target == null, "a contact on the model's root: no target");
+            // The format names no target: a plane whose contact hangs on no occluder drew, and Bake Horizon refused it later,
+            // with nothing said at its import (measured, 2026-12-08).
+            var said = new List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (type == LogType.Warning && text.Contains("has no target")) said.Add(text);
+            }
+            Application.logMessageReceived += Hear;
+            try
+            {
+                Child(_root.transform, "Root_contact");
+                Wire(Record(contact: "Root_contact"));
+                Assert.That(Component.contact, Is.Not.Null);
+                Assert.That(Component.target == null, "a contact on the model's root: no target");
+                Assert.That(said, Has.Count.EqualTo(1), "once, at its import");
+                Assert.That(said[0], Does.Contain($"shadow plane '{Plane}' has no target").And.Contain("'Root_contact' hangs on the model's root"));
 
-            Child(_renderer.transform, "Plane_contact");
-            Wire(Record(contact: "Plane_contact"));
-            Assert.That(Component.target == null, "a node holding only the shadow plane's own mesh: no target");
+                Child(_renderer.transform, "Plane_contact");
+                Wire(Record(contact: "Plane_contact"));
+                Assert.That(Component.target == null, "a node holding only the shadow plane's own mesh: no target");
+                Assert.That(said, Has.Count.EqualTo(2));
+                Assert.That(said[1], Does.Contain($"'Plane_contact' hangs on '{Plane}', which holds no mesh but the shadow planes'"));
 
-            LogAssert.Expect(LogType.Warning, new Regex("contact 'Nowhere' is not in the file"));
-            Wire(Record(contact: "Nowhere"));
-            Assert.That(Component.target == null, "no contact: no target");
+                LogAssert.Expect(LogType.Warning, new Regex("contact 'Nowhere' is not in the file"));
+                Wire(Record(contact: "Nowhere"));
+                Assert.That(Component.target == null, "no contact: no target");
+                Assert.That(said, Has.Count.EqualTo(2), "an unbound contact is said as such alone");
+
+                Wire(Record());
+                Assert.That(Component.target, Is.SameAs(_crate));
+                Assert.That(said, Has.Count.EqualTo(2), "a contact under its occluder names it, and nothing is said");
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
         }
 
         [Test]
@@ -395,13 +450,31 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_z_up_producers_contact_sets_the_planes_z_up_frames()
+        public void A_contacts_axes_are_turned_to_the_models_up_whichever_way_they_came_in()
         {
+            Transform contact = _crate.Find("Crate_contact");
             Wire(Record());
-            Assert.That(Component.zUpFrames, Is.False, "a Y-up contact");
-            _crate.Find("Crate_contact").localRotation = Quaternion.Euler(-90f, 0f, 0f);  // its +Z up
-            Wire(Record());
-            Assert.That(Component.zUpFrames, Is.True, "a contact whose +Z is the model's up");
+            Assert.That(Component.contactAxes, Is.EqualTo(Quaternion.identity), "a Y-up contact");
+            foreach (float turn in new[] { -90f, 90f })  // its +Z up; its -Z, where the import mirrors Z
+            {
+                contact.localRotation = Quaternion.Euler(turn, 0f, 0f);
+                Wire(Record());
+                Assert.That(Vector3.Dot(contact.rotation * Component.contactAxes * Vector3.up, Vector3.up), Is.EqualTo(1f).Within(1e-5f));
+                Assert.That(Vector3.Dot(contact.rotation * Component.contactAxes * Vector3.right, Vector3.right), Is.EqualTo(1f).Within(1e-5f));
+            }
+        }
+
+        [Test]
+        public void A_contact_is_read_against_the_stood_models_up_not_its_turned_roots()
+        {
+            // Unity's USD importer stands a Z-up file's model up by turning its root: the contact's own -Z is then up.
+            _root.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            Transform contact = _crate.Find("Crate_contact");
+            Assert.That(Vector3.Dot(-contact.forward, Vector3.up), Is.EqualTo(1f).Within(1e-5f), "the fixture");
+            Wire(Record(), frame: new GltfFrame(true, 0.01, 1.0, true));
+            Assert.That(Vector3.Dot(contact.rotation * Component.contactAxes * Vector3.up, Vector3.up), Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(Component.horizonFrameA, Is.EqualTo(Vector3.right), "its Z mirrored, its X kept");
+            Assert.That(Component.horizonFrameB, Is.EqualTo(Vector3.back));
         }
 
         [Test]

@@ -51,6 +51,8 @@ namespace M3trik.Unitytk.Lightmaps
         public const string ProbeRotatedCode = "unity.lightmaps.probe_rotated";
         /// <summary>A realtime light lights renderers a set's maps already light: they are lit twice.</summary>
         public const string LitTwiceCode = "unity.lightmaps.lit_twice";
+        /// <summary>A delivery's lights light the renderers its maps light too: the render pipeline lights by no rendering layer.</summary>
+        public const string UnlayeredCode = "unity.lightmaps.unlayered";
         /// <summary>A renderer reads reflection probes through an atlas, which breaks a set's box-projected probe.</summary>
         public const string ProbeAtlasCode = "unity.lightmaps.probe_atlas";
         /// <summary>A delivery's record names an object or a map that a placed model's set does not bind.</summary>
@@ -298,14 +300,14 @@ namespace M3trik.Unitytk.Lightmaps
             if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
             var records = Provided.One<IRecordSource>();
             var media = Provided.One<IModelMedia>();
-            Payload record = records.Read(UnitytkRecords.Lightmaps, records.Record(path, UnitytkRecords.Lightmaps), LightmapRecord.CurrentVersion,
-                                          Payload.Read, "Lightmaps", path);
+            Payload record = PlacedRecords.Read(path, UnitytkRecords.Lightmaps, LightmapRecord.CurrentVersion, Payload.Read, ctx, records);
             if (record?.objects == null || record.objects.Count == 0) return false;
             LightmapSet set = root.GetComponent<LightmapSet>();
             GltfFrame frame = Imports.Frame(path);
             string at = ProbeCube.PathOf(path), why = null;
             DeliveredLightmaps.ProbePlace place = default;
-            bool probed = record.probe != null && DeliveredLightmaps.Place(root.transform, record, frame, out place, out why);
+            bool probed = record.probe != null
+                && DeliveredLightmaps.Place(AssetDatabase.LoadAssetAtPath<GameObject>(path).transform, record, frame, out place, out why);
 
             bool Cubed() => ctx == null || ctx.ShouldWrite(at, "make its reflection probe's cubemap");
             bool Lit()
@@ -319,7 +321,18 @@ namespace M3trik.Unitytk.Lightmaps
                 => set != null && (cube == null || DeliveredLightmaps.Stands(set, place, cube))
                    && Same(set.maps, delivered.maps) && Same(set.receivers, delivered.receivers);
 
+            // Whether to delete the set's probe as the delivery's replaces it on reading cube: only one a run made (a person's
+            // own stays where it is), asked first, so a dry run plans it.
+            bool Unseats(Cubemap cube)
+            {
+                ReflectionProbe was = set != null ? set.probe : null;
+                if (was == null || !DeliveredLightmaps.Made(root.transform, was) || (cube != null && DeliveredLightmaps.Stands(set, place, cube)))
+                    return false;
+                return ctx == null || ctx.ShouldDelete(was.gameObject, "replace the reflection probe it made by the delivery's");
+            }
+
             List<string> lacking = DeliveredLightmaps.Wanted(record, path).FindAll(n => !media.HoldsCurrent(path, n) && media.Embeds(path, n));
+            PlacedRecords.Unextractable(path, DeliveredLightmaps.Wanted(record, path).FindAll(n => !media.HoldsCurrent(path, n)), ctx, media);
             if (lacking.Count > 0)
             {
                 if (ctx != null && !ctx.ShouldWrite(media.MediaFolder(path), $"extract the {Counted.Of(lacking.Count, "lightmap file")} '{path}' carries"))
@@ -328,15 +341,19 @@ namespace M3trik.Unitytk.Lightmaps
                     bool again = probed && lacking.Contains(record.probe.map);
                     var held = AssetDatabase.LoadAssetAtPath<Cubemap>(at);
                     if (again) Cubed();
-                    if (again || !Lights(new DeliveredLightmaps(root.transform, record, media.MediaFolders(path)), probed ? held : null)) Lit();
+                    if (again || !Lights(new DeliveredLightmaps(root.transform, record, media.MediaFolders(path)), probed ? held : null))
+                    {
+                        Lit();
+                        if (probed) Unseats(held);
+                    }
                     return true;
                 }
-                media.ExtractEmbeddedFiles(path, lacking);
+                media.ExtractEmbeddedFiles(path, lacking, asked: ctx != null);
             }
             string[] folders = media.MediaFolders(path);
             Cubemap cube = null;
             string panorama = probed ? MediaFiles.Nearest<Texture2D>(folders, record.probe.map) : null;
-            if (probed && panorama == null) why = $"its panorama '{record.probe.map}' is not in the model's media";
+            if (probed && panorama == null) why = $"its panorama '{record.probe.map}' is not among the model's extracted media";
             bool made = false;
             if (panorama != null)
             {
@@ -346,6 +363,7 @@ namespace M3trik.Unitytk.Lightmaps
                     if (!Cubed())
                     {
                         Lit();
+                        Unseats(AssetDatabase.LoadAssetAtPath<Cubemap>(at));  // its live run writes over the cube there in place
                         return true;
                     }
                     cube = ProbeCube.Write(panorama, at, PlayerSettings.colorSpace, frame.Turned, out why);
@@ -353,19 +371,29 @@ namespace M3trik.Unitytk.Lightmaps
                 }
             }
             if (why != null)
-                ctx.Raise(NoProbeCode, $"lightmaps: '{path}' states a reflection probe, and none is made: {why}. Export the file again with it embedded.",
+                PlacedRecords.RaiseOnce(ctx, NoProbeCode, $"lightmaps: '{path}' states a reflection probe, and none is made: {why}. Export the file again with it embedded.",
                           "warning", path);
             var delivered = new DeliveredLightmaps(root.transform, record, folders);
-            foreach (var (code, message) in delivered.Problems(PlayerSettings.colorSpace)) ctx.Raise(code, message, "warning", path);
+            foreach (var (code, message) in delivered.Problems(PlayerSettings.colorSpace)) PlacedRecords.RaiseOnce(ctx, code, message, "warning", path);
             if (!made && Lights(delivered, cube)) return lacking.Count > 0;
-            if (!Lit()) return true;
+            if (!Lit())
+            {
+                if (cube != null) Unseats(cube);
+                return true;
+            }
 
             bool fresh = set == null;
             if (fresh) set = ctx.AddComponent<LightmapSet>(root);
             set.Release();
-            RenderingRecord.Shape.Payload rendering = records.Read(UnitytkRecords.Rendering, records.Record(path, UnitytkRecords.Rendering),
-                                                                   RenderingRecord.CurrentVersion, RenderingRecord.Shape.Payload.Read, "Lightmaps", path);
-            if (fresh) LightmapsImporter.Hold(set, rendering);
+            RenderingRecord.Shape.Payload rendering = PlacedRecords.Read(path, UnitytkRecords.Rendering, RenderingRecord.CurrentVersion,
+                                                                         RenderingRecord.Shape.Payload.Read, ctx, records);
+            if (fresh)
+            {
+                set.lightsSkipMaps = true;  // as its import sets an FBX's
+                LightmapsImporter.Hold(set, rendering);
+            }
+            if (LightmapsImporter.Unlayered(set, RenderPipelineHosts.Current) is string limit)
+                PlacedRecords.RaiseOnce(ctx, UnlayeredCode, limit, "warning", path);
             if (cube != null)
             {
                 set.probeSource = AssetDatabase.AssetPathToGUID(panorama);
@@ -374,15 +402,16 @@ namespace M3trik.Unitytk.Lightmaps
             if (cube != null && !DeliveredLightmaps.Stands(set, place, cube))
             {
                 ReflectionProbe was = set.probe;
-                float kept = was != null ? was.intensity : 1f;
-                GameObject put = DeliveredLightmaps.Put(root.transform, set, place, cube);
-                if (was != null)
+                bool unseated = Unseats(cube);
+                if (was == null || unseated || !DeliveredLightmaps.Made(root.transform, was))
                 {
-                    set.probe.intensity = kept;
-                    ctx.Destroy(was.gameObject);
+                    float kept = was != null ? was.intensity : 1f;
+                    GameObject put = DeliveredLightmaps.Put(root.transform, set, place, cube);
+                    if (was != null) set.probe.intensity = kept;
+                    else if (LightmapsImporter.Reflection(rendering, path, out _, out float scale)) set.probe.intensity = scale;
+                    if (unseated) ctx.Destroy(was.gameObject);
+                    ctx.Created(put);
                 }
-                else if (LightmapsImporter.Reflection(rendering, path, out _, out float scale)) set.probe.intensity = scale;
-                ctx.Created(put);
             }
             Fill(set, LightmapsMode.NonDirectional, delivered.maps, delivered.receivers, ctx);
             ctx.Log(delivered.Bound(root.name, cube != null ? record.probe.map : null));
@@ -503,7 +532,8 @@ namespace M3trik.Unitytk.Lightmaps
                     ctx.Raise(LitTwiceCode, $"'{scene.name}' lights its lightmapped renderers twice: their maps hold the light, " +
                                             $"and realtime light(s) {string.Join(", ", twice)} add theirs on top. Switch them off " +
                                             "(a Lightmap Set with Lights Off set does so as it binds for one that lights its " +
-                                            "renderers alone), or keep them off the mapped renderers' layers (its Culling Mask).",
+                                            "renderers alone), or keep them off the mapped renderers: by its Culling Mask, or, where the " +
+                                            "pipeline lights by rendering layer (URP), by the set's Lights Skip Maps.",
                               "warning", Location(scene));
                 }
             }

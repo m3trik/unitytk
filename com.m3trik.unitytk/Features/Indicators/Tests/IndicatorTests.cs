@@ -14,7 +14,7 @@ namespace M3trik.Unitytk.Indicators.Tests
         public void TearDown() => Object.DestroyImmediate(_target);
 
         [Test]
-        public void A_marker_shows_its_targets_own_disc_else_a_ring_in_metres_however_scaled()
+        public void A_marker_shows_its_targets_own_disc_else_a_ring_in_meters_however_scaled()
         {
             _target = GameObject.CreatePrimitive(PrimitiveType.Cylinder);  // a delivery's destination disc
             var marker = new GameObject("Marker").AddComponent<Marker>();
@@ -213,7 +213,7 @@ namespace M3trik.Unitytk.Indicators.Tests
         }
 
         [Test]
-        public void The_arrow_it_makes_is_its_size_in_metres_however_the_target_is_scaled()
+        public void The_arrow_it_makes_is_its_size_in_meters_however_the_target_is_scaled()
         {
             _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _target.transform.localScale = Vector3.one * 0.01f;  // a delivery in centimeters
@@ -341,7 +341,7 @@ namespace M3trik.Unitytk.Indicators.Tests
         }
 
         [Test]
-        public void The_ring_and_the_arrows_outline_wear_the_colours_and_shape_asked()
+        public void The_ring_and_the_arrows_outline_wear_the_colors_and_shape_asked()
         {
             _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var marker = new GameObject("Marker").AddComponent<Marker>();

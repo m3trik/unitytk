@@ -49,6 +49,18 @@ namespace M3trik.Unitytk.Materials.Tests
         }
 
         [Test]
+        public void A_record_names_an_image_by_its_name_lower_cased_as_the_formats_guide_does()
+        {
+            // The Kelvin sign lower-cases to 'k' (str.lower, toLowerCase); upper-casing, as OrdinalIgnoreCase does, parts them.
+            MaterialsImporter.Note("UnitytkRoleKelvin_key.png", TextureRole.Data, Model);
+            Assert.That(MaterialsImporter.Named(Own + "/UnitytkRoleKelvin_Key.png"), Is.True, "the image the extraction wrote");
+            var delivery = new MaterialsImporter.Delivery();
+            delivery.wanted.Add("UnitytkRoleKelvin_key.png");
+            delivery.wanted.Add("UnitytkRoleKelvin_Key.png");
+            Assert.That(delivery.wanted.Count, Is.EqualTo(1), "one file, asked for once");
+        }
+
+        [Test]
         public void A_map_takes_its_role_on_its_first_import_in_its_models_own_folder()
         {
             Name(("UnitytkRoleOn_normal.png", true), ("UnitytkRoleOn_rough.png", false),

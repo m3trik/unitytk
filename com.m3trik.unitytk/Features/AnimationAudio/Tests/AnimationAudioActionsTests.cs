@@ -9,6 +9,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace M3trik.Unitytk.AnimationAudio.Tests
@@ -194,7 +195,12 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
 
         // -- Attach -----------------------------------------------------------------------
 
-        const string Glb = Folder + "/two_shots.glb";
+        // The delivery's place in the format its extension names (a GLB, a USDZ).
+        static string At(string format) => Folder + "/two_shots" + format;
+
+        // The asset its shots' clips are in: a GLB's own, where its importer made a clip per take; a USDZ's, cut beside it
+        // from its one timeline.
+        static string ClipsAt(string format) => format == ".usdz" ? Folder + "/two_shots_usdz Shots.asset" : At(format);
 
         static byte[] WavBytes(string name, float seconds)
         {
@@ -216,29 +222,38 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
                 return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         }
 
-        // A GLB of two takes cueing its own two sounds, placed in the scene.
-        static GameObject Placed(string chimeTime = "0.5", bool holdsChime = true)
+        // A GLB of two takes cueing its own two sounds, placed in the scene; without digests, a raw export's (no 'media').
+        // tiedDoor: a second file joins door.wav's name, so the delivery holds neither. A USDZ's record cuts its one
+        // timeline into the two.
+        static GameObject Placed(string chimeTime = "0.5", bool holdsChime = true, bool digests = true, bool tiedDoor = false, string format = ".glb")
         {
             byte[] door = WavBytes("door", 1f), chime = WavBytes("chime", 1.5f);
             GlbDelivery delivery = new GlbDelivery().Node("Box", "boxMat").Take("Intro", 2f).Take("Outro", 2f).File("door.wav", door);
+            if (tiedDoor) delivery.File("DOOR.wav", door);
             if (holdsChime) delivery.File("chime.wav", chime);
+            bool timeline = format == ".usdz";
             GameObject model = delivery
-                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Intro\"}, {\"clip\": \"Outro\"}]}")
+                .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Intro\"" + (timeline ? ", \"start\": 0, \"end\": 2" : "") +
+                                     "}, {\"clip\": \"Outro\"" + (timeline ? ", \"start\": 2, \"end\": 4" : "") + "}]}")
                 .Record("audio", "{\"version\": 3, \"cues\": [" +
                     "{\"clip\": \"Intro\", \"sound\": \"door.wav\", \"time\": 0.25, \"offset\": 0.1, \"stop\": 0.75}, " +
-                    "{\"clip\": \"outro\", \"sound\": \"chime.wav\", \"time\": " + chimeTime + ", \"offset\": 0, \"stop\": 2.0}], " +
-                    "\"media\": {\"door.wav\": \"" + Sha(door) + "\", \"chime.wav\": \"" + Sha(chime) + "\"}}")
-                .Import(Glb);
+                    "{\"clip\": \"outro\", \"sound\": \"chime.wav\", \"time\": " + chimeTime + ", \"offset\": 0, \"stop\": 2.0}]" +
+                    (digests ? ", \"media\": {\"door.wav\": \"" + Sha(door) + "\", \"chime.wav\": \"" + Sha(chime) + "\"}" : "") + "}")
+                .Import(At(format));
             return model;
         }
+
+        // What each shot's cues give, and a USDZ's one timeline the same again after them.
+        static T[] Each<T>(string format, params T[] perShot) => format == ".usdz" ? perShot.Concat(perShot).ToArray() : perShot;
 
         static (string, string, float, float, float)[] Cues(GameObject model)
             => model.GetComponent<AnimationAudioPlayer>().cues.Select(c => (c.clip.name, c.sound.name, c.time, c.offset, c.stop)).ToArray();
 
-        [Test]
-        public void Attach_gives_another_importers_model_its_deliverys_cues_and_extracts_their_sounds()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_gives_another_importers_model_its_deliverys_cues_and_extracts_their_sounds(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(format: format));
             Assert.That(model.GetComponent<AnimationAudioPlayer>() == null, "its importer knows nothing of them");
 
             var plan = new OpContext(dryRun: true);
@@ -250,11 +265,15 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             var live = new OpContext();
             Assert.That(AnimationAudioActions.Attach(model.transform.Find("Box").gameObject, live), Is.True, "named by a part of it");
             Assert.That(Plans(live), Is.EqualTo(Plans(plan)));
-            Assert.That(Cues(model), Is.EqualTo(new[] { ("Intro", "door", 0.25f, 0.1f, 0.75f), ("Outro", "chime", 0.5f, 0f, 2f) }));
+            var shots = new[] { ("Intro", "door", 0.25f, 0.1f, 0.75f), ("Outro", "chime", 0.5f, 0f, 2f) };
+            // A USDZ's sounds play in its one timeline too, each where its shot plays on it (Outro from 2 s).
+            Assert.That(Cues(model), Is.EqualTo(format == ".usdz"
+                ? shots.Concat(new[] { ("two_shots", "door", 0.25f, 0.1f, 0.75f), ("two_shots", "chime", 2.5f, 0f, 4f) }).ToArray()
+                : shots));
             foreach (AnimationCue cue in model.GetComponent<AnimationAudioPlayer>().cues)
             {
                 Assert.That(AssetDatabase.GetAssetPath(cue.sound), Does.StartWith(Folder + "/"), "extracted beside the model");
-                Assert.That(AssetDatabase.GetAssetPath(cue.clip), Is.EqualTo(Glb));
+                Assert.That(AssetDatabase.GetAssetPath(cue.clip), Is.EqualTo(cue.clip.name == "two_shots" ? At(format) : ClipsAt(format)));
             }
 
             var again = new OpContext(dryRun: true);
@@ -262,17 +281,18 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That(again.Changes, Is.Empty);
         }
 
-        [Test]
-        public void Attach_is_undone_by_one_ctrl_z_and_brings_an_exported_again_models_cues_up_to_date()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_is_undone_by_one_ctrl_z_and_brings_an_exported_again_models_cues_up_to_date(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(format: format));
             Assert.That(OpContext.RunMenu("Attach", ctx => AnimationAudioActions.Attach(model, ctx)), Is.True);
             Undo.PerformUndo();
             Assert.That(model.GetComponent<AnimationAudioPlayer>() == null);
 
             AnimationAudioActions.Attach(model);
             model.GetComponent<AnimationAudioPlayer>().added.Add(new AnimationCue { clip = _clip, sound = _sound });
-            Placed("1.5");
+            Placed("1.5", format: format);
             var live = new OpContext();
             Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
             Assert.That(live.Changes.Single().kind, Is.EqualTo("change"), "its sounds are there");
@@ -280,10 +300,11 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That(model.GetComponent<AnimationAudioPlayer>().added.Single().sound, Is.EqualTo(_sound), "the project's own stays");
         }
 
-        [Test]
-        public void Attach_leaves_an_extracted_sound_edited_in_the_project_as_it_is()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_leaves_an_extracted_sound_edited_in_the_project_as_it_is(string format)
         {
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed());
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(format: format));
             AnimationAudioActions.Attach(model);
             byte[] edited = WavBytes("edited", 0.5f);
             File.WriteAllBytes(Folder + "/door.wav", edited);
@@ -296,19 +317,61 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             Assert.That(File.ReadAllBytes(Folder + "/door.wav"), Is.EqualTo(edited));
         }
 
-        [Test]
-        public void Attach_plans_no_extraction_of_a_sound_the_file_no_longer_holds()
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_plans_no_extraction_of_a_sound_the_file_no_longer_holds(string format)
         {
             // Its record still names it: another tool wrote the file again and dropped the bytes.
-            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(holdsChime: false));
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(holdsChime: false, format: format));
             var live = new OpContext();
             Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
             Assert.That(live.Issues.Select(i => i.code), Is.EqualTo(new[] { "unity.audio.no-sound" }));
-            Assert.That(Cues(model).Select(c => c.Item2), Is.EqualTo(new[] { "door" }));
+            Assert.That(Cues(model).Select(c => c.Item2), Is.EqualTo(Each(format, "door")));
 
             var again = new OpContext();
             Assert.That(AnimationAudioActions.Attach(model, again), Is.False);
             Assert.That(again.Changes, Is.Empty);
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void Attach_takes_the_sounds_a_file_embeds_with_no_digest_over_a_same_named_clip_elsewhere(string format)
+        {
+            // A raw export: its sounds embedded, no 'media' digest. The project's other door.wav, in an Audio folder beside
+            // the model, has nothing to hash against, so it never stands in for the delivery's own.
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            AssetDatabase.CreateFolder(Folder, "Audio");
+            Wav.Write(Folder + "/Audio/door.wav", 0.5f);
+            AssetDatabase.ImportAsset(Folder + "/Audio/door.wav", ImportAssetOptions.ForceSynchronousImport);
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(digests: false, format: format));
+
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(live.Issues, Is.Empty);
+            Assert.That(model.GetComponent<AnimationAudioPlayer>().cues.Select(c => AssetDatabase.GetAssetPath(c.sound)),
+                        Is.EqualTo(Each(format, Folder + "/door.wav", Folder + "/chime.wav")), "extracted beside the model: the delivery's own");
+            Assert.That(AnimationAudioActions.Attach(model, new OpContext(dryRun: true)), Is.False, "held: a second run plans nothing");
+        }
+
+        // A GLB's alone: a USDZ's entries never tie, the first of a name standing (the format states no tie).
+        [Test]
+        public void Attach_takes_no_same_named_clip_for_a_sound_two_of_the_files_files_join_and_names_the_tie()
+        {
+            // The guide: two files that join one name hold neither, and a same-named file found elsewhere stands in for one
+            // only when its bytes hash alike. A raw export states no digest, so the project's other door.wav never does.
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            AssetDatabase.CreateFolder(Folder, "Audio");
+            Wav.Write(Folder + "/Audio/door.wav", 0.5f);
+            AssetDatabase.ImportAsset(Folder + "/Audio/door.wav", ImportAssetOptions.ForceSynchronousImport);
+            LogAssert.Expect(LogType.Warning, new Regex("'door\\.wav' is the name of more than one file it carries"));
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Placed(digests: false, tiedDoor: true));
+
+            var live = new OpContext();
+            Assert.That(AnimationAudioActions.Attach(model, live), Is.True);
+            Assert.That(Cues(model).Select(c => c.Item2), Is.EqualTo(new[] { "chime" }), "the door's cue is left out");
+            Assert.That(live.Issues.Where(i => i.code == "unity.media.unextractable").Select(i => i.message).Single(),
+                        Does.Contain("'door.wav' is the name of more than one file it carries"), "said in the run, as a file it cannot write");
+            Assert.That(File.Exists(Folder + "/door.wav"), Is.False);
         }
 
         [Test]

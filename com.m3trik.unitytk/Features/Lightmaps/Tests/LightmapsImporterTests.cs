@@ -164,10 +164,10 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             AssetDatabase.DeleteAsset(Folder);
         }
 
-        static GameObject Import(string record, string ns = "")
+        static GameObject Import(string record, string ns = "", string rendering = null)
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
-            LightmapsFbx.Write(Model, record, ns, LightmapsFbx.Files());
+            LightmapsFbx.Write(Model, record, ns, LightmapsFbx.Files(), rendering);
             AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
             return AssetDatabase.LoadAssetAtPath<GameObject>(Model);
         }
@@ -184,6 +184,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             var set = model.GetComponent<LightmapSet>();
             Assert.That(set, Is.Not.Null);
             Assert.That(set.mode, Is.EqualTo(LightmapsMode.NonDirectional), "a delivery's maps are direction-free");
+            Assert.That(set.lightsSkipMaps, Is.True, "its lights light what no map lights, not what the maps do");
             Assert.That(set.maps.Select(m => m.color.name), Is.EquivalentTo(new[] { "Crate_Lightmap", "Room_Lightmap" }), "one map per file: the atlas shared");
             foreach (var map in set.maps)
             {
@@ -232,7 +233,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             AssertNear(probe.transform.localPosition, new Vector3(-1f, 1.5f, -2f), "at the capture point");
             Assert.That(probe.boxProjection, Is.True, "projected onto the room it was captured in");
             AssertNear(probe.size, new Vector3(8f, 4f, 10f), "the record's box");
-            AssertNear(probe.center, new Vector3(2f, 0.5f, 3f), "its centre, from the probe");
+            AssertNear(probe.center, new Vector3(2f, 0.5f, 3f), "its center, from the probe");
         }
 
         [Test]
@@ -266,6 +267,28 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             GameObject model = Import(LightmapsFbx.Record(version: 3));
             Assert.That(model.GetComponent<LightmapSet>(), Is.Null);
             Assert.That(model.transform.Find(LightmapsImporter.ProbeName), Is.Null);
+        }
+
+        [Test]
+        public void A_rendering_record_it_does_not_read_is_said_once_by_an_import()
+        {
+            // Read by the lightmaps' import and the look's, and again by the import its extraction asks for: each said it.
+            var heard = new List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (type == LogType.Warning && text.Contains("rendering record v99")) heard.Add(text);
+            }
+            Application.logMessageReceived += Hear;
+            try
+            {
+                Assert.That(Import(LightmapsFbx.Record(), rendering: "{\"version\": 99}").GetComponent<LightmapSet>(), Is.Not.Null);
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+            Assert.That(heard, Has.Count.EqualTo(1), string.Join("\n", heard));
+            Assert.That(heard[0], Does.Contain($"'{Model}' carries the rendering record v99"));
         }
 
         [Test]
@@ -316,6 +339,69 @@ namespace M3trik.Unitytk.Lightmaps.Tests
 
                 LightmapsImporter.Hold(set, Rendering("{\"renderer\": {}}"));
                 Assert.That((set.environment, set.lightsOff), Is.EqualTo((false, false)), "sections it leaves out: no rule");
+            }
+            finally
+            {
+                Object.DestroyImmediate(node);
+            }
+        }
+
+        // Where the pipeline lights by no rendering layer (Built-in; URP with its Rendering Layers off), a delivery's own lights
+        // light its maps too: its import names that limit, and only where the file carries lights to light them.
+        [Test]
+        public void Where_the_pipeline_lights_by_no_layer_a_delivery_whose_lights_reach_its_maps_is_told_so()
+        {
+            var node = new GameObject("ROOM");
+            try
+            {
+                var set = node.AddComponent<LightmapSet>();
+                set.lightsSkipMaps = true;
+                var unlayered = new PureRenderPipelineHost("Built-in");
+                Assert.That(LightmapsImporter.Unlayered(set, unlayered), Is.Null, "no light: nothing to say");
+                new GameObject("Spot").AddComponent<Light>().transform.SetParent(node.transform, false);
+                Assert.That(LightmapsImporter.Unlayered(set, unlayered), Does.Contain("Built-in").And.Contain("Spot").And.Contain("rendering layer")
+                                                                         .And.Not.Contain("switches it off"));
+                set.lightsOff = true;
+                Assert.That(LightmapsImporter.Unlayered(set, unlayered), Does.Contain("switches it off"),
+                            "one that lights its maps alone the set switches off: said, never as lighting them");
+                Assert.That(LightmapsImporter.Unlayered(set, new PureRenderPipelineHost { LightsByLayer = true }), Is.Null, "lit by layer: kept off its maps");
+                set.lightsSkipMaps = false;
+                Assert.That(LightmapsImporter.Unlayered(set, unlayered), Is.Null, "told to let them light its maps");
+                Assert.That(LightmapsImporter.Unlayered(null, unlayered), Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(node);
+            }
+        }
+
+        // A light switched off (a shadow plane's stand-in source), on an object switched off, or an area light (baked alone)
+        // lights nothing at run time, so it reaches no map and the limit never names it.
+        [Test]
+        public void A_light_that_lights_nothing_at_run_time_is_never_named_as_reaching_its_maps()
+        {
+            var node = new GameObject("ROOM");
+            try
+            {
+                var set = node.AddComponent<LightmapSet>();
+                set.lightsSkipMaps = true;
+                var unlayered = new PureRenderPipelineHost("Built-in");
+                Light Under(Transform parent, string name)
+                {
+                    var light = new GameObject(name).AddComponent<Light>();
+                    light.transform.SetParent(parent, false);
+                    return light;
+                }
+                Under(node.transform, "StandIn").enabled = false;
+                var hidden = new GameObject("Hidden");
+                hidden.transform.SetParent(node.transform, false);
+                hidden.SetActive(false);
+                Under(hidden.transform, "Spot");
+                Under(node.transform, "Panel").type = LightType.Rectangle;
+                Assert.That(LightmapsImporter.Unlayered(set, unlayered), Is.Null, "nothing lit at run time: nothing to say");
+
+                Under(node.transform, "Lamp");
+                Assert.That(LightmapsImporter.Unlayered(set, unlayered), Does.Contain("(Lamp)"), "only the light that lights");
             }
             finally
             {
@@ -436,7 +522,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             set.enabled = false;
             set.enabled = true;
             AssertNear(set.probe.size, new Vector3(16f, 12f, 40f), "the record's box, scaled with the instance");
-            AssertNear(set.probe.center, new Vector3(4f, 1.5f, 12f), "its centre from the probe, scaled too");
+            AssertNear(set.probe.center, new Vector3(4f, 1.5f, 12f), "its center from the probe, scaled too");
             AssertNear(set.probe.transform.position, new Vector3(-2f, 4.5f, -8f), "the capture point moves with the scale");
         }
 
@@ -563,7 +649,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             {
                 string record = LightmapsFbx.Record().Replace($"\"map\": \"{LightmapsFbx.CrateMap}\"", "\"map\": \"Gone_Lightmap.exr\"");
                 LogAssert.Expect(LogType.Warning, new Regex("makes no cubemap"));
-                LogAssert.Expect(LogType.Warning, new Regex("1 map the record names is not in the model's media: Gone_Lightmap.exr.*Re-export"));
+                LogAssert.Expect(LogType.Warning, new Regex("1 map the record names is not among the model's extracted media: Gone_Lightmap.exr.*export the file again"));
                 LogAssert.Expect(LogType.Warning, new Regex("1 map is not imported as lightmaps.*: [^:]*Room_Lightmap.exr\\. Set each one's Texture Type to Lightmap in its import settings\\.$"));
                 LightmapSet set = Assemble(root, record, ColorSpace.Linear, added);
                 Assert.That(set.receivers.Select(r => r.renderer.name), Is.EquivalentTo(new[] { "Floor", "Wall", "BODY", "BODY" }),
@@ -617,7 +703,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 Assert.That(probe.boxProjection, Is.False, "an open scene's probe is read as distant");
                 // Every quad spans (0, 0, 0) to (1, 1, 0) in the root's frame; the probe sits at (-1, 1.5, -2).
                 AssertNear(probe.size, new Vector3(1f, 1f, 0f), "the model's bounds");
-                AssertNear(probe.center, new Vector3(1.5f, -1f, 2f), "their centre, from the probe");
+                AssertNear(probe.center, new Vector3(1.5f, -1f, 2f), "their center, from the probe");
                 Assert.That(added.OfType<Cubemap>().Single().name, Is.EqualTo(Path.GetFileNameWithoutExtension(LightmapsFbx.Probe)));
             }
             finally

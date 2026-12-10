@@ -920,7 +920,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 _help.style.display = _helpOpen ? DisplayStyle.Flex : DisplayStyle.None;
             })
             { text = "?", tooltip = "How the manifest is used, in short." });
-            var menu = new ToolbarButton { text = "≡", tooltip = "The manifest's own actions, each behavior's switch and this window's options." };
+            var menu = new ToolbarButton { text = "⋮", tooltip = "The manifest's own actions, each behavior's switch and this window's options." };
             menu.clicked += () => ShowUnder(TitleMenu(), menu);
             source.Add(menu);
             root.Add(source);

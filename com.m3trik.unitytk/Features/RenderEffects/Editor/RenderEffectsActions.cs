@@ -30,6 +30,12 @@ namespace M3trik.Unitytk.RenderEffects
         public const string NoHostCode = "render_effects.no_host";
         /// <summary>The issue raised for an effect a delivery carries that its model has no node or material for.</summary>
         public const string UnplacedCode = "render_effects.unplaced";
+        /// <summary>
+        /// The issue raised for a GLB's materials that state an emission strength their model's importer did not apply, so
+        /// they glow at their bare factor, not at the light the file states (<see cref="Attach"/>). It stops by itself once
+        /// the importer applies it.
+        /// </summary>
+        public const string UnappliedStrengthCode = "render_effects.unapplied_emission_strength";
 
         /// <summary>
         /// Give the placed <paramref name="model"/> the render effects its delivery carries: what the import of an FBX does
@@ -38,7 +44,8 @@ namespace M3trik.Unitytk.RenderEffects
         /// the curves (<see cref="DeliveredEffects"/>), and the twins their materials need are made
         /// (<see cref="PrepareMaterials(GameObject, string, OpContext)"/>) in one table beside the file, which every scene
         /// that places it shares. What is there already is brought up to date, and a model that has it all, an imported
-        /// FBX's among them, is left alone. Run it again after the file is exported again.
+        /// FBX's among them, is left alone. Run it again after the file is exported again. A material whose stated emission
+        /// strength the model's importer did not apply is named (<see cref="UnappliedStrengthCode"/>), and left as it is.
         /// </summary>
         /// <param name="model">A model placed in a scene or a prefab, or an object under it.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
@@ -50,14 +57,15 @@ namespace M3trik.Unitytk.RenderEffects
             GameObject root = Imports.PlacedModel(model, out string path);
             if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
             var records = Provided.One<IRecordSource>();
-            var record = records.Read(UnitytkRecords.RenderEffects, records.Record(path, UnitytkRecords.RenderEffects),
-                                      RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, "RenderEffects", path);
+            var record = PlacedRecords.Read(path, UnitytkRecords.RenderEffects, RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, ctx, records);
+            // Its materials' light, render effects or none: once in the run's outcome, however many placements it attaches.
+            if (UnappliedStrength(path, record) is string unapplied) PlacedRecords.RaiseOnce(ctx, UnappliedStrengthCode, unapplied, "warning", path);
             if (record == null) return false;
             var parts = new AskedEffectParts(ctx);
             var problems = new List<string>();
-            List<EffectCurve> curves = DeliveredEffects.Place(root.transform, record, ModelTakes.Of(path, records), RenderPipelineHosts.Current,
+            List<EffectCurve> curves = DeliveredEffects.Place(root.transform, record, ModelTakes.Of(path, ctx, records), RenderPipelineHosts.Current,
                                                               parts, problems);
-            foreach (string problem in problems) ctx.Raise(UnplacedCode, $"'{path}': {problem}", location: path);
+            foreach (string problem in problems) PlacedRecords.RaiseOnce(ctx, UnplacedCode, $"'{path}': {problem}", location: path);
             bool changed = parts.Asked;
             var player = root.GetComponent<RenderEffectsPlayer>();
             if (player != null ? !player.curves.SequenceEqual(curves) : curves.Count > 0)
@@ -135,7 +143,7 @@ namespace M3trik.Unitytk.RenderEffects
         {
             if ((highlight != null ? highlight.color : Highlight.DefaultColor) == color) return false;
             UnityEngine.Object asked = highlight != null ? (UnityEngine.Object)highlight : node;
-            if ((ctx == null || ctx.ShouldChange(asked, $"set its highlight colour to {color}")) && highlight != null)
+            if ((ctx == null || ctx.ShouldChange(asked, $"set its highlight color to {color}")) && highlight != null)
             {
                 highlight.color = color;
                 ctx.Edited(highlight);
@@ -313,7 +321,7 @@ namespace M3trik.Unitytk.RenderEffects
         public static bool SetNeutral(Highlight glow, bool neutral, OpContext ctx = null)
         {
             if (glow == null || glow.neutral == neutral) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, neutral ? "draw its part neutral while it glows" : "glow over its part's own colours")) return true;
+            if (ctx != null && !ctx.ShouldChange(glow, neutral ? "draw its part neutral while it glows" : "glow over its part's own colors")) return true;
             glow.neutral = neutral;
             ctx.Edited(glow);
             return true;
@@ -482,7 +490,7 @@ namespace M3trik.Unitytk.RenderEffects
             if (glow == null) return false;
             Color dim = Highlight.DimOf(color);
             if (glow.color == color && glow.colorDim == dim) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, "glow in its colour")) return true;
+            if (ctx != null && !ctx.ShouldChange(glow, "glow in its color")) return true;
             glow.color = color;
             glow.colorDim = dim;
             ctx.Edited(glow);
@@ -674,16 +682,17 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         // The track the delivery's record states for what node wears, on a placed model not given its records yet (Attach):
-        // false for none, and for an FBX's, which has them by its import.
-        static bool Delivered(GameObject node, out DeliveredEffects.Emitter stated)
+        // false for none, and for an FBX's, which has them by its import. A query (each row a manifest checks) says nothing
+        // of a record refused; an action (said) says it once in its run's outcome, or the Console with no context.
+        static bool Delivered(GameObject node, out DeliveredEffects.Emitter stated, bool said = false, OpContext ctx = null)
         {
             stated = default;
             GameObject root = Imports.ModelOf(node, out string path);
             if (root == null || AssetImporter.GetAtPath(path) is ModelImporter) return false;
-            // Asked of each row a manifest checks: a record refused is said by Attach, once.
-            RenderEffectsRecord.Shape.Payload record = UnitytkRecords.Read(
-                UnitytkRecords.RenderEffects, Provided.One<IRecordSource>().Record(path, UnitytkRecords.RenderEffects),
-                RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, path, out _);
+            RenderEffectsRecord.Shape.Payload record = said
+                ? PlacedRecords.Read(path, UnitytkRecords.RenderEffects, RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, ctx)
+                : UnitytkRecords.Read(UnitytkRecords.RenderEffects, Provided.One<IRecordSource>().Record(path, UnitytkRecords.RenderEffects),
+                                      RenderEffectsRecord.CurrentVersion, DeliveredEffects.Parse, path, out _);
             if (record == null) return false;
             HashSet<Material> worn = Worn(node);
             foreach (DeliveredEffects.Emitter each in DeliveredEffects.Emitters(root.transform, record, new List<string>()))
@@ -758,14 +767,14 @@ namespace M3trik.Unitytk.RenderEffects
             InScene(node);
             EmissionTrack found = TrackOf(node);
             if (found != null) return found;
-            if (Delivered(node, out DeliveredEffects.Emitter stated))
+            if (Delivered(node, out DeliveredEffects.Emitter stated, said: true, ctx))
             {
                 if (!ctx.Planned("create", new PlannedObject(stated.track, stated.parent).Path)) Attach(node, ctx);
                 return TrackOf(node);
             }
             Material material = Emitting(node);
             if (material == null)
-                throw new ArgumentException($"'{node.name}' wears no material that emits: give one an emission colour or map", nameof(node));
+                throw new ArgumentException($"'{node.name}' wears no material that emits: give one an emission color or map", nameof(node));
             Transform root = node.transform.root;
             string name = TrackName(material.name);
             string key = new PlannedObject(name, root).Path;
@@ -832,6 +841,51 @@ namespace M3trik.Unitytk.RenderEffects
             => flash > 0f ? $"{state} flash {Number(flash)} x{Number(intensity)}" : state;
 
         static string Number(float value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        // The materials of the delivery at path that state an emission strength (a GLB's KHR_materials_emissive_strength)
+        // the model's importer did not apply, said; null for none. A material is named only where it shows its bare factor,
+        // to a part in a thousand: one an importer shows at its strength is never named, so this stops by itself once the
+        // importer applies it. Its render effects record (null: none) says which of them its emission clips rest on.
+        static string UnappliedStrength(string path, RenderEffectsRecord.Shape.Payload record)
+        {
+            Core.DeliveryFile file;
+            try
+            {
+                file = Core.DeliveryFile.Read(path);
+            }
+            catch (Exception e) when (e is FormatException || e is IOException)
+            {
+                return null;
+            }
+            if (file.EmissionStrengths.Count == 0) return null;
+            IRenderPipelineHost host = RenderPipelineHosts.Current;
+            List<Material> own = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Material>().ToList();
+            var named = new List<string>();
+            var resting = new List<string>();
+            static bool Near(float a, float b) => Mathf.Abs(a - b) <= 1e-3f * Mathf.Max(Mathf.Abs(a), Mathf.Abs(b));
+            foreach ((string name, double[] factor, double strength) in file.EmissionStrengths)
+            {
+                Material material = own.Find(m => m.name == name);
+                if (material == null) continue;
+                var bare = new Color((float)factor[0], (float)factor[1], (float)factor[2]);
+                Color stated = bare * (float)strength;
+                float shown = MaterialWriter.EmissionOf(material, host).maxColorComponent;
+                if (!Near(shown, bare.maxColorComponent) || Near(shown, stated.maxColorComponent)) continue;
+                named.Add($"'{name}' shows ({Number(bare.r)}, {Number(bare.g)}, {Number(bare.b)}) where the file states " +
+                          $"({Number(stated.r)}, {Number(stated.g)}, {Number(stated.b)})" +
+                          (strength > 0 ? $", {Number(100f / (float)strength)}% of the light it states" : ", light where it states none"));
+                if (record?.curves != null && record.curves.Exists(c => c.channel == "emission" && c.target != null
+                                                                        && Core.RecordNames.Leaf(c.target) == Core.RecordNames.Leaf(name)))
+                    resting.Add($"'{name}'");
+            }
+            if (named.Count == 0) return null;
+            bool one = named.Count == 1;
+            string clips = resting.Count == 0 ? ""
+                : $" The emission clips of {string.Join(", ", resting)} rest at the shown value.";
+            return $"'{path}': {Core.Counted.Of(named.Count, "material")} state{(one ? "s" : "")} an emission strength the model's importer " +
+                   $"did not apply: {string.Join("; ", named)}.{clips} The file is right: the scene's FBX or USD shows {(one ? "it" : "them")} " +
+                   "as it states.";
+        }
 
         static string Said(string state, float flash, float intensity)
             => flash > 0f ? $"'{state}', flashing every {Number(flash)} s at {Number(intensity)}x its light" : $"'{state}'";

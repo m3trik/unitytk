@@ -102,7 +102,7 @@ namespace M3trik.Unitytk.Materials.Tests
         static void AssertShown(Color shown, Color linear, string why)
             => Assert.That(new[] { shown.r, shown.g, shown.b }, Is.EqualTo(new[] { linear.r, linear.g, linear.b }).Within(1e-3f), why);
 
-        static void AssertColour(Color stored, Color linear, string why)
+        static void AssertColor(Color stored, Color linear, string why)
         {
             var encoded = MaterialColor.Encode(linear);
             Assert.That(new[] { stored.r, stored.g, stored.b, stored.a },

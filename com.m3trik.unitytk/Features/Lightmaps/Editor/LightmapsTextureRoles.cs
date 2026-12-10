@@ -38,9 +38,10 @@ namespace M3trik.Unitytk.Lightmaps
 
         // A file name -> per model, what it holds: noted by the model's import, read on the
         // file's FIRST import alone, in the model's folder of its own (IModelMedia.InOwnMediaFolder),
-        // where every extraction imports its files first.
+        // where every extraction imports its files first. The record's name joins the file's as the format's file-name
+        // rule joins them (NameCase); a model is a project path.
         static readonly Dictionary<string, Dictionary<string, Role>> _roles =
-            new Dictionary<string, Dictionary<string, Role>>(StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, Dictionary<string, Role>>(Core.NameCase.Comparer);
 
         void OnPreprocessTexture()
         {

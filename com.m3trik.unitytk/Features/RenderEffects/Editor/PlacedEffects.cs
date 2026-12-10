@@ -13,6 +13,9 @@ namespace M3trik.Unitytk.RenderEffects
         public string Key => UnitytkRecords.RenderEffects;
 
         /// <inheritdoc/>
+        public int Order => 1;
+
+        /// <inheritdoc/>
         public bool Attach(GameObject model, OpContext ctx = null) => RenderEffectsActions.Attach(model, ctx);
     }
 }

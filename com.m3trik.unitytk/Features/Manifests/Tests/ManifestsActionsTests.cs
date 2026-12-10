@@ -966,7 +966,7 @@ namespace M3trik.Unitytk.Manifests.Tests
             Assert.That(SheetReader.Outcome("} before {"), Is.Null);
 
             // Each issue keeps the severity the reader gave it; a run in part imports what it staged and says so; a
-            // cancelled one imports nothing.
+            // canceled one imports nothing.
             var errors = new OpContext();
             Assert.That(ManifestsActions.Read(new SheetReader.Result { ran = true, printed = Printed("done", "B02 names no take", "error") }, "the command", errors),
                         Is.True);
@@ -977,8 +977,8 @@ namespace M3trik.Unitytk.Manifests.Tests
             Assert.That(part.Issues.Select(i => i.message), Has.Some.Contains("staged in part"));
             var cancelled = new OpContext();
             Assert.That(ManifestsActions.Read(new SheetReader.Result { ran = true, printed = Printed("cancelled", "stopped at B04") }, "the command", cancelled),
-                        Is.False, "a cancelled read imports nothing");
-            Assert.That(cancelled.Issues.Select(i => i.message), Has.Some.Contains("cancelled"));
+                        Is.False, "a canceled read imports nothing");
+            Assert.That(cancelled.Issues.Select(i => i.message), Has.Some.Contains("canceled"));
 
             // No shell reads the arguments: a path with what a shell expands, a space or a quote reaches the reader as written.
             Assert.That(SheetReader.CommandLine(new[] { "-m", "sheet=C:/100%/$HOME/`x`/it's.csv" }),
@@ -1163,6 +1163,20 @@ namespace M3trik.Unitytk.Manifests.Tests
                 var names = (System.Collections.Generic.IDictionary<string, object>)read["names"];
                 Assert.That(((System.Collections.IList)names["suffixes"]).Cast<object>(), Is.EqualTo(new object[] { "GRP", "GEO" }));
                 Assert.That(((System.Collections.IList)read["deliveries"]).Cast<object>(), Is.EqualTo(new object[] { project + "/exports/door.fbx" }));
+
+                var other = ScriptableObject.CreateInstance<Manifest>();
+                try
+                {
+                    other.sheet = "docs/window.csv";
+                    string second = ManifestsActions.SyncCommand(other).Substring(head.Length).Trim('"').Substring(1);
+                    Assert.That(second, Is.Not.EqualTo(file.Substring(1)), "each command its own scratch file: two manifests not saved yet never share one");
+                    read = (System.Collections.Generic.IDictionary<string, object>)Core.Json.Parse(File.ReadAllText(file.Substring(1)));
+                    Assert.That(read["sheet"], Is.EqualTo(project + "/docs/door.csv"), "the first command still reads its own manifest's");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(other);
+                }
             }
             finally
             {

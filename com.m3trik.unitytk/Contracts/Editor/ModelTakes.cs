@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
@@ -38,7 +39,7 @@ namespace M3trik.Unitytk.Contracts
                 var span = new TakeSpan { clip = clip, take = cut.takeName, only = takes.Length <= 1, length = clip.length, slack = 1e-4f };
                 foreach (TakeInfo take in takes)
                 {
-                    if (!string.Equals(take.name, cut.takeName, StringComparison.OrdinalIgnoreCase) || !(take.sampleRate > 0f)) continue;
+                    if (!NameCase.Same(take.name, cut.takeName) || !(take.sampleRate > 0f)) continue;
                     span.from = cut.firstFrame / take.sampleRate - take.startTime;
                     span.slack = 0.5f / take.sampleRate;
                     break;
@@ -61,7 +62,11 @@ namespace M3trik.Unitytk.Contracts
             => AssetDatabase.LoadAllAssetsAtPath(assetPath).OfType<AnimationClip>()
                 .Where(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal)).ToList();
 
-        /// <summary>What each clip of the imported model at <paramref name="assetPath"/> plays, whichever importer made it.</summary>
+        /// <summary>
+        /// What each clip of the imported model at <paramref name="assetPath"/> plays, whichever importer made it, for a
+        /// query: another importer's clips join by its animation record; one refused leaves them joined by name, and says
+        /// nothing (an action reads it through <see cref="Of(string, OpContext, IRecordSource)"/>, which says it).
+        /// </summary>
         /// <param name="assetPath">The delivery.</param>
         /// <param name="records">Where its records come from; null: the project's provider.</param>
         public static List<TakeSpan> Of(string assetPath, IRecordSource records = null)
@@ -70,8 +75,25 @@ namespace M3trik.Unitytk.Contracts
             if (AssetImporter.GetAtPath(assetPath) is ModelImporter importer)
                 return Of(importer, name => clips.Find(c => string.Equals(c.name, name, StringComparison.Ordinal)));
             records = records ?? Provided.One<IRecordSource>();
-            return TakeSpan.Of(clips, records.Read(UnitytkRecords.Animation, records.Record(assetPath, UnitytkRecords.Animation),
-                                                   AnimationRecord.CurrentVersion, AnimationRecord.Shape.Payload.Read, "Takes", assetPath));
+            return TakeSpan.Of(clips, UnitytkRecords.Read(UnitytkRecords.Animation, records.Record(assetPath, UnitytkRecords.Animation),
+                                                          AnimationRecord.CurrentVersion, AnimationRecord.Shape.Payload.Read, assetPath, out _));
+        }
+
+        /// <summary>
+        /// <see cref="Of(string, IRecordSource)"/>, for an action: an animation record refused is said once in its run's
+        /// outcome (<see cref="PlacedRecords.Read{T}"/>; the Console for a run with no context), so an action run alone
+        /// says it as the shots' action does.
+        /// </summary>
+        /// <param name="assetPath">The delivery.</param>
+        /// <param name="ctx">The action's context; null writes a refusal to the Console.</param>
+        /// <param name="records">Where its records come from; null: the project's provider.</param>
+        public static List<TakeSpan> Of(string assetPath, OpContext ctx, IRecordSource records = null)
+        {
+            List<AnimationClip> clips = Clips(assetPath);
+            if (AssetImporter.GetAtPath(assetPath) is ModelImporter importer)
+                return Of(importer, name => clips.Find(c => string.Equals(c.name, name, StringComparison.Ordinal)));
+            return TakeSpan.Of(clips, PlacedRecords.Read(assetPath, UnitytkRecords.Animation, AnimationRecord.CurrentVersion,
+                                                         AnimationRecord.Shape.Payload.Read, ctx, records));
         }
 
         /// <summary>Whether the file <paramref name="importer"/> reads holds a take named <paramref name="take"/>, a clip cut from it or not.</summary>
@@ -79,6 +101,6 @@ namespace M3trik.Unitytk.Contracts
         /// <param name="take">A take's name, ignoring case.</param>
         public static bool Holds(ModelImporter importer, string take)
             => importer != null && Array.Exists(importer.importedTakeInfos ?? new TakeInfo[0],
-                                                t => string.Equals(t.name, take, StringComparison.OrdinalIgnoreCase));
+                                                t => NameCase.Same(t.name, take));
     }
 }

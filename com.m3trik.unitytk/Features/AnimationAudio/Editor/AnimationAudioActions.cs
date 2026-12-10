@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
@@ -40,22 +41,22 @@ namespace M3trik.Unitytk.AnimationAudio
             if (AssetImporter.GetAtPath(path) is ModelImporter) return false;
             var records = Provided.One<IRecordSource>();
             var media = Provided.One<IModelMedia>();
-            var record = records.Read(UnitytkRecords.Audio, records.Record(path, UnitytkRecords.Audio), AudioRecord.CurrentVersion,
-                                      AudioRecord.Shape.Payload.Read, "AnimationAudio", path);
+            var record = PlacedRecords.Read(path, UnitytkRecords.Audio, AudioRecord.CurrentVersion, AudioRecord.Shape.Payload.Read, ctx, records);
             if (record == null || record.cues.Count == 0) return false;
             var sounds = new DeliveredSounds(path, record, media);
             // An extracted one as new as the file is left as it is: edited since, or no sound Unity imports.
             List<string> lacking = sounds.Embedded.Where(n => !sounds.Holds(n) && !media.HoldsCurrent(path, n) && media.Embeds(path, n)).ToList();
+            PlacedRecords.Unextractable(path, sounds.Carried.Where(n => !sounds.Holds(n) && !media.HoldsCurrent(path, n)), ctx, media);
             bool extract = lacking.Count > 0;
-            if (extract && (ctx == null || ctx.ShouldWrite(media.MediaFolder(path), $"extract the {lacking.Count} sound(s) '{path}' carries")))
+            if (extract && (ctx == null || ctx.ShouldWrite(media.MediaFolder(path), $"extract the {Counted.Of(lacking.Count, "sound")} '{path}' carries")))
             {
-                media.ExtractEmbeddedFiles(path, lacking, sounds.Holds);
+                media.ExtractEmbeddedFiles(path, lacking, sounds.Holds, asked: ctx != null);
                 sounds.Forget();
                 extract = false;
             }
-            List<AnimationCue> cues = DeliveredCues.Place(record, ModelTakes.Of(path, records), sounds.Of);
+            List<AnimationCue> cues = DeliveredCues.Place(record, ModelTakes.Of(path, ctx, records), sounds.Of);
             foreach (string name in extract ? new List<string>() : sounds.Missing)
-                ctx.Raise("unity.audio.no-sound", $"'{path}' cues '{name}', which it does not carry and the project has no AudioClip of: its " +
+                PlacedRecords.RaiseOnce(ctx, "unity.audio.no-sound", $"'{path}' cues '{name}', which it does not carry and the project has no AudioClip of: its " +
                                                   "cues are left out. Add the file beside the model, then run this again.", "warning", path);
             var player = root.GetComponent<AnimationAudioPlayer>();
             if (!extract && (player != null ? player.cues.SequenceEqual(cues) : cues.Count == 0)) return lacking.Count > 0;

@@ -13,6 +13,9 @@ namespace M3trik.Unitytk.Looks
         public string Key => UnitytkRecords.Rendering;
 
         /// <inheritdoc/>
+        public int Order => 1;
+
+        /// <inheritdoc/>
         public bool Attach(GameObject model, OpContext ctx = null) => LooksActions.Attach(model, ctx);
     }
 }

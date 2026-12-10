@@ -37,12 +37,12 @@ namespace M3trik.Unitytk.Carrier.Tests
         [TearDown]
         public void TearDown() => AssetDatabase.DeleteAsset(Folder);
 
-        static byte[] Png(Color colour)
+        static byte[] Png(Color color)
         {
             var texture = new Texture2D(2, 2);
             try
             {
-                texture.SetPixels(Enumerable.Repeat(colour, 4).ToArray());
+                texture.SetPixels(Enumerable.Repeat(color, 4).ToArray());
                 texture.Apply(false);
                 return texture.EncodeToPNG();
             }
@@ -76,6 +76,33 @@ namespace M3trik.Unitytk.Carrier.Tests
         {
             Assert.That(CarrierImport.RequestEmbeddedFiles(model, new[] { Wood }), Is.True, $"{model}: asked");
             CarrierImport.ApplyPending();
+        }
+
+        [Test]
+        public void A_records_file_name_joins_the_deliverys_lower_cased_and_a_tie_is_named_as_unextractable()
+        {
+            // The Kelvin sign lower-cases to 'k' (str.lower, toLowerCase); upper-casing, as OrdinalIgnoreCase does, parts
+            // them. Two views of one name hold neither, which a run names with the files it cannot write.
+            string path = FileUtil.GetUniqueTempPathInProject() + ".glb";
+            File.WriteAllBytes(path, M3trik.Unitytk.Testing.GlbBinary.Write(
+                "{\"nodes\": [], \"buffers\": [{\"byteLength\": 12}], \"bufferViews\": [" +
+                "{\"buffer\": 0, \"byteLength\": 4, \"name\": \"Key.wav\"}, " +
+                "{\"buffer\": 0, \"byteOffset\": 4, \"byteLength\": 4, \"name\": \"hum.wav\"}, " +
+                "{\"buffer\": 0, \"byteOffset\": 8, \"byteLength\": 4, \"name\": \"HUM.wav\"}]}", new byte[12]));
+            try
+            {
+                LogAssert.Expect(LogType.Warning, new Regex("'hum\\.wav' is the name of more than one file it carries"));
+                Assert.That(CarrierImport.Embeds(path, "KEY.wav"), Is.True);
+                Assert.That(CarrierImport.Embeds(path, "hum.wav"), Is.False, "it holds neither");
+                Assert.That(CarrierImport.Unextractable(path, new[] { "key.wav" }), Is.Null);
+                Assert.That(CarrierImport.Unextractable(path, new[] { "key.wav", "Hum.wav" }),
+                            Is.EqualTo("'hum.wav' is the name of more than one file it carries, so it holds none of them (a file " +
+                                       "joins its name ignoring case): give each file a name of its own, then export the file again."));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
         }
 
         [Test]

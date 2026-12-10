@@ -25,6 +25,8 @@ namespace M3trik.Unitytk.Looks
     {
         /// <summary>A delivery's look is on its model, and the render pipeline drawing now shows none.</summary>
         public const string UnshownCode = "unity.looks.unshown";
+        /// <summary>A delivery's rendering record names a tone mapping unitytk does not show: the project's own look stands.</summary>
+        public const string UnknownToneMappingCode = "unity.looks.unknown_tone_mapping";
 
         /// <summary>
         /// Give the placed <paramref name="model"/> the look its delivery was approved under (its <c>rendering</c> record's tone
@@ -42,11 +44,15 @@ namespace M3trik.Unitytk.Looks
             GameObject root = Imports.PlacedModel(model, out string path);
             if (AssetImporter.GetAtPath(path) is ModelImporter || root.GetComponent<SceneLook>() != null
                 || ctx.Planned("create", OpContextEdits.Key(root, typeof(SceneLook)))) return false;
-            var records = Provided.One<IRecordSource>();
-            string json = records.Record(path, UnitytkRecords.Rendering);
-            if (string.IsNullOrEmpty(json) || !LooksImporter.Stated(json, path, records, out string toneMapping, out float exposure)) return false;
+            var record = PlacedRecords.Read(path, UnitytkRecords.Rendering, RenderingRecord.CurrentVersion, RenderingRecord.Shape.Payload.Read, ctx);
+            if (!LooksImporter.Stated(record, out string toneMapping, out float exposure, out string refused))
+            {
+                // In the run's outcome, as an action reports what it finds: a menu's run shows it in the Console once.
+                if (refused != null) PlacedRecords.RaiseOnce(ctx, UnknownToneMappingCode, refused, "warning", path);
+                return false;
+            }
             SetLook(root, toneMapping, exposure, ctx: ctx);
-            if (LooksImporter.Unshown() is string unshown) ctx.Raise(UnshownCode, unshown, "info", path);
+            if (LooksImporter.Unshown() is string unshown) PlacedRecords.RaiseOnce(ctx, UnshownCode, unshown, "info", path);
             return true;
         }
 

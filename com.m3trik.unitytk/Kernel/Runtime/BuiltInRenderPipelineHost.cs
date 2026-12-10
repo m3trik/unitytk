@@ -98,6 +98,14 @@ namespace M3trik.Unitytk.Kernel
         }
 
         /// <inheritdoc/>
+        /// <remarks>Never: it has no rendering layers (a light's Culling Mask reads a renderer's GameObject layer, which is
+        /// what its physics and cameras read too).</remarks>
+        public bool LightsByLayer => false;
+
+        /// <inheritdoc/>
+        public uint LightLayers(Light light) => light == null ? 0u : uint.MaxValue;
+
+        /// <inheritdoc/>
         public void Render(Camera camera, RenderTexture target)
         {
             RenderTexture was = camera.targetTexture;

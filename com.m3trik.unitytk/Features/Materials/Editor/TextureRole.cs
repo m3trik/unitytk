@@ -4,7 +4,7 @@ namespace M3trik.Unitytk.Materials
     internal enum TextureRole
     {
         /// <summary>sRGB color: a base color or emission map (Unity's default).</summary>
-        Colour,
+        Color,
         /// <summary>Linear data: metal, roughness, occlusion, a packed map.</summary>
         Data,
         /// <summary>A tangent-space normal map.</summary>

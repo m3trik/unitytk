@@ -149,7 +149,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
-        public void A_highlights_style_and_colour_a_fades_seconds_and_a_played_takes_speed_reach_what_they_build()
+        public void A_highlights_style_and_color_a_fades_seconds_and_a_played_takes_speed_reach_what_they_build()
         {
             // The sheet's format declares all four, and no builder took them: a row that wrote one built as if it had not.
             ManifestsActions.Build(_task, new OpContext());

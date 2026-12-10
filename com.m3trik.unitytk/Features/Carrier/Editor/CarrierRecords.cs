@@ -45,11 +45,14 @@ namespace M3trik.Unitytk.Carrier
             => CarrierImport.RequestEmbeddedFiles(assetPath, names, holds);
 
         /// <inheritdoc/>
-        public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null)
-            => CarrierImport.ExtractEmbeddedFiles(assetPath, names, holds);
+        public bool ExtractEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null, bool asked = false)
+            => CarrierImport.ExtractEmbeddedFiles(assetPath, names, holds, asked);
 
         /// <inheritdoc/>
         public bool Embeds(string assetPath, string name) => CarrierImport.Embeds(assetPath, name);
+
+        /// <inheritdoc/>
+        public string Unextractable(string assetPath, IEnumerable<string> names) => CarrierImport.Unextractable(assetPath, names);
 
         /// <inheritdoc/>
         public bool HoldsCurrent(string assetPath, string name) => CarrierImport.HoldsCurrent(assetPath, name);

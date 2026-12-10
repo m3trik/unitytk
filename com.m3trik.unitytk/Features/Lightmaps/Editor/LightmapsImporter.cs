@@ -65,7 +65,7 @@ namespace M3trik.Unitytk.Lightmaps
         const string Tag = "Lightmaps";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 10;
+        const uint VERSION = 11;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -118,6 +118,9 @@ namespace M3trik.Unitytk.Lightmaps
                 ? Records.Read(UnitytkRecords.Rendering, rendering, RenderingRecord.CurrentVersion, RenderingRecord.Shape.Payload.Read, Tag, assetPath)
                 : null;
             Hold(set, record);
+            // Said once a version: the extraction's reimport reads the same lights again.
+            if (Unlayered(set, RenderPipelineHosts.Current) is string limit && ImportLog.FirstSaid(assetPath, limit))
+                ImportLog.Warning(assetPath, limit);
             if (set != null && Reflection(record, assetPath, out bool byBake, out float scale))
             {
                 RenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline;  // one pipeline: its host and its door's shader
@@ -125,10 +128,11 @@ namespace M3trik.Unitytk.Lightmaps
                         path => context.DependsOnArtifact(path));
             }
             // The DCC supplies the lightmap UVs on the mesh's second set; Unity's own
-            // generation would overwrite them: said, never overridden.
-            if (set != null && assetImporter is ModelImporter mi && mi.generateSecondaryUV)
-                ImportLog.Warning(assetPath, "'Generate Lightmap UVs' is enabled: Unity overwrites the DCC's lightmap UVs " +
-                                             "(the second UV set) with its own. Turn it off on this model.");
+            // generation would overwrite them: said (once a version), never overridden.
+            const string generated = "'Generate Lightmap UVs' is enabled: Unity overwrites the DCC's lightmap UVs " +
+                                     "(the second UV set) with its own. Turn it off on this model.";
+            if (set != null && assetImporter is ModelImporter mi && mi.generateSecondaryUV && ImportLog.FirstSaid(assetPath, generated))
+                ImportLog.Warning(assetPath, generated);
         }
 
         /// <summary>
@@ -264,6 +268,29 @@ namespace M3trik.Unitytk.Lightmaps
         }
 
         /// <summary>
+        /// The limit said where <paramref name="set"/> keeps its delivery's lights off its maps
+        /// (<see cref="LightmapSet.lightsSkipMaps"/>) and <paramref name="host"/>'s pipeline lights by no rendering layer (the
+        /// Built-in pipeline; URP with its Rendering Layers off; null: none serves it): the lights under the set's root
+        /// that light at run time (<see cref="LightmapSet.LightsAtRunTime"/>) light its mapped renderers too, save one that
+        /// lights them alone where the set switches such a light off (<see cref="LightmapSet.lightsOff"/>). Null where it
+        /// lights by layer, the switch is off or no light of the file lights at run time.
+        /// </summary>
+        /// <param name="set">The model's set; null: none.</param>
+        /// <param name="host">The render pipeline's host.</param>
+        internal static string Unlayered(LightmapSet set, IRenderPipelineHost host)
+        {
+            if (set == null || !set.lightsSkipMaps || host != null && host.LightsByLayer) return null;
+            var names = new List<string>();
+            foreach (Light light in set.GetComponentsInChildren<Light>(true))
+                if (LightmapSet.LightsAtRunTime(light, set.transform)) names.Add(light.name);
+            if (names.Count == 0) return null;
+            string alone = set.lightsOff ? " (save by one that lights them alone: the set switches it off as it binds)" : "";
+            return $"lightmaps: the {RenderPipelineHosts.NameOf(host)} pipeline lights by no rendering layer, so the renderers the " +
+                   $"file's maps light are lit by its {Counted.Of(names.Count, "light")} ({string.Join(", ", names)}) too, over " +
+                   $"the light the maps hold{alone}: draw it with URP, its Rendering Layers on, or switch those lights off.";
+        }
+
+        /// <summary>
         /// The reflection rule the file's <c>rendering</c> record <paramref name="record"/> states for the surfaces its
         /// maps light (its <c>lightmappedMaterials</c>; a setting it leaves out takes the policy's value): whether they
         /// reflect by their bake (<paramref name="byBake"/>: <c>reflectionNormalization</c> lightmapLuma) and its scale
@@ -318,6 +345,7 @@ namespace M3trik.Unitytk.Lightmaps
             var delivered = new DeliveredLightmaps(root.transform, record, folders, dependsOn);
             var set = root.AddComponent<LightmapSet>();
             set.mode = LightmapsMode.NonDirectional;  // the maps are direction-free irradiance
+            set.lightsSkipMaps = true;  // the delivery's own lights light what no map lights, never a mapped surface twice
             set.maps = delivered.maps;
             set.receivers = delivered.receivers;
             if (record.probe != null) Probe(root.transform, set, record, folders, assetPath, asked, add, dependsOn, space, frame ?? GltfFrame.Default);
@@ -358,8 +386,8 @@ namespace M3trik.Unitytk.Lightmaps
             if (panorama == null)
             {
                 if (!asked)
-                    ImportLog.Warning(assetPath, $"lightmaps: the probe's panorama '{probe.map}' is not in the model's media, " +
-                                                 "so no reflection probe is made. Re-export the file with it embedded.");
+                    ImportLog.Warning(assetPath, $"lightmaps: the probe's panorama '{probe.map}' is not among the model's extracted media, " +
+                                                 "so no reflection probe is made. Export the file again with it embedded as an EXR.");
                 return;
             }
             dependsOn(path);

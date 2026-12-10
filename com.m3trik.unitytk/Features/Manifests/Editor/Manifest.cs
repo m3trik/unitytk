@@ -130,7 +130,7 @@ namespace M3trik.Unitytk.Manifests
             public List<Value> settings = new List<Value>();
         }
 
-        [Tooltip("An object's own values for a behavior in a step: its settings over its kit's (an arrow's colour, a button held to play), " +
+        [Tooltip("An object's own values for a behavior in a step: its settings over its kit's (an arrow's color, a button held to play), " +
                  "and its row's fields over the sheet's (the take it plays, the step it goes to: what a row this project added needs). " +
                  "Kept, marked and reverted as edits.")]
         public List<Tune> tunes = new List<Tune>();

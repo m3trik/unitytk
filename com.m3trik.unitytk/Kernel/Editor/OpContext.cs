@@ -33,7 +33,7 @@ namespace M3trik.Unitytk.Kernel
         readonly Action<double, string> _progress;
 
         /// <param name="dryRun">Whether this run only plans.</param>
-        /// <param name="cancelled">Whether the run was cancelled (polled at each checkpoint).</param>
+        /// <param name="cancelled">Whether the run was canceled (polled at each checkpoint).</param>
         /// <param name="progress">Where a progress report goes.</param>
         public OpContext(bool dryRun = false, Func<bool> cancelled = null, Action<double, string> progress = null)
         {
@@ -101,7 +101,7 @@ namespace M3trik.Unitytk.Kernel
         }
 
         /// <summary>A cancel checkpoint.</summary>
-        /// <exception cref="OperationCancelledException">The run was cancelled.</exception>
+        /// <exception cref="OperationCancelledException">The run was canceled.</exception>
         public void Check()
         {
             if (_cancelled != null && _cancelled())
@@ -148,7 +148,7 @@ namespace M3trik.Unitytk.Kernel
             catch (OperationCancelledException)
             {
                 Undo.RevertAllDownToGroup(group);
-                Report(title, ctx, "cancelled; its scene edits are undone");
+                Report(title, ctx, "canceled; its scene edits are undone");
                 return default;
             }
             catch (Exception)
@@ -269,6 +269,58 @@ namespace M3trik.Unitytk.Kernel
             T added = gameObject.AddComponent<T>();
             Changed(gameObject.scene);
             return added;
+        }
+
+        /// <summary>
+        /// Give <paramref name="node"/> a <typeparamref name="T"/> as <paramref name="fill"/> sets it: added where it has none,
+        /// and one it has asked about only where <paramref name="fill"/> changes it, so a second run plans nothing.
+        /// </summary>
+        /// <param name="node">The object it is on.</param>
+        /// <param name="held">The one it has; null where it has none.</param>
+        /// <param name="fill">What sets its values.</param>
+        /// <param name="action">What giving it does, as the plan says it.</param>
+        /// <param name="changed">Set where it asked.</param>
+        /// <returns>It; null where a dry run only planned it.</returns>
+        public static T Give<T>(this OpContext ctx, GameObject node, T held, Action<T> fill, string action, ref bool changed)
+            where T : Component
+        {
+            if (held != null)
+            {
+                ctx.Set(held, fill, action, ref changed);
+                return held;
+            }
+            changed = true;
+            if (ctx != null && !ctx.ShouldCreate(Key(node, typeof(T)), action)) return null;
+            held = ctx.AddComponent<T>(node);
+            fill(held);
+            ctx.Edited(held);
+            return held;
+        }
+
+        /// <summary>
+        /// Change <paramref name="target"/> as <paramref name="fill"/> does, asking only where that differs from what it has.
+        /// It tries <paramref name="fill"/> on <paramref name="target"/> itself (a fill may read where it stands, as a path
+        /// from a root does, which a copy elsewhere would read differently), then puts back what it had, unmarked as changed
+        /// where it was, so a dry run or a run with nothing to change gives its scene and assets nothing to save.
+        /// </summary>
+        /// <param name="target">What to change.</param>
+        /// <param name="fill">What sets its values.</param>
+        /// <param name="action">What the change does, as the plan says it.</param>
+        /// <param name="changed">Set where it asked.</param>
+        public static void Set<T>(this OpContext ctx, T target, Action<T> fill, string action, ref bool changed)
+            where T : UnityEngine.Object
+        {
+            bool clean = !EditorUtility.IsDirty(target);
+            string was = EditorJsonUtility.ToJson(target);
+            fill(target);
+            bool same = EditorJsonUtility.ToJson(target) == was;
+            if (!same) EditorJsonUtility.FromJsonOverwrite(was, target);
+            if (clean) EditorUtility.ClearDirty(target);
+            if (same) return;
+            changed = true;
+            if (ctx != null && !ctx.ShouldChange(target, action)) return;
+            fill(target);
+            ctx.Edited(target);
         }
 
         /// <summary>

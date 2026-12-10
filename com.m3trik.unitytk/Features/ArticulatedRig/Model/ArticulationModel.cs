@@ -569,7 +569,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// move; limits are never left. With <paramref name="rotation"/> (the
         /// held link's wanted rig-space rotation) and a ball joint, the grab is
         /// split the way a wrist is: the ball takes the rotation (clamped), the
-        /// chain above places the ball's centre -- its anchor's point -- and a last
+        /// chain above places the ball's center -- its anchor's point -- and a last
         /// position solve closes what the limits left open: the point always wins
         /// over the rotation. It allocates the state it returns; the overload that
         /// solves into the caller's state allocates nothing.
@@ -608,15 +608,15 @@ namespace M3trik.Unitytk.ArticulatedRig
             foreach (int s in slots)
                 if (!(_slotJoint[s] == joint && _slotChannel[s] < 3)) placed.Add(s);
             Quat held = wanted;
-            // The ball's centre is its anchor's point (its origin, for the
+            // The ball's center is its anchor's point (its origin, for the
             // identity), which its own turn leaves where it is.
             var spec = _joints[joint];
             Vec pivot = spec.anchored ? spec.anchorT : Origin;
             Vec lever = spec.anchored ? Sub(localPoint, pivot) : localPoint;
             for (int pass = 0; pass < Passes; pass++)
             {
-                Vec centre = Sub(target, QRot(held, lever));
-                Dls(into, placed, joint, pivot, centre, reach);
+                Vec center = Sub(target, QRot(held, lever));
+                Dls(into, placed, joint, pivot, center, reach);
                 Turn(into, joint, wanted);
                 World(into, _scratch.poses);
                 held = _scratch.poses[joint].q;

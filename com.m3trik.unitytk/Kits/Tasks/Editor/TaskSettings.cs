@@ -25,7 +25,7 @@ namespace M3trik.Unitytk.Kits.Tasks
     public sealed class TaskSettings : ScriptableObject
     {
         [Header("Placement: used only when a helper is first placed or placed again")]
-        [Tooltip("How far the user stands from what a teleport row faces, in metres; a delivery's viewpoint is brought " +
+        [Tooltip("How far the user stands from what a teleport row faces, in meters; a delivery's viewpoint is brought " +
                  "this near (0: onto it).")]
         [Min(0f)]
         public float standOff = 1.5f;
@@ -36,20 +36,20 @@ namespace M3trik.Unitytk.Kits.Tasks
         public float viewAngle = 60f;
 
         [Tooltip("Where no viewpoint says where the user stands: how far in front of a part (its -Z side) arrows and " +
-                 "pictures go, in metres.")]
+                 "pictures go, in meters.")]
         [Min(0f)]
         public float fallbackDistance = 2f;
 
         /// <summary>The <see cref="arrowMerge"/> of new settings: things a hand's width apart share an arrow.</summary>
         public const float DefaultArrowMerge = 0.15f;
 
-        [Tooltip("Things one row points at that stand this close, in metres, share one arrow (two latches side by side). " +
+        [Tooltip("Things one row points at that stand this close, in meters, share one arrow (two latches side by side). " +
                  "0: an arrow each.")]
         [Min(0f)]
         public float arrowMerge = DefaultArrowMerge;
 
         [Header("Look")]
-        [Tooltip("Every cue's colour: a highlight's glow and mark, an arrow and its edge cue, a teleport's ring (the sheet's color " +
+        [Tooltip("Every cue's color: a highlight's glow and mark, an arrow and its edge cue, a teleport's ring (the sheet's color " +
                  "sets a row's). Default: the highlight blue (#0054DD), the one the DCC tool keys a highlight in, every cue's own " +
                  "default too.")]
         [ColorUsage(false, true)]
@@ -67,13 +67,13 @@ namespace M3trik.Unitytk.Kits.Tasks
                  "along its edges, for a region pointed out (a control panel).")]
         public HighlightMark mark = HighlightMark.Full;
 
-        [Tooltip("How strongly a full highlight glows on its object: the share of its colour added to its surfaces as light. " +
+        [Tooltip("How strongly a full highlight glows on its object: the share of its color added to its surfaces as light. " +
                  "1 (default): added whole, as the DCC tool keys a highlight; less tints a part and keeps more of its own look. " +
-                 "A ring and a border are drawn in the colour as it is.")]
+                 "A ring and a border are drawn in the color as it is.")]
         [Range(0f, 1f)]
         public float highlightStrength = 1f;
 
-        [Tooltip("How long the arrows the kit makes are, tip to tail, in metres (the sheet's size: the scale of the parts they point at).")]
+        [Tooltip("How long the arrows the kit makes are, tip to tail, in meters (the sheet's size: the scale of the parts they point at).")]
         [Min(0.01f)]
         [FormerlySerializedAs("arrowSize")]
         public float size = Indicator.DefaultSize;
@@ -125,13 +125,13 @@ namespace M3trik.Unitytk.Kits.Tasks
                  "bright or busy scene, as an arrow's outline does. Off (default): a plain ring. A large part's outline has none.")]
         public bool highlightEdge;
 
-        [Tooltip("A full highlight draws its part in a neutral gray while it glows, its own colours set aside, so the highlight's " +
-                 "colour reads true on any surface (a red door glows blue, not pink); its own material comes back as the step " +
-                 "ends. Off (default): the glow is added to the part's own colours.")]
+        [Tooltip("A full highlight draws its part in a neutral gray while it glows, its own colors set aside, so the highlight's " +
+                 "color reads true on any surface (a red door glows blue, not pink); its own material comes back as the step " +
+                 "ends. Off (default): the glow is added to the part's own colors.")]
         public bool highlightNeutral;
 
-        [Tooltip("A ring highlight's least diameter, in metres (the sheet's size): 0 hugs the part; wider leaves a gap round a " +
-                 "small part (a light a few millimetres across), so the ring is not read as part of it.")]
+        [Tooltip("A ring highlight's least diameter, in meters (the sheet's size): 0 hugs the part; wider leaves a gap round a " +
+                 "small part (a light a few millimeters across), so the ring is not read as part of it.")]
         [Min(0f)]
         public float ringSize;
 
@@ -273,15 +273,15 @@ namespace M3trik.Unitytk.Kits.Tasks
                  "right-drag, a hand in view. None: the scene's.")]
         public TaskRig rig = TaskRig.Desktop;
 
-        [Tooltip("How high a desktop rig's eyes stand over a viewpoint, in metres.")]
+        [Tooltip("How high a desktop rig's eyes stand over a viewpoint, in meters.")]
         [Min(0f)]
         public float eyeHeight = 1.6f;
 
-        [Tooltip("Where a desktop rig's hand sits, from the eyes, in metres: what the user holds shows there. A build brings " +
+        [Tooltip("Where a desktop rig's hand sits, from the eyes, in meters: what the user holds shows there. A build brings " +
                  "the hand it made there again.")]
         public Vector3 handInView = Interaction.Interactions.HandInView;
 
-        [Tooltip("Where a taken object is held, from the hand, in metres along the hand's axes: moved to be seen better before " +
+        [Tooltip("Where a taken object is held, from the hand, in meters along the hand's axes: moved to be seen better before " +
                  "it is used (a take's, for the row or one object; moved on its Holdable, kept as its own). Zero: by its middle.")]
         public Vector3 heldPosition;
 
@@ -289,12 +289,12 @@ namespace M3trik.Unitytk.Kits.Tasks
                  "from the eyes: turned to show its other side (a take's, as Held Position). Zero: tip away, upright.")]
         public Vector3 heldRotation;
 
-        [Tooltip("The farthest a desktop rig's near clip plane may be, in metres, so what the hand holds shows whole (0: " +
+        [Tooltip("The farthest a desktop rig's near clip plane may be, in meters, so what the hand holds shows whole (0: " +
                  "left as it is).")]
         [Min(0f)]
         public float nearClip = Interaction.Interactions.HeldNearClip;
 
-        [Tooltip("How far behind the task's first viewpoint a desktop rig just made starts, in metres, so its marker shows ahead " +
+        [Tooltip("How far behind the task's first viewpoint a desktop rig just made starts, in meters, so its marker shows ahead " +
                  "on the floor, inside the view (nearer than about 3 m it lies under the view's lower edge). Unused where the first " +
                  "step has a Travel row that goes as the step starts: the user starts on that row's viewpoint, which is moved in the scene.")]
         [Min(0f)]
