@@ -1,6 +1,7 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-11 -- Docs: the Manifest's clips are recorded again in the room's new light, darker and warmer (`docs/images/`).**
 - **2026-12-10 -- Changed: unitytk releases in `m3trik/push.ps1`'s cascade, after tentacle (`pyproject.toml` comment; `AGENTS.md`).** Each pythontk release ratchets its `pythontk>=` floor, which was set by hand, and push.ps1 merges it only once `run_tests.py --all --strict-env --post-status` has passed on the release head and posted `unity`; main requires `unity`, both `test` jobs and `API retirements on time`.
 - **2026-12-10 -- Docs: the Unity package's manual is ten pages in `com.m3trik.unitytk/Documentation~/`, and the package's README, which the Package Manager's Documentation link now opens, links them (`package.json`).** It had been one README of every section. A link to one of its sections now names its page.
 - **2026-12-10 -- Docs: the parts' pages moved from `docs/parts/` to `docs/design/`, `docs/tasks.md` to `docs/reference/tasks.md` and `docs/manifest.md` to `docs/tools/manifest.md`; a user guide (`docs/USER_GUIDE.md`) and the manifest's design (`docs/design/manifest.md`) are new.**
