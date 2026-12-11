@@ -32,8 +32,8 @@ In brackets, the builders a word builds through, which are also what a sheet of 
 | `list`, `check` (`checklist`, `check`) | A list on the placard from its step until its `until`; a check ticks its item as its step's work is done (as the step starts, where it asks nothing). |
 | `picture` (`display`) | The task's picture-in-picture, at a spot the kit places beside the page (`PIP_<step>`), the delivery's screen (`pipAnchorPattern`) or a corner of the view (`pipStyle`): the part the row names close up, cut away on the user's side, captioned with its Label, until a hide row or the next picture. Taken from the row's `where` camera, used as it stands, else from one the kit places under the part (`CAM_<step>_<target>`, its field of view `pipFieldOfView`). |
 
-A word a sheet once wrote (`take`, `teleport`, `display`, `indicate`, `note`) is refused with the word it is now, and
-`ptk.ManifestActions.migrate` converts a sheet once. A row that cannot be built as written says so on its row.
+A retired word (`take`, `teleport`, `display`, `indicate`, `note`) is refused with the word that replaces it, and
+`ptk.ManifestActions.migrate` converts a sheet. A row that cannot be built as written says so on its row.
 
 ## What every builder shares
 
@@ -97,7 +97,7 @@ lives in the receiving feature and takes the sender's event as Unity's own type 
 
 ## A sheet of sentences
 
-An older sheet writes each action as a sentence. Beside pythontk's phrases, the kit's templates read these, each with
+A sheet may write each action as a sentence. Beside pythontk's phrases, the kit's templates read these, each with
 the builder it names; `sheet.convert` rewrites such a sheet in cells.
 
 | Group | Phrases |
@@ -114,9 +114,8 @@ the builder it names; `sheet.convert` rewrites such a sheet in cells.
 
 The package's **Tasks sample** (`Samples~/Tasks`) is a small cabinet task at life size: a sheet in the Interactive
 format, held to the strict check with no errors or warnings, the delivery its steps play and the plan read from them.
-No DCC makes it: its recipe (`m3trik/scripts/unity_samples/tasks.py`) writes the delivery with pythontk's `FbxWriter`
-and the plan with the sheet reader. The kit's Edit Mode tests (`TaskSampleTests`) build its scene through the demo's
-recipe and play it through as a user would, so the scene you play is the one the tests passed.
+The kit's Edit Mode tests build its scene through the demo's recipe and play it through as a user would, so the scene
+you play is the one the tests passed.
 
 - **In a project with unitytk**: `Window > Package Manager > unitytk > Samples > Tasks > Import`, then
   `Tools > unitytk > Samples > Task Demo`, then Play.

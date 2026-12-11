@@ -1,7 +1,7 @@
 # Samples
 
-Each feature (and the Tasks kit) ships a sample: a small delivery to try it on, and the recipe that
-builds its demo scene. Import one from **Window ▸ Package Manager ▸ unitytk ▸
+The features below, and the Tasks kit, each ship a sample: a small delivery to try it on, and the
+recipe that builds its demo scene. Import one from **Window ▸ Package Manager ▸ unitytk ▸
 Samples ▸ Import**: Unity copies it into
 `Assets/Samples/unitytk/<version>/<Sample>/`, where its FBX imports like any
 delivery.
@@ -17,13 +17,8 @@ delivery.
 | Shots | `Shots.fbx`: a box moving through three shots, one take each. Its import makes one clip per shot, named after it, and a `ShotList` giving each clip its description and its `section` | **Tools ▸ unitytk ▸ Samples ▸ Shots Demo** builds `ShotsDemo.unity` beside the model and opens it; press Play: the shots play in order, the playing shot's description on screen |
 | Tasks | A cabinet task, at life size: `cabinet.csv`, a sequence sheet in a studio's layout (step IDs, sections, one row per thing a step does); `cabinet.fbx`, its delivery (a cabinet with a hinged door, two latches, a bolt, a lid and a button, a table with a key and a wrench, a front and a back viewpoint, one take per clip row); and `cabinet.plan.json`, the plan unitytk reads from the two, which the Tasks kit builds the task from | **Tools ▸ unitytk ▸ Samples ▸ Task Demo** builds `TaskDemo.unity` beside the task and opens it: the task on a floor, its steps built, and a desktop rig at the front view; press Play: click what the step asks (the key, then each latch), drag with the right mouse button to look about, and press the step's choices on the placard that comes up in front of you with each step |
 
-A sample is one set of content with three uses: what you import to try a
-feature, what its demo scene is built from, and what the package's Edit Mode
-tests check (the owned test project imports every sample). Its delivery is
-generated, never edited by hand: the workspace's
-`m3trik/scripts/sync_unity_samples.py` exports it from its recipe (a producer's own export, or Python alone for the Tasks task) and writes
-`package.json`'s `samples`; its `--check` holds the committed one to a fresh
-export.
+The package's Edit Mode tests check each sample and build its demo scene, so the scene you
+open is one the tests passed.
 
 ## Links
 

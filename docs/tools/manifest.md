@@ -52,7 +52,7 @@ again after the sheet changed, and played.
   and its right-click menu reverts it to the level below or applies it up the chain.
 - **Edit in Scene.** A spot a row placed (a viewpoint, a tool's working spot, a picture's card) is moved in the Scene
   view with the scene posed as its step finds it, the row's own take scrubbed in a panel. The move is an adjustment.
-- **A row's status** is a `ManifestStatus` word: built, to build, to update or locked; six that wait on a person (a
+- **A row's status** is a `ManifestStatus` word: built, not built, to update or locked; six that wait on a person (a
   name that is no node, a name several nodes answer to, a missing take, a sheet issue, an incomplete row, an unknown
   behavior); warned; off; *in the delivery*, a look keyed into the takes where the delivery was made, so it is built
   once; and the two edits, added and adjusted, which keep their check and are edged in the edit color.

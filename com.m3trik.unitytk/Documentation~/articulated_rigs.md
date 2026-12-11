@@ -73,12 +73,12 @@ Articulated Rig** makes one in Unity: *Create Rig* on the root, *Add Hinge /
 Slide / Ball Joint* on the selected parts (each hanging from the joint above
 it, turning about its own pivot), *Set Limits From Pose* (each value away
 from rest becomes its side's limit; it asks first where it narrows one),
-*Widen Limits To Pose*, *Capture Rest From Transform* and *Make XR Grabbable*
--- each the action of the same name on `ArticulatedRigActions`
-(`SetLimitsFromPose(widen: true)` for the widening, `CaptureRest` for the
-capture), which a script calls too.
+*Widen Limits To Pose*, *Capture Rest From Transform* and *Make XR Grabbable*,
+each the action of the same name on `ArticulatedRigActions` (`AddJoint` for the
+three joints, `SetLimitsFromPose(widen: true)` for the widening, `CaptureRest` for
+the capture), which a script calls too.
 
-- **Mouse** — add `ArticulatedRigPointerGrab` anywhere (e.g. the camera): press
+- **Mouse**: add `ArticulatedRigPointerGrab` anywhere (the camera, say): press
   on a part, drag in the camera-facing plane through the grab point, scroll to
   push / pull along the view ray. It reads the pointer registered behind its
   seam (`ArticulatedRigPointerGrab.UsePointer`, an `IPointerInput`): the
@@ -86,22 +86,20 @@ capture), which a script calls too.
   compiled only with `com.unity.inputsystem`) registers the Input System's
   mouse where that is the active handler; with nothing registered it reads
   the legacy Input Manager. A touch or a custom pointer registers its own.
-- **XR** — with the XR Interaction Toolkit 3.x installed, *Make XR Grabbable*
+- **XR**: with the XR Interaction Toolkit 3.3.1 or later installed, *Make XR Grabbable*
   (`ArticulatedRigActions.MakeXRGrabbable`) puts an `ArticulatedRigXRSetup` on
   the rig's root: every grab part becomes an `ArticulatedRigXRGrab` (an
-  `XRBaseInteractable` — not a grab interactable, the part never moves
+  `XRBaseInteractable`, not a grab interactable: the part never moves
   itself) that hands select / update / exit to the rig at the interactor's
   attach pose. The `ArticulatedRig/XRI/` door is its own assemblies (not
   auto-referenced), compiled only when XRI is present, so a project without
   XRI carries them inert (and the action says so).
 
-**Try it** on the [ArticulatedRig sample](samples.md#samples): a desk lamp on two
-hinged arms, a telescoping section and a hinged shade, its take playing and
-every part grabbable with the mouse.
+**Try it** on the [ArticulatedRig sample](samples.md#samples): a desk lamp whose
+take plays and whose every part the mouse grabs.
 
 **Physics.** Unity's `ArticulationBody` simulates jointed bodies under
-forces; a rig posed by a hand and its clips is not one. A physics-driven
-articulation is a later door.
+forces; a rig posed by a hand and its clips is not one.
 
 ## Links
 

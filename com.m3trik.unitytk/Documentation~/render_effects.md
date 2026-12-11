@@ -7,7 +7,7 @@ or filled by a delivery's `render_effects` record (the [RenderEffects sample](sa
 |:---|:---|:---|:---|
 | **Fade** | a subtree root | `alpha` (0..1) | The opacity of every renderer under it, multiplied by every Fade above (a `CanvasGroup`'s nesting). At 1 the materials are as authored: opaque, sorted with the opaque pass, writing depth, casting shadows. Below 1 each renderer wears its material's blended twin; at 0 it is hidden. |
 | **Highlight** | a subtree root | `intensity` (0..1) | A glow from `colorDim` (at 0) to `color` (at 1) added to each material's uniform emission. Over a mapped emission the map is set aside while the intensity is above 0 and is back at rest. `pulse` swings the glow on its own within the intensity. |
-| **Emission Track** | any object, naming a `material` | `weight` (0..1) | The material's emission, `color` x `strength` x `weight`, its map kept, on every renderer in scope wearing it (the nearest Animator's hierarchy). Each material a delivery's record animates the emission of arrives with a track. One with named `states` (an indicator light's off, green, amber...) is drawn a glow card while lit, at each renderer wearing its material: a soft disc in the emission's color, never under 10 px across, for every camera (`IndicatorGlow`): a few-millimeter lens reads from where a person stands, with bloom off. |
+| **Emission Track** | any object, naming a `material` | `weight` (0..1) | The material's emission, `color` x `strength` x `weight`, its map kept, on every renderer in scope wearing it (the nearest Animator's hierarchy). Each material a delivery's record animates the emission of arrives with a track. One with named `states` (an indicator light's off, green, amber...) is drawn a glow card while lit, at each renderer wearing its material: a soft disc in the emission's color, never under 8 px across, for every camera (`IndicatorGlow`), so a few-millimeter lens reads from where a person stands, with bloom off. |
 
 A visibility is the node's own active state, stepped: one curve hides the whole subtree, lights and colliders
 included.
@@ -45,14 +45,14 @@ whose name after its namespace it is; a tie is left out and said.
 fade or a pulse on a clip of the project's own, adding the component (a target in a prefab asset is refused:
 key it in Prefab Mode or on an instance); `PrepareMaterials` makes the twins of a
 hierarchy's effects into an asset and gives it to them (a manifest's build runs it for the effects it makes;
-by hand, **Tools → unitytk → Render Effects → Prepare Materials**, on the selection; the inspector offers it
+by hand, **Tools ▸ unitytk ▸ Render Effects ▸ Prepare Materials**, on the selection; the inspector offers it
 where twins are missing).
 
 **Pipelines.** Built-in and URP, through their hosts' blend switches and their rows of the kernel's table
 (`LitTable`). A GLB's or a USDZ's model keeps the materials its importer made: two more rows name their slots
 (glTF's own, as glTFast's shaders spell them, and UsdPreviewSurface's, as Unity's USD importer's does), so it
 fades, glows and emits as an FBX's does. HDRP's row names its emission slots, so a twin there sets an emissive map aside and writes
-its emission color; its blend switch belongs to an HDRP host, which no door registers yet, so in an HDRP
+its emission color; its blend switch belongs to an HDRP host, which the package does not ship, so in an HDRP
 project no twin is made: an effect shows only as hidden at 0, said once at import.
 
 ## Links
