@@ -22,7 +22,7 @@ classifiers = [
 # --floors` holds it to every pythontk name the automation calls.
 # Unity's CLI is unitytk's own (`unitytk.UnityCli`, standard library only).
 # The Unity package itself needs no Python at all.
-dependencies = ["pythontk>=0.31.0"]
+dependencies = ["pythontk>=0.31.1"]
 
 # Operations (``python -m pythontk ops``): unitytk's declarations, and the
 # editor's C# operations as the kernel's catalog run wrote them.
