@@ -2,7 +2,7 @@
 
 **Role**: The Tasks kit: the builders that turn a plan's rows into a task's behaviors by composing the features (Interaction, Steps, RenderEffects, Indicators, Placement, Viewpoints, Panels). Editor composition alone; where code goes is [the package's map](../../AGENTS.md).
 
-**Nav**: [← the package](../../AGENTS.md) · [← unitytk](../../../AGENTS.md) · [the kit's guide](../../../docs/tasks.md) · where its rows come from: [the sheet reader's rules](../../../unitytk/sheets/AGENTS.md)
+**Nav**: [← the package](../../AGENTS.md) · [← unitytk](../../../AGENTS.md) · [the kit's guide](../../../docs/reference/tasks.md) · where its rows come from: [the sheet reader's rules](../../../unitytk/sheets/AGENTS.md)
 
 ## Rules
 

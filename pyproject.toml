@@ -15,27 +15,14 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
 ]
-# The floor is HAND-RATCHETED: unitytk is off-chain from m3trik/push.ps1, so no
-# release cascade bumps it; m3trik's `check_api_surface.py unitytk --floors`
-# holds it to every pythontk name the automation calls. 0.26.0: the sheet
-# reader (`unitytk.sheets`) reads through the Shot Manifest parser's
-# `Mapping.resolve(base=)`, `Mapping.unmapped_columns`, `BuilderStep.rows` and
-# `lines`, the templates' `row_pass` and the `narrate` audio method, and
-# `FbxFile.take_setup_jumps`, none of them in 0.25.1 (pythontk releases first).
-# 0.27.0: the reader carries a row as written, its chip and its word's children
-# (`ManifestActions.chip`, `children`, `former`, `BEHAVIOR_RENAMES`), and the
-# converter writes a sheet in cells in today's words (`ManifestActions.migrate`);
-# none of them in 0.26.0.
-# 0.29.0: the delivery reader takes each record through `SceneRecords.accepted`
-# (the record, or the one sentence its refusal is said in) and a GLB's through
-# `MeshConvert.glb_record`; neither in 0.28.0 (0.29.0 is pythontk's next
-# release: a minor bump, for the names it removed).
-# 0.31.0: the delivery reader takes a USD through `MeshConvert.usd_to_glb` with
-# its records and shots, and a GLB's motion off `GlbReader.moving_nodes` and
-# `take_setup_jumps`; none of them in 0.30.0 (pythontk releases first).
+# The floor is the pythontk this release was tested against: unitytk is in
+# m3trik/push.ps1's cascade, so each pythontk release ratchets it and releases
+# unitytk once its full suite, in Unity too, has passed on the release head (the
+# `unity` status its main requires). m3trik's `check_api_surface.py unitytk
+# --floors` holds it to every pythontk name the automation calls.
 # Unity's CLI is unitytk's own (`unitytk.UnityCli`, standard library only).
 # The Unity package itself needs no Python at all.
-dependencies = ["pythontk>=0.31.0"]
+dependencies = ["pythontk>=0.31.1"]
 
 # Operations (``python -m pythontk ops``): unitytk's declarations, and the
 # editor's C# operations as the kernel's catalog run wrote them.
@@ -109,7 +96,7 @@ pythonpath = [".", "tests"]
 addopts = "--ignore=tests/temp_tests"
 
 [tool.ruff]
-# House formatter/linter - rule set, exemptions and gate status: m3trik/docs/CODE_STANDARD.md section 1.
+# House formatter/linter - rule set, exemptions and gate status: m3trik/docs/design/CODE_STANDARD.md section 1.
 line-length = 88
 target-version = "py39"
 

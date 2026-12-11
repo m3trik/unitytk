@@ -5,3 +5,8 @@
 **Add one:** a menu item is one line: `[MenuItem("Tools/unitytk/<Family>/<Item>")] static void Item() => OpContext.RunMenu("<Item>", ctx => <Feature>s.<Action>(ctx: ctx));`. `RunMenu` gives one undo step, a progress bar with Cancel, and the issues in the Console; say what the run did with `ctx.Log`. A menu path is published: keep it when code moves.
 
 **Checked by:** `check_csharp.py` (no direct `Undo`, progress bar or `Debug.Log`); `check_layers.py`.
+
+## Links
+
+- [A feature](feature.md): whose actions a tool calls.
+- [Where code goes](../../com.m3trik.unitytk/AGENTS.md): the package's rules, a table per question.
