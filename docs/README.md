@@ -2,7 +2,7 @@
 [![PyPI](https://img.shields.io/pypi/v/unitytk.svg)](https://pypi.org/project/unitytk/)
 [![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![Unity](https://img.shields.io/badge/Unity-6.3+-orange.svg)](https://unity.com/releases/editor/archive)
-[![Tests](https://img.shields.io/badge/Tests-146%20passed-brightgreen.svg)](../tests/)
+[![Tests](https://img.shields.io/badge/Tests-471%20passed-brightgreen.svg)](../tests/)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2C%20Linux-lightgrey.svg)
 
 # unitytk
