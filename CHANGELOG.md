@@ -1,6 +1,7 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-12 -- Added: the package declares its keywords (`pyproject.toml` `keywords`).** They ship to PyPI and are the repo's GitHub topics, so `m3trik/scripts/sync_github_about.py` holds unitytk's About box as it holds the other six; it skipped a package that declared none.
 - **2026-12-11 -- Tests: every Python example in the docs is held to the live API (`tests/test_doc_examples.py`, new).** `ptk.DocAudit` reads each fenced Python block under `docs/` and the Unity package's manual: it parses, each name resolves, each keyword binds (`SheetSync.sync`'s, in the manifest guide).
 - **2026-12-11 -- Docs: every page tightened and checked against the code (`Documentation~/`, `docs/`).** Property names match exactly, the glow's minimum is 8 px and XR grabbing needs XRI 3.3.1 or later. The import contract links each record's keys in pythontk's spec, and the file guide gives each part a section.
 - **2026-12-11 -- Docs: the Manifest's clips are recorded again in the room's new light, darker and warmer (`docs/images/`).**

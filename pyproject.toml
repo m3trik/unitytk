@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "unitytk"
 dynamic = ["version", "readme"]
 description = "Unity import automation for DCC deliveries and a production toolset (the com.m3trik.unitytk package), with the Python beside it: an owned editor for agents, the test and demo project, a compile check."
+keywords = ["m3trik", "unity", "unity-editor", "unity-package", "upm", "fbx", "gltf", "lightmap", "technical-art", "dcc"]
 authors = [{name = "Ryan Simpson", email = "m3trik@outlook.com"}]
 license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
