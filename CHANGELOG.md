@@ -1,6 +1,7 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-11 -- Tests: every Python example in the docs is held to the live API (`tests/test_doc_examples.py`, new).** `ptk.DocAudit` reads each fenced Python block under `docs/` and the Unity package's manual: it parses, each name resolves, each keyword binds (`SheetSync.sync`'s, in the manifest guide).
 - **2026-12-11 -- Docs: every page tightened and checked against the code (`Documentation~/`, `docs/`).** Property names match exactly, the glow's minimum is 8 px and XR grabbing needs XRI 3.3.1 or later. The import contract links each record's keys in pythontk's spec, and the file guide gives each part a section.
 - **2026-12-11 -- Docs: the Manifest's clips are recorded again in the room's new light, darker and warmer (`docs/images/`).**
 - **2026-12-10 -- Changed: unitytk releases in `m3trik/push.ps1`'s cascade, after tentacle (`pyproject.toml` comment; `AGENTS.md`).** Each pythontk release ratchets its `pythontk>=` floor, which was set by hand, and push.ps1 merges it only once `run_tests.py --all --strict-env --post-status` has passed on the release head and posted `unity`; main requires `unity`, both `test` jobs and `API retirements on time`.
