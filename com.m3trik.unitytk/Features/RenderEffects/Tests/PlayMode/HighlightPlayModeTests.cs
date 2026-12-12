@@ -48,12 +48,13 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         // A statically batched part draws a combined mesh, not its own (Unity combines in Play Mode): it is outlined round its
         // bounds' box, never sent back to a ring past the frame, as a door with one renderer the outline could not draw was;
         // and a batched fitting standing past its edge masks what it draws (its share of the batch, where the batch stands),
-        // so nothing is marked over it.
+        // so nothing is marked over it, and is outlined round it, so the part's outline is not broken there.
         [UnityTest]
         public IEnumerator A_statically_batched_large_part_is_outlined()
         {
             const int size = 128;
             Camera eye = _stage.Eye(size, size);
+            eye.allowMSAA = false;  // which pixels each covers: multisampled, an edge's pixel is both (the Built-in project's 2x)
             GameObject door = _stage.Node("Door");
             var highlight = door.AddComponent<Highlight>();
             highlight.enabled = false;
@@ -113,6 +114,26 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
             Assert.That(beside, Is.GreaterThan(0), "statically batched: outlined along its edge in view");
             Assert.That(over, Is.EqualTo(0), "and nothing over its face");
+            // The fitting's own right edge on screen, past the leaf's: the outline beside it, further out than the leaf's reaches.
+            Bounds fit = past.GetComponent<Renderer>().bounds;
+            float fitRight = 0f, low = size, high = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = eye.WorldToScreenPoint(new Vector3((i & 1) == 0 ? fit.min.x : fit.max.x, (i & 2) == 0 ? fit.min.y : fit.max.y,
+                                                                 (i & 4) == 0 ? fit.min.z : fit.max.z));
+                fitRight = Mathf.Max(fitRight, corner.x);
+                low = Mathf.Min(low, corner.y);
+                high = Mathf.Max(high, corner.y);
+            }
+            Assume.That(fitRight, Is.GreaterThan(right + 2f), "premise: the fitting stands past the leaf's edge on screen");
+            int besideFitting = 0;
+            for (int i = 0; i < plain.Length; i++)
+            {
+                if (marked[i].g - plain[i].g < 40 || marked[i].r - plain[i].r > 20 || marked[i].b - plain[i].b > 20) continue;
+                float x = i % size + 0.5f, y = i / size + 0.5f;
+                if (x >= right + Highlight.OutlinePixels + 2f && x <= fitRight + Highlight.OutlinePixels + 2f && y >= low && y <= high) besideFitting++;
+            }
+            Assert.That(besideFitting, Is.GreaterThan(0), "a batched fitting standing past its edge is outlined round what it draws");
         }
 
         [UnityTest]

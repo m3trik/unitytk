@@ -613,20 +613,24 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
-        // Walked: with every renderer outlined, the course's door showed a short blob by its hardware (closed) and a short
-        // line across its leaf (open): a small skinned plug's or unreadable fitting's approximate outline (its box) poking
-        // past the part's own. Then, with the pieces measured by their bounds' diagonals, a U through the leaf's opening: a
-        // tall thin baffle inside the door, as long as the leaf and taken for its silhouette. A piece outlined only
-        // approximately is outlined where it is the part's silhouette (half the largest piece on screen, reaching past
-        // it), never where it is a piece on it or in it: small skinned plugs and unreadable fittings at its edge or mid-face,
-        // and a long thin baffle seen through its opening, closed or open, add no mark of their own.
+        // Walked: with every renderer outlined round a box, the course's door showed a short blob by its hardware (closed)
+        // and a short line across its leaf (open): a small skinned plug's or unreadable fitting's box poking past the part's
+        // own outline. Then, with the pieces measured by their bounds' diagonals, a U through the leaf's opening: a tall thin
+        // baffle inside the door, as long as the leaf and taken for its silhouette. Measured since, with such pieces left
+        // unoutlined: one standing past the part's edge broke its outline across its own rows. A piece outlined only
+        // approximately that is no silhouette of the part is outlined round what it draws, as a readable one is: a small
+        // skinned plug (its bounds three times its size, as a rig's are) or an unreadable fitting standing past the leaf's
+        // edge carries the outline round it; one mid-face, and a long thin baffle seen through the leaf's opening, add
+        // nothing; and no mark of theirs lies inside the part, or further from what they draw than an outline reaches.
         [Test]
-        public void Pieces_outlined_only_approximately_add_no_marks_of_their_own()
+        public void A_piece_outlined_only_approximately_is_outlined_round_what_it_draws_never_inside_the_part()
         {
             const int size = 128;
             Camera eye = _stage.Eye(size, size);
+            eye.allowMSAA = false;  // which pixels each covers: multisampled, an edge's pixel is both
             Mesh cube = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Cube)).GetComponent<MeshFilter>().sharedMesh;
-            Material steel = _stage.Lit("Steel", new Color(0.5f, 0.5f, 0.5f, 1f));
+            // Unlit, so what of a frame each covers shows against black.
+            Material steel = _stage.Lit("Steel", new LitSurface { unlit = true, baseColor = new Color(0.5f, 0.5f, 0.5f, 1f) });
             var door = _stage.Node("Door");
             var highlight = door.AddComponent<Highlight>();
             highlight.color = MaterialColor.Encode(new Color(0f, 1f, 0f, 1f));
@@ -642,6 +646,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 Bar(new Vector3(-0.2575f, 0f, 0f), new Vector3(0.115f, 1.84f, 0.09f)), Bar(new Vector3(0.2575f, 0f, 0f), new Vector3(0.115f, 1.84f, 0.09f)),
                 Bar(new Vector3(0f, 0.76f, 0f), new Vector3(0.4f, 0.32f, 0.09f)), Bar(new Vector3(0f, -0.76f, 0f), new Vector3(0.4f, 0.32f, 0.09f)),
             }, true, true);
+            Bounds slab = frame.bounds;
             frame.UploadMeshData(true);
             MeshRenderer leaf = _stage.Renderer("Leaf", door.transform, steel);
             leaf.GetComponent<MeshFilter>().sharedMesh = frame;
@@ -663,7 +668,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     var skinned = piece.AddComponent<SkinnedMeshRenderer>();
                     skinned.sharedMesh = cube;
                     skinned.sharedMaterial = steel;
-                    skinned.localBounds = cube.bounds;
+                    skinned.localBounds = new Bounds(cube.bounds.center, 3f * cube.bounds.size);
                 }
                 else
                 {
@@ -671,30 +676,84 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     piece.AddComponent<MeshRenderer>().sharedMaterial = steel;
                 }
             }
-            CameraDrawing.Starting += highlight.DrawFor;  // its OnEnable's, which an Edit Mode test is not sent
-            try
+            // The leaf's box, the region the package knows its unreadable leaf by (as it masks it): the part's inside with it.
+            GameObject region = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            region.GetComponent<Renderer>().sharedMaterial = steel;
+            region.SetActive(false);
+            int reach = Mathf.CeilToInt(Highlight.OutlinePixels * Mathf.Sqrt(3f)) + 1;  // a box's corner's miter, the furthest
+            // Closed, a plug stands past the leaf's edge in view; open at that angle, every piece lies within the leaf's box.
+            foreach (var (name, position, turn, past) in new[] { ("closed, filling the left of the view", new Vector3(-0.2f, 0f, 0.645f), 0f, true),
+                                                                 ("open, seen at an angle", new Vector3(0.05f, 0f, 1.2f), 70f, false) })
             {
-                foreach (var (name, position, turn) in new[] { ("closed, filling the left of the view", new Vector3(-0.2f, 0f, 0.645f), 0f),
-                                                               ("open, seen at an angle", new Vector3(0.05f, 0f, 1.2f), 70f) })
+                door.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, turn, 0f));
+                region.transform.SetPositionAndRotation(leaf.transform.TransformPoint(slab.center), leaf.transform.rotation);
+                region.transform.localScale = Vector3.Scale(slab.size, leaf.transform.lossyScale);
+                // What of the frame the part draws, what its pieces draw alone, and what its leaf's box covers, each against none.
+                pieces.SetActive(true);
+                Color32[] whole = _stage.Frame(eye);
+                leaf.gameObject.SetActive(false);
+                Color32[] alone = _stage.Frame(eye);
+                pieces.SetActive(false);
+                Color32[] neither = _stage.Frame(eye);
+                region.SetActive(true);
+                Color32[] boxed = _stage.Frame(eye);
+                region.SetActive(false);
+                leaf.gameObject.SetActive(true);
+                bool[] part = Changed(whole, neither), drawn = Changed(alone, neither), box = Changed(boxed, neither);
+                for (int i = 0; i < part.Length; i++) part[i] |= box[i];
+                bool[] with, without;
+                CameraDrawing.Starting += highlight.DrawFor;  // its OnEnable's, which an Edit Mode test is not sent
+                try
                 {
-                    door.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, turn, 0f));
                     pieces.SetActive(true);
-                    bool[] with = MarkedPixels(eye, highlight);
+                    with = MarkedPixels(eye, highlight);
                     pieces.SetActive(false);
-                    bool[] without = MarkedPixels(eye, highlight);
-                    int marked = 0, stray = 0;
-                    for (int i = 0; i < with.Length; i++)
-                    {
-                        if (without[i]) marked++;
-                        if (with[i] && !without[i]) stray++;  // a mark they add (one they stand before and hide is theirs to hide)
-                    }
-                    Assert.That(marked, Is.GreaterThan(0), name + ": the leaf outlined");
-                    Assert.That(stray, Is.LessThanOrEqualTo(2), name + ": the pieces on it and in it add no mark of their own");
+                    without = MarkedPixels(eye, highlight);
                 }
-            }
-            finally
-            {
-                CameraDrawing.Starting -= highlight.DrawFor;
+                finally
+                {
+                    CameraDrawing.Starting -= highlight.DrawFor;
+                }
+                int marked = 0, added = 0, inside = 0, far = 0, edge = 0, outlined = 0;
+                for (int i = 0; i < with.Length; i++)
+                {
+                    int x = i % size, y = i / size;
+                    if (without[i]) marked++;
+                    if (with[i] && !without[i])  // a mark they add (one they stand before and hide is theirs to hide)
+                    {
+                        added++;
+                        // Inside the part: over what it draws or its leaf's box, but for the band along the frame's edge,
+                        // which marks the part's own face where it runs past the frame.
+                        bool band = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y)) <= Highlight.OutlinePixels;
+                        if (part[i] && !band) inside++;
+                        if (!Within(drawn, size, x, y, reach)) far++;
+                    }
+                    // A pixel of a piece's own outer edge (beside what is outside the part), counted on each side the outside
+                    // lies: outlined where half an outline's width at least is marked out from it that way.
+                    if (!drawn[i]) continue;
+                    for (int s = 0; s < Sides.Length; s++)
+                    {
+                        int dx = Sides[s].dx, dy = Sides[s].dy, nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= size || ny >= size || part[ny * size + nx]) continue;
+                        int fx = x + dx * reach, fy = y + dy * reach;
+                        if (fx < 0 || fy < 0 || fx >= size || fy >= size) continue;  // its outline there the frame's to cut
+                        edge++;
+                        if (Out(with, size, x, y, dx, dy, reach) >= Highlight.OutlinePixels / 2f) outlined++;
+                    }
+                }
+                string tally = $"{name}: the leaf alone marked {marked}; its pieces add {added}, inside the part {inside}, " +
+                               $"further than {reach} px from what they draw {far}; their own outer edge outlined {outlined} of {edge}";
+                Assert.That(marked, Is.GreaterThan(0), "the leaf outlined; " + tally);
+                Assert.That(inside, Is.LessThanOrEqualTo(2), "no mark of theirs inside the part; " + tally);
+                Assert.That(far, Is.EqualTo(0), "none further from what they draw than an outline reaches; " + tally);
+                if (!past)
+                {
+                    Assert.That(edge, Is.EqualTo(0), "premise: no piece past the leaf's box in view; " + tally);
+                    Assert.That(added, Is.LessThanOrEqualTo(2), "the pieces on it and in it add no mark of their own; " + tally);
+                    continue;
+                }
+                Assert.That(edge, Is.GreaterThan(10), "premise: a piece stands past the leaf's edge in view; " + tally);
+                Assert.That(outlined, Is.GreaterThanOrEqualTo(0.9f * edge), "each outlined round what it draws, where it stands past the part; " + tally);
             }
         }
 
@@ -935,7 +994,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         // What of door's outer silhouette highlight outlines seen view-wise (turned turn degrees, at x, z), the silhouette as
         // the package can know it (what the door draws, with the box of its unreadable leaf, the silhouette piece): its
-        // failures (each side's edge outlined along 80% of it at least, no mark inside it, none across bar), empty where
+        // failures (each side's edge outlined along 95% of it at least, no mark inside it, none across bar), empty where
         // none, and its tally.
         string Outlines(GameObject door, Highlight highlight, GameObject bar, string view, float turn, float x, float z, out string tally)
         {
@@ -1001,12 +1060,12 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             for (int s = 0; s < Sides.Length; s++) tally += $" {Sides[s].name} {outlined[s]} of {edge[s]};";
             tally += $" marked inside it {inside}, across the bar {across}";
             Assert.That(edge[0] > 50 && edge[1] > 50, Is.True, "premise: both its long sides in view; " + tally);
-            // Within a fifth of a side: a fitting standing past its edge nearly an outline's width (two plugs on its right,
-            // closed: 85%) leaves a sliver across its own rows, as it adds no outline of its own; the solenoids' boxes left
-            // a sliver along 31% of the side they stand by.
+            // All of each side, within a twentieth for a pixel's rounding: a fitting standing past its edge carries the
+            // outline round it (two plugs on its right, closed, left unoutlined: 93%); the solenoids' boxes, masked whole,
+            // left a sliver along 31% of the side they stand by.
             string failed = "";
             for (int s = 0; s < Sides.Length; s++)
-                if (edge[s] >= 10 && outlined[s] < 0.8f * edge[s]) failed += $"its {Sides[s].name} side outlined along its visible length; ";
+                if (edge[s] >= 10 && outlined[s] < 0.95f * edge[s]) failed += $"its {Sides[s].name} side outlined along its visible length; ";
             if (inside > 2) failed += "no mark inside its silhouette, its openings and window included; ";
             if (across > 2) failed += "none across the bar standing before it; ";
             return failed;

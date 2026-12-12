@@ -28,8 +28,9 @@
 // A vertex is pushed along its outline miter, in the object's own axes and
 // rotated into the world with its length kept: one per position (averaged, as
 // long as its corner's miter; HighlightOutline makes them once per mesh), or,
-// round a box (_Radial: a piece outlined round its box), out from its center
-// over its half size, which is that miter on its corners. A box keeps its
+// with no outline normals (_Radial: a piece outlined round its box, or its own
+// geometry drawn as its outline), out from its box's center over that box's
+// half size, which is that miter on its corners. A box keeps its
 // corners' miters whatever its scale, so a scaled cube (a door, a panel) is
 // outlined exactly; a smooth part scaled unevenly, near enough.
 // ----------------------------------------------------------------------------

@@ -47,8 +47,9 @@ namespace M3trik.Unitytk.RenderEffects
     /// every target Unity makes with a 24-bit depth has (URP's always). Every renderer of a part takes part, whatever its
     /// kind (walked: a door with two small skinned plugs among its 49 renderers was once sent back to its ring, past the
     /// frame): one that draws a shape its mesh is not (a skinned renderer, its bones' pose; a statically batched one, a
-    /// combined mesh; another kind) is outlined round its bounds' box as it draws now (<see cref="OwnMesh"/>), where it is
-    /// the part's silhouette, as a piece pushed out over its own box is (<see cref="Silhouette"/>). A known
+    /// combined mesh; another kind), or whose mesh is not readable, is outlined round its bounds' box as it draws now
+    /// (<see cref="OwnMesh"/>) where it is the part's silhouette (<see cref="Silhouette"/>), and round what it draws
+    /// anywhere else (<see cref="Own"/>), so a fitting standing past the part's edge carries the outline round it. A known
     /// limit, accepted: in a headset the frame's band lies under the lens's edge, where the part's edges in view carry the
     /// mark.</para>
     /// <para>The outline normals are made once per mesh, cached here: each vertex's is the angle-weighted average of the
@@ -84,15 +85,15 @@ namespace M3trik.Unitytk.RenderEffects
         internal const float Stand = 0.1f;
 
         /// <summary>
-        /// When a piece outlined only round a box (a skinned or batched renderer's bounds; an unreadable mesh pushed out over
-        /// its own box) is outlined: where it is the part's silhouette, as the largest piece on screen always is; another,
-        /// where its box on screen covers at least this share of the largest's and reaches past it (a second leaf of a
-        /// double door). Any other adds no mark of its own, as its box would stray past or into the part's outline (walked:
-        /// a blob by a door's hardware, a line across its open leaf, a U through its opening where a baffle as long as the
-        /// leaf but a few centimeters across stood inside it, which a measure of length took for the leaf), and masks only
-        /// the pixels it draws. The silhouette's pieces, exact or not, mask their regions too (<see cref="Draw"/>). Measured on
-        /// screen, as the silhouette is: a volume would rank a thin sheet leaf below the block fixed to it. A readable mesh is
-        /// outlined exactly at any size.
+        /// When a piece outlined only approximately (a skinned or batched renderer; an unreadable mesh) is outlined round
+        /// its box: where it is the part's silhouette, as the largest piece on screen always is; another, where its box on
+        /// screen covers at least this share of the largest's and reaches past it (a second leaf of a double door). Any
+        /// other masks only the pixels it draws and is outlined round them (<see cref="Own"/>), never round its box, which
+        /// would stray past or into the part's outline (walked: a blob by a door's hardware, a line across its open leaf,
+        /// a U through its opening where a baffle as long as the leaf but a few centimeters across stood inside it, which a
+        /// measure of length took for the leaf). The silhouette's pieces, exact or not, mask their regions too
+        /// (<see cref="Draw"/>). Measured on screen, as the silhouette is: a volume would rank a thin sheet leaf below the
+        /// block fixed to it. A readable mesh is outlined exactly at any size.
         /// </summary>
         internal const float Silhouette = 0.5f;
 
@@ -187,9 +188,10 @@ namespace M3trik.Unitytk.RenderEffects
         /// renderer as strongly as it shows (<see cref="Fade.AlphaAt"/>). Before any outline, every piece masks the pixels it
         /// draws (<see cref="Own"/>), and each piece that is the part's silhouette (<see cref="Silhouette"/>) its region too
         /// (<see cref="Hull"/> where its mesh is read, else its box), so the outline is the part's outer silhouette alone. A
-        /// silhouette piece is outlined round its region, so nothing it masks hides its outline; any other read exactly, round
-        /// its triangles; any other outlined only round a box adds none, so no kind of renderer leaves a part unmarked and
-        /// none strays. Call <see cref="Ready"/> first.
+        /// silhouette piece is outlined round its region, so nothing it masks hides its outline; any other round what it
+        /// draws (read exactly, its triangles along their outline normals; else its own geometry out from its box's center),
+        /// so no kind of renderer leaves a part unmarked or breaks its outline, and none strays. Call <see cref="Ready"/>
+        /// first.
         /// </summary>
         internal void Draw(Camera camera, List<Renderer> renderers, Color color)
         {
@@ -232,7 +234,7 @@ namespace M3trik.Unitytk.RenderEffects
                 }
                 // Outlined round a box, where it is the silhouette, as it masks it: an unreadable mesh's own (placed by its
                 // transform), else its bounds as it draws now (a skinned part posed, a batched one where it stands). Its pixels
-                // are what it draws.
+                // are what it draws, and where it is no silhouette its outline is round them.
                 Matrix4x4 boxAt;
                 if (source != null)
                 {
@@ -245,13 +247,13 @@ namespace M3trik.Unitytk.RenderEffects
                     if (world.size == Vector3.zero) continue;
                     boxAt = Matrix4x4.TRS(world.center, Quaternion.identity, Vector3.Max(world.size, Vector3.one * 1e-4f));
                 }
-                Own(camera, renderer, layer, silhouette, ref posed);
+                Own(camera, renderer, layer, outlined: !silhouette, ref posed);
                 Box(_cube.bounds);
-                Render(_clear, camera, layer, _cube, 0, boxAt);  // its box, pushed out: all it draws and any outline of it
-                // Its region and its outline only where it is the part's silhouette: any other (a plug, a fitting on it, a
-                // baffle in it) adds no mark of its own, which would stray past or into the part's outline, and masks no
-                // more than it draws, which would mask the part's own outline where its box reaches past what it draws
-                // (walked: a column of solenoids along an open leaf's edge).
+                Render(_clear, camera, layer, _cube, 0, boxAt);  // its box, pushed out: all it draws and its outline round it
+                // Its box as its region and its outline only where it is the part's silhouette: round any other (a plug, a
+                // fitting on it, a baffle in it) it would stray past or into the part's outline, and would mask the part's
+                // own outline where it reaches past what the piece draws (walked: a column of solenoids along an open
+                // leaf's edge).
                 if (!silhouette) continue;
                 Render(_mask, camera, layer, _cube, 0, boxAt);
                 Render(_hull, camera, layer, _cube, 0, boxAt);
@@ -259,17 +261,21 @@ namespace M3trik.Unitytk.RenderEffects
         }
 
         /// <summary>
-        /// The pixels <paramref name="renderer"/> draws as it stands, whatever its mesh, drawn into the part's mask, and as
-        /// its band where it marks (<paramref name="band"/>): a GPU draw, which reads nothing of the mesh, so it is the same
-        /// whether its import kept Read/Write or not. A mesh renderer's mesh, every submesh it draws (a statically batched
-        /// one's, its share of the combined mesh, where its batch stands: <see cref="Renderer.localToWorldMatrix"/>); a
-        /// skinned one's pose now (<see cref="SkinnedMeshRenderer.BakeMesh(Mesh, bool)"/>, into the <paramref name="posed"/>th
-        /// mesh kept for it); one of another kind draws no mesh, and masks nothing.
+        /// The pixels <paramref name="renderer"/> draws as it stands, whatever its mesh, drawn into the part's mask and as
+        /// its band: a GPU draw, which reads nothing of the mesh, so it is the same whether its import kept Read/Write or
+        /// not. A mesh renderer's mesh, every submesh it draws (a statically batched one's, its share of the combined mesh,
+        /// where its batch stands: <see cref="Renderer.localToWorldMatrix"/>); a skinned one's pose now
+        /// (<see cref="SkinnedMeshRenderer.BakeMesh(Mesh, bool)"/>, into the <paramref name="posed"/>th mesh kept for it);
+        /// one of another kind draws no mesh, and masks nothing. Where it is <paramref name="outlined"/> round them (a piece
+        /// that is no silhouette of the part), the same geometry again as its outline, each vertex out from the center of
+        /// the box of what it draws over that box's half size: a box's corners' miters, so a fitting is outlined evenly, no
+        /// vertex further than a corner's miter from where it is drawn, and a side that faces the box's center not at all.
         /// </summary>
-        void Own(Camera camera, Renderer renderer, int layer, bool band, ref int posed)
+        void Own(Camera camera, Renderer renderer, int layer, bool outlined, ref int posed)
         {
             Mesh mesh;
             Matrix4x4 at;
+            Bounds drawn;  // the box of what it draws, in the mesh's own space
             int first = 0, count;
             if (renderer is SkinnedMeshRenderer skinned)
             {
@@ -280,27 +286,50 @@ namespace M3trik.Unitytk.RenderEffects
                 skinned.BakeMesh(mesh, true);  // in its transform's own space, its scale undone
                 mesh.RecalculateBounds();  // a bake leaves them empty, and a draw is culled by them
                 at = skinned.transform.localToWorldMatrix;
+                drawn = mesh.bounds;
                 count = mesh.subMeshCount;
             }
-            else if (renderer is MeshRenderer drawn && renderer.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
+            else if (renderer is MeshRenderer batched && renderer.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
             {
                 mesh = filter.sharedMesh;
                 at = renderer.localToWorldMatrix;
+                drawn = mesh.bounds;
                 count = mesh.subMeshCount;
                 if (renderer.isPartOfStaticBatch)
                 {
                     renderer.GetSharedMaterials(_materials);  // a submesh each in the batch
-                    first = drawn.subMeshStartIndex;
+                    first = batched.subMeshStartIndex;
                     count = Mathf.Min(_materials.Count, mesh.subMeshCount - first);
+                    drawn = Brought(at.inverse, renderer.bounds);  // its share's, where the batch stands
                 }
             }
             else return;
             for (int s = first; s < first + count; s++)
             {
                 if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
-                if (band) Render(_band, camera, layer, mesh, s, at);
+                Render(_band, camera, layer, mesh, s, at);
                 Render(_mask, camera, layer, mesh, s, at);
             }
+            if (!outlined || drawn.size == Vector3.zero) return;
+            // Its outline, and the bit given back over all of it: where its bounds are not what it draws (a rig's), the
+            // clear of its box alone would leave some.
+            Box(drawn);
+            for (int s = first; s < first + count; s++)
+            {
+                if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                Render(_hull, camera, layer, mesh, s, at);
+                Render(_clear, camera, layer, mesh, s, at);
+            }
+        }
+
+        // box, axis-aligned in the world, as the axis-aligned box round it in the space into brings a point to.
+        static Bounds Brought(Matrix4x4 into, Bounds box)
+        {
+            var brought = new Bounds(into.MultiplyPoint3x4(box.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                brought.Encapsulate(into.MultiplyPoint3x4(box.center + Vector3.Scale(box.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))));
+            return brought;
         }
 
         /// <summary>
@@ -336,7 +365,8 @@ namespace M3trik.Unitytk.RenderEffects
             return Rect.MinMaxRect(x0, y0, x1, y1);
         }
 
-        // Pushed out from box's center over its half size: a box's corners' miters, for a mesh with no outline normals.
+        // Pushed out from box's center over its half size: a box's corners' miters, for a mesh with no outline normals (the
+        // cube drawn as a piece's box; a piece's own geometry, box the box of what it draws).
         void Box(Bounds box)
         {
             _props.SetFloat(RadialId, 1f);
