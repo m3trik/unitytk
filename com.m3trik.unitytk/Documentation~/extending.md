@@ -2,8 +2,7 @@
 
 This page is for whoever adds to the package. The package is laid out the way the
 workspace's code standard lays out every unit (`m3trik/docs/design/CODE_STANDARD.md`
-section 0, "one holon at every scale"), in Unity's spelling. The architecture
-of record is the *unitytk Base Architecture* (Rev G).
+section 0, "one holon at every scale"), in Unity's spelling.
 
 **Parts, lowest first.** Each part is its own assembly, and a reference points down only.
 The compiler enforces the order, and `check_layers.py` refuses a reference
@@ -49,8 +48,8 @@ other caller passes nothing.
 in the door alone.
 
 The package's **surface** is every name a project will depend on, not only the
-public types. No project uses unitytk yet, so only the GUIDs are held now; from the
-first project on, each of these grows by addition:
+public types. Until a project uses unitytk only the GUIDs are held; from then on,
+each of these grows by addition:
 
 - each script's **GUID** (its committed `.meta`);
 - the **serialized field names** a saved scene or prefab holds (rename one only

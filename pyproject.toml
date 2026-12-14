@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "unitytk"
 dynamic = ["version", "readme"]
 description = "Unity import automation for DCC deliveries and a production toolset (the com.m3trik.unitytk package), with the Python beside it: an owned editor for agents, the test and demo project, a compile check."
+keywords = ["m3trik", "unity", "unity-editor", "unity-package", "upm", "fbx", "gltf", "lightmap", "technical-art", "dcc"]
 authors = [{name = "Ryan Simpson", email = "m3trik@outlook.com"}]
 license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
@@ -22,7 +23,7 @@ classifiers = [
 # --floors` holds it to every pythontk name the automation calls.
 # Unity's CLI is unitytk's own (`unitytk.UnityCli`, standard library only).
 # The Unity package itself needs no Python at all.
-dependencies = ["pythontk>=0.31.2"]
+dependencies = ["pythontk>=0.31.3"]
 
 # Operations (``python -m pythontk ops``): unitytk's declarations, and the
 # editor's C# operations as the kernel's catalog run wrote them.

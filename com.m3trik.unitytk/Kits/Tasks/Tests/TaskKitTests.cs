@@ -266,6 +266,23 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(again.Changes, Is.Empty);
         }
 
+        [Test]
+        public void A_step_with_no_rows_is_planned_as_it_is_then_built()
+        {
+            // A step that only speaks has no rows, so it is built from nothing: its dry run once planned
+            // a change ("keep what it is built from") that the live run did not make.
+            var plan = SheetPlan.Read(
+                "{\"version\": 6, \"steps\": [{\"id\": \"A01\", \"actions\": [" + Collider + "]}, {\"id\": \"A02\", \"actions\": []}]}",
+                "test plan", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, _scene, dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, _scene, live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            Assert.That(live.Changes.Select(c => c.target), Has.Some.Contains("A02"), "the step with no rows is built too");
+        }
+
         // A task of every placard-, marker- and press-built behavior, each step its own.
         const string Task = "{\"version\": 6, \"steps\": [" +
             "{\"id\": \"A01\", \"actions\": [" +

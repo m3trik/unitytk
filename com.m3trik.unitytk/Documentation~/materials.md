@@ -6,8 +6,7 @@ any glTF reader reads it, and the Khronos glTF Validator checks it as it stands.
 On import, `MaterialsImporter` finds each record material by name among the model's
 materials (Unity's import writes a namespaced `ns:Mat` as `ns_Mat`; `MaterialRecord.Find`
 joins either spelling) and writes it through the kernel's **one material writer**
-(`MaterialWriter`, grown from the render-pipeline host): the pipeline's own Lit, by
-a small declared table of each pipeline's property and keyword names (`LitTable`:
+(`MaterialWriter`) onto the pipeline's own Lit, by a small declared table of each pipeline's property and keyword names (`LitTable`:
 Built-in `Standard` and `Unlit/*`, URP `Lit` and `Unlit`, HDRP `HDRP/Lit` and
 `HDRP/Unlit`). No custom shader and no property block touch the material, so SRP
 batching, Unity's inspectors and every pipeline tool keep working.
@@ -27,9 +26,8 @@ An image the record names is found by file name in the model's media folders,
 after the one extraction its first import asks for; one still missing reads as
 absent (a color or emission its factor alone, a flat normal, no occlusion, metal
 and roughness dielectric and matte) and is warned. A material the record names that
-the model has none of is warned. A v1 record is refused with its fix (re-export). A
-pipeline no unitytk host serves (HDRP, until its door registers one) keeps Unity's
-own import, said once per session. Samplers (wrap, filter) are the texture
+the model has none of is warned. A pipeline no unitytk host serves (HDRP) keeps
+Unity's own import, said once per session. Samplers (wrap, filter) are the texture
 importer's settings in Unity, not the material's: they are not read.
 
 **Actions on any material** (`MaterialsActions`, each with an optional `OpContext`:
@@ -43,20 +41,19 @@ delivery:
   layout into Unity's mask, written beside the image, and bind it.
 - `FixTextureRoles(material, fullSize = null)` -- import each bound texture in its slot's role
   (normal map, linear data, sRGB color); with full size (`fullSize`, left out: the project's
-  setting, Project Settings > unitytk > Materials), one still at the project's default cap (its
-  default texture import preset's, else Unity's 2048) at its own size.
+  setting), one still at the project's default cap (its default texture import preset's,
+  else Unity's 2048) at its own size.
+- `Reapply(modelPath)` -- write a model's record onto the project materials its
+  import is remapped to (extracted materials).
 
 A delivery's maps keep the project's import cap, as every texture does, unless the project
 asks for them at their own size: **Project Settings ▸ unitytk ▸ Materials ▸ Full Size**
 (`MaterialsSettings.fullSize`, saved with the project), which each map's first import reads.
-- `Reapply(modelPath)` -- write a model's record onto the project materials its
-  import is remapped to (extracted materials).
 
-Prior art: glTFast's material generators and UnityGLTF's importer map the same glTF
-model per pipeline, but onto shader graphs of their own, which a Unity user would
-not recognize and the effects writer would have to learn; glTFast stays an opt-in
-door for reading GLB files, not built. The [Materials sample](samples.md#samples) shows each
-row.
+glTFast's material generators and UnityGLTF's importer map the same glTF model per
+pipeline, but onto shader graphs of their own, which a Unity user would not recognize
+and the effects writer would have to learn. The [Materials sample](samples.md#samples)
+shows each row.
 
 ## Links
 

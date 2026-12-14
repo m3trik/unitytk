@@ -22,7 +22,7 @@ A GLB for Unity holds PNG textures: glTFast imports a GLB whose textures are Web
 
 ## The samples
 
-Each feature and the Tasks kit ships a sample: a small delivery to try it on. Import one from **Window ▸ Package Manager ▸ unitytk ▸ Samples ▸ Import**, then **Tools ▸ unitytk ▸ Samples ▸ \<name\> Demo** builds its scene and opens it.
+The Tasks kit and several features each ship a sample: a small delivery to try it on. Import one from **Window ▸ Package Manager ▸ unitytk ▸ Samples ▸ Import**, then **Tools ▸ unitytk ▸ Samples ▸ \<name\> Demo** builds its scene and opens it.
 
 ## Driving Unity from Python
 

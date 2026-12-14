@@ -2,7 +2,7 @@
 
 **Role**: The Unity package (this folder, `com.m3trik.unitytk`, MIT, C#): the foundation (Core, Kernel, Contracts) and the features, tools and kits on it. Rules: the [csharp pack](../.claude/rules/csharp.md) and the [principles](../.agents/packs/principles.md).
 
-**Nav**: [← parent](../AGENTS.md) · [← root](../../AGENTS.md) · [the package README](README.md) · architecture: the *unitytk Base Architecture* (Rev G)
+**Nav**: [← parent](../AGENTS.md) · [← root](../../AGENTS.md) · [the package README](README.md) · architecture: [docs/design/](../docs/design/)
 
 Parts, lowest first, an assembly each, references pointing down: Core → Kernel → Contracts → Features → Tools → Kits; the sandbox on top (layout: [its anatomy](Documentation~/extending.md)). The foundation (Core, Kernel, Contracts) changes only with the maintainer's approval.
 

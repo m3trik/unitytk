@@ -106,7 +106,7 @@ namespace M3trik.Unitytk.RenderEffects
                 Transform at = renderers[r].transform;
                 for (int i = 0; i < 8; i++)
                 {
-                    Vector3 corner = at.TransformPoint(Corner(local, i));
+                    Vector3 corner = at.TransformPoint(HighlightOutline.Corner(local, i));
                     if (!any) box = new Bounds(corner, Vector3.zero);
                     else box.Encapsulate(corner);
                     any = true;
@@ -122,7 +122,7 @@ namespace M3trik.Unitytk.RenderEffects
                 Transform at = renderers[r].transform;
                 for (int i = 0; i < 8; i++)
                 {
-                    Vector3 corner = at.TransformPoint(Corner(local, i)) - middle;
+                    Vector3 corner = at.TransformPoint(HighlightOutline.Corner(local, i)) - middle;
                     float along = Vector3.Dot(corner, way);
                     front = Mathf.Min(front, along);
                     across = Mathf.Max(across, (corner - way * along).magnitude);
@@ -140,9 +140,6 @@ namespace M3trik.Unitytk.RenderEffects
                 perPixel = (camera.orthographic ? 2f * camera.orthographicSize : 2f * Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * distance) / camera.pixelHeight;
             return true;
         }
-
-        static Vector3 Corner(Bounds b, int i)
-            => new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
 
         // A renderer's bounding sphere, world space. Its own mesh's, measured once and carried by its transform after: a
         // readable one's (IndicatorGlow.Sphere), an unreadable one's box's (a sealed mesh is never read: in the editor its
@@ -189,7 +186,7 @@ namespace M3trik.Unitytk.RenderEffects
                 Bounds world = renderer.bounds;
                 Transform at = renderer.transform;
                 local = new Bounds(at.InverseTransformPoint(world.center), Vector3.zero);
-                for (int i = 0; i < 8; i++) local.Encapsulate(at.InverseTransformPoint(Corner(world, i)));
+                for (int i = 0; i < 8; i++) local.Encapsulate(at.InverseTransformPoint(HighlightOutline.Corner(world, i)));
             }
             _bounds[renderer] = local;
             return local;
