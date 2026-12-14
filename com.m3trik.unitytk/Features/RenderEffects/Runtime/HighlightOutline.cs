@@ -268,8 +268,9 @@ namespace M3trik.Unitytk.RenderEffects
         /// (<see cref="SkinnedMeshRenderer.BakeMesh(Mesh, bool)"/>, into the <paramref name="posed"/>th mesh kept for it);
         /// one of another kind draws no mesh, and masks nothing. Where it is <paramref name="outlined"/> round them (a piece
         /// that is no silhouette of the part), the same geometry again as its outline, each vertex out from the center of
-        /// the box of what it draws over that box's half size: a box's corners' miters, so a fitting is outlined evenly, no
-        /// vertex further than a corner's miter from where it is drawn, and a side that faces the box's center not at all.
+        /// the box of what it draws over that box's half size: a box's corners' miters, so a box-shaped fitting is outlined
+        /// evenly and a narrower part of one by the share of the box it spans, no vertex further than a corner's miter from
+        /// where it is drawn, and a side that faces the box's center not at all.
         /// </summary>
         void Own(Camera camera, Renderer renderer, int layer, bool outlined, ref int posed)
         {
@@ -326,11 +327,13 @@ namespace M3trik.Unitytk.RenderEffects
         static Bounds Brought(Matrix4x4 into, Bounds box)
         {
             var brought = new Bounds(into.MultiplyPoint3x4(box.center), Vector3.zero);
-            for (int i = 0; i < 8; i++)
-                brought.Encapsulate(into.MultiplyPoint3x4(box.center + Vector3.Scale(box.extents,
-                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))));
+            for (int i = 0; i < 8; i++) brought.Encapsulate(into.MultiplyPoint3x4(Corner(box, i)));
             return brought;
         }
+
+        // The ith of b's eight corners (bit 0: x, bit 1: y, bit 2: z; clear is min, set is max).
+        internal static Vector3 Corner(Bounds b, int i)
+            => new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
 
         /// <summary>
         /// Whether a piece whose box covers <paramref name="piece"/> on screen is the part's silhouette beside the largest
@@ -352,9 +355,7 @@ namespace M3trik.Unitytk.RenderEffects
             float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
             for (int i = 0; i < 8; i++)
             {
-                Vector3 corner = new Vector3((i & 1) == 0 ? box.min.x : box.max.x, (i & 2) == 0 ? box.min.y : box.max.y,
-                                             (i & 4) == 0 ? box.min.z : box.max.z);
-                Vector3 seen = camera.WorldToScreenPoint(at.MultiplyPoint3x4(corner));
+                Vector3 seen = camera.WorldToScreenPoint(at.MultiplyPoint3x4(Corner(box, i)));
                 if (seen.z <= camera.nearClipPlane)
                     return Rect.MinMaxRect(-camera.pixelWidth, -camera.pixelHeight, 2f * camera.pixelWidth, 2f * camera.pixelHeight);
                 x0 = Mathf.Min(x0, seen.x);

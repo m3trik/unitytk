@@ -125,7 +125,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 low = Mathf.Min(low, corner.y);
                 high = Mathf.Max(high, corner.y);
             }
-            Assume.That(fitRight, Is.GreaterThan(right + 2f), "premise: the fitting stands past the leaf's edge on screen");
+            Assert.That(fitRight, Is.GreaterThan(right + 2f), "premise: the fitting stands past the leaf's edge on screen");
             int besideFitting = 0;
             for (int i = 0; i < plain.Length; i++)
             {
