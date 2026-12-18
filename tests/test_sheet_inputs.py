@@ -173,7 +173,7 @@ class DeliveryFormatsTestCase(UnityTkTestCase):
         import pythontk as ptk
 
         glb = write_moving_glb(os.path.join(self.create_temp_dir(), "d.glb"))
-        fbx = ptk.MeshConvert.gltf_to_fbx(glb, records=True, manifest=False)
+        fbx = ptk.MeshConvert.gltf_to_fbx(glb, records=True)
         self.assertEqual(self._facts(DeliveryIndex.from_file(fbx)), self.FACTS)
 
     def test_a_usd_states_what_its_glb_does(self):
