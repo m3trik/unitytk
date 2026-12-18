@@ -1,4 +1,4 @@
-__version__ = "0.16.3"
+__version__ = "0.16.4"
 
 #: Where the Unity package's C# is, relative to this folder: the checkout keeps
 #: it beside this one (a wheel carries none). Read as data by ``ptk.ApiSurface``
