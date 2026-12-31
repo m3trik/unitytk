@@ -1,6 +1,7 @@
 # unitytk — Changelog
 
 ## 2026
+- **2026-12-31 -- Docs: the manifest page names all three files a delivery is read from: FBX, GLB and USD (`docs/design/manifest.md`).**
 - **2026-12-30 -- Fixed: an image of a scene shows each object in its own material (`Kernel/Editor/SceneCapture.cs` `View`, `unity.scene.view`).** URP's first drawing with a lit shader the editor has just compiled gives every object one material's values: four quads of four colors came out all green or all white, and an agent judging by the image saw a fault the scene did not have. The image is now drawn twice and the second kept (5 to 17 ms more). A built player draws right without it.
   - Added: `unitytk/upstream_patches.py`, the package's one list of Unity faults it works around (`ptk.UpstreamPatch`), with `FIRST_DRAWING` in it. Its probe repeats the fault with plain Unity code, so the Unity that cures it fails the sweep, which names the drawing to delete.
   - Tests: `Kernel/URP/Tests/SceneCaptureTests.cs` (red first), `tests/test_upstream_patches.py`.
