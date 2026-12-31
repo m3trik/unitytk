@@ -130,7 +130,7 @@ namespace M3trik.Unitytk.ShadowPlane
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             // A light's bare node shines as an FBX's does in a GLB; in a USD, whose Z the import mirrors, along its -Z.
             Vector3 shines = frame.Turned ? Vector3.forward : ShadowPlaneImporter.LightAxis;
-            ShadowPlaneImporter.Place(root.transform, record, frame, asset.transform.localToWorldMatrix, shines, Map, (renderer, plane, map) =>
+            ShadowPlaneImporter.Place(root.transform, record, records.Objects(root.transform, path), frame, asset.transform.localToWorldMatrix, shines, Map, (renderer, plane, map) =>
             {
                 // The cache marches a plane's own UV square: one a producer packed into an atlas draws a quad of the whole.
                 var filter = renderer.GetComponent<MeshFilter>();
@@ -152,7 +152,7 @@ namespace M3trik.Unitytk.ShadowPlane
                     }
                 }
                 return material;
-            }, ctx, problems, out bool placed, DeliveredHashes(asset, record, frame, shines, Map),
+            }, ctx, problems, out bool placed, DeliveredHashes(asset, record, copy => records.Objects(copy, path), frame, shines, Map),
                texture => Array.IndexOf(folders, (Path.GetDirectoryName(AssetDatabase.GetAssetPath(texture)) ?? "").Replace('\\', '/')) >= 0,
                untargeted);
             if (missing.Count > 0) problems.Add(ShadowPlaneImporter.Missing(missing));
@@ -166,15 +166,15 @@ namespace M3trik.Unitytk.ShadowPlane
         /// a copy of the asset, which no edit made in a scene is in, as an FBX's planes are hashed at its import. The copy
         /// lives in a preview scene, so nothing open changes (a dry run asks it too).
         /// </summary>
-        static Dictionary<string, string> DeliveredHashes(GameObject asset, ShadowRecord.Shape.Payload record, GltfFrame frame,
-                                                          Vector3 shines, Func<string, Texture2D> map)
+        static Dictionary<string, string> DeliveredHashes(GameObject asset, ShadowRecord.Shape.Payload record,
+                                                          Func<Transform, RecordIds<Transform>> objects, GltfFrame frame, Vector3 shines, Func<string, Texture2D> map)
         {
             var hashes = new Dictionary<string, string>();
             Scene scratch = EditorSceneManager.NewPreviewScene();
             try
             {
                 var copy = (GameObject)UnityEngine.Object.Instantiate((UnityEngine.Object)asset, scratch);
-                foreach (ShadowPlane plane in ShadowPlaneImporter.Place(copy.transform, record, frame, asset.transform.localToWorldMatrix,
+                foreach (ShadowPlane plane in ShadowPlaneImporter.Place(copy.transform, record, objects(copy.transform), frame, asset.transform.localToWorldMatrix,
                                                                          shines, map, (renderer, rec, texture) => null, null,
                                                                          new List<string>(), out _))
                     hashes[AnimationUtility.CalculateTransformPath(plane.transform, copy.transform)] = plane.horizonHash;
@@ -203,7 +203,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene (a prefab asset).</exception>
         public static ShadowPlane Create(GameObject target, Light source = null, OpContext ctx = null)
         {
-            InScene(target);
+            OpenScenes.Require(target, nameof(target));
             ShadowPlane existing = target.GetComponentsInChildren<ShadowPlane>(true).FirstOrDefault(p => p.target == target.transform);
             if (existing != null) return existing;
             Bounds bounds;
@@ -229,10 +229,10 @@ namespace M3trik.Unitytk.ShadowPlane
             string materialPath = folder + "/" + MaterialFile;
             string mapPath = MapPathFor(folder, target.name + PlaneSuffix);
             // Each part it makes asked by its path under the target, so two same-named targets' parts never read as one.
-            bool live = ctx == null || ctx.ShouldCreate(new PlannedObject(target.name + ContactSuffix, target.transform).Path,
-                                                        $"add the shadow's contact under '{target.name}'");
-            live &= ctx == null || ctx.ShouldCreate(new PlannedObject(target.name + PlaneSuffix, target.transform).Path,
-                                                    $"add a shadow plane under '{target.name}'");
+            var contactAt = new PlannedObject(target.name + ContactSuffix, target.transform);
+            var planeAt = new PlannedObject(target.name + PlaneSuffix, target.transform);
+            bool live = ctx == null || ctx.ShouldCreate(contactAt, $"add the shadow's contact under '{target.name}'");
+            live &= ctx == null || ctx.ShouldCreate(planeAt, $"add a shadow plane under '{target.name}'");
             if (AssetDatabase.LoadAssetAtPath<Material>(materialPath) == null)
                 live &= ctx == null || ctx.ShouldWrite(materialPath, "write the shadow planes' shared material");
             live &= ctx == null || ctx.ShouldWrite(mapPath, BakeAction(target.name + PlaneSuffix, target.name,
@@ -242,14 +242,11 @@ namespace M3trik.Unitytk.ShadowPlane
 
             Transform space = target.transform.parent;
             Matrix4x4 toSpace = space != null ? space.worldToLocalMatrix : Matrix4x4.identity;
-            var contact = new GameObject(target.name + ContactSuffix).transform;
-            contact.SetParent(target.transform, false);
+            Transform contact = ctx.Create(contactAt).transform;
             contact.position = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
             contact.rotation = space != null ? space.rotation : Quaternion.identity;
-            ctx.Created(contact.gameObject);
 
-            var go = new GameObject(target.name + PlaneSuffix);
-            go.transform.SetParent(target.transform, false);
+            GameObject go = ctx.Create(planeAt);
             go.AddComponent<MeshFilter>().sharedMesh = Quad();
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = SharedMaterial(materialPath, shader);
@@ -269,7 +266,6 @@ namespace M3trik.Unitytk.ShadowPlane
             plane.height = size.y;
             plane.ground = toSpace.MultiplyPoint3x4(contact.position).y;
             plane.fadeHeight = 2f * plane.height;
-            ctx.Created(go);
             ctx?.Progress(0.2, $"Baking '{go.name}''s horizon map from '{target.name}'");
             using (Gathered meshes = Gather(target.transform))
                 Bake(plane, meshes, ShadowHorizonBaker.DefaultSize, ShadowHorizonBaker.DefaultSpans, mapPath);
@@ -302,7 +298,7 @@ namespace M3trik.Unitytk.ShadowPlane
         public static bool BakeHorizon(ShadowPlane plane, int size = 0, int spans = 0, bool force = false, OpContext ctx = null)
         {
             if (plane == null) throw new ArgumentNullException(nameof(plane));
-            InScene(plane.gameObject);
+            OpenScenes.Require(plane.gameObject, nameof(plane));
             if (!CanBake(plane, ctx)) return false;
             size = BakedSize(size > 0 ? size : plane.horizonSize);
             spans = Math.Max(1, spans > 0 ? spans : plane.horizonSpans);
@@ -929,25 +925,9 @@ namespace M3trik.Unitytk.ShadowPlane
 
         /// <summary>Every shadow plane in the open scenes, inactive ones included.</summary>
         static List<ShadowPlane> OpenPlanes()
-            => UnityEngine.Object.FindObjectsByType<ShadowPlane>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                          .Where(p => p.gameObject.scene.IsValid() && p.gameObject.scene.isLoaded
-                                      && !EditorSceneManager.IsPreviewScene(p.gameObject.scene))
-                          .OrderBy(PathOf, StringComparer.Ordinal).ToList();
+            => OpenScenes.All<ShadowPlane>().OrderBy(PathOf, StringComparer.Ordinal).ToList();
 
         // A plane's scene and hierarchy path: the order a run visits them in, the same every run.
-        static string PathOf(ShadowPlane plane)
-        {
-            var names = new List<string>();
-            for (Transform t = plane.transform; t != null; t = t.parent) names.Insert(0, t.name);
-            return plane.gameObject.scene.path + ":" + string.Join("/", names);
-        }
-
-        static void InScene(GameObject go)
-        {
-            if (go == null) throw new ArgumentNullException(nameof(go));
-            if (!go.scene.IsValid() || EditorUtility.IsPersistent(go))
-                throw new ArgumentException($"'{go.name}' is not in a scene: a shadow plane is baked in the scene it shadows, " +
-                                            "so place the prefab in a scene (or open it in Prefab Mode) and run it there", nameof(go));
-        }
+        static string PathOf(ShadowPlane plane) => plane.gameObject.scene.path + ":" + OpContextEdits.Label(plane.gameObject);
     }
 }

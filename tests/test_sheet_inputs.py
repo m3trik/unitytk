@@ -542,15 +542,14 @@ class SheetInputsTestCase(UnityTkTestCase):
     def test_a_path_through_a_link_is_kept_as_named(self):
         """A sheet reached through a junction or a link was read as its target's path, so the path its staged plan
         recorded no longer matched the one its manifest names, and the plan read as changed. Added: 2026-12-06"""
+        import pythontk as ptk
+
         real = Path(self.create_temp_dir())
         (real / "task.csv").write_text("Step,Step Contents\n", encoding="utf-8")
         link = Path(self.create_temp_dir()) / "link"
-        if os.name == "nt":
-            import _winapi
-
-            _winapi.CreateJunction(str(real), str(link))
-        else:
-            os.symlink(real, link, target_is_directory=True)
+        remove = ptk.TestSandbox.link_folder(str(link), str(real))
+        if remove is None:
+            self.skipTest("no folder link can be made here")
         try:
             inputs = SheetInputs.read({"sheet": str(link / "task.csv")})
             self.assertEqual(
@@ -560,7 +559,7 @@ class SheetInputsTestCase(UnityTkTestCase):
                 inputs.reached_from(link.parent / "Project")["sheet"], "../link/task.csv"
             )
         finally:
-            os.rmdir(link) if os.name == "nt" else os.unlink(link)
+            remove()
 
     def test_what_a_staged_plan_records_is_each_path_as_the_project_reaches_it(self):
         project = os.path.join(self.dir, "Project")

@@ -140,6 +140,37 @@ namespace M3trik.Unitytk.Interaction.UGUI.Tests
             Assert.That(none.Changes, Is.Empty, "nothing in a live run");
         }
 
+        // Eyes in each of two scenes share the one EventSystem a live run makes for the first.
+        [Test]
+        public void Eyes_in_two_scenes_get_one_event_system_between_them_as_planned()
+        {
+            Assume.That(Object.FindAnyObjectByType<EventSystem>() == null, "the test scene starts with no EventSystem");
+            UnityEngine.SceneManagement.Scene other = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                _camera = new GameObject("EYES", typeof(Camera));
+                var second = new GameObject("EYES", typeof(Camera));
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(second, other);
+                var planned = new OpContext(dryRun: true);
+                PointerActions.SetUpPointer(new PlannedObject("EYES", _camera.scene), ctx: planned);
+                PointerActions.SetUpPointer(new PlannedObject("EYES", other), ctx: planned);
+                var dry = new OpContext(dryRun: true);
+                var live = new OpContext();
+                foreach (OpContext ctx in new[] { dry, live })
+                {
+                    PointerActions.SetUpPointer(_camera.GetComponent<Camera>(), ctx: ctx);
+                    PointerActions.SetUpPointer(second.GetComponent<Camera>(), ctx: ctx);
+                }
+                Assert.That(live.Changes.Count, Is.EqualTo(5), "a raycaster and an assist for each, and one EventSystem");
+                foreach (OpContext plan in new[] { planned, dry })
+                    Assert.That(plan.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(other);
+            }
+        }
+
         [Test]
         public void A_pointer_just_off_a_small_target_in_play_picks_it_unless_something_hides_it_or_it_is_off()
         {

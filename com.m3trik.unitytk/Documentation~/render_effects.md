@@ -7,7 +7,7 @@ or filled by a delivery's `render_effects` record (the [RenderEffects sample](sa
 |:---|:---|:---|:---|
 | **Fade** | a subtree root | `alpha` (0..1) | The opacity of every renderer under it, multiplied by every Fade above (a `CanvasGroup`'s nesting). At 1 the materials are as authored: opaque, sorted with the opaque pass, writing depth, casting shadows. Below 1 each renderer wears its material's blended twin; at 0 it is hidden. |
 | **Highlight** | a subtree root | `intensity` (0..1) | A glow from `colorDim` (at 0) to `color` (at 1) added to each material's uniform emission. Over a mapped emission the map is set aside while the intensity is above 0 and is back at rest. `pulse` swings the glow on its own within the intensity. |
-| **Emission Track** | any object, naming a `material` | `weight` (0..1) | The material's emission, `color` x `strength` x `weight`, its map kept, on every renderer in scope wearing it (the nearest Animator's hierarchy). Each material a delivery's record animates the emission of arrives with a track. One with named `states` (an indicator light's off, green, amber...) is drawn a glow card while lit, at each renderer wearing its material: a soft disc in the emission's color, never under 8 px across, for every camera (`IndicatorGlow`), so a few-millimeter lens reads from where a person stands, with bloom off. |
+| **Emission Track** | any object, naming a `material` | `weight` (0..1) | The material's emission, `color` x `strength` x `weight`, its map kept, on every renderer in scope wearing it (the nearest Animator's hierarchy). Each material a delivery's record animates the emission of arrives with a track. One with named `states` (an indicator light's off, green, amber...) is drawn a glow card while lit, at each renderer wearing its material: a soft disc in the emission's color, never under 8 px across, for every camera (`IndicatorGlow`), so a few-millimeter lens reads from where a person stands, with bloom off. What stands before the light hides the card; a flat light's (a lens, a dome) is folded onto its face, so the panel it sits in never cuts it. |
 
 A visibility is the node's own active state, stepped: one curve hides the whole subtree, lights and colliders
 included.
@@ -27,19 +27,16 @@ batching is kept. `Apply()` puts the values on screen now, for a script that can
 
 **Edit Mode.** Outside play mode an effect shows only when asked: an inspector edit, `Apply()` (from a script
 or an agent), or a clip previewed in the Animation window or a Timeline, during which every effect in the open
-scenes shows the values it samples. One editor-side keeper holds what each shows and gives the renderers
-their materials back (and shows what it hid) when the effect is removed, disabled or deactivated, its
-inspector closes or the preview stops, and before a scene is saved or closed, a prefab is written (dragged
-into the Project window, or an instance's overrides applied), scripts reload or play mode starts: a preview
-never reaches a saved scene or prefab. An effect in a prefab or model asset shows nothing (open the
+scenes shows the values it samples. It shows until the effect is removed, disabled or deactivated, the last
+inspector showing it closes or the preview stops. What it shows is on the renderers only while a camera draws:
+the renderers themselves keep their materials as authored, so no save, copy, undo or build ever holds a twin,
+and a material assigned while an effect shows stays. An effect in a prefab or model asset shows nothing (open the
 prefab, or place it in a scene).
 
 **The import** reads the record (never a node's attributes), adds the components and the player, and makes the
-twins into the model, with the table its effects reference (`MaterialTwins`). It changes no clip. A file whose one
-top-level node holds the carrier has that node folded into the model's root by Unity's import (the root takes the
-file's name), so the channels the record names on it are left out, said in the import log. A delivery with the
-carrier at the top level beside its nodes is never folded. Each target joins its node by its name, else the one node
-whose name after its namespace it is; a tie is left out and said.
+twins into the model, with the table its effects reference (`MaterialTwins`). It changes no clip. Each target is the
+node that carries its id in the file, whatever it is named (a file's one top-level node, which Unity's import makes the
+model's root, too), and every copy of it plays the same; an id no node carries is left out and said.
 
 **Actions** (`RenderEffectsActions`, each with a dry run and one undo step): `KeyFade` and `KeyPulse` key a
 fade or a pulse on a clip of the project's own, adding the component (a target in a prefab asset is refused:

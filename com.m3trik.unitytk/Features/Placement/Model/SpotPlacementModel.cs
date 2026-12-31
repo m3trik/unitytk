@@ -123,8 +123,13 @@ namespace M3trik.Unitytk.Placement
         public const double Free = 0.05;
         /// <summary>Meters between an arrow's tip and its part.</summary>
         public const double Gap = 0.04;
-        /// <summary>An arrow's length, tip to tail, in meters.</summary>
-        public const double Arrow = 0.13;
+        /// <summary>An arrow's length, tip to tail, in meters: about 8 degrees of the view from the stand-off.</summary>
+        public const double Arrow = 0.2;
+        /// <summary>
+        /// How much of an arrow behind its tip must stand free, in meters: its head and enough of its shaft to read. A spot
+        /// with room for all of it is taken before one without, but a tight place (a screw in a box) has none.
+        /// </summary>
+        public const double ArrowRoom = 0.13;
         /// <summary>A picture's vertical field of view, in degrees.</summary>
         public const double ViewAngle = 30.0;
         /// <summary>The room around a picture's part (1: it just fits).</summary>
@@ -515,7 +520,7 @@ namespace M3trik.Unitytk.Placement
             Frame(out Vec up, out _, out Vec h2);
             double u = Unit;
             int ui = Up;
-            double off = (gap ?? Gap) * u, size = (length ?? Arrow) * u;
+            double off = (gap ?? Gap) * u, size = (length ?? Arrow) * u, room = Math.Min(size, ArrowRoom * u);
             Vec center = Center(target), extents = Extents(target);
             Vec from = eyes ?? EyesFor(target, delivery, owners);
             Vec level = Flat(from - center);
@@ -532,6 +537,9 @@ namespace M3trik.Unitytk.Placement
                 -face,  // the other side of what it is mounted on: free where the eyes were guessed on the wrong side
             };
             Vec TipOf(Vec way) => center + way * (Reach(extents, way) + off);
+            // Whether anything stands where the first part of an arrow at a tip, that long, turns and bobs.
+            bool Taken(Vec at, Vec way, double part)
+                => Rays != null && Rays.OccupiedCapsule(at + way * (0.01 * u), at + way * (part + Math.Max(0.0, travel) * u), Math.Max(0.005 * u, part * 0.3));
             tip = mount.HasValue ? TipOf(face) : center + up * (extents[ui] + off);
             aim = center;
             Vec sight = UnitOf(center - from);
@@ -544,10 +552,10 @@ namespace M3trik.Unitytk.Placement
                 Vec way = ways[i];
                 if (Dot(way, way) < 0.5) continue;  // a blend of opposites
                 Vec at = TipOf(way);
-                Vec tail = at + way * size;
+                Vec tail = at + way * room;
                 // Room for it to turn about its axis (a flat one faces the eyes), over its whole sweep.
-                if (Rays != null && Rays.OccupiedCapsule(at + way * (0.01 * u), tail + way * (Math.Max(0.0, travel) * u), Math.Max(0.005 * u, size * 0.3)))
-                    continue;
+                if (Taken(at, way, room)) continue;
+                bool whole = room == size || !Taken(at, way, size);
                 int seen = (Clear(from, at) ? 1 : 0) + (Clear(from, tail) ? 1 : 0);
                 // Read best across the line of sight; within EndOn of it, it is no arrow at all. Out of what the part is
                 // mounted on, as much as above: one lying along that surface points along it (a screw's on a flange). Its
@@ -555,7 +563,7 @@ namespace M3trik.Unitytk.Placement
                 double across = 1.0 - Math.Abs(Dot(way, sight));
                 double score = seen * 5.0 + 3.0 * Dot(way, up) + (mount.HasValue ? 3.0 * Dot(way, mount.Value) : 0.0)
                                + 3.0 * across - (across < endOn ? 8.0 : 0.0)
-                               - (Seen(at, target, owners) > 0.0 ? 0.0 : 5.0) - i * 0.01;
+                               - (Seen(at, target, owners) > 0.0 ? 0.0 : 5.0) - (whole ? 0.0 : 2.0) - i * 0.01;
                 if (seen == 0)
                 {
                     // Free, though not seen: where no way is both, the arrow stands here, never in what is not free.

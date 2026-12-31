@@ -17,8 +17,8 @@ namespace M3trik.Unitytk.Manifests
     /// </summary>
     /// <remarks>
     /// A plan names a node by its path in the delivery (<c>A|B|C</c>, from the file's top
-    /// level down); it is found under <see cref="Root"/> by the rule every reader of a
-    /// delivery resolves names by (<see cref="RecordNames"/>: the name, then where it sits; a
+    /// level down); it is found under <see cref="Root"/> by the one rule for a name a person
+    /// wrote (<see cref="RecordNames"/>: the name, then where it sits; a
     /// tie never guessed), so the instance may be named or parented anyhow. A delivery of
     /// several files gives the others as <see cref="Extras"/>: a path not under the root is
     /// found under each of them in turn.
@@ -239,17 +239,16 @@ namespace M3trik.Unitytk.Manifests
         {
             if (_found.TryGetValue(path, out var known)) return known;
             string[] hierarchy = path.Split('|');
-            var entry = new RecordNames.Entry(hierarchy[hierarchy.Length - 1], hierarchy);
-            var match = RecordNames.Resolve(_nodes, new[] { entry }, t => t.name, t => t.parent, Root.transform)[0];
+            var match = RecordNames.Find(_nodes, hierarchy, t => t.name, t => t.parent);
             if (match.Outcome == RecordNames.Outcome.Ambiguous)
             {
                 // A path names the delivery's node: an object a build added beside one of the same name (its own helper,
                 // made before the delivery brought one under that name) is the build's, never what the sheet names.
-                var delivered = RecordNames.Resolve(Delivered(), new[] { entry }, t => t.name, t => t.parent, Root.transform)[0];
+                var delivered = RecordNames.Find(Delivered(), hierarchy, t => t.name, t => t.parent);
                 if (delivered.Outcome == RecordNames.Outcome.Bound) match = delivered;
             }
             for (int i = 0; i < _extras.Count && match.Outcome == RecordNames.Outcome.Absent; i++)
-                match = RecordNames.Resolve(_extraNodes[i], new[] { entry }, t => t.name, t => t.parent, _extras[i].transform)[0];
+                match = RecordNames.Find(_extraNodes[i], hierarchy, t => t.name, t => t.parent);
             _found[path] = match;
             return match;
         }

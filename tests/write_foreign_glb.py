@@ -16,6 +16,9 @@ Scene (meters, +Y up, glTF's frame):
     CrateShadow             a ground quad: the crate's shadow plane
     data_export             the records' carrier, each record JSON text in its extras
 Clips: 'Open' (2 s) and 'Close' (2 s).
+
+Each object a record points at carries its id ('data_export_id' in its extras): this export's stamp,
+which the carrier holds bare, and a number; the record names it by that id.
 """
 
 import hashlib
@@ -419,6 +422,12 @@ def build():
         {"name": "CrateShadow", "mesh": 6, "translation": [1.0, 0.0001, 0.5]},  # 8
         {"name": "data_export"},  # 9: the carrier; its extras are filled below
     ]
+    STAMP = "5ca1ab1e0d0c"
+    IDS = {}
+    for node in nodes:
+        if node["name"] in ("Floor", "Cabinet", "Door", "Knob", "Crate", "Lamp", "CrateShadow"):
+            IDS[node["name"]] = f"{STAMP}.{len(IDS) + 1}"
+            node["extras"] = {"data_export_id": IDS[node["name"]]}
     DOOR, CRATE, DATA = 2, 4, 9
 
     # ---- animations: each take a glTF animation of its clip's name, both 2 s long
@@ -507,10 +516,22 @@ def build():
         "media": {"chime.wav": hashlib.sha256(wav).hexdigest()},
     }
     records["lightmaps"] = {
-        "version": 4,
+        "version": 5,
         "objects": [
-            {"name": "Floor", "map": "floor_lightmap.exr", "scaleOffset": [1.0, 1.0, 0.0, 0.0], "hierarchy": ["Floor"]},
-            {"name": "Cabinet", "map": "cabinet_lightmap.png", "scaleOffset": [1.0, 1.0, 0.0, 0.0], "hierarchy": ["Cabinet"]},
+            {
+                "name": "Floor",
+                "name_id": IDS["Floor"],
+                "map": "floor_lightmap.exr",
+                "scaleOffset": [1.0, 1.0, 0.0, 0.0],
+                "hierarchy": ["Floor"],
+            },
+            {
+                "name": "Cabinet",
+                "name_id": IDS["Cabinet"],
+                "map": "cabinet_lightmap.png",
+                "scaleOffset": [1.0, 1.0, 0.0, 0.0],
+                "hierarchy": ["Cabinet"],
+            },
         ],
         "probe": {
             "map": "probe.exr",
@@ -519,12 +540,15 @@ def build():
         },
     }
     records["shadows"] = {
-        "version": 4,
+        "version": 5,
         "planes": [
             {
                 "name": "CrateShadow",
+                "name_id": IDS["CrateShadow"],
                 "source": "Lamp",
+                "source_id": IDS["Lamp"],
                 "contact": "Crate",
+                "contact_id": IDS["Crate"],
                 "intensity": 0.8,
                 "source_type": "point",
                 "source_size": 0.1,
@@ -552,13 +576,14 @@ def build():
         ],
     }
     records["articulation"] = {
-        "version": 2,
+        "version": 3,
         "rigs": [
             {
                 "name": "CabinetRig",
                 "joints": [
                     {
                         "name": "Door",
+                        "name_id": IDS["Door"],
                         "parent": None,
                         "t": DOOR_T,  # a root joint's rest: the GLB node's own local
                         "q": [0.0, 0.0, 0.0, 1.0],
@@ -567,13 +592,13 @@ def build():
                         "channels": [{"channel": "ry", "min": -110.0, "max": 0.0, "weight": 1.0}],
                     }
                 ],
-                "grab": [{"node": "Knob", "joint": 0}],
+                "grab": [{"node": "Knob", "node_id": IDS["Knob"], "joint": 0}],
             }
         ],
     }
     records["render_effects"] = {
-        "version": 3,
-        "tracks": [{"node": "Crate", "highlight_color": [0.0, 0.33, 0.87]}],
+        "version": 4,
+        "tracks": [{"node": "Crate", "node_id": IDS["Crate"], "highlight_color": [0.0, 0.33, 0.87]}],
         "materials": [
             {
                 "material": "Paint",
@@ -586,9 +611,21 @@ def build():
             }
         ],
         "curves": [
-            {"clip": "Open", "target": "Crate", "channel": "highlight", "keys": [[0.0, 0.0, "linear"], [1.0, 1.0, "linear"], [2.0, 0.0, "step"]]},
+            {
+                "clip": "Open",
+                "target": "Crate",
+                "target_id": IDS["Crate"],
+                "channel": "highlight",
+                "keys": [[0.0, 0.0, "linear"], [1.0, 1.0, "linear"], [2.0, 0.0, "step"]],
+            },
             {"clip": "Open", "target": "Paint", "channel": "emission", "keys": [[0.0, 0.0, "linear"], [2.0, 1.0, "step"]]},
-            {"clip": "Close", "target": "Crate", "channel": "visibility", "keys": [[0.0, 1.0, "step"], [1.0, 0.0, "step"], [2.0, 0.0, "step"]]},
+            {
+                "clip": "Close",
+                "target": "Crate",
+                "target_id": IDS["Crate"],
+                "channel": "visibility",
+                "keys": [[0.0, 1.0, "step"], [1.0, 0.0, "step"], [2.0, 0.0, "step"]],
+            },
         ],
     }
     # A rendering record whose tone mapping no Unity look shows: refused, the project's own look stands.
@@ -603,7 +640,7 @@ def build():
     records["weather"] = {"version": 1, "sky": "overcast", "wind": 3.5}
 
     texts = {k: dumps(v) for k, v in records.items()}
-    nodes[DATA]["extras"] = dict(texts)
+    nodes[DATA]["extras"] = {"data_export_id": STAMP, **texts}
 
     handoff = {
         "version": 4,

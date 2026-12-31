@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -62,7 +63,7 @@ namespace M3trik.Unitytk.Materials.Tests
                          {""uri"": ""Glow_Emissive.png""}, {""uri"": ""Sign_BaseColor.png""}, {""uri"": ""Leaf_Gone_ORM.png""}]}";
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         static void Image(string name, Color32 texel)
         {

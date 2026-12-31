@@ -270,6 +270,7 @@ namespace M3trik.Unitytk.Viewpoints.Tests
             var dry = new OpContext(dryRun: true);
             _rig.transform.hasChanged = false;
             Assert.That(ViewpointsActions.GoTo(traveler, travel, 1f, dry), Is.True);
+            Assert.That(ViewpointsActions.GoTo(traveler, travel, 1f, dry), Is.False, "planned once");
             Assert.That(_rig.transform.hasChanged, Is.False, "a dry run moves nothing, not even to put it back");
             OpContext.RunMenu("Start the user", ctx =>
             {
@@ -280,6 +281,39 @@ namespace M3trik.Unitytk.Viewpoints.Tests
             Assert.That(ViewpointsActions.GoTo(traveler, travel, 1f, new OpContext(dryRun: true)), Is.False, "there already");
             Undo.PerformUndo();
             Assert.That(_rig.transform.position, Is.EqualTo(Vector3.zero).Using(Vector3EqualityComparer.Instance), "one Ctrl+Z put it back");
+        }
+
+        [Test]
+        public void The_user_stood_at_each_of_two_viewpoints_of_one_name_is_planned_at_each()
+        {
+            string[] holders = { "HALL (one name test)", "YARD (one name test)" };
+            try
+            {
+                var views = new List<TravelTo>();
+                foreach (string holder in holders)
+                {
+                    GameObject view = ViewpointsActions.AddViewpoint(holder, "VIEW");
+                    view.transform.position = new Vector3(3f * (views.Count + 1), 0f, 0f);
+                    views.Add(ViewpointsActions.AddTravelTo(view));
+                }
+                Traveler traveler = ViewpointsActions.AddTraveler(_rig, 1.5f);
+                var rig = new PlannedObject(_rig.name);
+                OpContext dry = new OpContext(dryRun: true), start = new OpContext(dryRun: true), both = new OpContext(dryRun: true), live = new OpContext();
+                foreach (TravelTo view in views)
+                {
+                    ViewpointsActions.GoTo(traveler, view, 1f, dry);
+                    ViewpointsActions.GoTo(rig, view, 1f, start);
+                    ViewpointsActions.GoTo(rig, new PlannedObject("VIEW", new PlannedObject(view.transform.parent.name)), 1f, both);
+                }
+                foreach (TravelTo view in views) ViewpointsActions.GoTo(traveler, view, 1f, live);
+                Assert.That(live.Changes.Count, Is.EqualTo(2));
+                foreach (OpContext plan in new[] { dry, start, both })
+                    Assert.That(plan.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+            }
+            finally
+            {
+                foreach (string holder in holders) Object.DestroyImmediate(GameObject.Find(holder));
+            }
         }
 
         [Test]
@@ -301,7 +335,7 @@ namespace M3trik.Unitytk.Viewpoints.Tests
                 Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
                 var both = new OpContext(dryRun: true);
                 Assert.That(ViewpointsActions.GoTo(planned, new PlannedObject("SPOT", new PlannedObject("VIEWS")), 0f, both), Is.True);
-                Assert.That(both.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(new[] { ("change", "EYES", "stand the user at 'SPOT'") }));
+                Assert.That(both.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(new[] { ("change", "EYES", "stand the user at 'VIEWS/SPOT'") }));
                 Assert.That(ViewpointsActions.GoTo(planned, travel, 1f, new OpContext()), Is.False, "nothing in a live run");
             }
             finally
@@ -348,6 +382,33 @@ namespace M3trik.Unitytk.Viewpoints.Tests
                 Object.DestroyImmediate(door);
                 GameObject left = SceneRoots.Find(holder);
                 if (left != null) Object.DestroyImmediate(left);
+            }
+        }
+
+        [Test]
+        public void Eyes_and_a_viewpoint_in_each_of_two_scenes_are_planned_as_their_live_run_makes_them()
+        {
+            const string holder = "Viewpoints (test)";
+            Scene first = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene(), second = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var dry = new OpContext(dryRun: true);
+                var live = new OpContext();
+                foreach (OpContext ctx in new[] { dry, live })
+                    foreach (Scene scene in new[] { first, second })
+                    {
+                        ViewpointsActions.AddEyes(scene, ctx: ctx);
+                        GameObject view = ViewpointsActions.AddViewpoint(holder, "VIEW_1", scene, ctx);
+                        if (view != null) ViewpointsActions.AddTravelTo(view, ctx: ctx);
+                        else ViewpointsActions.AddTravelTo(ViewpointsActions.PlannedViewpoint(holder, "VIEW_1", scene), ctx);
+                    }
+                Assert.That(live.Changes.Count, Is.EqualTo(8), "eyes, a holder, a viewpoint and its travel in each");
+                Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(first);
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(second);
             }
         }
 

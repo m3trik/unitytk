@@ -24,7 +24,7 @@ using System.Globalization;
 public static partial class RenderEffectsRecord
 {
     /// <summary>The `render_effects` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     /// <summary>The `render_effects` record's declared shape (RenderEffectsRecord).</summary>
     public static class Shape
@@ -70,12 +70,10 @@ public static partial class RenderEffectsRecord
         /// </summary>
         public sealed class Track
         {
-            /// <summary>
-            /// The node's name as its host names it, as its curves' 'target' names it: a reader
-            /// joins a node by it, the exact name first, then the one node of its leaf (after
-            /// the last ':'), a tie never guessed.
-            /// </summary>
+            /// <summary>The node's name as its host names it: a label.</summary>
             public string node;
+            /// <summary>The id the node carries in the file; absent: the file does not hold it.</summary>
+            public string node_id;
             /// <summary>The highlight's color at 1.0, linear RGB; absent for the default (white).</summary>
             public double[] highlight_color;
             /// <summary>The highlight's color at 0.0, linear RGB; absent for the default (black).</summary>
@@ -86,10 +84,11 @@ public static partial class RenderEffectsRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Track", "node");
-                Wire.NotNull(o, "Track", "node", "highlight_color", "highlight_color_dim");
+                Wire.NotNull(o, "Track", "node", "node_id", "highlight_color", "highlight_color_dim");
                 return new Track
                 {
                     node = Wire.Str(o, "node"),
+                    node_id = Wire.Str(o, "node_id"),
                     highlight_color = Wire.Nums(o, "highlight_color", 3),
                     highlight_color_dim = Wire.Nums(o, "highlight_color_dim", 3),
                 };
@@ -192,11 +191,16 @@ public static partial class RenderEffectsRecord
             public string clip;
             /// <summary>
             /// What it animates: a node, as its host names it, for a node channel; a material,
-            /// as the delivered material is named, for a material channel. Joined by name: the
-            /// exact name first, then the one of its leaf (after the last ':'), a tie never
-            /// guessed.
+            /// as the delivered material is named, for a material channel. A material joins by
+            /// its name (exactly, else the one of its leaf after the last ':', a tie never
+            /// guessed); a node by 'target_id', its name a label.
             /// </summary>
             public string target;
+            /// <summary>
+            /// The id the node carries in the file, stated for a node channel alone; absent:
+            /// the file does not hold it.
+            /// </summary>
+            public string target_id;
             /// <summary>
             /// The channel: a node's 'visibility' (shown at 1, hidden at 0), 'opacity' (its
             /// subtree's materials' alpha, 0..1) or 'highlight' (an added glow, 0..1); a
@@ -217,11 +221,12 @@ public static partial class RenderEffectsRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Curve", "clip", "target", "channel", "keys");
-                Wire.NotNull(o, "Curve", "clip", "target", "channel", "keys");
+                Wire.NotNull(o, "Curve", "clip", "target", "target_id", "channel", "keys");
                 return new Curve
                 {
                     clip = Wire.Str(o, "clip"),
                     target = Wire.Str(o, "target"),
+                    target_id = Wire.Str(o, "target_id"),
                     channel = Wire.Str(o, "channel"),
                     keys = Wire.Elements(o, "keys"),
                 };

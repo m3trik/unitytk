@@ -81,7 +81,7 @@ namespace M3trik.Unitytk.Lightmaps
         /// <returns>How many renderers the sets bind (in a dry run, would bind).</returns>
         public static int Apply(OpContext ctx = null)
         {
-            List<LightmapSet> sets = OpenSets();
+            List<LightmapSet> sets = OpenScenes.All<LightmapSet>();
             if (sets.Count == 0)
             {
                 ctx.Raise(NothingToApplyCode, "No Lightmap Set in the open scene(s): nothing to apply. Import a delivery that " +
@@ -166,7 +166,7 @@ namespace M3trik.Unitytk.Lightmaps
             var switchedOff = new List<string>();
             var unshadowed = new HashSet<Renderer>();
             // A reimported map reimports its model: its instances' sets are new ones.
-            foreach (LightmapSet set in live ? OpenSets() : sets)
+            foreach (LightmapSet set in live ? OpenScenes.All<LightmapSet>() : sets)
             {
                 if (live && set.isActiveAndEnabled) set.Refresh();
                 if (live ? set.Bound : set.isActiveAndEnabled && (clear || !set.StandsDown)) bound += Bindable(set);
@@ -205,7 +205,7 @@ namespace M3trik.Unitytk.Lightmaps
         /// <exception cref="ArgumentException"><paramref name="root"/> is not in a scene (a prefab asset).</exception>
         public static int Capture(GameObject root, OpContext ctx = null)
         {
-            InScene(root);
+            OpenScenes.Require(root, nameof(root));
             LightmapData[] shown = LightmapSettings.lightmaps ?? Array.Empty<LightmapData>();
             var maps = new List<LightmapSet.Map>();
             var receivers = new List<LightmapSet.Receiver>();
@@ -349,7 +349,7 @@ namespace M3trik.Unitytk.Lightmaps
                     bool again = probed && lacking.Contains(record.probe.map);
                     var held = AssetDatabase.LoadAssetAtPath<Cubemap>(at);
                     if (again) Cubed();
-                    if (again || !Lights(new DeliveredLightmaps(root.transform, record, media.MediaFolders(path)), probed ? held : null))
+                    if (again || !Lights(new DeliveredLightmaps(records.Objects(root.transform, path), record, media.MediaFolders(path)), probed ? held : null))
                     {
                         Lit();
                         if (probed) Unseats(held);
@@ -381,7 +381,7 @@ namespace M3trik.Unitytk.Lightmaps
             if (why != null)
                 PlacedRecords.RaiseOnce(ctx, NoProbeCode, $"lightmaps: '{path}' states a reflection probe, and none is made: {why}. Export the file again with it embedded.",
                           "warning", path);
-            var delivered = new DeliveredLightmaps(root.transform, record, folders);
+            var delivered = new DeliveredLightmaps(records.Objects(root.transform, path), record, folders);
             foreach (var (code, message) in delivered.Problems(PlayerSettings.colorSpace)) PlacedRecords.RaiseOnce(ctx, code, message, "warning", path);
             if (!made && Lights(delivered, cube)) return lacking.Count > 0;
             if (!Lit())
@@ -440,7 +440,7 @@ namespace M3trik.Unitytk.Lightmaps
         /// <paramref name="renderer"/> is not in its scene.</exception>
         public static bool Assign(GameObject root, Renderer renderer, Texture2D map, Vector4 scaleOffset, OpContext ctx = null)
         {
-            InScene(root);
+            OpenScenes.Require(root, nameof(root));
             if (renderer == null) throw new ArgumentNullException(nameof(renderer));
             if (map == null) throw new ArgumentNullException(nameof(map));
             if (renderer.gameObject.scene != root.scene)
@@ -498,7 +498,7 @@ namespace M3trik.Unitytk.Lightmaps
             int problems = 0;
             foreach (Scene scene in OpenScenesList())
             {
-                List<LightmapSet> sets = OpenSets().Where(s => s.gameObject.scene == scene).ToList();
+                List<LightmapSet> sets = OpenScenes.All<LightmapSet>().Where(s => s.gameObject.scene == scene).ToList();
                 if (sets.Count == 0) continue;
                 var modes = sets.Where(s => s.maps.Count > 0).Select(s => s.mode).Distinct().ToList();
                 if (modes.Count > 1)
@@ -541,7 +541,7 @@ namespace M3trik.Unitytk.Lightmaps
                               "warning", Location(scene));
                 }
             }
-            List<LightmapSet> open = OpenSets();
+            List<LightmapSet> open = OpenScenes.All<LightmapSet>();
             bool boxed = open.Any(s => s.probe != null && s.probe.boxProjection), mapped = open.Any(s => s.receivers.Count > 0);
             foreach (ILightmapRenderers renderers in Provided.All<ILightmapRenderers>())
             {
@@ -592,13 +592,8 @@ namespace M3trik.Unitytk.Lightmaps
             int changed = 0;
             foreach (ILightmapRenderers renderers in Provided.All<ILightmapRenderers>())
                 foreach (ScriptableObject renderer in renderers.ProbeAtlas(pipeline))
-                {
-                    changed++;
-                    if (ctx != null && !ctx.ShouldChange(renderer, "read each reflection probe whole, not through an atlas (the Forward path)"))
-                        continue;
-                    renderers.ReadProbesWhole(renderer);
-                    ctx.Edited(renderer);
-                }
+                    if (ctx.Edit(renderer, renderers.ReadProbesWhole, "read each reflection probe whole, not through an atlas (the Forward path)", renderer))
+                        changed++;
             return changed;
         }
 
@@ -623,13 +618,8 @@ namespace M3trik.Unitytk.Lightmaps
             int changed = 0;
             foreach (ILightmapRenderers renderers in Provided.All<ILightmapRenderers>())
                 foreach (ScriptableObject occlusion in renderers.Occlusion(pipeline))
-                {
-                    changed++;
-                    if (ctx != null && !ctx.ShouldChange(occlusion, "switch its screen-space ambient occlusion off: the maps hold their occlusion"))
-                        continue;
-                    renderers.SwitchOff(occlusion);
-                    ctx.Edited(occlusion);
-                }
+                    if (ctx.Edit(occlusion, renderers.SwitchOff, "switch its screen-space ambient occlusion off: the maps hold their occlusion", occlusion))
+                        changed++;
             return changed;
         }
 
@@ -641,15 +631,6 @@ namespace M3trik.Unitytk.Lightmaps
             op = "unity.csharp.exec",
             args = new Dictionary<string, object> { ["code"] = $"return M3trik.Unitytk.Lightmaps.LightmapsActions.{action}();" },
         };
-
-        /// <summary>
-        /// Every lightmap set in the open scenes, inactive ones included; none of a preview
-        /// scene's (a prefab's stage), which no bake owns.
-        /// </summary>
-        static List<LightmapSet> OpenSets()
-            => UnityEngine.Object.FindObjectsByType<LightmapSet>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                          .Where(s => s.gameObject.scene.IsValid() && s.gameObject.scene.isLoaded
-                                      && !EditorSceneManager.IsPreviewScene(s.gameObject.scene)).ToList();
 
         static List<Scene> OpenScenesList()
         {
@@ -758,21 +739,11 @@ namespace M3trik.Unitytk.Lightmaps
             => set.receivers.Count(r => r != null && r.renderer != null && r.map >= 0 && r.map < set.maps.Count
                                         && set.maps[r.map] != null && set.maps[r.map].color != null);
 
-        static void InScene(GameObject root)
-        {
-            if (root == null) throw new ArgumentNullException(nameof(root));
-            if (!root.scene.IsValid() || EditorUtility.IsPersistent(root))
-                throw new ArgumentException($"'{root.name}' is not in a scene: a lightmap set lights a scene's renderers, so " +
-                                            "place the prefab in a scene (or open it in Prefab Mode) and run it there", nameof(root));
-        }
-
         // The root's set, added (asked first) where it has none; false where a dry run left it unmade.
         static bool Ensure(GameObject root, ref LightmapSet set, OpContext ctx)
         {
-            if (set != null) return true;
-            if (ctx != null && !ctx.ShouldCreate(OpContextEdits.Key(root, typeof(LightmapSet)), "add a Lightmap Set")) return false;
-            set = ctx.AddComponent<LightmapSet>(root);
-            return true;
+            set = ctx.GetOrAdd<LightmapSet>(root, "add a Lightmap Set");
+            return set != null;
         }
 
         // The set's lists replaced, recorded for the prefab instance and the scene, and bound again.

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Threading;
 using M3trik.Unitytk.Kernel;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace M3trik.Unitytk.RenderEffects.Tests
 {
@@ -17,6 +19,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
     /// </summary>
     public class HighlightTests
     {
+        // An ease a test reads part way, on the real clock its Edit Mode runs by: so long that no time the machine itself
+        // takes between two lines shows in what is read.
+        const float Slow = 1000f;
+
         Stage _stage;
 
         [SetUp]
@@ -100,7 +106,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             var root = _stage.Node("Screwdriver");
             var highlight = root.AddComponent<Highlight>();
             highlight.neutral = true;
-            highlight.ease = 0.2f;
+            highlight.ease = Slow;
             var renderer = _stage.Renderer("Handle", root.transform, material);
             System.Func<bool> eases = Contracts.Switching.Eases;
             Contracts.Switching.Eases = () => true;
@@ -369,27 +375,27 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Contracts.Switching.Eases = () => true;  // frames moved on, as Play Mode does
             try
             {
-                highlight.ease = 0.2f;
+                highlight.ease = Slow;
                 highlight.ComeIn();  // what switching it on does
                 float now = Time.realtimeSinceStartup;  // its clock outside Play Mode
                 Assert.That(highlight.PresenceAt(now), Is.LessThan(0.05f), "nothing yet as it comes on");
                 Assert.That(highlight.Glow.maxColorComponent, Is.LessThan(0.05f), "its glow too: nothing added, not its dim color");
-                Assert.That(highlight.PresenceAt(now + 0.1f), Is.EqualTo(0.5f).Within(0.05f), "half way, eased");
-                Assert.That(highlight.PresenceAt(now + 0.3f), Is.EqualTo(1f), "whole once it has come in");
+                Assert.That(highlight.PresenceAt(now + 0.5f * Slow), Is.EqualTo(0.5f).Within(0.05f), "half way, eased");
+                Assert.That(highlight.PresenceAt(now + 1.5f * Slow), Is.EqualTo(1f), "whole once it has come in");
 
                 highlight.ease = 0f;
                 highlight.ComeIn();  // whole: on long since
-                highlight.ease = 0.2f;
+                highlight.ease = Slow;
                 Assert.That(highlight.EaseOff(), Is.True, "asked to go: it eases out");
                 now = Time.realtimeSinceStartup;
-                Assert.That(highlight.GoneAt(now + 0.3f), Is.True, "gone by its ease: what switches it off");
-                Assert.That(highlight.GoneAt(now + 0.01f), Is.False);
+                Assert.That(highlight.GoneAt(now + 1.5f * Slow), Is.True, "gone by its ease: what switches it off");
+                Assert.That(highlight.GoneAt(now + 0.05f * Slow), Is.False);
                 highlight.Stay();
-                Assert.That(highlight.GoneAt(now + 1f), Is.False, "told to stay: never gone");
+                Assert.That(highlight.GoneAt(now + 5f * Slow), Is.False, "told to stay: never gone");
 
                 highlight.ease = 0f;
                 Assert.That(highlight.EaseOff(), Is.False, "no ease: off at once");
-                highlight.ease = 0.2f;
+                highlight.ease = Slow;
                 Contracts.Switching.Eases = () => false;
                 Assert.That(highlight.EaseOff(), Is.False, "nothing to move it on (Edit Mode): off at once");
                 highlight.ComeIn();
@@ -980,23 +986,26 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         // piece masking what it draws, the leaf still lost both long sides: outlined round its triangles, it masked its own
         // box, which its own mesh's pocket and handle push past them at an angle. One door holding every case
         // (SyntheticDoor), closed, open at about 90 degrees to the eye, nearly edge-on and at an angle: its outer silhouette
-        // outlined along all its visible length, no mark inside it, none across the bar standing before it.
-        [TestCase("closed", 0f, 0f, 2f)]
-        [TestCase("open at about 90 degrees to the eye", 78f, 0.55f, 2.3f)]
-        [TestCase("open nearly edge-on", 86f, 0.7f, 2.6f)]
-        [TestCase("open at an angle", 55f, 0f, 2f)]
-        public void A_doors_outer_silhouette_is_outlined_whole_never_inside_it_nor_across_what_stands_before_it(string view, float turn, float x, float z)
+        // outlined along all its visible length, no mark inside it, none across the bar standing before it. And its leaf
+        // outlined round its box, which bins modeled in it carry well past its slab, stood off its edge: its convex hull is
+        // its silhouette, though its mesh cannot be read.
+        [TestCase("closed", 0f, 0f, 2f, 0.07f)]
+        [TestCase("open at about 90 degrees to the eye", 78f, 0.55f, 2.3f, 0.07f)]
+        [TestCase("open nearly edge-on", 86f, 0.7f, 2.6f, 0.07f)]
+        [TestCase("open at an angle", 55f, 0f, 2f, 0.07f)]
+        [TestCase("open at an angle, its pocket a bin's depth", 55f, 0f, 2f, 0.2f)]
+        public void A_doors_outer_silhouette_is_outlined_whole_never_inside_it_nor_across_what_stands_before_it(string view, float turn, float x, float z, float pocket)
         {
-            GameObject door = SyntheticDoor(out Highlight highlight, out GameObject bar);
-            string failed = Outlines(door, highlight, bar, view, turn, x, z, out string tally);
+            GameObject door = SyntheticDoor(pocket, out Highlight highlight, out GameObject bar, out Mesh hull);
+            string failed = Outlines(door, hull, highlight, bar, view, turn, x, z, out string tally);
             Assert.That(failed, Is.Empty, tally);
         }
 
         // What of door's outer silhouette highlight outlines seen view-wise (turned turn degrees, at x, z), the silhouette as
-        // the package can know it (what the door draws, with the box of its unreadable leaf, the silhouette piece): its
+        // the package measures it (what the door draws, with hull, the convex hull of its leaf, the silhouette piece): its
         // failures (each side's edge outlined along 95% of it at least, no mark inside it, none across bar), empty where
         // none, and its tally.
-        string Outlines(GameObject door, Highlight highlight, GameObject bar, string view, float turn, float x, float z, out string tally)
+        string Outlines(GameObject door, Mesh hull, Highlight highlight, GameObject bar, string view, float turn, float x, float z, out string tally)
         {
             const int size = 320;
             Camera eye = _stage.Eye(size, size);
@@ -1004,32 +1013,40 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             door.transform.SetPositionAndRotation(new Vector3(x, 0f, z), Quaternion.Euler(0f, turn, 0f));
             bar.transform.position = 0.65f * new Vector3(x, 0.25f, z);  // well before the outline's stand
             // What of the frame is the door, all of it (nothing before it), and what is the bar, each against neither; and its
-            // leaf's box, the region the package knows its unreadable leaf by (its silhouette piece's, as it masks it).
+            // leaf's hull, the region its silhouette piece masks.
             Renderer leaf = door.transform.Find("Leaf").GetComponent<Renderer>();
-            Bounds own = leaf.GetComponent<MeshFilter>().sharedMesh.bounds;
             GameObject region = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            region.GetComponent<MeshFilter>().sharedMesh = hull;
             region.GetComponent<Renderer>().sharedMaterial = leaf.sharedMaterial;
-            region.transform.SetPositionAndRotation(leaf.transform.TransformPoint(own.center), leaf.transform.rotation);
-            region.transform.localScale = Vector3.Scale(own.size, leaf.transform.lossyScale);
+            region.transform.SetPositionAndRotation(leaf.transform.position, leaf.transform.rotation);
             region.SetActive(false);
             bar.SetActive(false);
             Color32[] whole = _stage.Frame(eye);
             door.SetActive(false);
             Color32[] neither = _stage.Frame(eye);
             region.SetActive(true);
-            Color32[] boxed = _stage.Frame(eye);
+            Color32[] hulled = _stage.Frame(eye);
             region.SetActive(false);
             bar.SetActive(true);
             Color32[] before = _stage.Frame(eye);
             door.SetActive(true);
-            // Its outer silhouette as the package can know it: what it draws, its unreadable leaf's box with it.
-            bool[] part = Changed(whole, neither), occluder = Changed(before, neither), box = Changed(boxed, neither);
-            for (int i = 0; i < part.Length; i++) part[i] |= box[i];
+            // Its outer silhouette as the package measures it: what it draws, its leaf's hull with it.
+            bool[] part = Changed(whole, neither), occluder = Changed(before, neither), filled = Changed(hulled, neither);
+            for (int i = 0; i < part.Length; i++) part[i] |= filled[i];
             bool[] outside = Outside(part, size);
             bool[] marked;
             CameraDrawing.Starting += highlight.DrawFor;  // its OnEnable's, which an Edit Mode test is not sent
             try
             {
+                // Its leaf's corners come back from the GPU beside the frames.
+                _stage.Frame(eye);
+                for (int i = 0; i < 1000 && highlight.OutlineReading; i++)
+                {
+                    AsyncGPUReadback.WaitAllRequests();
+                    Thread.Sleep(5);
+                    _stage.Frame(eye);
+                }
+                Assert.That(highlight.OutlineReading, Is.False, "premise: its leaf's corners are back");
                 marked = MarkedPixels(eye, highlight);
             }
             finally
@@ -1075,14 +1092,14 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         // The door every case walked on a course is built into, one of each (door-local meters; its face toward the eye when
         // closed is -z): an unreadable leaf 0.63 by 1.84 m framing an opening above and a glass window below, the glass its
-        // second submesh, a pocket proud of its inner face and a handle on its outer face modeled in it (so its box reaches
-        // past its slab, seen at an angle); across the opening a readable bin front proud of it, behind the glass a readable bin floor; inside
+        // second submesh, a pocket standing pocket proud of its inner face and a handle on its outer face modeled in it (so
+        // its box reaches past its slab, seen at an angle; hull, its convex hull); across the opening a readable bin front proud of it, behind the glass a readable bin floor; inside
         // it a tall thin unreadable baffle; small skinned and unreadable fittings at its edge and mid-face (a skinned one
         // rigged at a pivot out of view); and along its left
         // edge a column of seven solenoids, each one unreadable mesh: a body 7 cm proud and 10 cm in from the edge, its lead
         // along the face and round the edge, so its box reaches past what it draws. And a bar, no part of it, to stand
         // before it. Each drawn unlit, so what of a frame it covers shows against black.
-        GameObject SyntheticDoor(out Highlight highlight, out GameObject bar)
+        GameObject SyntheticDoor(float pocket, out Highlight highlight, out GameObject bar, out Mesh hull)
         {
             GameObject primitive = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Cube));
             primitive.SetActive(false);
@@ -1120,9 +1137,10 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 Bar(-0.315f, -0.92f, -0.045f, -0.165f, 0.92f, 0.045f), Bar(0.165f, -0.92f, -0.045f, 0.315f, 0.92f, 0.045f),
                 Bar(-0.165f, 0.72f, -0.045f, 0.165f, 0.92f, 0.045f), Bar(-0.165f, -0.08f, -0.045f, 0.165f, 0.08f, 0.045f),
                 Bar(-0.165f, -0.92f, -0.045f, 0.165f, -0.72f, 0.045f),
-                Bar(-0.15f, 0.74f, -0.115f, 0.15f, 0.9f, -0.045f),  // a pocket modeled in it, proud of its inner face,
-                Bar(0.22f, -0.1f, 0.045f, 0.26f, 0.1f, 0.125f),     // and a handle on its outer face
+                Bar(-0.15f, 0.74f, -0.045f - pocket, 0.15f, 0.9f, -0.045f),  // a pocket modeled in it, proud of its inner face,
+                Bar(0.22f, -0.1f, 0.045f, 0.26f, 0.1f, 0.125f),              // and a handle on its outer face
             }, true, true);
+            hull = _stage.Made(HighlightOutline.ConvexHull(new List<Vector3>(frame.vertices)));
             Mesh leaf = Sealed("Leaf", false, new CombineInstance { mesh = frame, transform = Matrix4x4.identity },
                                Bar(-0.165f, -0.72f, -0.032f, 0.165f, -0.08f, -0.028f));
             Piece("Leaf", door.transform, leaf, Vector3.zero, Vector3.one, flat, glass);

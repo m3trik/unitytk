@@ -131,20 +131,20 @@ namespace M3trik.Unitytk.Interaction.XRI.Tests
             var parent = new GameObject("CABINET");
             var twin = new GameObject("DOOR");
             twin.transform.SetParent(parent.transform, false);
+            var beside = new GameObject("DOOR");  // of the very path of the first
             try
             {
                 var dry = new OpContext(dryRun: true);
-                Interactions.MakeTarget(_door, null, dry);
-                Interactions.MakeTarget(twin, null, dry);
                 var live = new OpContext();
-                Interactions.MakeTarget(_door, null, live);
-                Interactions.MakeTarget(twin, null, live);
+                foreach (OpContext ctx in new[] { dry, live })
+                    foreach (GameObject door in new[] { _door, twin, beside }) Interactions.MakeTarget(door, null, ctx);
                 Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
-                Assert.That(dry.Changes.Count(c => c.target.EndsWith("/XRSelect")), Is.EqualTo(2), "each planned, by its path");
+                Assert.That(dry.Changes.Count(c => c.target.EndsWith("/XRSelect")), Is.EqualTo(3), "each planned, by its path");
             }
             finally
             {
                 Object.DestroyImmediate(parent);
+                Object.DestroyImmediate(beside);
             }
         }
     }

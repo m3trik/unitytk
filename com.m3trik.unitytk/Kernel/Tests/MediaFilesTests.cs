@@ -1,4 +1,5 @@
 using System.IO;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -27,7 +28,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         }
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Root);
+        public void TearDown() => TestAssets.Delete(Root);
 
         static void Png(string path)
         {

@@ -210,8 +210,46 @@ namespace M3trik.Unitytk.Kernel
         bool Ask(string kind, object target, string action)
         {
             Check();
-            Changes.Add(new Change { kind = kind, target = NameOf(target), action = action ?? "" });
+            var change = new Change { kind = kind, target = NameOf(target), action = action ?? "" };
+            Changes.Add(change);
+            if (DryRun) _on[change] = There(target);
             return !DryRun;
+        }
+
+        // What is known of each change's target in a dry run, beside Changes: a plan names it by its path, which another may share.
+        readonly Dictionary<Change, (UnityEngine.Object on, Scene scene)> _on = new Dictionary<Change, (UnityEngine.Object, Scene)>();
+
+        // Whether a change asked for already is of target, saying action (null: any): of its name, and not known to be on
+        // another object or in another scene, so two of one path never read as one.
+        internal bool Lists(string kind, object target, string action)
+        {
+            string name = NameOf(target);
+            var known = There(target);
+            foreach (Change change in Changes)
+                if (change.kind == kind && change.target == name && (action == null || change.action == action)
+                    && (!_on.TryGetValue(change, out var its) || Alike(its, known))) return true;
+            return false;
+        }
+
+        // What is known of target: what there is of it (a component; an object's transform; the nearest one above what is only
+        // planned; another Unity object itself) and the scene it is, or is to be, in. Neither is known of a name alone.
+        static (UnityEngine.Object on, Scene scene) There(object target)
+        {
+            if (target is PlannedObject planned)
+                return planned.PlannedParent != null ? There(planned.PlannedParent) : (planned.Parent, planned.Scene);
+            UnityEngine.Object on = target is GameObject node && node != null ? node.transform : target as UnityEngine.Object;
+            return (on, on != null ? OpContextEdits.SceneOf(on) : default);
+        }
+
+        // Whether what is known of two targets of one name leaves them one: not where their scenes or their objects differ. An object
+        // is one with each of its parts, and with the plan of it under its parent; two of its parts are two.
+        static bool Alike((UnityEngine.Object on, Scene scene) a, (UnityEngine.Object on, Scene scene) b)
+        {
+            if (a.scene != b.scene && a.scene != default && b.scene != default) return false;
+            if (a.on == null || b.on == null || a.on == b.on) return true;
+            if (!(a.on is Component x && b.on is Component y)) return false;
+            return x.transform == y.transform ? x is Transform || y is Transform
+                                              : x.transform.IsChildOf(y.transform) || y.transform.IsChildOf(x.transform);
         }
 
         // What a change names target by: a scene object, or a component by its object, as OpContextEdits.Label
@@ -235,15 +273,53 @@ namespace M3trik.Unitytk.Kernel
     /// </summary>
     public static class OpContextEdits
     {
-        /// <summary>Hand over an object the action just created, so undo removes it.</summary>
+        /// <summary>
+        /// Hand over an object the action just created, so undo removes it when a context runs the action; with none, its
+        /// scene is marked changed, so it saves the object.
+        /// </summary>
         public static void Created(this OpContext ctx, UnityEngine.Object created)
         {
-            if (ctx != null && created != null) Undo.RegisterCreatedObjectUndo(created, ctx.UndoName("create"));
+            if (created == null) return;
+            if (ctx != null) Undo.RegisterCreatedObjectUndo(created, ctx.UndoName("create"));
+            else Changed(SceneOf(created));
         }
 
         /// <summary>
+        /// Create the object <paramref name="at"/> names, where it says: under its parent, placed as it, else at the top
+        /// of its scene.
+        /// </summary>
+        /// <param name="at">Its name, and where it goes.</param>
+        /// <param name="action">What it is for, as the plan says it: asked once in a dry run. Null where the caller has asked, by a
+        /// key of its own, and was told to make it.</param>
+        /// <returns>It; null where a dry run only planned it.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="at"/> is null.</exception>
+        /// <exception cref="ArgumentException">Its parent is gone, or is a planned one outside a dry run (create that first); or a dry
+        /// run gives no <paramref name="action"/>, as it makes nothing.</exception>
+        public static GameObject Create(this OpContext ctx, PlannedObject at, string action = null)
+        {
+            if (at == null) throw new ArgumentNullException(nameof(at), "name the object to create");
+            if (at.PlannedParent != null && (ctx == null || !ctx.DryRun))
+                throw new ArgumentException($"'{at.PlannedParent}' is only planned: create it before '{at.Name}'", nameof(at));
+            if (!ReferenceEquals(at.Parent, null) && at.Parent == null)
+                throw new ArgumentException($"the object '{at.Name}' was to go under is gone", nameof(at));
+            if (action == null && ctx != null && ctx.DryRun)
+                throw new ArgumentException($"a dry run makes no '{at.Name}': say what it is for, or stop where your own ask said no", nameof(action));
+            if (action != null && !ctx.ToCreate(at, action)) return null;
+            var made = new GameObject(at.Name);
+            if (at.Parent != null) made.transform.SetParent(at.Parent, false);
+            else SceneManager.MoveGameObjectToScene(made, at.Scene);
+            ctx.Created(made);
+            return made;
+        }
+
+        // Whether to make what a plan calls key: not where a dry run planned it already (its live run finds it), else as asked.
+        static bool ToCreate(this OpContext ctx, PlannedObject key, string action)
+            => !ctx.Planned("create", key) && (ctx == null || ctx.ShouldCreate(key, action));
+
+        /// <summary>
         /// Delete <paramref name="target"/>, so undo restores it when a context runs the
-        /// action; with none, its scene is marked changed, so it saves the delete.
+        /// action; with none, its scene is marked changed, so it saves the delete. What a component made for
+        /// itself, which no scene saves, is freed by <see cref="SceneObjects.Destroy"/>.
         /// </summary>
         public static void Destroy(this OpContext ctx, UnityEngine.Object target)
         {
@@ -253,7 +329,7 @@ namespace M3trik.Unitytk.Kernel
                 Undo.DestroyObjectImmediate(target);
                 return;
             }
-            Scene scene = target is GameObject go ? go.scene : target is Component component ? component.gameObject.scene : default;
+            Scene scene = SceneOf(target);
             UnityEngine.Object.DestroyImmediate(target);
             Changed(scene);
         }
@@ -273,7 +349,8 @@ namespace M3trik.Unitytk.Kernel
 
         /// <summary>
         /// Give <paramref name="node"/> a <typeparamref name="T"/> as <paramref name="fill"/> sets it: added where it has none,
-        /// and one it has asked about only where <paramref name="fill"/> changes it, so a second run plans nothing.
+        /// and one it has asked about only where <paramref name="fill"/> changes it, so a second run plans nothing. One to leave
+        /// as it is: <see cref="GetOrAdd{T}"/>.
         /// </summary>
         /// <param name="node">The object it is on.</param>
         /// <param name="held">The one it has; null where it has none.</param>
@@ -292,6 +369,25 @@ namespace M3trik.Unitytk.Kernel
             changed = true;
             if (ctx != null && !ctx.ShouldCreate(Key(node, typeof(T)), action)) return null;
             held = ctx.AddComponent<T>(node);
+            fill(held);
+            ctx.Edited(held);
+            return held;
+        }
+
+        /// <summary>
+        /// The <typeparamref name="T"/> <paramref name="node"/> has, left as it is, whoever set it since; where it has none, one added,
+        /// set as <paramref name="fill"/> does. One to keep up to date: <see cref="Give{T}"/>.
+        /// </summary>
+        /// <param name="node">The object it is on.</param>
+        /// <param name="action">What adding it does, as the plan says it: asked once in a dry run.</param>
+        /// <param name="fill">What sets a new one's values; null where it is made as it should be.</param>
+        /// <returns>It; null where a dry run only planned it.</returns>
+        public static T GetOrAdd<T>(this OpContext ctx, GameObject node, string action, Action<T> fill = null) where T : Component
+        {
+            if (node.TryGetComponent(out T held)) return held;
+            if (!ctx.ToCreate(Key(node, typeof(T)), action)) return null;
+            held = ctx.AddComponent<T>(node);
+            if (fill == null) return held;
             fill(held);
             ctx.Edited(held);
             return held;
@@ -324,6 +420,30 @@ namespace M3trik.Unitytk.Kernel
         }
 
         /// <summary>
+        /// Edit <paramref name="target"/> as <paramref name="make"/> does, once asked, and mark it (<see cref="Edited"/>): for a
+        /// caller that has seen it lacks the change (<see cref="Set{T}"/> finds that out itself).
+        /// </summary>
+        /// <param name="target">What to change; null where a dry run only planned it.</param>
+        /// <param name="make">The change.</param>
+        /// <param name="action">What it does, as the plan says it.</param>
+        /// <param name="planned">What a plan calls <paramref name="target"/> where a dry run may have only planned it (its object,
+        /// or a <see cref="PlannedObject"/>), or <paramref name="target"/> itself: a dry run then lists a change in the same words
+        /// once, as its live run finds it made. Give it only where <paramref name="action"/> says the value it sets, another object by
+        /// its path (<see cref="Label(GameObject)"/>): two values in the same words would read as one change. Null: a dry run lists
+        /// the change each time it is asked for.</param>
+        /// <returns>Whether it changed it, or a dry run planned to now.</returns>
+        public static bool Edit<T>(this OpContext ctx, T target, Action<T> make, string action, object planned = null)
+            where T : UnityEngine.Object
+        {
+            object asked = target != null ? target : planned;
+            if (planned != null && ctx.Planned("change", asked, action)) return false;
+            if (ctx != null && !ctx.ShouldChange(asked, action)) return true;
+            make(target);
+            ctx.Edited(target);
+            return true;
+        }
+
+        /// <summary>
         /// Mark <paramref name="edited"/> changed after the action edited it: recorded as a
         /// prefab instance's override where it is one, and marked for saving; with no
         /// context its scene is marked changed too, which a context's ask (its undo
@@ -335,8 +455,12 @@ namespace M3trik.Unitytk.Kernel
             PrefabUtility.RecordPrefabInstancePropertyModifications(edited);
             EditorUtility.SetDirty(edited);
             if (ctx != null) return;
-            Changed(edited is GameObject go ? go.scene : edited is Component component ? component.gameObject.scene : default);
+            Changed(SceneOf(edited));
         }
+
+        // The scene it is in: none for an asset.
+        internal static Scene SceneOf(UnityEngine.Object part)
+            => part is GameObject go ? go.scene : part is Component component ? component.gameObject.scene : default;
 
         // A scene an edit with no context changed: undo marks it when a context runs.
         static void Changed(Scene scene)
@@ -358,33 +482,32 @@ namespace M3trik.Unitytk.Kernel
         /// in a live run and with no context.
         /// </summary>
         /// <param name="kind"><c>create</c>, <c>change</c>, <c>delete</c> or <c>write</c>, as the asks record it.</param>
-        /// <param name="target">What was asked about, named as the asks name it (a scene object or a component by its
-        /// object's <see cref="Label(GameObject)"/>, another Unity object by its name).</param>
+        /// <param name="target">What was asked about: the object or component itself, or the <see cref="PlannedObject"/> of one only
+        /// planned (a part's <see cref="Key(GameObject, Type, string)"/>), so that two of one path are told apart (two objects, two
+        /// components of one, two scenes' own); a name alone matches any of that name.</param>
         /// <param name="action">The ask's action; null matches any.</param>
         public static bool Planned(this OpContext ctx, string kind, object target, string action = null)
-        {
-            if (ctx == null || !ctx.DryRun) return false;
-            string name = OpContext.NameOf(target);
-            foreach (Change change in ctx.Changes)
-                if (change.kind == kind && change.target == name && (action == null || change.action == action)) return true;
-            return false;
-        }
+            => ctx != null && ctx.DryRun && ctx.Lists(kind, target, action);
 
         /// <summary>
-        /// The name an action asks about <paramref name="node"/>'s <paramref name="part"/> by:
-        /// <c>&lt;node&gt;/&lt;Part&gt;</c>, the node by its path (<see cref="Label(GameObject)"/>), so a dry run
+        /// What an action asks about <paramref name="node"/>'s <paramref name="part"/> by: a plan names it
+        /// <c>&lt;node&gt;/&lt;Part&gt;</c>, the node by its path (<see cref="Label(GameObject)"/>), and it knows its node, so a dry run
         /// never takes two same-named objects' parts for one. What an action passes
-        /// <see cref="OpContext.ShouldCreate"/> and <see cref="Planned"/> for a part it adds; a caller
+        /// <see cref="OpContext.ShouldCreate"/> and <see cref="Planned"/> for a part it adds, as it is (its text knows no node); a caller
         /// that has only planned the node hands the action a <see cref="PlannedObject"/> (its own
-        /// <see cref="Key(PlannedObject, Type)"/>, the same key), never a key of its own making.
+        /// <see cref="Key(PlannedObject, Type, string)"/>, the same key), never a key of its own making. It is a name to ask by, never what
+        /// to make: <see cref="Create"/> given one makes an empty object named for the part. The part itself is added by
+        /// <see cref="GetOrAdd{T}"/>. A dry run cannot tell a part from an object of its name planned under the same node (a
+        /// <c>Light</c> object, then a <c>Light</c> on the node): it lists the first alone, so name such an object otherwise.
         /// </summary>
         /// <param name="node">The object the part goes on.</param>
         /// <param name="part">The part's type (a component).</param>
+        /// <param name="which">Which of its kind, where a node may have several (the clip it plays); null: the one.</param>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> or <paramref name="part"/> is null.</exception>
-        public static string Key(GameObject node, Type part)
+        public static PlannedObject Key(GameObject node, Type part, string which = null)
         {
-            if (part == null) throw new ArgumentNullException(nameof(part));
-            return $"{Label(node)}/{part.Name}";
+            if (node == null) throw new ArgumentNullException(nameof(node));
+            return new PlannedObject(PartName(part, which), node.transform);
         }
 
         /// <summary>
@@ -393,12 +516,14 @@ namespace M3trik.Unitytk.Kernel
         /// </summary>
         /// <param name="node">The planned object the part goes on.</param>
         /// <param name="part">The part's type (a component).</param>
+        /// <param name="which">Which of its kind, where a node may have several; null: the one.</param>
         /// <exception cref="ArgumentNullException"><paramref name="node"/> or <paramref name="part"/> is null.</exception>
-        public static string Key(PlannedObject node, Type part)
+        public static PlannedObject Key(PlannedObject node, Type part, string which = null) => new PlannedObject(PartName(part, which), node);
+
+        static string PartName(Type part, string which)
         {
-            if (node == null) throw new ArgumentNullException(nameof(node));
             if (part == null) throw new ArgumentNullException(nameof(part));
-            return $"{node.Path}/{part.Name}";
+            return which == null ? part.Name : $"{part.Name} {which}";
         }
 
         /// <summary>
@@ -419,10 +544,11 @@ namespace M3trik.Unitytk.Kernel
         /// <see cref="PlannedObject"/> does in place of making the part (it has nothing to make it on), so
         /// the dry run plans what its live run makes. Nothing in a live run or with no context.
         /// </summary>
-        /// <param name="key">What would be made, as the live run asks for it (<see cref="Key(PlannedObject, Type)"/>).</param>
+        /// <param name="key">What would be made, as the live run asks for it: the planned object, or a part's
+        /// <see cref="Key(PlannedObject, Type, string)"/>.</param>
         /// <param name="action">What making it does, as the live run says it.</param>
         /// <returns>Whether it planned it now (false: planned already, a live run, or no context).</returns>
-        public static bool PlanCreate(this OpContext ctx, string key, string action)
+        public static bool PlanCreate(this OpContext ctx, PlannedObject key, string action)
         {
             if (ctx == null || !ctx.DryRun || ctx.Planned("create", key)) return false;
             ctx.ShouldCreate(key, action);
@@ -434,8 +560,7 @@ namespace M3trik.Unitytk.Kernel
         /// <see cref="PlannedObject"/> does in place of the change (there is nothing yet to change), so the dry run plans what
         /// its live run changes. Nothing in a live run or with no context.
         /// </summary>
-        /// <param name="target">What would change, as the live run names it (a planned object's <see cref="PlannedObject.Path"/>,
-        /// or an object there).</param>
+        /// <param name="target">What would change: the <see cref="PlannedObject"/>, or an object there.</param>
         /// <param name="action">What the change does, as the live run says it.</param>
         /// <returns>Whether it planned it now (false: planned already, a live run, or no context).</returns>
         public static bool PlanChange(this OpContext ctx, object target, string action)

@@ -23,7 +23,7 @@ using System.Globalization;
 public static partial class ShadowRecord
 {
     /// <summary>The `shadows` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>The `shadows` record's declared shape (ShadowRecord).</summary>
     public static class Shape
@@ -58,27 +58,29 @@ public static partial class ShadowRecord
         }
 
         /// <summary>
-        /// One shadow plane of the record: its nodes by name, its horizon map, the placement's
-        /// inputs (pythontk `ShadowProjection.model`) and its fade's terms
-        /// (`ShadowProjection.fade`).
+        /// One shadow plane of the record: its nodes, its horizon map, the placement's inputs
+        /// (pythontk `ShadowProjection.model`) and its fade's terms (`ShadowProjection.fade`).
         /// </summary>
         public sealed class Plane
         {
-            /// <summary>
-            /// The plane mesh node's name, namespace included: the join key to the imported
-            /// plane (where an import drops namespaces, the part after the last ':' joins).
-            /// </summary>
+            /// <summary>The plane mesh node's name, namespace included: a label.</summary>
             public string name;
+            /// <summary>The id the plane carries in the file; absent: the file does not hold it.</summary>
+            public string name_id;
             /// <summary>
             /// The name of the node the shadow is cast from, or an empty string when it has
             /// none.
             /// </summary>
             public string source;
+            /// <summary>The id the source carries in the file; absent: the file does not hold it.</summary>
+            public string source_id;
             /// <summary>
             /// The name of the node the shadow is anchored to, at the footprint's center on the
             /// target's underside, or an empty string when it has none.
             /// </summary>
             public string contact;
+            /// <summary>The id the contact carries in the file; absent: the file does not hold it.</summary>
+            public string contact_id;
             /// <summary>The shadow's overall darkness, 0 to 1: the fade's ceiling.</summary>
             public double? intensity;
             /// <summary>
@@ -141,13 +143,16 @@ public static partial class ShadowRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Plane", "name", "source", "contact", "intensity", "source_type", "source_size", "source_angle", "follow_source", "ground", "radius", "height", "max_stretch", "canvas", "falloff_power", "fade_height", "source_ramp", "horizon");
-                Wire.NotNull(o, "Plane", "name", "source", "contact", "intensity", "source_type", "source_size", "source_angle", "follow_source", "ground", "radius", "height", "max_stretch", "canvas", "falloff_power", "fade_height", "source_ramp", "horizon");
+                Wire.NotNull(o, "Plane", "name", "name_id", "source", "source_id", "contact", "contact_id", "intensity", "source_type", "source_size", "source_angle", "follow_source", "ground", "radius", "height", "max_stretch", "canvas", "falloff_power", "fade_height", "source_ramp", "horizon");
                 Wire.Choice(o, "source_type", "point", "directional");
                 return new Plane
                 {
                     name = Wire.Str(o, "name"),
+                    name_id = Wire.Str(o, "name_id"),
                     source = Wire.Str(o, "source"),
+                    source_id = Wire.Str(o, "source_id"),
                     contact = Wire.Str(o, "contact"),
+                    contact_id = Wire.Str(o, "contact_id"),
                     intensity = Wire.Num(o, "intensity"),
                     source_type = Wire.Str(o, "source_type"),
                     source_size = Wire.Num(o, "source_size"),

@@ -237,7 +237,8 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         List<EffectCurve> Place(string record, params TakeSpan[] spans)
         {
             var problems = new List<string>();
-            List<EffectCurve> placed = DeliveredEffects.Place(_model.transform, DeliveredEffects.Parse(Json.Parse(record, false)), spans.ToList(),
+            List<EffectCurve> placed = DeliveredEffects.Place(_model.transform, DeliveredEffects.Parse(Json.Parse(record, false)),
+                                                              new PureRecordSource().Objects(_model.transform, null), spans.ToList(),
                                                               _stage.Host, new EffectParts(), problems);
             Assert.That(problems, Is.Empty);
             return placed;

@@ -17,10 +17,10 @@ namespace M3trik.Unitytk.Lightmaps.Tests
     /// <summary>
     /// Real imports of a lightmapped delivery (<see cref="LightmapsFbx"/>), its maps and
     /// probe embedded in it: the model's root gets a set of references -- each object's
-    /// renderer (same-named objects told apart by hierarchy) with its map, imported as a
+    /// renderer (by the id its node carries, whatever its name) with its map, imported as a
     /// lightmap, and its rect -- which binds once placed; the probe is a native custom
-    /// probe at the capture point with the record's box; a namespaced delivery joins by
-    /// leaf; a tie stays unbound and is said; a v2 record is refused with its fix.
+    /// probe at the capture point with the record's box; an id no object carries is said; a
+    /// record of an older version is refused with its fix.
     /// </summary>
     public class LightmapsImporterTests
     {
@@ -164,10 +164,10 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             AssetDatabase.DeleteAsset(Folder);
         }
 
-        static GameObject Import(string record, string ns = "", string rendering = null)
+        static GameObject Import(string record, string ns = "", string rendering = null, bool copied = false)
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
-            LightmapsFbx.Write(Model, record, ns, LightmapsFbx.Files(), rendering);
+            LightmapsFbx.Write(Model, record, ns, LightmapsFbx.Files(), rendering, copied);
             AssetDatabase.ImportAsset(Model, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
             return AssetDatabase.LoadAssetAtPath<GameObject>(Model);
         }
@@ -232,39 +232,64 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             // The record's meters, the FBX's X mirrored.
             AssertNear(probe.transform.localPosition, new Vector3(-1f, 1.5f, -2f), "at the capture point");
             Assert.That(probe.boxProjection, Is.True, "projected onto the room it was captured in");
-            AssertNear(probe.size, new Vector3(8f, 4f, 10f), "the record's box");
+            AssertNear(probe.size, new Vector3(8f, 4f, 10f) * 1.0025f, "the record's box, and a little past each face");
             AssertNear(probe.center, new Vector3(2f, 0.5f, 3f), "its center, from the probe");
         }
 
         [Test]
-        public void A_namespaced_delivery_joins_each_object_by_its_leaf()
+        public void A_wall_on_the_records_box_is_inside_the_probe()
         {
-            // The nodes of a referenced asset's delivery keep their namespace; the record
-            // names the objects without it (a producer that strips them).
+            // The box is the room's own walls: a probe that ends on one covers a pixel of it or not by
+            // rounding, and the wall shows bright lines where the scene's reflection comes through.
+            ReflectionProbe probe = Import(LightmapsFbx.Record()).GetComponent<LightmapSet>().probe;
+            Vector3 half = probe.size / 2f, room = new Vector3(4f, 2f, 5f);
+            for (int axis = 0; axis < 3; axis++)
+                Assert.That(half[axis] - room[axis], Is.InRange(0.002f, 0.05f), $"past the wall on axis {axis}, by too little to see");
+        }
+
+        [Test]
+        public void A_delivery_whose_every_node_was_renamed_joins_each_object_by_its_id()
+        {
             GameObject model = Import(LightmapsFbx.Record(), "ns:");
-            Assert.That(model.GetComponentsInChildren<Transform>(true).Any(t => t.name == "ns:Crate"), Is.True, "the node keeps its namespace");
+            Assert.That(model.GetComponentsInChildren<Transform>(true).Any(t => t.name == "ns:Crate"), Is.True, "no node is named as its entry is");
             var receivers = ByPath(model.GetComponent<LightmapSet>());
-            Assert.That(receivers.Keys, Is.EquivalentTo(LightmapsFbx.Rects.Keys), "every object, by its leaf and hierarchy");
+            Assert.That(receivers.Keys, Is.EquivalentTo(LightmapsFbx.Rects.Keys));
             Assert.That(receivers["MACHINE_B/BODY"].scaleOffset, Is.EqualTo(LightmapsFbx.Rects["MACHINE_B/BODY"]));
         }
 
         [Test]
-        public void A_tie_stays_unbound_and_is_said()
+        public void A_placed_models_objects_are_found_by_id_as_its_file_places_them()
         {
-            // The two BODY entries with no parent to tell them apart.
-            string record = LightmapsFbx.Record().Replace("\"hierarchy\": [\"room\", \"MACHINE_A\", \"BODY\"]", "\"hierarchy\": [\"BODY\"]")
-                                                 .Replace("\"hierarchy\": [\"room\", \"MACHINE_B\", \"BODY\"]", "\"hierarchy\": [\"BODY\"]");
-            LogAssert.Expect(LogType.Warning, new Regex("'BODY' matches several objects equally \\(.*MACHINE_A/BODY, .*MACHINE_B/BODY\\)"));
-            GameObject model = Import(record);
-            var receivers = ByPath(model.GetComponent<LightmapSet>());
-            Assert.That(receivers.Keys, Is.EquivalentTo(new[] { "Crate", "Floor", "Wall" }), "never guessed");
+            // Unity hands an object's properties to its import alone.
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(Import(LightmapsFbx.Record()));
+            Transform body = Provided.One<IRecordSource>().Objects(placed.transform, Model).Find("MACHINE_B/BODY").Single();
+            Assert.That(body.parent.name, Is.EqualTo("MACHINE_B"), "of two objects of a name, the one that carries it in the file");
+            // What a person did to the placed one since is no new file: it is each object's own still.
+            Transform gone = Provided.One<IRecordSource>().Objects(placed.transform, Model).Find("MACHINE_A/BODY").Single();
+            body.parent.name = "Press";
+            body.name = "Body (1)";
+            Object.DestroyImmediate(gone.gameObject);
+            RecordIds<Transform> left = Provided.One<IRecordSource>().Objects(placed.transform, Model);
+            // By reference: NUnit compares two Transforms by their children.
+            Assert.That(left.Find("MACHINE_B/BODY").Single(), Is.SameAs(body), "renamed, and its group");
+            Assert.That(left.Find("MACHINE_A/BODY"), Is.Empty, "deleted: no other is it");
         }
 
         [Test]
-        public void A_v3_record_is_refused_with_its_fix_and_no_set_is_made()
+        public void Each_object_of_one_id_takes_its_entry_and_an_id_none_carries_is_said()
         {
-            LogAssert.Expect(LogType.Warning, new Regex("lightmaps record v3; unitytk reads v4 only.*export the delivery again with pythontk 0.29.0 or later"));
-            GameObject model = Import(LightmapsFbx.Record(version: 3));
+            LogAssert.Expect(LogType.Warning, new Regex("lightmaps: BODY: no one object of the model carries its id, so each is left unbound -- the import left it out"));
+            var receivers = ByPath(Import(LightmapsFbx.Record(), copied: true).GetComponent<LightmapSet>());
+            Assert.That(receivers.Keys, Is.EquivalentTo(LightmapsFbx.Rects.Keys));
+            foreach (string body in new[] { "MACHINE_A/BODY", "MACHINE_B/BODY" })
+                Assert.That(receivers[body].scaleOffset, Is.EqualTo(LightmapsFbx.Rects["MACHINE_A/BODY"]), $"{body}: the one object, baked once");
+        }
+
+        [Test]
+        public void A_v4_record_is_refused_with_its_fix_and_no_set_is_made()
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("lightmaps record v4; unitytk reads v5 only.*export the delivery again with pythontk 0.33.0 or later"));
+            GameObject model = Import(LightmapsFbx.Record(version: 4));
             Assert.That(model.GetComponent<LightmapSet>(), Is.Null);
             Assert.That(model.transform.Find(LightmapsImporter.ProbeName), Is.Null);
         }
@@ -427,34 +452,6 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [Test]
-        public void An_exact_name_beats_a_leaf_where_the_hierarchy_cannot_tell_them_apart()
-        {
-            var root = new GameObject("root");
-            try
-            {
-                Renderer Node(string name)
-                {
-                    var go = new GameObject(name);
-                    go.transform.SetParent(root.transform, false);
-                    return go.AddComponent<MeshRenderer>();
-                }
-                Renderer a = Node("A:prop"), b = Node("B:prop");
-                var matches = DeliveredLightmaps.Receivers(root.transform, new List<RecordNames.Entry>
-                {
-                    new RecordNames.Entry("A:prop", new[] { "A:prop" }), new RecordNames.Entry("B:prop", new[] { "B:prop" }),
-                    new RecordNames.Entry("C:prop", new[] { "C:prop" }),
-                });
-                Assert.That(matches[0].Item, Is.SameAs(a.transform));
-                Assert.That(matches[1].Item, Is.SameAs(b.transform));
-                Assert.That(matches[2].Outcome, Is.EqualTo(RecordNames.Outcome.Absent), "each candidate went to a better match");
-            }
-            finally
-            {
-                Object.DestroyImmediate(root);
-            }
-        }
-
-        [Test]
         public void A_deleted_map_comes_back_on_the_reimport_its_delete_brings()
         {
             GameObject model = Import(LightmapsFbx.Record());
@@ -521,7 +518,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             instance.transform.localScale = new Vector3(2f, 3f, 4f);
             set.enabled = false;
             set.enabled = true;
-            AssertNear(set.probe.size, new Vector3(16f, 12f, 40f), "the record's box, scaled with the instance");
+            AssertNear(set.probe.size, new Vector3(16f, 12f, 40f) * 1.0025f, "the record's box, scaled with the instance");
             AssertNear(set.probe.center, new Vector3(4f, 1.5f, 12f), "its center from the probe, scaled too");
             AssertNear(set.probe.transform.position, new Vector3(-2f, 4.5f, -8f), "the capture point moves with the scale");
         }
@@ -585,8 +582,8 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Quad(room, "Crate");
             Quad(room, "Floor");
             Quad(room, "Wall");
-            Quad(Node(room, "MACHINE_A"), "BODY");
-            Quad(Node(room, "MACHINE_B"), "BODY");
+            foreach (string machine in new[] { "MACHINE_A", "MACHINE_B" })
+                Quad(Node(room, machine), machine + "/BODY"); // the stand-in's id
             return root;
         }
 
@@ -652,7 +649,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 LogAssert.Expect(LogType.Warning, new Regex("1 map the record names is not among the model's extracted media: Gone_Lightmap.exr.*export the file again"));
                 LogAssert.Expect(LogType.Warning, new Regex("1 map is not imported as lightmaps.*: [^:]*Room_Lightmap.exr\\. Set each one's Texture Type to Lightmap in its import settings\\.$"));
                 LightmapSet set = Assemble(root, record, ColorSpace.Linear, added);
-                Assert.That(set.receivers.Select(r => r.renderer.name), Is.EquivalentTo(new[] { "Floor", "Wall", "BODY", "BODY" }),
+                Assert.That(set.receivers.Select(r => r.renderer.name), Is.EquivalentTo(new[] { "Floor", "Wall", "MACHINE_A/BODY", "MACHINE_B/BODY" }),
                             "the crate, whose map is missing, is left unbound");
             }
             finally
@@ -702,7 +699,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 Assert.That(probe, Is.Not.Null);
                 Assert.That(probe.boxProjection, Is.False, "an open scene's probe is read as distant");
                 // Every quad spans (0, 0, 0) to (1, 1, 0) in the root's frame; the probe sits at (-1, 1.5, -2).
-                AssertNear(probe.size, new Vector3(1f, 1f, 0f), "the model's bounds");
+                AssertNear(probe.size, new Vector3(1f, 1f, 0f) * 1.0025f, "the model's bounds");
                 AssertNear(probe.center, new Vector3(1.5f, -1f, 2f), "their center, from the probe");
                 Assert.That(added.OfType<Cubemap>().Single().name, Is.EqualTo(Path.GetFileNameWithoutExtension(LightmapsFbx.Probe)));
             }
@@ -783,63 +780,6 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             var lit = new Color[facing.Length];
             light.Evaluate(facing, lit);
             return lit;
-        }
-
-        [Test]
-        public void Each_object_resolves_as_the_reference_resolves_it()
-        {
-            // pythontk's own case table for _Lightmaps._resolve_lightmap_entries (the one
-            // its viewer parity test holds the GLB build and the page to): exact before
-            // leaf, namespaces tolerated, same-named objects told apart by hierarchy, a stale
-            // same-named entry absent, a tie ambiguous. The reference's "exact" and "leaf"
-            // are Bound here, to the same node.
-            var scene = new GameObject("scene");
-            try
-            {
-                Transform Node(Transform parent, string name, bool mesh)
-                {
-                    var go = new GameObject(name);
-                    go.transform.SetParent(parent, false);
-                    if (mesh) go.AddComponent<MeshRenderer>();
-                    return go.transform;
-                }
-                Transform grp = Node(scene.transform, "GRP", false);
-                Transform bodyA = Node(Node(grp, "MACHINE_A", false), "BODY", true);
-                Transform bodyB = Node(Node(grp, "MACHINE_B", false), "BODY", true);
-                Transform prop = Node(scene.transform, "NS:prop", true);
-                Transform room = Node(scene.transform, "room", true);
-                Node(scene.transform, "NS_A:room", true);
-                Node(scene.transform, "twin", true);
-                Node(scene.transform, "twin", true);
-                var entries = new List<RecordNames.Entry>
-                {
-                    new RecordNames.Entry("BODY", new[] { "GRP", "MACHINE_A", "BODY" }),
-                    new RecordNames.Entry("BODY", new[] { "GRP", "MACHINE_B", "BODY" }),
-                    new RecordNames.Entry("BODY", new[] { "OLD", "BODY" }),
-                    new RecordNames.Entry("prop", new string[0]),
-                    new RecordNames.Entry("room", new string[0]),
-                    new RecordNames.Entry("twin", new string[0]),
-                    new RecordNames.Entry("gone"),
-                    new RecordNames.Entry(""),
-                };
-                RecordNames.Match<Transform>[] matches = DeliveredLightmaps.Receivers(scene.transform, entries);
-                var expected = new (RecordNames.Outcome outcome, Transform node)[]
-                {
-                    (RecordNames.Outcome.Bound, bodyA), (RecordNames.Outcome.Bound, bodyB), (RecordNames.Outcome.Absent, null),
-                    (RecordNames.Outcome.Bound, prop), (RecordNames.Outcome.Bound, room), (RecordNames.Outcome.Ambiguous, null),
-                    (RecordNames.Outcome.Absent, null), (RecordNames.Outcome.Absent, null),
-                };
-                for (int i = 0; i < expected.Length; i++)
-                {
-                    Assert.That(matches[i].Outcome, Is.EqualTo(expected[i].outcome), $"entry {i} ({entries[i].Name})");
-                    Assert.That(matches[i].Item, Is.EqualTo(expected[i].node), $"entry {i}'s node");
-                }
-                Assert.That(matches[5].Candidates, Is.EqualTo(new[] { "twin", "twin" }), "a tie names where its candidates sit");
-            }
-            finally
-            {
-                Object.DestroyImmediate(scene);
-            }
         }
 
         static void AssertNear(Vector3 actual, Vector3 expected, string why)

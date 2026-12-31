@@ -84,7 +84,8 @@ namespace M3trik.Unitytk.Interaction
             var sampled = new List<AnimationClip>();
             foreach (AnimationClip clip in clips ?? Array.Empty<AnimationClip>())
                 if (clip != null) sampled.Add(clip);
-            // What the clips key beside transforms (a fade's alpha), kept first: sampling writes it, and it goes back too.
+            // What the clips key beside transforms (a fade's alpha, a renderer's switch), kept first: sampling writes it, and
+            // it goes back too. An object a clip swaps (a material, a sprite) it never writes.
             posed.KeepValues(root, take != null ? new List<AnimationClip>(sampled) { take } : sampled);
             // What the takes carry beside their motion, as a ClipPlayer plays them: each over those before.
             var playing = new List<PlayingTake>();
@@ -139,10 +140,14 @@ namespace M3trik.Unitytk.Interaction
             readonly List<(Transform part, Vector3 position, Quaternion rotation, Vector3 scale, bool active)> _parts =
                 new List<(Transform, Vector3, Quaternion, Vector3, bool)>();
 
-            // The component values the clips key (an effect's opacity or glow), as they stood: sampling a clip writes
-            // them as it writes a transform, so they go back with the parts.
-            readonly List<(SerializedObject owner, string property, float value)> _values =
-                new List<(SerializedObject, string, float)>();
+            // The component values the clips key, as they stood, whatever their type (an effect's opacity, a renderer's
+            // switch: a yes or no): sampling a clip writes them as it writes a transform, so they go back with the parts.
+            readonly List<(SerializedObject owner, string property, object value)> _values =
+                new List<(SerializedObject, string, object)>();
+
+            // A blend shape's weight, which a clip keys by the shape's name and no property of its skin holds under it.
+            readonly List<(SkinnedMeshRenderer skin, int shape, float weight)> _shapes = new List<(SkinnedMeshRenderer, int, float)>();
+            const string Shape = "blendShape.";
 
             internal void KeepValues(GameObject root, IEnumerable<AnimationClip> clips)
             {
@@ -153,10 +158,15 @@ namespace M3trik.Unitytk.Interaction
                         Transform part = binding.path.Length == 0 ? root.transform : root.transform.Find(binding.path);
                         Component owner = part != null ? part.GetComponent(binding.type) : null;
                         if (owner == null) continue;
+                        if (owner is SkinnedMeshRenderer skin && binding.propertyName.StartsWith(Shape, StringComparison.Ordinal))
+                        {
+                            int shape = skin.sharedMesh != null ? skin.sharedMesh.GetBlendShapeIndex(binding.propertyName.Substring(Shape.Length)) : -1;
+                            if (shape >= 0) _shapes.Add((skin, shape, skin.GetBlendShapeWeight(shape)));
+                            continue;
+                        }
                         var serialized = new SerializedObject(owner);
                         SerializedProperty property = serialized.FindProperty(binding.propertyName);
-                        if (property != null && property.propertyType == SerializedPropertyType.Float)
-                            _values.Add((serialized, binding.propertyName, property.floatValue));
+                        if (property != null) _values.Add((serialized, binding.propertyName, property.boxedValue));
                     }
             }
 
@@ -192,9 +202,11 @@ namespace M3trik.Unitytk.Interaction
                 {
                     if (owner.targetObject == null) continue;
                     owner.Update();
-                    owner.FindProperty(property).floatValue = value;
+                    owner.FindProperty(property).boxedValue = value;
                     owner.ApplyModifiedPropertiesWithoutUndo();
                 }
+                foreach (var (skin, shape, weight) in _shapes)
+                    if (skin != null) skin.SetBlendShapeWeight(shape, weight);
             }
 
             static void Put((Transform part, Vector3 position, Quaternion rotation, Vector3 scale, bool active) kept)

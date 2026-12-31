@@ -65,7 +65,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 Row("button", "'fields': {'label': 'Wait', 'to': 'next'}, 'settings': {'when': 'start'}"),
             }), ("Q01", new[]
             {
-                Row("button", "'fields': {'label': 'Wrench', 'to': 'next'}"),
+                Row("button", "'fields': {'label': 'Wrench', 'to': 'next'}, 'settings': {'when': 'start'}"),
                 Row("button", "'fields': {'label': 'Key', 'to': 'retry'}, 'settings': {'reply': 'Not that one.'}"),
             }));
             Assert.That(Built(plan, "label", "value", "to"), Is.EqualTo(new[]
@@ -81,6 +81,11 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
                 "Settings when=start: a button row with To exit takes no when, so it does nothing here: remove it, or leave it as a note in Notes",
             }), "offered as its step starts is a Next's alone: said, never dropped");
             Assert.That(rows.Where(r => r != rows[1]).SelectMany(r => r.warnings), Is.Empty);
+            Assert.That(Rows(plan, "Q01")[0].warnings, Is.EqualTo(new[]
+            {
+                "Settings when=start: a button row with To next in a step that asks a question takes no when, so it does nothing here: " +
+                "remove it, or leave it as a note in Notes",
+            }), "a question's right answer is offered with the wrong ones: said too");
             Assert.That(plan.steps[0].actions.Select(a => (a.behavior, a.part ?? "")).Distinct(), Is.EqualTo(new[] { ("button", "") }),
                         "the plan itself as written: a block's rows are made, never written back");
         }

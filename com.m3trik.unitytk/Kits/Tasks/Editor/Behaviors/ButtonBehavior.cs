@@ -40,9 +40,11 @@ namespace M3trik.Unitytk.Kits.Tasks
                     made.to = plan.steps[0].id;  // a row added in the Manifest window, which no reader read
                 }
             }
-            // Offered as its step starts is a Next's alone: any other choice ends its step, so is offered as it ends.
-            if (to != "next" && Blocks.Is(row, "when", "start"))
-                made.warnings.Add(Blocks.Stray(row, "when", $"a button row with To {Blocks.Cell(row, "to")}"));
+            // Offered as its step starts is a Next's alone: any other choice ends its step, so is offered as it ends, and a
+            // question's right answer with its wrong ones.
+            if (Blocks.Is(row, "when", "start") && !made.settings.ContainsKey(nameof(TaskSettings.pauseWhen)))
+                made.warnings.Add(Blocks.Stray(row, "when", $"a button row with To {Blocks.Cell(row, "to")}" +
+                                                            (to == "next" ? " in a step that asks a question" : "")));
             yield return new ManifestRow(step.id, made);
         }
 

@@ -376,7 +376,8 @@ class WordsTestCase(UnityTkTestCase):
         self.assertEqual((index.find("A"), index.named("B"), index.named("D")), ([], [], []))
 
     def test_a_name_is_looked_up_among_the_nodes_sharing_its_last_name(self):
-        """20,000 nodes: 300 tails took 23 s and a 200-row sheet 4 s, each name tested against every path.
+        """20,000 nodes: 300 tails took 23 s and a 200-row sheet 4 s, each name tested against every path; the
+        index itself took minutes, each object's own node looked for in every path (2026-12-30).
         Added: 2026-11-26"""
         import time
 
@@ -384,13 +385,45 @@ class WordsTestCase(UnityTkTestCase):
 
         paths = ["ROOT"] + ["ROOT|G%d" % g for g in range(200)]
         paths += ["ROOT|G%d|PART_%d_GRP" % (g, n) for g in range(200) for n in range(100)]
+        started = time.process_time()
         index = DeliveryIndex(paths)
-        started = time.perf_counter()
         for n in range(100):
             self.assertEqual(index.named("G%d|PART_%d_GRP" % (n, n)), ["ROOT|G%d|PART_%d_GRP" % (n, n)])
             self.assertEqual(index.spelling("part_%d_grp" % n), "PART_%d_GRP" % n)
             self.assertEqual(index.shortest("ROOT|G%d|PART_%d_GRP" % (n, n)), "G%d|PART_%d_GRP" % (n, n))
-        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertLess(time.process_time() - started, 3.0)
+
+    def test_a_node_whose_name_begins_anothers_holds_only_its_own_nodes(self):
+        """Its subtree is a run of the sorted paths: ``DOOR_GRP2``, ``DOOR_GRP 2`` and ``DOOR_GRP!`` stand outside
+        ``DOOR_GRP``'s. Added: 2026-12-30"""
+        from unitytk.sheets import DeliveryIndex
+
+        beside = ["DOOR_GRP2", "DOOR_GRP 2", "DOOR_GRP!"]
+        paths = ["DOOR_GRP"] + beside + ["DOOR_GRP|A|DOOR"] + ["%s|DOOR" % b for b in beside]
+        worn = {"%s|DOOR" % b: ["steel"] for b in beside}
+        index = DeliveryIndex(paths, worn=worn)
+        self.assertEqual(index.own_node("DOOR_GRP"), "DOOR_GRP|A|DOOR")
+
+    def test_a_name_many_nodes_share_is_told_with_the_first_few(self):
+        """1,000 bolts of one name made a sentence of 1,000 paths, and 12 s to write it. Added: 2026-12-30"""
+        from unitytk.sheets import DeliveryIndex
+
+        index = DeliveryIndex(["ROOM"] + ["ROOM|G%d|BOLT" % n for n in range(1000)], [], "d.fbx")
+        issues = _plan("A01,Open,Open it.,,,point,BOLT,,,,,,,", delivery=index).steps[0].actions[0].issues
+        self.assertEqual(issues, [
+            "row 1 (Target): BOLT names 1000 nodes: write the one meant as the end of its path that tells it apart "
+            "(G0|BOLT, G1|BOLT, G2|BOLT, G3|BOLT, G4|BOLT, and 995 more)"])
+
+    def test_what_a_take_moves_is_each_node_of_a_name_it_moves_once(self):
+        """An FBX's keys name a node, never its path, so every node of that name counts, in the file's order.
+        Added: 2026-12-30"""
+        from unitytk.sheets import DeliveryIndex
+
+        still, moves = [(0, 1.0), (1, 1.0)], [(0, 0.0), (1, 5.0)]
+        keys = {"Open": {("BOLT#7", "Lcl Translation", "X"): moves, ("DOOR", "Lcl Rotation", "Y"): moves,
+                         ("BOLT#7", "Lcl Translation", "Y"): moves, ("LID", "Visibility", ""): still}, "Rest": {}}
+        paths = ["A|BOLT", "DOOR", "B|BOLT", "A|BOLT", "LID"]
+        self.assertEqual(DeliveryIndex._moved(keys, paths), {"Open": ("A|BOLT", "B|BOLT", "DOOR"), "Rest": ()})
 
     def test_a_setting_is_handed_on_as_written_for_its_block_to_read_by_its_case(self):
         """``trigger=hold; hold=2`` lost its seconds, ``trigger=near; hold=2`` its hold, and ``when=start`` on a button

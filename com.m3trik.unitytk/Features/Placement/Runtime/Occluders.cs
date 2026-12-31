@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using M3trik.Unitytk.Kernel;
 using UnityEngine;
 
 namespace M3trik.Unitytk.Placement
@@ -71,12 +72,7 @@ namespace M3trik.Unitytk.Placement
         /// <summary>Take the colliders it added away.</summary>
         public void Dispose()
         {
-            foreach (Collider made in _made)
-            {
-                if (made == null) continue;
-                if (Application.isPlaying) UnityEngine.Object.Destroy(made);
-                else UnityEngine.Object.DestroyImmediate(made);
-            }
+            foreach (Collider made in _made) SceneObjects.Destroy(made);
             _made.Clear();
             foreach (Collider unseen in _unseen)
                 if (unseen != null) unseen.enabled = true;

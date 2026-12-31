@@ -69,6 +69,8 @@ order = [
     "Kits/*/Editor",
     # Tools: menus and windows over the features' actions.
     "Tools/*",
+    # What the menus share: the run that asks first.
+    "Tools/Menus",
     # Each feature's assemblies, peers of every other feature's: its tests,
     # its doors (ArticulatedRig/XRI, ArticulatedRig/InputSystem), its editor half,
     # its runtime half, its model.

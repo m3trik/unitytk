@@ -375,6 +375,7 @@ class UnityEnv:
         if not (os.path.isdir(os.path.join(project, "Assets")) and os.path.isdir(os.path.join(project, "ProjectSettings"))):
             log.warning("Unity reported %s made, but it holds no Assets and ProjectSettings", project)
             test.skipTest(cls.project_creation_reason())
+        ProjectBuilder.hold_packages(project)
         ProjectBuilder.mute(project)  # a run plays nothing aloud
 
     @classmethod
@@ -543,10 +544,14 @@ class TempProjects:
 
     @classmethod
     def base_for(cls, environ) -> str:
-        """The base *environ* names (``UNITYTK_TEMP_PROJECTS``), else :attr:`DEFAULT_BASE`.
+        """The base *environ* names (``UNITYTK_TEMP_PROJECTS``), else ``unity/`` in the
+        large temp root it names (``TempArtifacts.LARGE_ROOT_ENV_VAR``), else :attr:`DEFAULT_BASE`.
         A drive without room is said where a project is made (``UnityProject.NoRoom``,
         an env skip), not probed here."""
-        return environ.get("UNITYTK_TEMP_PROJECTS") or cls.DEFAULT_BASE
+        import pythontk as ptk
+
+        named, large = environ.get("UNITYTK_TEMP_PROJECTS"), environ.get(ptk.TempArtifacts.LARGE_ROOT_ENV_VAR)
+        return named or (os.path.join(large, "unity") if large else cls.DEFAULT_BASE)
 
     #: Where this run allocates (:meth:`base_for` of the environment).
     BASE: str = ""

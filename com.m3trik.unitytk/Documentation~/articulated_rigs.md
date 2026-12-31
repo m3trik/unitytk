@@ -59,13 +59,17 @@ once (slot order: joint by joint, each in its channel order).
 **In the editor.** A joint's inspector draws Scene handles for its anchor (a
 position and a rotation handle) and its limits (an arc from min to max for
 each turn, a span for each slide, each with its value); while a rig's or a
-joint's inspector is open the rig poses the parts its values move off their
-rest, and gives each such part's transform back as the last of those
-inspectors closes, before a save or a prefab write (showing again after while
-an inspector is open), a script reload or Play -- the values stay. A part at
-its rest is never held, so a move made to it stays; a posed part the person
-moves (the Move tool, an undo) is theirs until a value above it moves again,
-and *Capture Rest From Transform* (a button on the joint's inspector, and the
+joint's inspector is open every camera draws the parts its values move off
+their rest as they are posed, a skin they carry with them. The parts
+themselves stay where the scene holds them, and so do their handles, outline
+and gizmo: nothing of the pose is saved, copied, undone or built, and the
+values stay. A click in the Scene view finds a part where it is drawn, or,
+where nothing is drawn, where the scene holds it; a selection dragged as a
+rectangle finds it where the scene holds it. Two things
+that follow a posed part are drawn where the scene holds them until Play: a
+world-space Canvas on it, and an object a constraint ties to it (Unity moves
+both between frames). A part the person moves (the Move tool, an undo) is drawn where
+they put it until a value above it moves again, and *Capture Rest From Transform* (a button on the joint's inspector, and the
 menu) makes where it stands its rest, so play poses it there. A rig that
 follows its animation is left to the Animation window and Timeline.
 **Tools ▸ unitytk ▸
@@ -80,20 +84,17 @@ the capture), which a script calls too.
 
 - **Mouse**: add `ArticulatedRigPointerGrab` anywhere (the camera, say): press
   on a part, drag in the camera-facing plane through the grab point, scroll to
-  push / pull along the view ray. It reads the pointer registered behind its
-  seam (`ArticulatedRigPointerGrab.UsePointer`, an `IPointerInput`): the
-  Input System door (`ArticulatedRig/InputSystem/`, its own assembly,
-  compiled only with `com.unity.inputsystem`) registers the Input System's
-  mouse where that is the active handler; with nothing registered it reads
-  the legacy Input Manager. A touch or a custom pointer registers its own.
+  push / pull along the view ray. It reads the Input System's mouse where that
+  is the active input handler, else the legacy Input Manager. A touch or a
+  custom pointer registers its own (`ArticulatedRigPointerGrab.UsePointer`, an
+  `IPointerInput`).
 - **XR**: with the XR Interaction Toolkit 3.3.1 or later installed, *Make XR Grabbable*
   (`ArticulatedRigActions.MakeXRGrabbable`) puts an `ArticulatedRigXRSetup` on
   the rig's root: every grab part becomes an `ArticulatedRigXRGrab` (an
   `XRBaseInteractable`, not a grab interactable: the part never moves
   itself) that hands select / update / exit to the rig at the interactor's
-  attach pose. The `ArticulatedRig/XRI/` door is its own assemblies (not
-  auto-referenced), compiled only when XRI is present, so a project without
-  XRI carries them inert (and the action says so).
+  attach pose. A project without XRI carries none of it, and the action says
+  so.
 
 **Try it** on the [ArticulatedRig sample](samples.md#samples): a desk lamp whose
 take plays and whose every part the mouse grabs.

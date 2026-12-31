@@ -13,10 +13,10 @@ using UnityEngine.TestTools;
 namespace M3trik.Unitytk.ArticulatedRig
 {
     /// <summary>
-    /// What the importer does to an imported model, over the records stand-in: a v2 record
+    /// What the importer does to an imported model, over the records stand-in: a record
     /// fills a rig and its joints by reference, in Unity's axes, posed where the file stands,
-    /// its grab parts collidable; namespaced names bind by their leaf; a tie stays unbound and
-    /// is reported, leaving its rig out; roots under different nodes import, each chain posed
+    /// its grab parts collidable; a copy of the rig is a rig of its own; a joint as near to two
+    /// objects is said, leaving its rig out; roots under different nodes import, each chain posed
     /// and grabbed in its own root's space, and two rigs may share a node; every rest, anchor
     /// and limit is mirrored as the reference's mirror says (pinned against the reference
     /// model); a version 1 record is refused with its fix; a re-export without the record
@@ -36,7 +36,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         [Test]
-        public void A_v2_record_fills_the_rig_and_its_joints_by_reference_in_unitys_axes()
+        public void A_record_fills_the_rig_and_its_joints_by_reference_in_unitys_axes()
         {
             _root = ArmRig.Build(out _part);
             Transform elbowNode = _part.parent;
@@ -72,38 +72,31 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         [Test]
-        public void Namespaced_names_bind_by_their_leaf()
+        public void Each_copy_of_the_rig_is_a_rig_of_its_own_parts()
         {
-            _root = ArmRig.Build(out _part, "lamp:");
+            _root = ArmRig.Build(out _part);
+            Transform arm = _root.transform.GetChild(0);
+            Transform copy = Object.Instantiate(arm, _root.transform);
             var rigs = ArticulatedRigImporter.Wire(_root, ArmRig.Record, Asset, new PureRecordSource());
-            Assert.That(rigs, Has.Count.EqualTo(1));
-            Assert.That(rigs[0].joints.Select(j => j.name), Is.EqualTo(new[] { "lamp:base", "lamp:elbow" }));
-            Assert.That(rigs[0].grabs.Single().part, Is.SameAs(_part));
+            Assert.That(rigs.Select(r => r.transform), Is.EqualTo(new[] { arm, copy }).Using<Transform>((a, b) => a == b ? 0 : 1), "one id on several objects: each is that object");
+            foreach (ArticulatedRig rig in rigs)
+                Assert.That(rig.joints.Select(j => j.transform).Append(rig.grabs.Single().part), Has.All.Matches<Transform>(t => t.IsChildOf(rig.transform)),
+                            "every part the nearest to its own first joint");
         }
 
         [Test]
-        public void A_tie_stays_unbound_and_is_reported_and_leaves_its_rig_out()
+        public void A_joint_two_objects_are_as_near_to_is_said_and_leaves_its_rig_out()
         {
-            _root = ArmRig.Build(out _part, "a:");
-            ArmRig.Child("b:elbow", _root.transform, Vector3.zero);  // a namesake's leaf
-            LogAssert.Expect(LogType.Warning, new Regex("joint 'elbow' matches several objects equally .*a:elbow.*b:elbow.*the rig is left out"));
+            _root = ArmRig.Build(out _part);
+            ArmRig.Child("elbow", _part.parent.parent, Vector3.zero);
+            LogAssert.Expect(LogType.Warning, new Regex("articulated rig 'arm''s joint 'elbow': no one object of the model carries its id, so the rig is left out"));
             var rigs = ArticulatedRigImporter.Wire(_root, ArmRig.Record, Asset, new PureRecordSource());
             Assert.That(rigs, Is.Empty);
             Assert.That(_root.GetComponentsInChildren<ArticulatedJoint>(true), Is.Empty, "no guess");
         }
 
         [Test]
-        public void An_exact_name_wins_over_its_namesakes_leaf()
-        {
-            _root = ArmRig.Build(out _part);
-            ArmRig.Child("other:elbow", _root.transform, Vector3.zero);
-            var rigs = ArticulatedRigImporter.Wire(_root, ArmRig.Record, Asset, new PureRecordSource());
-            Assert.That(rigs, Has.Count.EqualTo(1));
-            Assert.That(rigs[0].joints[1].transform, Is.SameAs(_part.parent));
-        }
-
-        [Test]
-        public void A_repeated_grab_part_name_binds_under_its_own_joint()
+        public void A_grab_parts_copy_elsewhere_leaves_it_under_its_own_joint()
         {
             _root = ArmRig.Build(out _part);
             ArmRig.Child("elbow_geo", _root.transform.GetChild(0).GetChild(0), new Vector3(0.3f, 0f, 0f));  // under the base only
@@ -111,14 +104,14 @@ namespace M3trik.Unitytk.ArticulatedRig
             Assert.That(rigs.Single().grabs.Single().part, Is.SameAs(_part));
         }
 
-        const string TwoRoots = @"{""version"": 2, ""rigs"": [{""name"": ""pair"", ""joints"": [
-            {""name"": ""left"", ""parent"": null, ""t"": [0, 0.1, 0], ""q"": [0, 0, 0, 1],
+        const string TwoRoots = @"{""version"": 3, ""rigs"": [{""name"": ""pair"", ""joints"": [
+            {""name"": ""left"", ""name_id"": ""left"", ""parent"": null, ""t"": [0, 0.1, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": null, ""max"": null, ""weight"": 1}]},
-            {""name"": ""right"", ""parent"": null, ""t"": [0, 0.1, 0], ""q"": [0, 0, 0, 1],
+            {""name"": ""right"", ""name_id"": ""right"", ""parent"": null, ""t"": [0, 0.1, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": null, ""max"": null, ""weight"": 1}]}],
-            ""grab"": [{""node"": ""right_geo"", ""joint"": 1}]}]}";
+            ""grab"": [{""node"": ""right_geo"", ""node_id"": ""right_geo"", ""joint"": 1}]}]}";
 
         [Test]
         public void Roots_under_different_nodes_import_and_each_poses_and_grabs_in_its_own_space()
@@ -155,11 +148,11 @@ namespace M3trik.Unitytk.ArticulatedRig
         [Test]
         public void Two_rigs_whose_roots_share_a_node_both_import()
         {
-            const string twoRigs = @"{""version"": 2, ""rigs"": [
-                {""name"": ""a"", ""joints"": [{""name"": ""left"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
+            const string twoRigs = @"{""version"": 3, ""rigs"": [
+                {""name"": ""a"", ""joints"": [{""name"": ""left"", ""name_id"": ""left"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
                  ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
                  ""channels"": [{""channel"": ""rz"", ""min"": null, ""max"": null, ""weight"": 1}]}], ""grab"": []},
-                {""name"": ""b"", ""joints"": [{""name"": ""right"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
+                {""name"": ""b"", ""joints"": [{""name"": ""right"", ""name_id"": ""right"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
                  ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
                  ""channels"": [{""channel"": ""rx"", ""min"": null, ""max"": null, ""weight"": 1}]}], ""grab"": []}]}";
             _root = new GameObject("Group");
@@ -174,35 +167,15 @@ namespace M3trik.Unitytk.ArticulatedRig
             Assert.That(_root.GetComponents<ArticulatedRig>(), Has.Length.EqualTo(2), "a reimport keeps two");
         }
 
-        [Test]
-        public void Every_rigs_joints_bind_as_one_assignment_so_two_rigs_never_take_one_node()
-        {
-            // The format's name rule binds every rig's joints together: 'x:left' keeps its node, and rig b's 'left',
-            // whose one node went to that better match, is not in the file.
-            const string twoRigs = @"{""version"": 2, ""rigs"": [
-                {""name"": ""a"", ""joints"": [{""name"": ""x:left"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
-                 ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
-                 ""channels"": [{""channel"": ""rz"", ""min"": null, ""max"": null, ""weight"": 1}]}], ""grab"": []},
-                {""name"": ""b"", ""joints"": [{""name"": ""left"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
-                 ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
-                 ""channels"": [{""channel"": ""rx"", ""min"": null, ""max"": null, ""weight"": 1}]}], ""grab"": []}]}";
-            _root = new GameObject("Group");
-            ArmRig.Child("x:left", _root.transform, Vector3.zero);
-            LogAssert.Expect(LogType.Warning, new Regex("articulated rig 'b''s joint 'left' is not in the file: the rig is left out"));
-            var rigs = ArticulatedRigImporter.Wire(_root, twoRigs, Asset, new PureRecordSource());
-            Assert.That(rigs.Select(r => r.joints.Single().name), Is.EqualTo(new[] { "x:left" }));
-            Assert.That(_root.GetComponentsInChildren<ArticulatedJoint>(true), Has.Length.EqualTo(1), "one node, one joint");
-        }
-
         // A record whose channels turn and slide on every mirrored and unmirrored axis, with one-sided
         // limits, a rest turned about y and z, and an anchor off the pivot.
-        const string Mirror = @"{""version"": 2, ""rigs"": [{""name"": ""mirror"", ""joints"": [
-            {""name"": ""base"", ""parent"": null, ""t"": [0.1, 0.2, 0.3], ""q"": [0.1, 0.2, 0.3, 0.927362],
+        const string Mirror = @"{""version"": 3, ""rigs"": [{""name"": ""mirror"", ""joints"": [
+            {""name"": ""base"", ""name_id"": ""base"", ""parent"": null, ""t"": [0.1, 0.2, 0.3], ""q"": [0.1, 0.2, 0.3, 0.927362],
              ""anchor"": {""t"": [0.05, -0.02, 0.01], ""q"": [0.2, -0.1, 0.3, 0.927362]}, ""rotate_order"": ""yzx"",
              ""channels"": [{""channel"": ""ry"", ""min"": null, ""max"": 30, ""weight"": 1},
                            {""channel"": ""tx"", ""min"": -0.2, ""max"": null, ""weight"": 2},
                            {""channel"": ""rx"", ""min"": -10, ""max"": 20, ""weight"": 1}]},
-            {""name"": ""tip"", ""parent"": 0, ""t"": [-0.15, 0.05, 0.02], ""q"": [0, 0.3, -0.2, 0.932738],
+            {""name"": ""tip"", ""name_id"": ""tip"", ""parent"": 0, ""t"": [-0.15, 0.05, 0.02], ""q"": [0, 0.3, -0.2, 0.932738],
              ""anchor"": {""t"": [0.03, 0, -0.04], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -45, ""max"": null, ""weight"": 1},
                            {""channel"": ""ty"", ""min"": null, ""max"": 0.1, ""weight"": 1}]}],
@@ -289,17 +262,17 @@ namespace M3trik.Unitytk.ArticulatedRig
         // (the plug-in's conversion rides the root's scale). arm_RIG > base > elbow (10 out)
         // > extend (5 out, a tx slide 2 back, 5 out) > extend_geo; the record states each
         // value x 0.01, as glTF frames the file.
-        const string UnitRecord = @"{""version"": 2, ""rigs"": [{""name"": ""arm"", ""joints"": [
-            {""name"": ""base"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
+        const string UnitRecord = @"{""version"": 3, ""rigs"": [{""name"": ""arm"", ""joints"": [
+            {""name"": ""base"", ""name_id"": ""base"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -90, ""max"": 60, ""weight"": 1}]},
-            {""name"": ""elbow"", ""parent"": 0, ""t"": [0.1, 0, 0], ""q"": [0, 0, 0, 1],
+            {""name"": ""elbow"", ""name_id"": ""elbow"", ""parent"": 0, ""t"": [0.1, 0, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0.02, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -150, ""max"": 150, ""weight"": 1}]},
-            {""name"": ""extend"", ""parent"": 1, ""t"": [0.05, 0, 0], ""q"": [0, 0, 0, 1],
+            {""name"": ""extend"", ""name_id"": ""extend"", ""parent"": 1, ""t"": [0.05, 0, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""tx"", ""min"": -0.02, ""max"": 0.05, ""weight"": 1}]}],
-            ""grab"": [{""node"": ""extend_geo"", ""joint"": 2}]}]}";
+            ""grab"": [{""node"": ""extend_geo"", ""node_id"": ""extend_geo"", ""joint"": 2}]}]}";
 
         // The delivery as an ASCII FBX 7.4 (Unity's importer reads it as a binary one).
         static string UnitFbx(double unitScaleFactor)
@@ -312,7 +285,8 @@ namespace M3trik.Unitytk.ArticulatedRig
             {
                 models++;
                 objects.Append($"\tModel: {id}, \"Model::{name}\", \"Null\" {{\n\t\tVersion: 232\n\t\tProperties70:  {{\n" +
-                               $"\t\t\tP: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\",{F(x)},0,0\n{extra}\t\t}}\n" +
+                               $"\t\t\tP: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\",{F(x)},0,0\n" +
+                               $"\t\t\tP: \"data_export_id\", \"KString\", \"\", \"U\", \"{name}\"\n{extra}\t\t}}\n" +
                                "\t\tShading: T\n\t\tCulling: \"CullingOff\"\n\t}\n");
                 links.Append($"\tC: \"OO\",{id},{parent}\n");
             }
@@ -396,7 +370,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         {
             var read = ReadsRecordAttribute.Read(new[] { typeof(ArticulatedRigImporter).Assembly });
             Assert.That(read[UnitytkRecords.Articulation], Is.EqualTo(ArticulationRecord.CurrentVersion));
-            Assert.That(ArticulationRecord.CurrentVersion, Is.EqualTo(2));
+            Assert.That(ArticulationRecord.CurrentVersion, Is.EqualTo(3));
         }
     }
 }

@@ -443,6 +443,29 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(detail.Q("part-holder"), Is.Null);
         }
 
+        // The demo's film (2026-12-26): a step built again with its line chosen read built in the table, and "to update" in the
+        // detail under it.
+        [Test]
+        public void A_chosen_lines_detail_says_its_state_again_when_a_build_changes_it()
+        {
+            _window.Build();
+            Object.DestroyImmediate(ManifestsActions.Placed(_manifest.delivery).transform.Find("A").GetComponent<BoxCollider>());
+            _window.Assess();
+            string state = _window.Lines[0].label;
+            Assert.That(state, Is.Not.Empty, "a part of it deleted in the scene: to build again");
+            Assert.That(_window.Choose("S01"));
+            VisualElement detail = _window.rootVisualElement.Q(className: "manifest__detail"), header = detail.Q("line-header");
+            string Said() => string.Join("\n", detail.Query<Label>().ToList().Select(l => l.text));
+            Assert.That(detail.Q<Label>(className: "manifest-detail__head").text, Does.EndWith(state));
+            Assert.That(Said(), Does.Contain("Part A: " + state), "and which row it is");
+
+            _window.Build();
+            Assert.That(_window.Lines[0].label, Is.Empty, "the table: built");
+            Assert.That(detail.Q("line-header"), Is.SameAs(header), "said in place: a field being typed in keeps its focus");
+            Assert.That(detail.Q<Label>(className: "manifest-detail__head").text, Is.EqualTo("S01  \u2022  One"), "the detail says so too");
+            Assert.That(Said(), Does.Not.Contain(state));
+        }
+
         [Test]
         public void Its_source_row_says_where_the_plan_stands_and_offers_read_again_only_where_it_helps()
         {

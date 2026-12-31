@@ -11,8 +11,8 @@ using UnityEngine;
 namespace M3trik.Unitytk.Testing
 {
     /// <summary>
-    /// A GLB as a DCC delivers one: nodes, each with a material or none, a clip per take, the records its carrier holds
-    /// and the files it embeds; or the same delivery as a USDZ (<see cref="WriteUsdz"/>). <see cref="Import"/> has the
+    /// A GLB as a DCC delivers one: nodes, each carrying its own name as its id, with a material or none, a clip per take, the
+    /// records its carrier holds and the files it embeds; or the same delivery as a USDZ (<see cref="WriteUsdz"/>). <see cref="Import"/> has the
     /// stand-in importer of the format its path names (<see cref="GlbStandIn"/>, <see cref="UsdzStandIn"/>) make it a model.
     /// </summary>
     public sealed class GlbDelivery
@@ -91,6 +91,7 @@ namespace M3trik.Unitytk.Testing
             foreach (var (name, parent, at, quad, worn) in _nodes)
             {
                 Dictionary<string, object> node = Named(name);
+                node["extras"] = new Dictionary<string, object> { [UnitytkRecords.ObjectId] = name };
                 if (at != Vector3.zero) node["translation"] = Numbers(at.x, at.y, at.z);
                 List<object> children = _nodes.Select((n, i) => (n.parent, i)).Where(n => n.parent == name).Select(n => (object)(long)n.i).ToList();
                 if (children.Count > 0) node["children"] = children;
@@ -174,6 +175,7 @@ namespace M3trik.Unitytk.Testing
                 var (name, _, at, quad, worn) = _nodes[i];
                 string inner = indent + "    ";
                 text.Append($"\n{indent}def {(worn.Length > 0 ? "Mesh" : "Xform")} \"{name}\"\n{indent}{{\n");
+                text.Append($"{inner}custom string userProperties:{UnitytkRecords.ObjectId} = \"{name}\"\n");
                 if (at != Vector3.zero)
                     text.Append($"{inner}double3 xformOp:translate = ({F(at.x)}, {F(at.y)}, {F(at.z)})\n{inner}uniform token[] xformOpOrder = [\"xformOp:translate\"]\n");
                 if (quad is Rect uv)

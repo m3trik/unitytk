@@ -4,7 +4,6 @@ using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace M3trik.Unitytk.ArticulatedRig
@@ -70,6 +69,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             ArticulatedRigImporter.Place(root.transform,
                                          PlacedRecords.Read(path, ArticulationRecord.Channel, ArticulationRecord.CurrentVersion,
                                                             ArticulationRecord.Shape.Payload.Read, ctx, records),
+                                         records.Objects(root.transform, path),
                                          Imports.Frame(path), ctx, problems, out bool changed);
             foreach (string problem in problems) PlacedRecords.RaiseOnce(ctx, UnplacedCode, $"'{path}': {problem}", location: path);
             return changed;
@@ -86,12 +86,10 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// <exception cref="ArgumentException"><paramref name="root"/> is not in a scene (a prefab asset).</exception>
         public static ArticulatedRig CreateRig(GameObject root, OpContext ctx = null)
         {
-            InScene(root);
-            ArticulatedRig existing = root.GetComponent<ArticulatedRig>();
-            if (existing != null) return existing;
-            if (ctx != null && !ctx.ShouldCreate(OpContextEdits.Key(root, typeof(ArticulatedRig)), "add an Articulated Rig")) return null;
-            ArticulatedRig rig = ctx.AddComponent<ArticulatedRig>(root);
-            ctx.Log($"Create Rig: an Articulated Rig on '{root.name}'.");
+            OpenScenes.Require(root, nameof(root));
+            if (root.TryGetComponent(out ArticulatedRig existing)) return existing;
+            ArticulatedRig rig = ctx.GetOrAdd<ArticulatedRig>(root, "add an Articulated Rig");
+            if (rig != null) ctx.Log($"Create Rig: an Articulated Rig on '{root.name}'.");
             return rig;
         }
 
@@ -118,7 +116,7 @@ namespace M3trik.Unitytk.ArticulatedRig
                                                 OpContext ctx = null)
         {
             if (part == null) throw new ArgumentNullException(nameof(part));
-            InScene(part.gameObject);
+            OpenScenes.Require(part.gameObject, nameof(part));
             ArticulatedRig rig = RigOf(part, parentJoint);
             if (part == rig.transform)
                 throw new ArgumentException($"'{part.name}' is the rig's own root, its space: add the joint on a part under it.",
@@ -187,7 +185,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         public static int SetLimitsFromPose(ArticulatedJoint joint, bool widen = false, OpContext ctx = null)
         {
             if (joint == null) throw new ArgumentNullException(nameof(joint));
-            InScene(joint.gameObject);
+            OpenScenes.Require(joint.gameObject, nameof(joint));
             int set = 0;
             foreach (ArticulatedJoint.Channel c in joint.channels)
             {
@@ -235,7 +233,8 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// Make where <paramref name="joint"/>'s part stands its rest: the rest that, at the
         /// joint's values, poses the part exactly where it stands now (in its parent joint's
         /// frame; a root's under its space) -- after a move made with the Move tool, which the
-        /// edit-mode preview yields to, so play poses the part where it was put. The values stay.
+        /// edit-mode preview yields to, so play poses the part where it was put. While an inspector
+        /// shows its rig, a part stands where it is drawn. The values stay.
         /// </summary>
         /// <param name="joint">A scene joint its rig lists.</param>
         /// <param name="ctx">The run's context: a dry run lists the change; null just makes it.</param>
@@ -246,7 +245,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         public static bool CaptureRest(ArticulatedJoint joint, OpContext ctx = null)
         {
             if (joint == null) throw new ArgumentNullException(nameof(joint));
-            InScene(joint.gameObject);
+            OpenScenes.Require(joint.gameObject, nameof(joint));
             if (!RestFromStanding(joint, out Vector3 rest, out Quaternion turn, out string problem))
                 throw new ArgumentException(problem, nameof(joint));
             if (Same(rest, turn, joint.restPosition, joint.restRotation)) return false;
@@ -295,7 +294,12 @@ namespace M3trik.Unitytk.ArticulatedRig
             ArticulationModel.Quat back = ArticulationModel.QConj(spec.q);
             ArticulationModel.Quat c = ArticulationModel.QMul(back, local.q);
             ArticulationModel.Vec o = ArticulationModel.QRot(back, ArticulationModel.Sub(local.t, spec.t));
-            ArticulatedRig.StandingLocal(joint, out Vector3 standing, out Quaternion standingTurn);
+            // As it is drawn: a part the preview poses by its values stands there, not where its scene holds it.
+            var (standing, standingTurn) = FrameOverlay.AsDrawn(() =>
+            {
+                ArticulatedRig.StandingLocal(joint, out Vector3 position, out Quaternion rotation);
+                return (position, rotation);
+            });
             var s = new ArticulationModel.Quat(standingTurn.x, standingTurn.y, standingTurn.z, standingTurn.w);
             ArticulationModel.Quat q = ArticulationModel.QNormalize(ArticulationModel.QMul(s, ArticulationModel.QConj(c)));
             ArticulationModel.Vec t = ArticulationModel.Sub(new ArticulationModel.Vec(standing.x, standing.y, standing.z),
@@ -325,7 +329,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         public static bool MakeXRGrabbable(ArticulatedRig rig, OpContext ctx = null)
         {
             if (rig == null) throw new ArgumentNullException(nameof(rig));
-            InScene(rig.gameObject);
+            OpenScenes.Require(rig.gameObject, nameof(rig));
             if (XRDoor == null)
             {
                 // Said once in a run, however many rigs it is asked for: the project lacks it, not the rig.
@@ -353,14 +357,6 @@ namespace M3trik.Unitytk.ArticulatedRig
                 ? $"'{part.name}' has no Articulated Rig above it: put one on the rig's root first (CreateRig)."
                 : $"'{parentJoint.name}' is not a joint of a rig above '{part.name}': hang the part from a joint of its own rig.",
                 parentJoint == null ? nameof(part) : nameof(parentJoint));
-        }
-
-        static void InScene(GameObject go)
-        {
-            if (go == null) throw new ArgumentNullException(nameof(go));
-            if (!go.scene.IsValid() || EditorUtility.IsPersistent(go))
-                throw new ArgumentException($"'{go.name}' is not in a scene: place the prefab in a scene (or open it in " +
-                                            "Prefab Mode) and run it there", nameof(go));
         }
     }
 }

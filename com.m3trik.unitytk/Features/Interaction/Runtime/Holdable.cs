@@ -344,25 +344,14 @@ namespace M3trik.Unitytk.Interaction
             if (!_measured)
             {
                 _measured = true;
-                var bounds = new Bounds();
-                bool any = false;
+                var meshes = new List<(Mesh, Matrix4x4)>();
                 Matrix4x4 into = transform.worldToLocalMatrix;
                 foreach (MeshFilter filter in GetComponentsInChildren<MeshFilter>(true))
-                {
-                    if (filter.sharedMesh == null || Kernel.SceneBounds.Overlaid(filter.transform, transform)) continue;
-                    Bounds own = filter.sharedMesh.bounds;
-                    Matrix4x4 to = into * filter.transform.localToWorldMatrix;
-                    for (int corner = 0; corner < 8; corner++)
-                    {
-                        Vector3 at = to.MultiplyPoint3x4(own.center + Vector3.Scale(own.extents, new Vector3(
-                            (corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f)));
-                        if (!any) bounds = new Bounds(at, Vector3.zero);
-                        else bounds.Encapsulate(at);
-                        any = true;
-                    }
-                }
-                _middle = any ? bounds.center : Vector3.zero;
-                _reach = any ? bounds.extents.magnitude : 0f;
+                    if (!Kernel.SceneBounds.Overlaid(filter.transform, transform))
+                        meshes.Add((filter.sharedMesh, into * filter.transform.localToWorldMatrix));
+                Kernel.SceneBounds.TryOfMeshes(meshes, out Bounds bounds);  // none: a point at its pivot
+                _middle = bounds.center;
+                _reach = bounds.extents.magnitude;
             }
             middle = _middle;
             reach = _reach;

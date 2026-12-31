@@ -26,7 +26,7 @@ namespace M3trik.Unitytk.Shots.Tests
         const string Model = Folder + "/two_shots.fbx";
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         // -- the join -------------------------------------------------------------------
 

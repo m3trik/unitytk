@@ -6,7 +6,7 @@ properties** and land on the `data_export` GameObject of the imported prefab. Ea
 controller here is an `AssetPostprocessor` that reads its channel via
 `OnPostprocessGameObjectWithUserProperties`, the property named exactly as the channel. The `materials` record
 is the exception: Unity hands the properties over only after it has made the materials, so that record is read
-off the binary FBX itself in `OnPreprocessModel`. An assembly export carries one `NS:data_export` per referenced module (or a grouped module's own `data_export` under its group) beside the scene's own. The scene's own carrier, the root-level `data_export`, is read; a module's or a numbered copy's (`data_export1`, `data_export.001`) is read only for a channel the scene's lacks, the GLB pipeline's rule, so both deliverables read one record. Any other node carrying a property of a channel's name (an artist's custom attribute) is no carrier:
+off the binary FBX itself in `OnPreprocessModel`. A delivery states every record on one carrier. An older one of an assembly carries one `NS:data_export` per referenced module (or a grouped module's own `data_export` under its group) beside the scene's own. The scene's own carrier, the root-level `data_export`, is read; a module's or a numbered copy's (`data_export1`, `data_export.001`) is read only for a channel the scene's lacks, the GLB pipeline's rule, so both deliverables read one record. Any other node carrying a property of a channel's name (an artist's custom attribute) is no carrier:
 
 | Channel (user property) | What it holds | Consumer |
 |---|---|---|

@@ -1,12 +1,15 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
 
 namespace M3trik.Unitytk.RenderEffects.Tests
 {
@@ -15,16 +18,25 @@ namespace M3trik.Unitytk.RenderEffects.Tests
     /// animates gets its component, and the model's root a player of the curves, each in the clip cut from its take
     /// (renamed or split in the Animation tab too); no clip and no import setting is changed; one twin per material and
     /// state is made into the model, and the instances the runtime wears are its templates'; a v2 record is refused with
-    /// its fix; a node Unity folds into the model's root, or one of several of a name, is said and left out; and a file
-    /// without a record keeps Unity's import.
+    /// its fix; each object of an id plays its curves, a file's one node the model's root becomes too, and an id none
+    /// carries is said; and a file without a record keeps Unity's import.
     /// </summary>
     public class RenderEffectsImporterTests
     {
         const string Folder = "Assets/UnitytkRenderEffectsTests";
         const string Model = Folder + "/effects.fbx";
 
+        IDisposable _played;
+
+        [SetUp]
+        public void SetUp() => _played = Stage.AsPlayed();
+
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown()
+        {
+            _played.Dispose();
+            TestAssets.Delete(Folder);
+        }
 
         static GameObject Import() => ImportFile(EffectsFbx.Write());
 
@@ -297,7 +309,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         [Test]
         public void A_v2_record_is_refused_with_its_fix_and_nothing_is_added()
         {
-            LogAssert.Expect(LogType.Warning, new Regex("render_effects record v2; unitytk reads v3 only.*export the delivery again"));
+            LogAssert.Expect(LogType.Warning, new Regex("render_effects record v2; unitytk reads v4 only.*export the delivery again"));
             GameObject model = ImportFile(EffectsFbx.Write("{\"version\": 2, \"tracks\": [{\"node\": \"box\", \"channels\": [\"opacity\"]}]}"));
             Assert.That(model.GetComponentsInChildren<RenderEffect>(true), Is.Empty);
             Assert.That(model.GetComponent<RenderEffectsPlayer>(), Is.Null);
@@ -326,16 +338,15 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
-        public void A_node_unity_folds_into_the_models_root_is_said()
+        public void A_files_one_node_plays_its_effects_as_the_models_root_unity_makes_of_it()
         {
-            // Measured: a file whose one top-level node holds the carrier imports with that node as the root.
-            LogAssert.Expect(LogType.Warning, new Regex(
-                "animates the node 'lamp', which the model has none of: its effects are left out.*put it under a group"));
+            // Measured: a file whose one top-level node holds the carrier imports with that node as the root, named after the file.
             GameObject model = ImportFile(EffectsFbx.WriteSingle());
-            Assert.That(model.GetComponent<MeshRenderer>(), Is.Not.Null, "the node is the root, named after the file");
-            Assert.That(model.GetComponentsInChildren<RenderEffect>(true), Is.Empty, "no effect on the model's root");
-            Assert.That(AnimationUtility.GetCurveBindings(Clip("TakeA")).Where(b => b.path.Length == 0 && b.propertyName == "m_Enabled"), Is.Not.Empty,
-                        "Unity's own curve of the node's Visibility kept");
+            Assert.That(model.name, Is.Not.EqualTo("lamp"), "its name is gone, its id tells");
+            Assert.That(model.GetComponent<Fade>(), Is.Not.Null);
+            EffectCurve fade = model.GetComponent<RenderEffectsPlayer>().curves.Single(c => c.channel == EffectChannel.Opacity);
+            Assert.That(fade.target.transform, Is.SameAs(model.transform));
+            Assert.That(fade.curve.Evaluate(1f), Is.EqualTo(0f).Within(1e-4f));
         }
 
         [Test]
@@ -353,36 +364,13 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         [Test]
-        public void Of_nodes_sharing_a_leaf_the_exact_name_is_joined_and_a_tie_is_said_never_guessed()
+        public void Every_object_that_carries_the_id_plays_it_and_an_id_none_carries_is_said()
         {
-            GameObject model = ImportFile(EffectsFbx.WriteSharedLeaves("a:box"));
-            Assert.That(model.transform.Find("a:box").GetComponent<Fade>(), Is.Not.Null);
-            Assert.That(model.transform.Find("b:box").GetComponent<Fade>(), Is.Null, "not its namesake");
-
-            LogAssert.Expect(LogType.Warning, new Regex("animates the node 'box', and several are named so \\(a:box, b:box\\): its effects are left out"));
-            model = ImportFile(EffectsFbx.WriteSharedLeaves("box"));
-            Assert.That(model.GetComponentsInChildren<Fade>(true), Is.Empty);
-        }
-
-        [Test]
-        public void Each_animated_node_name_binds_alone_as_the_format_says()
-        {
-            // The render_effects record is none of the format's lists of objects: 'box' joins the one node its leaf
-            // names though 'a:box' names it exactly.
-            var said = new System.Collections.Generic.List<string>();
-            Application.LogCallback hear = (text, trace, type) => said.Add(text);
-            Application.logMessageReceived += hear;
-            GameObject model;
-            try
-            {
-                model = ImportFile(EffectsFbx.WriteOneBox("a:box", "box"));
-            }
-            finally
-            {
-                Application.logMessageReceived -= hear;
-            }
-            Assert.That(said.Where(s => s.Contains("animates the node 'box'")), Is.Empty, "bound, not left out");
-            Assert.That(model.transform.Find("a:box").GetComponent<Fade>(), Is.Not.Null);
+            LogAssert.Expect(LogType.Warning, new Regex("the node 'b:box' its render effects animate: no one object of the model carries its id, so they are left out -- the import left it out"));
+            GameObject model = ImportFile(EffectsFbx.WriteCopies());
+            foreach (string name in new[] { "a:box", "b:box" })
+                Assert.That(At(model, "TakeA", name, EffectChannel.Opacity, 1f), Is.EqualTo(0f).Within(1e-4f), $"{name}: the one object it is");
+            Assert.That(model.GetComponent<RenderEffectsPlayer>().curves, Has.Count.EqualTo(2), "and the name of an entry decides nothing");
         }
 
         [Test]

@@ -14,14 +14,15 @@ namespace M3trik.Unitytk.Kits.Tasks
     /// thing comes within reach of it (<see cref="SelectNear"/>: a controller's hand moving it there);
     /// a pointer's click with it in hand does the same. The step awaits the clip's end, and what the
     /// clip moved into place stays there, out of the hand (<see cref="TaskSettings.placedStays"/>; off:
-    /// it comes back to the hand, as a tool does).
+    /// it comes back to the hand, as a tool does). A row whose <c>after</c> names a take of its step waits
+    /// for it, as a use does.
     /// </summary>
     [TaskBehavior("place", Of = "use", ActsOn = true,
                       About = "Bringing the held thing to the object, or selecting it, plays the row's take, which leaves it in place there.",
                       Settings = new[] { nameof(TaskSettings.refusedReply), nameof(TaskSettings.placedStays), nameof(TaskSettings.speed),
                                          nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
                       RowSettings = new[] { nameof(TaskSettings.speed), nameof(TaskSettings.playFrom), nameof(TaskSettings.playUntil) },
-                      Fields = new[] { "clip", "tool" })]
+                      Fields = new[] { "clip", "tool", PlayBehavior.After })]
     internal sealed class PlaceBehavior : IManifestBehavior, IManifestBound, ITaskPageContent
     {
         /// <inheritdoc/>
@@ -62,7 +63,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 TaskSettings own = scene.Settings<TaskSettings>(step.id, path, action);
                 // Carried there, it goes into its place and rides what the take moves (a stand-in the take slides home):
                 // onto that part's own pivot and axes, as its rig has it, or where a person moved its spot.
-                Clips.Trigger(node, action.clip, step, scene, held, UseTrigger.Click, own, ctx);
+                Clips.Trigger(node, action.clip, step, scene, held, UseTrigger.Click, own, ctx, action.Field(PlayBehavior.After));
                 Interactions.SetLeaves(scene.Root, scene.Clip(action.clip), held, own.placedStays, ctx);  // fitted, it stays: never back to the hand
                 scene.EnableDuring(step.id, node, node.GetComponent<Target>(), ctx);
                 scene.EnableDuring(step.id, node, Interactions.AddSelectNear(node, ctx: ctx), ctx);

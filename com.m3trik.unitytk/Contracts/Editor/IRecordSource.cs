@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
 
@@ -42,12 +44,18 @@ namespace M3trik.Unitytk.Contracts
 
         /// <summary>The record <paramref name="key"/> the model at <paramref name="assetPath"/> carries (its JSON), or null.</summary>
         string Record(string assetPath, string key);
+
+        /// <summary>
+        /// The objects of the model <paramref name="root"/>, made of the delivery at <paramref name="assetPath"/>, by the ids its
+        /// records point at them by: as Unity's FBX import hands them over, else where the file says each stands.
+        /// </summary>
+        RecordIds<Transform> Objects(Transform root, string assetPath);
     }
 
     /// <summary>
     /// The stand-in: records a test hands it, by model and key, read with the
     /// core's one reader (<see cref="UnitytkRecords.Read{T}"/>); every node offered
-    /// counts as a carrier, and the first record collected wins.
+    /// counts as a carrier, and the first record collected wins; every object carries its own name as its id.
     /// </summary>
     [Provides(typeof(IRecordSource), StandIn = true)]
     public sealed class PureRecordSource : IRecordSource
@@ -84,5 +92,9 @@ namespace M3trik.Unitytk.Contracts
 
         /// <inheritdoc/>
         public string Record(string assetPath, string key) => _records.TryGetValue((assetPath, key), out string json) ? json : null;
+
+        /// <inheritdoc/>
+        public RecordIds<Transform> Objects(Transform root, string assetPath)
+            => new RecordIds<Transform>(root.GetComponentsInChildren<Transform>(true).Select(t => (t, t.name)), t => t.parent);
     }
 }

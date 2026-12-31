@@ -160,7 +160,7 @@ namespace M3trik.Unitytk.Placement
             bool there = Near(t.position, at.position) && Near(t.rotation, at.rotation);
             if (spot == null)
             {
-                string made = OpContextEdits.Key(node, typeof(PlacedSpot));
+                PlannedObject made = OpContextEdits.Key(node, typeof(PlacedSpot));
                 if (ctx.Planned("create", made)) return null;
                 bool move = !there;
                 if (ctx != null)
@@ -239,7 +239,7 @@ namespace M3trik.Unitytk.Placement
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name what is placed");
             Keyed(key);
-            if (ctx.PlanCreate(OpContextEdits.Key(node, typeof(PlacedSpot)), PlaceAction(key)) && moves) ctx.ShouldChange(node.Path, MoveAction);
+            if (ctx.PlanCreate(OpContextEdits.Key(node, typeof(PlacedSpot)), PlaceAction(key)) && moves) ctx.ShouldChange(node, MoveAction);
             return null;
         }
 
@@ -325,12 +325,9 @@ namespace M3trik.Unitytk.Placement
         {
             if (spot == null) throw new ArgumentNullException(nameof(spot), "name a placed spot");
             if (!spot.Adjusted) return false;
-            Transform t = spot.transform;
-            if (ctx != null && !ctx.ShouldChange(t, "move it back where the build placed it")) return true;
             Pose placed = PlacedSpot.ToWorld(spot.relativeTo, new Pose(spot.placedPosition, spot.placedRotation));
-            t.SetPositionAndRotation(placed.position, placed.rotation);
-            ctx.Edited(t);
-            return true;
+            return ctx.Edit(spot.transform, t => t.SetPositionAndRotation(placed.position, placed.rotation), "move it back where the build placed it",
+                            spot.transform);
         }
 
         /// <summary>
@@ -472,11 +469,8 @@ namespace M3trik.Unitytk.Placement
             int hidden = 0;
             foreach (Renderer shown in anchor.GetComponents<Renderer>())
             {
-                if (!shown.enabled) continue;
-                hidden++;
-                if (ctx != null && !ctx.ShouldChange(shown, $"hide the authoring anchor '{anchor.name}': a place, not a thing to see")) continue;
-                shown.enabled = false;
-                ctx.Edited(shown);
+                if (shown.enabled && ctx.Edit(shown, s => s.enabled = false, $"hide the authoring anchor '{anchor.name}': a place, not a thing to see", shown))
+                    hidden++;
             }
             return hidden;
         }

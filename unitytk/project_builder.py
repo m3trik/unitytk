@@ -84,67 +84,31 @@ class _ProjectBuilderInternal(UnityProject):
     @contextlib.contextmanager
     def _locked(cls, folder: Path, ctx=None) -> Iterator[None]:
         """Hold the build lock of *folder* (``<folder>.lock`` beside it), so two
-        runs never build one project at once: an OS lock, let go with its
-        handle, so a killed run never leaves it held. Waits for another run's
-        build up to :attr:`LOCK_WAIT`, *ctx*'s cancel checked while it waits.
+        runs never build one project at once (``ptk.FileLock``: a killed run
+        never leaves it held). Waits for another run's build up to
+        :attr:`LOCK_WAIT`, *ctx*'s cancel checked while it waits.
 
         Raises:
             RuntimeError: Another run held it past :attr:`LOCK_WAIT`.
         """
         folder.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(folder.with_name(folder.name + ".lock"), "a+b")
+        lock, said = ptk.FileLock(folder.with_name(folder.name + ".lock")), []
+
+        def waiting() -> None:
+            if not said:
+                logging.getLogger(__name__).warning("Unity: another run is building %s; waiting for it", folder)
+                said.append(True)
+            if ctx is not None:
+                ctx.check()
+
+        if not lock.acquire(cls.LOCK_WAIT, cls.LOCK_POLL, waiting):
+            raise RuntimeError(
+                f"another run has built {folder} for over {cls.LOCK_WAIT:g} s; let it finish and build again"
+            )
         try:
-            deadline, said = time.monotonic() + cls.LOCK_WAIT, False
-            while not cls._try_lock(handle):
-                if time.monotonic() >= deadline:
-                    raise RuntimeError(
-                        f"another run has built {folder} for over {cls.LOCK_WAIT:g} s; let it finish and build again"
-                    )
-                if not said:
-                    logging.getLogger(__name__).warning("Unity: another run is building %s; waiting for it", folder)
-                    said = True
-                if ctx is not None:
-                    ctx.check()
-                time.sleep(cls.LOCK_POLL)
-            try:
-                yield
-            finally:
-                cls._unlock(handle)
+            yield
         finally:
-            handle.close()
-
-    @staticmethod
-    def _try_lock(handle) -> bool:
-        """Take the lock on *handle*'s file without waiting; whether it was free."""
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return False
-        return True
-
-    @staticmethod
-    def _unlock(handle) -> None:
-        """Let *handle*'s lock go at once (Windows may let a closed handle's go late)."""
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        except OSError:
-            pass
+            lock.release()
 
     @classmethod
     def _discard(cls, folder: Path) -> bool:
@@ -190,6 +154,7 @@ class _ProjectBuilderInternal(UnityProject):
             )
             if not cls.is_project(folder):
                 raise RuntimeError(f"Unity {version} reported the project made, but {folder} holds none")
+            cls.hold_packages(folder)
         except BaseException:
             cls._discard(folder)
             raise
@@ -261,12 +226,17 @@ class ProjectBuilder(_ProjectBuilderInternal):
         "urp": "com.unity.template.urp-blank",
         "builtin": "com.unity.template.3d",
     }
-    #: Packages beyond the template's that the package's doors compile against.
+    #: Packages beyond the template's that the package's doors compile against,
+    #: at the version they are tested with (a newer editor's own: :meth:`door_packages`).
     DOOR_PACKAGES: Dict[str, str] = {
         "com.unity.inputsystem": "1.18.0",
         "com.unity.test-framework": "1.6.0",
         "com.unity.xr.interaction.toolkit": "3.3.1",
     }
+    #: What Unity's CLI adds to a project it makes, at its newest, held in a new
+    #: project to the version the package is tested with (:meth:`hold_packages`):
+    #: ``com.unity.pipeline`` 1.2.0 does not compile in 6000.3.10f1.
+    HELD_PACKAGES: Dict[str, str] = {"com.unity.pipeline": "1.0.1"}
     #: What each URP pipeline asset of a tuned project is set to (its
     #: serialized field, the value; :meth:`tune_pipeline`, the owned project's
     #: default): 4x MSAA, smooth edges on a desktop and in a headset, where a
@@ -322,14 +292,34 @@ class ProjectBuilder(_ProjectBuilderInternal):
         return (base / version / pipeline / (f"{cls.NAME}-{key}" if key else cls.NAME)).resolve()
 
     @classmethod
-    def linked(cls, manifest: Dict[str, Any], package: Path, tests: bool = True) -> Dict[str, Any]:
+    def door_packages(cls, editor: Optional[str] = None) -> Dict[str, str]:
+        """:attr:`DOOR_PACKAGES`, each at the version the *editor* (its
+        executable) ships where that is newer: the one made for it, installed
+        with it, so nothing is downloaded and an older one is not compiled in
+        an editor that took away what it calls."""
+        doors = dict(cls.DOOR_PACKAGES)
+        shipped = Path(editor or "").parent / "Data" / "Resources" / "PackageManager" / "Editor" / "manifest.json"
+        if not editor or not shipped.is_file():
+            return doors
+        packages = json.loads(shipped.read_text(encoding="utf-8")).get("packages", {})
+        for name, version in cls.DOOR_PACKAGES.items():
+            own = packages.get(name, {}).get("version")
+            if own and UnityCli.version_key(own) > UnityCli.version_key(version):
+                doors[name] = own
+        return doors
+
+    @classmethod
+    def linked(
+        cls, manifest: Dict[str, Any], package: Path, tests: bool = True, doors: Optional[Dict[str, str]] = None
+    ) -> Dict[str, Any]:
         """*manifest*, copied, naming *package* (``file:``) under
-        :attr:`PACKAGE`, with :attr:`DOOR_PACKAGES`, and in ``testables``
-        where *tests* (else taken out of it: an empty list goes)."""
+        :attr:`PACKAGE`, with *doors* (:attr:`DOOR_PACKAGES`) where it names
+        no version of them, and in ``testables`` where *tests* (else taken out
+        of it: an empty list goes)."""
         out = json.loads(json.dumps(manifest))
         deps = out.setdefault("dependencies", {})
         deps[cls.PACKAGE] = cls.package_line(package)
-        for name, version in cls.DOOR_PACKAGES.items():
+        for name, version in (cls.DOOR_PACKAGES if doors is None else doors).items():
             deps.setdefault(name, version)
         testables = out.setdefault("testables", [])
         if tests and cls.PACKAGE not in testables:
@@ -432,7 +422,7 @@ class ProjectBuilder(_ProjectBuilderInternal):
                 cls._make(folder, version, pipeline, action, ctx)
             cls.refuse_open(str(folder), cls.RELEASE_WAIT)
             current = cls.manifest(folder)
-            wanted = cls.linked(current, package, tests)
+            wanted = cls.linked(current, package, tests, cls.door_packages(UnityCli.editors().get(version)))
             if wanted != current and (
                 ctx is None or ctx.should_write(cls.manifest_path(str(folder)), "link this checkout's package")
             ):
@@ -444,6 +434,25 @@ class ProjectBuilder(_ProjectBuilderInternal):
                 cls.mute(folder, muted is not False, ctx)
             cls.import_samples(folder, package, ctx, replacements)
         return str(folder)
+
+    @classmethod
+    def hold_packages(cls, project) -> None:
+        """Set each of :attr:`HELD_PACKAGES` that *project*'s manifest names to
+        its version there: a step of making a project, never of refreshing one,
+        whose versions are its own.
+
+        Parameters:
+            project: The folder of a project Unity's CLI has just made.
+
+        Raises:
+            RuntimeError: An editor has the project open.
+        """
+        manifest = cls.manifest(project)
+        dependencies = manifest.get("dependencies", {})
+        held = {name: version for name, version in cls.HELD_PACKAGES.items() if name in dependencies}
+        if held:
+            dependencies.update(held)
+            cls.write_manifest(project, manifest, cls.RELEASE_WAIT)
 
     @classmethod
     def mute(cls, project, muted: bool = True, ctx: Optional["ptk.OpContext"] = None) -> List[str]:
@@ -706,13 +715,14 @@ class ProjectBuilder(_ProjectBuilderInternal):
 
         Returns:
             dict: :meth:`parse`'s counts and verdict (``ok``), plus ``code``
-            (the editor's exit code), ``project`` and ``log`` (the editor
+            (the editor's exit code; ``None`` where it had written its results
+            and was ended still closing), ``project`` and ``log`` (the editor
             log's path).
 
         Raises:
             RuntimeError: An editor has the project open, the run outran
-                *timeout* (the editor and what it started are ended), or it
-                wrote no results; the message gives the reason read from the
+                *timeout* with its results not written (the editor and what it
+                started are ended), or it wrote none; the message gives the reason read from the
                 editor log, the log's last lines and its path.
             FileNotFoundError: No editor of the project's version is installed.
         """
@@ -732,6 +742,10 @@ class ProjectBuilder(_ProjectBuilderInternal):
         try:
             proc = ptk.AppLauncher.run(exe, args=args, timeout=limit, hide_window=True, hidden=True)
         except subprocess.TimeoutExpired:
+            try:  # Unity writes them when the last test is done, then can take minutes to close
+                return {**cls.parse(str(results)), "code": None, "project": project, "log": str(log)}
+            except (OSError, ET.ParseError):
+                pass
             tail, last = cls._log_tail(log)
             why = cls.diagnose(None, tail) or "it was still running"
             raise RuntimeError(

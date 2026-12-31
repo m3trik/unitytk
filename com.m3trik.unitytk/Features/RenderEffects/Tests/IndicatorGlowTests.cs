@@ -63,6 +63,72 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             }
         }
 
+        // A lens whose color is its map's (its states weigh it and tint nothing) drew a white card over its red lens.
+        [Test]
+        public void A_lens_colored_by_its_map_is_carded_in_the_maps_hue()
+        {
+            var map = new Texture2D(8, 8, TextureFormat.RGBA32, false);  // a red lens in a dark surround
+            map.SetPixels32(Enumerable.Range(0, 64).Select(i => i % 8 < 4 ? new Color32(255, 0, 0, 255) : new Color32(0, 0, 0, 255)).ToArray());
+            map.Apply();
+            var material = _stage.Lit("lens_led", new LitSurface { emission = Color.white, emissionMap = map });
+            var model = _stage.Node("Board");
+            model.AddComponent<Animator>();
+            _stage.Renderer("Lens", model.transform, material);
+            var track = _stage.Node("lens_led", model.transform).AddComponent<EmissionTrack>();
+            track.material = material;
+            track.states.Add(new EmissionState { name = "red", tint = Color.white, weight = 1f });
+            track.ShowGlow();
+            try
+            {
+                track.SetState("red");
+                track.Apply();
+                Stage.AssertRgb(track.Glow.Cards().Single().color, Color.red, "the map's hue, as bright as the state lights it");
+            }
+            finally
+            {
+                track.HideGlow();
+                Object.DestroyImmediate(map);
+            }
+        }
+
+        // Lights sharing one image (parts combined onto an atlas) all glowed its mean: a red lens and a green one, both olive.
+        [Test]
+        public void Each_light_of_one_image_is_carded_in_the_hue_of_its_own_part_of_it()
+        {
+            var map = new Texture2D(8, 8, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };  // four columns: red, black, green, black
+            map.SetPixels32(Enumerable.Range(0, 64).Select(i => new[] { new Color32(255, 0, 0, 255), new Color32(0, 0, 0, 255), new Color32(0, 255, 0, 255), new Color32(0, 0, 0, 255) }[i % 8 / 2]).ToArray());
+            map.Apply();
+            var lenses = new Mesh  // two of a mesh, a meter apart, each over its own half of the image
+            {
+                vertices = new[] { -0.5f, 0.5f }.SelectMany(x => new[] { new Vector3(x - 0.05f, -0.05f), new Vector3(x + 0.05f, -0.05f), new Vector3(x - 0.05f, 0.05f), new Vector3(x + 0.05f, 0.05f) }).ToArray(),
+                uv = new[] { 0f, 0.5f }.SelectMany(u => new[] { new Vector2(u, 0f), new Vector2(u + 0.5f, 0f), new Vector2(u, 1f), new Vector2(u + 0.5f, 1f) }).ToArray(),
+                triangles = new[] { 0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5 },
+            };
+            var material = _stage.Lit("atlas_led", new LitSurface { emission = Color.white, emissionMap = map });
+            var model = _stage.Node("Board");
+            model.AddComponent<Animator>();
+            _stage.Renderer("Lens", model.transform, material).GetComponent<MeshFilter>().sharedMesh = lenses;
+            var track = _stage.Node("atlas_led", model.transform).AddComponent<EmissionTrack>();
+            track.material = material;
+            track.states.Add(new EmissionState { name = "on", tint = Color.white, weight = 1f });
+            track.ShowGlow();
+            try
+            {
+                track.SetState("on");
+                track.Apply();
+                var cards = track.Glow.Cards().OrderBy(card => card.center.x).ToList();
+                Assert.That(cards.Count, Is.EqualTo(2), "premise: two lights");
+                Stage.AssertRgb(cards[0].color, Color.red, "the left light: its half of the image");
+                Stage.AssertRgb(cards[1].color, Color.green, "the right light: its half");
+            }
+            finally
+            {
+                track.HideGlow();
+                Object.DestroyImmediate(map);
+                Object.DestroyImmediate(lenses);
+            }
+        }
+
         // A light under a Fade was the Fade's alone, and drew no card: a part faded out and back in (a board taken out and
         // fitted again) kept its lights dark for good, its Fade still on at 1. It glows as its part shows: whole at the
         // Fade's 1, at its alpha below, none where the part is hidden.
@@ -169,6 +235,131 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
             IndicatorGlow.Place(camera, new Vector3(0f, 0f, 0.5f), 0.02f, out _, out float halo);  // close up: the halo
             Assert.That(halo, Is.EqualTo(2f * 0.02f * IndicatorGlow.Halo).Within(1e-6f));
+        }
+
+        // The course's door-open indicator, a lens flush in the door's panel, showed its glow on one side alone from its
+        // picture's camera, 23 degrees off the panel (2026-11-29): the card, facing the camera at the lens's center, sank its
+        // far half behind the panel, and seen square on, all of it. A flat light's is whole from anywhere, near or far.
+        [TestCase(0f, 0.32f, 0.95f)]
+        [TestCase(23f, 0.32f, 0.95f)]
+        [TestCase(-60f, 0.32f, 0.95f)]
+        [TestCase(23f, 4f, 0.9f)]  // drawn at its least size, a few dozen pixels
+        public void A_flat_lights_card_is_whole_over_the_panel_it_sits_flush_in(float turn, float distance, float least)
+        {
+            EmissionTrack track = Lamp(PrimitiveType.Cylinder, out Transform board);
+            Flat("Panel", board, PrimitiveType.Quad, new Vector3(0f, 0f, -0.0015f), Vector3.one * 2f);  // its face the lens's own
+            (float left, float right) = Shown(track, EyeAt(turn, distance));
+            Assert.That(Mathf.Min(left, right), Is.GreaterThanOrEqualTo(least),
+                        $"seen {turn} degrees off its panel, {distance} m away, the share of its glow shown: left {left:F2}, right {right:F2}");
+        }
+
+        [TestCase(23f, 0)]     // from over the wall
+        [TestCase(-23f, 128)]  // from beside it: at most the line where it meets the face, two pixels wide
+        public void What_stands_before_a_flat_light_hides_its_glow(float turn, int most)
+        {
+            EmissionTrack track = Lamp(PrimitiveType.Cylinder, out Transform board);
+            Flat("Panel", board, PrimitiveType.Quad, new Vector3(0f, 0f, -0.0015f), Vector3.one * 2f);
+            Camera eye = EyeAt(turn, 0.32f);
+            Color32[] open = _stage.Frame(eye);
+            // The case it sits in: a wall over the lens's left half, standing 10 mm out of the panel.
+            Flat("Case", board, PrimitiveType.Cube, new Vector3(-0.01f, 0f, -0.0065f), new Vector3(0.02f, 0.05f, 0.01f), 0.2f);
+            bool[] wall = Differ(_stage.Frame(eye), open), glow = Glow(track, eye);
+            int across = 0, beside = 0;
+            for (int i = 0; i < glow.Length; i++)
+                if (glow[i] && wall[i]) across++;
+                else if (glow[i]) beside++;
+            Assert.That(beside, Is.GreaterThan(100), "premise: its glow shows beside the wall");
+            Assert.That(across, Is.LessThanOrEqualTo(most), "none of it over the wall standing before it");
+        }
+
+        // A lit light at the origin on a board: a lens 8 mm across, a cylinder's 3 mm thick along z, its size in its mesh, as
+        // a DCC's; lit half, so its glow shows over its own face too.
+        EmissionTrack Lamp(PrimitiveType shape, out Transform board)
+        {
+            GameObject primitive = _stage.Made(GameObject.CreatePrimitive(shape));
+            primitive.SetActive(false);
+            var size = new Vector3(0.008f, shape == PrimitiveType.Cylinder ? 0.0015f : 0.008f, 0.008f);  // a cylinder stands 2 tall
+            var lens = _stage.Made(new Mesh { name = "Lens" });
+            lens.CombineMeshes(new[]
+            {
+                new CombineInstance { mesh = primitive.GetComponent<MeshFilter>().sharedMesh, transform = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(90f, 0f, 0f), size) },
+            }, true, true);
+            Material material = _stage.Lit("lens_led", new LitSurface { baseColor = Color.black, emission = Color.white });
+            GameObject model = _stage.Node("Board");
+            model.AddComponent<Animator>();
+            board = model.transform;
+            _stage.Renderer("Lens", board, material).GetComponent<MeshFilter>().sharedMesh = lens;
+            var track = _stage.Node("lens_led", board).AddComponent<EmissionTrack>();
+            track.material = material;
+            track.states.Add(new EmissionState { name = "green", tint = new Color(0f, 1f, 0f), weight = 0.5f });
+            track.SetState("green");
+            track.Apply();
+            return track;
+        }
+
+        // A plain shape on the board, drawn unlit in a dark gray.
+        void Flat(string name, Transform board, PrimitiveType shape, Vector3 at, Vector3 scale, float gray = 0.05f)
+        {
+            GameObject made = _stage.Made(GameObject.CreatePrimitive(shape));
+            made.name = name;
+            made.GetComponent<Renderer>().sharedMaterial = _stage.Lit(name, new LitSurface { unlit = true, baseColor = new Color(gray, gray, gray, 1f) });
+            made.transform.SetParent(board, false);
+            made.transform.localPosition = at;
+            made.transform.localScale = scale;
+        }
+
+        // An eye on the light at the origin, turn degrees round it from its front (-z), distance away.
+        Camera EyeAt(float turn, float distance)
+        {
+            Camera eye = _stage.Eye(320, 320, 10f);
+            eye.allowMSAA = false;
+            eye.transform.position = Quaternion.Euler(0f, turn, 0f) * new Vector3(0f, 0f, -distance);
+            eye.transform.LookAt(Vector3.zero);
+            return eye;
+        }
+
+        // Which of eye's pixels track's glow changes.
+        bool[] Glow(EmissionTrack track, Camera eye)
+        {
+            Color32[] with;
+            track.ShowGlow();
+            try
+            {
+                with = _stage.Frame(eye);
+            }
+            finally
+            {
+                track.HideGlow();
+            }
+            return Differ(with, _stage.Frame(eye));
+        }
+
+        static bool[] Differ(Color32[] one, Color32[] other)
+        {
+            var set = new bool[one.Length];
+            for (int i = 0; i < one.Length; i++)
+                set[i] = Mathf.Abs(one[i].r - other[i].r) + Mathf.Abs(one[i].g - other[i].g) + Mathf.Abs(one[i].b - other[i].b) > 4;
+            return set;
+        }
+
+        // How much of the disc the light at the origin is given (Place) shows on eye's screen, each half of it: the share of
+        // the pixels within 0.7 of its radius (its rim is faint) that its glow changes.
+        (float left, float right) Shown(EmissionTrack track, Camera eye)
+        {
+            bool[] glow = Glow(track, eye);
+            IndicatorGlow.Sphere(track.transform.parent.Find("Lens").GetComponent<Renderer>(), out Vector3 center, out float radius);
+            IndicatorGlow.Place(eye, center, radius, out _, out float size);
+            float reach = 0.7f * GlowCard.Pixels(eye, center, size) / 2f;
+            int width = eye.targetTexture.width, left = 0, right = 0, lefts = 0, rights = 0;
+            for (int i = 0; i < glow.Length; i++)
+            {
+                float x = i % width + 0.5f - width / 2f, y = i / width + 0.5f - width / 2f;
+                if (x * x + y * y > reach * reach) continue;
+                if (x < 0f) { lefts++; if (glow[i]) left++; }
+                else { rights++; if (glow[i]) right++; }
+            }
+            Assert.That(Mathf.Min(lefts, rights), Is.GreaterThan(8), "premise: both halves of its disc in view");
+            return (left / (float)lefts, right / (float)rights);
         }
 
         // The viewer measures a light by its mesh's bounding sphere times its largest scale: a round lens (a sphere, a

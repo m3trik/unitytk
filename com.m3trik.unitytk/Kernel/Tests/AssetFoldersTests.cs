@@ -1,3 +1,4 @@
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 
@@ -13,7 +14,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         const string Root = "Assets/UnitytkAssetFoldersTests";
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Root);
+        public void TearDown() => TestAssets.Delete(Root);
 
         [Test]
         public void A_safe_name_replaces_every_character_some_OS_refuses_with_an_underscore()

@@ -1,6 +1,7 @@
 using System.IO;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -30,7 +31,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         /// <summary>A texture's first import (no .meta yet) at <paramref name="path"/>: an EXR; its importer.</summary>
         static TextureImporter Import(string path)

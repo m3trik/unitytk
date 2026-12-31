@@ -1,3 +1,5 @@
+using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using Object = UnityEngine.Object;
@@ -10,8 +12,8 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
     /// its space's frame, from a Light it holds by reference (the scene's sun when it
     /// holds none); it computes the fade the model gives and draws at its intensity
     /// where it has no contact or source; it judges a horizon layout as the WebXR viewer
-    /// does; its shader draws the horizon alone; and its inspector's preview gives the
-    /// placement back.
+    /// does; its shader draws the horizon alone; and while an inspector of it is open every
+    /// camera draws it placed, and between frames it stands where its scene holds it.
     /// </summary>
     public class ShadowPlaneTests
     {
@@ -37,7 +39,6 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         public void TearDown()
         {
             RenderSettings.sun = _sun;
-            ShadowPlanePreview.ReleaseAll();
             Object.DestroyImmediate(_root);
             Object.DestroyImmediate(_quad);
         }
@@ -69,6 +70,18 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             plane.height = 1f;
             plane.maxStretch = 6f;
             plane.BindSpace(_root.transform);
+            return plane;
+        }
+
+        // Where the scene holds the previewed plane, and where a camera draws it.
+        static readonly Vector3 Own = new Vector3(9f, 9f, 9f);
+
+        static Vector3 Drawn(ShadowPlane plane) => DrawnFrame.Found(() => plane.transform.localPosition);
+
+        ShadowPlane Previewed()
+        {
+            ShadowPlane plane = Plane(Lamp(new Vector3(2f, 3f, 1f)), Child("Crate_contact", Vector3.zero));
+            plane.transform.localPosition = Own;
             return plane;
         }
 
@@ -352,10 +365,10 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             var editor = UnityEditor.Editor.CreateEditor(plane);
             try
             {
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.True, "shown: its fade follows");
-                Assert.That(plane.transform.localPosition, Is.EqualTo(new Vector3(1f, 0f, 1f)), "not placed");
+                Assert.That(Drawn(plane), Is.EqualTo(new Vector3(1f, 0f, 1f)), "not placed");
+                Assert.That(plane.GetComponent<Renderer>().HasPropertyBlock(), Is.True, "shown: its fade follows");
                 plane.transform.localPosition = new Vector3(3f, 0f, 3f);  // the person's move
-                ShadowPlanePreview.Show(new Object[] { plane });
+                Assert.That(Drawn(plane), Is.EqualTo(new Vector3(3f, 0f, 3f)), "drawn where they put it");
             }
             finally
             {
@@ -365,17 +378,43 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void Turning_follow_source_off_mid_preview_gives_the_placement_back_at_once()
+        public void A_plane_on_a_part_another_preview_moves_is_drawn_where_that_one_puts_it([Values(true, false)] bool moverFirst)
         {
-            ShadowPlane plane = Plane(Lamp(new Vector3(2f, 3f, 1f)), Child("Crate_contact", Vector3.zero));
-            plane.transform.localPosition = new Vector3(9f, 9f, 9f);
+            ShadowPlane plane = Previewed();
+            Transform contact = plane.contact;
+            contact.localPosition = Vector3.right;
+            plane.ApplyNow();
+            Vector3 want = plane.transform.localPosition;
+            contact.localPosition = Vector3.zero;
+            plane.transform.localPosition = Own;
+            // An articulated rig's, which poses the part the contact is on.
+            var mover = new FrameOverlay(() => contact.localPosition = Vector3.right, () => contact.localPosition = Vector3.zero, order: -20);
+            UnityEditor.Editor editor = null;
+            try
+            {
+                mover.Active = moverFirst;
+                editor = UnityEditor.Editor.CreateEditor(plane);
+                mover.Active = true;
+                Assert.That(Vector3.Distance(Drawn(plane), want), Is.LessThan(1e-4f), "placed from where its contact is drawn");
+                Assert.That((plane.transform.localPosition, contact.localPosition), Is.EqualTo((Own, Vector3.zero)));
+            }
+            finally
+            {
+                mover.Active = false;
+                if (editor != null) Object.DestroyImmediate(editor);
+            }
+        }
+
+        [Test]
+        public void Turning_follow_source_off_mid_preview_draws_it_where_it_stands_at_once()
+        {
+            ShadowPlane plane = Previewed();
             var editor = UnityEditor.Editor.CreateEditor(plane);
             try
             {
-                Assert.That(plane.transform.localPosition, Is.Not.EqualTo(new Vector3(9f, 9f, 9f)), "placed");
+                Assert.That(Drawn(plane), Is.Not.EqualTo(Own), "placed");
                 plane.followSource = false;
-                ShadowPlanePreview.Show(new Object[] { plane });  // as the inspector does after an edit
-                Assert.That(plane.transform.localPosition, Is.EqualTo(new Vector3(9f, 9f, 9f)), "its own transform, at once");
+                Assert.That(Drawn(plane), Is.EqualTo(Own), "its own transform, at once");
                 plane.transform.localPosition = new Vector3(3f, 0f, 3f);
             }
             finally
@@ -386,23 +425,23 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void The_preview_gives_the_placement_back_as_play_starts_and_before_a_reload()
+        public void The_preview_lets_its_plane_go_as_play_starts_and_before_a_reload()
         {
-            ShadowPlane plane = Plane(Lamp(new Vector3(2f, 3f, 1f)), Child("Crate_contact", Vector3.zero));
-            plane.transform.localPosition = new Vector3(9f, 9f, 9f);
+            ShadowPlane plane = Previewed();
+            var renderer = plane.GetComponent<Renderer>();
             var editor = UnityEditor.Editor.CreateEditor(plane);
             try
             {
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.True);
+                Assert.That(Drawn(plane), Is.Not.EqualTo(Own));
+                Assert.That(renderer.HasPropertyBlock(), Is.True, "its values are on its renderer while it shows");
                 ShadowPlanePreview.OnPlayMode(PlayModeStateChange.ExitingEditMode);
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.False, "play mode: given back");
-                Assert.That(plane.transform.localPosition, Is.EqualTo(new Vector3(9f, 9f, 9f)));
+                Assert.That(renderer.HasPropertyBlock(), Is.False, "play mode: the renderer its own");
+                Assert.That(plane.transform.localPosition, Is.EqualTo(Own));
 
-                ShadowPlanePreview.Show(new Object[] { plane });
-                Assert.That(plane.transform.localPosition, Is.Not.EqualTo(new Vector3(9f, 9f, 9f)));
-                ShadowPlanePreview.ReleaseAll();  // AssemblyReloadEvents.beforeAssemblyReload's handler
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.False, "a reload: given back");
-                Assert.That(plane.transform.localPosition, Is.EqualTo(new Vector3(9f, 9f, 9f)));
+                Assert.That(Drawn(plane), Is.Not.EqualTo(Own));
+                ShadowPlanePreview.BeforeReload();  // what the editor runs before scripts reload
+                Assert.That(renderer.HasPropertyBlock(), Is.False, "a reload: the renderer its own");
+                Assert.That(plane.transform.localPosition, Is.EqualTo(Own));
             }
             finally
             {
@@ -411,22 +450,116 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void The_inspectors_preview_places_the_plane_and_gives_the_placement_back()
+        public void The_inspectors_preview_draws_the_plane_placed_and_leaves_it_where_it_stands()
         {
-            ShadowPlane plane = Plane(Lamp(new Vector3(2f, 3f, 1f)), Child("Crate_contact", Vector3.zero));
-            plane.transform.localPosition = new Vector3(9f, 9f, 9f);
+            ShadowPlane plane = Previewed();
             var editor = UnityEditor.Editor.CreateEditor(plane);
             try
             {
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.True, "the open inspector shows it");
-                Assert.That(plane.transform.localPosition, Is.Not.EqualTo(new Vector3(9f, 9f, 9f)), "placed from its source");
+                Vector3 drawn = Drawn(plane);
+                Assert.That(plane.transform.localPosition, Is.EqualTo(Own), "between frames it stands where its scene holds it");
+                plane.ApplyNow();
+                Assert.That(drawn, Is.EqualTo(plane.transform.localPosition), "drawn placed from its source, as it plays");
+                plane.transform.localPosition = Own;
+                Quaternion Turned() => DrawnFrame.Found(() => plane.transform.localRotation);
+                Quaternion before = Turned();
+                plane.source.transform.localPosition = new Vector3(-2f, 3f, 1f);
+                Assert.That(Quaternion.Angle(Turned(), before), Is.GreaterThan(30f), "its light moved: its shadow turned with it");
             }
             finally
             {
                 Object.DestroyImmediate(editor);
             }
-            Assert.That(ShadowPlanePreview.Showing(plane), Is.False, "closed: given back");
-            Assert.That(plane.transform.localPosition, Is.EqualTo(new Vector3(9f, 9f, 9f)), "its transform as it was");
+            Assert.That(Drawn(plane), Is.EqualTo(Own), "closed: drawn where it stands");
+            Assert.That(plane.transform.localPosition, Is.EqualTo(Own));
+            Assert.That(plane.GetComponent<Renderer>().HasPropertyBlock(), Is.False, "its renderer its own");
+        }
+
+        [Test]
+        public void The_plane_shows_while_any_of_its_inspectors_is_open_whichever_closes_first()
+        {
+            ShadowPlane plane = Previewed();
+            foreach (bool olderFirst in new[] { true, false })
+            {
+                var older = UnityEditor.Editor.CreateEditor(plane);
+                var newer = UnityEditor.Editor.CreateEditor(plane);
+                Object.DestroyImmediate(olderFirst ? older : newer);
+                Assert.That(Drawn(plane), Is.Not.EqualTo(Own), "one inspector still open: still placed");
+                Object.DestroyImmediate(olderFirst ? newer : older);
+                Assert.That(Drawn(plane), Is.EqualTo(Own), "both closed");
+            }
+        }
+
+        [Test]
+        public void An_inspector_of_two_planes_closing_lets_go_only_the_one_no_other_inspector_shows()
+        {
+            Light lamp = Lamp(new Vector3(2f, 3f, 1f));
+            ShadowPlane locked = Plane(lamp, Child("Crate_contact", Vector3.zero));
+            ShadowPlane other = Plane(lamp, Child("Barrel_contact", Vector3.right));
+            locked.transform.localPosition = other.transform.localPosition = Own;
+            var one = UnityEditor.Editor.CreateEditor(locked);
+            var both = UnityEditor.Editor.CreateEditor(new Object[] { locked, other });
+            try
+            {
+                Assert.That(Drawn(locked), Is.Not.EqualTo(Own));
+                Assert.That(Drawn(other), Is.Not.EqualTo(Own));
+                Object.DestroyImmediate(both);
+                Assert.That(Drawn(locked), Is.Not.EqualTo(Own), "its own inspector is open");
+                Assert.That(Drawn(other), Is.EqualTo(Own), "no inspector shows it");
+                Assert.That(other.GetComponent<Renderer>().HasPropertyBlock(), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(one);
+            }
+            Assert.That(Drawn(locked), Is.EqualTo(Own));
+        }
+
+        [Test]
+        public void A_handle_dragged_with_two_planes_selected_edits_its_own_plane_alone()
+        {
+            Light lamp = Lamp(new Vector3(2f, 3f, 1f));
+            ShadowPlane dragged = Plane(lamp, Child("Crate_contact", Vector3.zero));
+            ShadowPlane other = Plane(lamp, Child("Barrel_contact", Vector3.right));
+            var editor = UnityEditor.Editor.CreateEditor(new Object[] { dragged, other });
+            try
+            {
+                Assert.That(ShadowPlaneEditor.Dragged(dragged, 2f, -0.25f), Is.True);
+                Assert.That((dragged.radius, dragged.ground), Is.EqualTo((2f, -0.25f)));
+                Assert.That((other.radius, other.ground), Is.EqualTo((0.5f, 0f)), "the other keeps its own");
+                Undo.PerformUndo();
+                Assert.That((dragged.radius, dragged.ground), Is.EqualTo((0.5f, 0f)), "undone in one step");
+                Assert.That(ShadowPlaneEditor.Dragged(dragged, null, -0.5f), Is.True);
+                Assert.That((dragged.radius, dragged.ground), Is.EqualTo((0.5f, -0.5f)), "the ground's handle writes the ground alone");
+                Assert.That(ShadowPlaneEditor.Dragged(dragged, 1f, null), Is.True);
+                Assert.That((dragged.radius, dragged.ground), Is.EqualTo((1f, -0.5f)), "and the ring its radius");
+            }
+            finally
+            {
+                Object.DestroyImmediate(editor);
+            }
+        }
+
+        [Test]
+        public void A_plane_enabled_again_shows_again_until_the_last_of_its_inspectors_closes()
+        {
+            ShadowPlane plane = Previewed();
+            var first = UnityEditor.Editor.CreateEditor(plane);
+            var second = UnityEditor.Editor.CreateEditor(plane);
+            try
+            {
+                plane.enabled = false;
+                Assert.That(Drawn(plane), Is.EqualTo(Own), "disabled: drawn where it stands");
+                plane.enabled = true;
+                Assert.That(Drawn(plane), Is.Not.EqualTo(Own), "its inspectors are open");
+                Object.DestroyImmediate(first);
+                Assert.That(Drawn(plane), Is.Not.EqualTo(Own), "one inspector still open");
+            }
+            finally
+            {
+                Object.DestroyImmediate(second);
+            }
+            Assert.That(Drawn(plane), Is.EqualTo(Own), "both closed");
         }
     }
 }

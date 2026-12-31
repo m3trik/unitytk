@@ -96,7 +96,6 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         [TearDown]
         public void TearDown()
         {
-            ShadowPlanePreview.ReleaseAll();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             foreach (Object o in _made) Object.DestroyImmediate(o);
             _made.Clear();
@@ -490,7 +489,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Color32[] drawn = Render(camera);
             var tinted = new Material(renderer.sharedMaterial) { name = "tinted" };
             _made.Add(tinted);
-            foreach (string name in new[] { "_Color", "_BaseColor", "_UnlitColor", "_TintColor", "_ShadowColor", "_EmissionColor" })
+            foreach (string name in new[] { "_Opacity", "_BaseColor", "_UnlitColor", "_TintColor", "_ShadowColor", "_EmissionColor" })
                 tinted.SetColor(name, Color.red);
             renderer.sharedMaterial = tinted;
             Color32[] red = Render(camera);

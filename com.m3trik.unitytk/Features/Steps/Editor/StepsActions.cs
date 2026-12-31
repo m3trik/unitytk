@@ -39,12 +39,10 @@ namespace M3trik.Unitytk.Steps
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("name the sequence", nameof(name));
             Sequence existing = FindSequence(name);
-            string key = SequenceKey(name);
+            PlannedObject key = SequenceKey(name);
             if (existing != null || ctx.Planned("create", key)) return existing;
             if (ctx != null && !ctx.ShouldCreate(key, "make the steps' sequence")) return null;
-            var node = new GameObject(name);
-            ctx.Created(node);
-            return ctx.AddComponent<Sequence>(node);
+            return ctx.AddComponent<Sequence>(ctx.Create(new PlannedObject(name)));
         }
 
         /// <summary>
@@ -67,24 +65,14 @@ namespace M3trik.Unitytk.Steps
                     ctx.ShouldChange(sequence, $"list the step {id}");
                     return null;
                 }
-                var node = new GameObject(id);
-                node.transform.SetParent(owner.transform, false);
-                ctx.Created(node);
-                step = ctx.AddComponent<Step>(node);
+                step = ctx.AddComponent<Step>(ctx.Create(new PlannedObject(id, owner.transform)));
                 step.id = id;
                 step.title = title ?? "";
                 ctx.Edited(step);
-                if (ctx == null || ctx.ShouldChange(owner, $"list the step {id}"))
-                {
-                    owner.steps.Add(step);
-                    ctx.Edited(owner);
-                }
+                ctx.Edit(owner, o => o.steps.Add(step), $"list the step {id}");
                 return step;
             }
-            if (step == null || step.title == (title ?? "")) return step;
-            if (ctx != null && !ctx.ShouldChange(step, $"name it '{title}'")) return step;
-            step.title = title ?? "";
-            ctx.Edited(step);
+            if (step != null && step.title != (title ?? "")) ctx.Edit(step, s => s.title = title ?? "", $"name it '{title}'", step);
             return step;
         }
 
@@ -114,7 +102,7 @@ namespace M3trik.Unitytk.Steps
                     ctx.Raise(MissingCode, $"no step '{id}' in '{sequence}': add it first (StepsActions.AddStep)");
                     return false;
                 }
-                string planned = PlannedStep(sequence, id).Path;  // a dry run's: the step is planned
+                PlannedObject planned = PlannedStep(sequence, id);  // a dry run's: the step is planned
                 // A step is made built from nothing: one built from nothing now (no rows) has nothing to keep, as its live run finds.
                 if (source.Length > 0 && !ctx.Planned("change", planned, mark)) ctx.ShouldChange(planned, mark);
                 return false;
@@ -181,7 +169,7 @@ namespace M3trik.Unitytk.Steps
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool Unactivate(string sequence, string id, Behaviour part, OpContext ctx = null)
             => part == null ? false : Edit(sequence, id, ctx, s => s == null || !s.activates.Contains(part), s => s.activates.Remove(part),
-                                           $"switch '{part.name}' on no more");
+                                           $"switch '{Named(part)}' on no more");
 
         /// <summary>Have step <paramref name="id"/> no longer offer the choice labeled <paramref name="label"/> (one a row that is gone made); one it does not offer gets nothing.</summary>
         /// <param name="sequence">The sequence's name.</param>
@@ -209,7 +197,7 @@ namespace M3trik.Unitytk.Steps
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetDwell(string sequence, string id, float seconds, OpContext ctx = null)
-            => Edit(sequence, id, ctx, s => Mathf.Approximately(s != null ? s.dwell : 0f, seconds), s => s.dwell = seconds, $"run at least {seconds:0.#} s");
+            => Edit(sequence, id, ctx, s => Mathf.Approximately(s != null ? s.dwell : 0f, seconds), s => s.dwell = seconds, $"run at least {seconds:0.#####} s");
 
         /// <summary>
         /// Have step <paramref name="id"/> offer a choice labeled <paramref name="label"/> that starts
@@ -242,7 +230,7 @@ namespace M3trik.Unitytk.Steps
             => Edit(sequence, id, ctx,
                     s => s != null && s.Choice(label) is StepChoice c && c.to == (to ?? ""),
                     s => Offer(s, label).to = to ?? "",
-                    $"offer '{label}'");
+                    $"offer '{label}'" + Way(to));
 
         /// <summary>
         /// Have step <paramref name="id"/>'s choice labeled <paramref name="label"/> start the step rather than
@@ -323,7 +311,7 @@ namespace M3trik.Unitytk.Steps
                         if (choice == null) s.choices.Add(choice = new StepChoice { label = OtherwiseLabel, otherwise = true });
                         choice.to = to ?? "";
                     },
-                    "offer a choice for any other answer");
+                    "offer a choice for any other answer" + Way(to));
 
         /// <summary>
         /// Have step <paramref name="id"/> call <paramref name="method"/> on <paramref name="to"/>, passing
@@ -349,7 +337,7 @@ namespace M3trik.Unitytk.Steps
             System.Reflection.MethodInfo info = to.GetType().GetMethod(method, argument == null ? Type.EmptyTypes : new[] { parameter });
             if (info == null)
                 throw new ArgumentException($"{to.GetType().Name} has no public {method}({(argument == null ? "" : parameter.Name)})", nameof(method));
-            string label = argument == null ? "nothing" : $"'{argument.name}'";
+            string label = argument == null ? "nothing" : $"'{Named(argument)}'";
             return Edit(sequence, id, ctx,
                         s =>
                         {
@@ -381,7 +369,7 @@ namespace M3trik.Unitytk.Steps
                             typeof(UnityEventTools).GetMethod(nameof(UnityEventTools.AddObjectPersistentListener))
                                 .MakeGenericMethod(parameter).Invoke(null, new object[] { s.onEnter, call, argument });
                         },
-                        $"call {method}({label}) on '{(to is Component part ? OpContextEdits.Label(part.gameObject) : to.name)}' as it starts");
+                        $"call {method}({label}) on '{Named(to)}' as it starts");
         }
 
         /// <summary>The label <see cref="AddOtherwise"/> gives its choice, as the inspector shows it.</summary>
@@ -527,7 +515,7 @@ namespace M3trik.Unitytk.Steps
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SignalOn(GameObject sender, UnityEngine.Object owner, UnityEventBase when, string sequence, string signal, OpContext ctx = null)
-            => Wire(PathOf(sender), owner, when, sequence, $"signal '{signal}'", ctx, nameof(Sequence.Signal),
+            => Wire(sender, owner, when, sequence, $"signal '{signal}'", ctx, nameof(Sequence.Signal),
                     s => UnityEventTools.AddStringPersistentListener(when, s.Signal, signal), signal ?? "");
 
         /// <summary>
@@ -542,7 +530,7 @@ namespace M3trik.Unitytk.Steps
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SignalOn(GameObject sender, UnityEngine.Object owner, UnityEvent<string> when, string sequence, OpContext ctx = null)
-            => Wire(PathOf(sender), owner, when, sequence, "signal each name it carries", ctx, nameof(Sequence.Signal), s => UnityEventTools.AddPersistentListener(when, s.Signal));
+            => Wire(sender, owner, when, sequence, "signal each name it carries", ctx, nameof(Sequence.Signal), s => UnityEventTools.AddPersistentListener(when, s.Signal));
 
         /// <summary>
         /// Wire <paramref name="when"/>, an event carrying a choice's label (a panel's button as
@@ -556,7 +544,7 @@ namespace M3trik.Unitytk.Steps
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool ChooseOn(GameObject sender, UnityEngine.Object owner, UnityEvent<string> when, string sequence, OpContext ctx = null)
-            => Wire(PathOf(sender), owner, when, sequence, ChooseAction, ctx, nameof(Sequence.Pick), s => UnityEventTools.AddPersistentListener(when, s.Pick));
+            => Wire(sender, owner, when, sequence, ChooseAction, ctx, nameof(Sequence.Pick), s => UnityEventTools.AddPersistentListener(when, s.Pick));
 
         /// <summary>
         /// <see cref="ChooseOn(GameObject, UnityEngine.Object, UnityEvent{string}, string, OpContext)"/> on an event of
@@ -571,7 +559,7 @@ namespace M3trik.Unitytk.Steps
         public static bool ChooseOn(PlannedObject sender, string sequence, OpContext ctx = null)
         {
             if (sender == null) throw new ArgumentNullException(nameof(sender), "name the object whose event signals");
-            return ctx != null && ctx.DryRun && Wire(sender.Path, null, null, sequence, ChooseAction, ctx, nameof(Sequence.Pick), null);
+            return ctx != null && ctx.DryRun && Wire(sender, null, null, sequence, ChooseAction, ctx, nameof(Sequence.Pick), null);
         }
 
         const string ChooseAction = "choose each label it carries";
@@ -589,7 +577,7 @@ namespace M3trik.Unitytk.Steps
         /// <param name="ctx">The run's context.</param>
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool ChooseOn(GameObject sender, UnityEngine.Object owner, UnityEventBase when, string sequence, string label, OpContext ctx = null)
-            => Wire(PathOf(sender), owner, when, sequence, $"choose '{label}'", ctx, nameof(Sequence.Pick),
+            => Wire(sender, owner, when, sequence, $"choose '{label}'", ctx, nameof(Sequence.Pick),
                     s => UnityEventTools.AddStringPersistentListener(when, s.Pick, label), label ?? "");
 
         /// <summary>
@@ -608,22 +596,8 @@ namespace M3trik.Unitytk.Steps
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name the object it goes on");
             Sequence walked = FindSequence(sequence);
-            SequenceAutopilot pilot = node.GetComponent<SequenceAutopilot>();
-            if (pilot == null)
-            {
-                string key = OpContextEdits.Key(node, typeof(SequenceAutopilot));
-                if (ctx.Planned("create", key)) return null;
-                if (ctx != null && !ctx.ShouldCreate(key, AutopilotAction)) return null;
-                pilot = ctx.AddComponent<SequenceAutopilot>(node);
-                pilot.sequence = walked;
-                pilot.enabled = startEnabled;
-                ctx.Edited(pilot);
-                return pilot;
-            }
-            if (walked == null || pilot.sequence == walked) return pilot;
-            if (ctx != null && !ctx.ShouldChange(pilot, $"walk '{sequence}'")) return pilot;
-            pilot.sequence = walked;
-            ctx.Edited(pilot);
+            SequenceAutopilot pilot = ctx.GetOrAdd<SequenceAutopilot>(node, AutopilotAction, p => (p.sequence, p.enabled) = (walked, startEnabled));
+            if (pilot != null && walked != null && pilot.sequence != walked) ctx.Edit(pilot, p => p.sequence = walked, $"walk '{sequence}'", pilot);
             return pilot;
         }
 
@@ -659,15 +633,7 @@ namespace M3trik.Unitytk.Steps
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name the object they go on");
             SequenceAutopilot pilot = AddAutopilot(node, sequence, false, ctx);
-            if (node.TryGetComponent(out SequenceDebugCommands found)) return found;
-            string key = OpContextEdits.Key(node, typeof(SequenceDebugCommands));
-            if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, CommandsAction)) return null;
-            SequenceDebugCommands made = ctx.AddComponent<SequenceDebugCommands>(node);
-            made.sequence = FindSequence(sequence);
-            made.autopilot = pilot;
-            ctx.Edited(made);
-            return made;
+            return ctx.GetOrAdd<SequenceDebugCommands>(node, CommandsAction, c => (c.sequence, c.autopilot) = (FindSequence(sequence), pilot));
         }
 
         /// <summary>
@@ -732,11 +698,18 @@ namespace M3trik.Unitytk.Steps
         static string NodePath(PlannedObject node)
             => node != null ? node.Path : throw new ArgumentNullException(nameof(node), "name the object the part sits on");
 
+        // What a step's change calls the part it names: an object's path, so two of one name are two changes; an asset's name.
+        static string Named(UnityEngine.Object part)
+            => part is Component on ? OpContextEdits.Label(on.gameObject) : part is GameObject node ? OpContextEdits.Label(node) : part.name;
+
+        // Where a choice goes, as a plan says it: nothing where it goes on to the next step.
+        static string Way(string to) => string.IsNullOrEmpty(to) ? "" : $", which goes to '{to}'";
+
         // What a plan calls the sequence named name, a top-level object.
-        static string SequenceKey(string name) => OpContextEdits.Key(new PlannedObject(name), typeof(Sequence));
+        static PlannedObject SequenceKey(string name) => OpContextEdits.Key(new PlannedObject(name), typeof(Sequence));
 
         // What a plan calls the step id of sequence.
-        static string StepKey(string sequence, string id) => OpContextEdits.Key(PlannedStep(sequence, id), typeof(Step));
+        static PlannedObject StepKey(string sequence, string id) => OpContextEdits.Key(PlannedStep(sequence, id), typeof(Step));
 
         static Sequence FindSequence(string name) => SceneRoots.Find<Sequence>(name);
 
@@ -760,38 +733,26 @@ namespace M3trik.Unitytk.Steps
                 ctx.Raise(MissingCode, $"no step '{id}' in '{sequence}': add it first (StepsActions.AddStep)");
                 return false;
             }
-            object asked = step != null ? (object)step : PlannedStep(sequence, id).Path;
+            object asked = step != null ? (object)step : PlannedStep(sequence, id);
             if (has(ctx.Planned("change", asked, RewireAction) ? null : step)) return false;
-            if (ctx.Planned("change", asked, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(asked, what)) return true;
-            make(step);
-            ctx.Edited(step);
-            return true;
+            return ctx.Edit(step, make, what, asked);
         }
 
-        static string PathOf(GameObject sender)
-            => sender != null ? OpContextEdits.Label(sender) : throw new ArgumentNullException(nameof(sender), "name the object whose event signals");
-
-        // Wire when to call method on sequence (add), unless a call of it is there already (passing argument, where given).
-        static bool Wire(string sender, UnityEngine.Object owner, UnityEventBase when, string sequence, string what, OpContext ctx,
+        // Wire when, an event of sender (its object, made or only planned), to call method on sequence (add), unless a call of it
+        // is there already (passing argument, where given).
+        static bool Wire(object sender, UnityEngine.Object owner, UnityEventBase when, string sequence, string what, OpContext ctx,
                          string method, Action<Sequence> add, string argument = null)
         {
-            if (string.IsNullOrEmpty(sender)) throw new ArgumentNullException(nameof(sender), "name the object whose event signals");
+            if (sender == null || sender is GameObject gone && gone == null) throw new ArgumentNullException(nameof(sender), "name the object whose event signals");
             if (!Owner(sequence, ctx, out Sequence target)) return false;
             if ((owner == null || when == null) && (ctx == null || !ctx.DryRun))
             {
-                ctx.Raise(MissingCode, $"'{sender}' has no component holding the event: make it first");
+                ctx.Raise(MissingCode, $"'{(sender is GameObject node ? OpContextEdits.Label(node) : sender)}' has no component holding the event: make it first");
                 return false;
             }
             // Wired already, or its calls cannot be read (raised): nothing wired twice.
             if (owner != null && target != null && PersistentCalls.Wired(owner, when, target, method, argument, ctx)) return false;
-            string action = $"{what} to '{sequence}'";
-            object asked = owner != null ? (object)owner : sender;
-            if (ctx.Planned("change", asked, action)) return false;
-            if (ctx != null && !ctx.ShouldChange(asked, action)) return true;
-            add(target);
-            ctx.Edited(owner);
-            return true;
+            return ctx.Edit(owner, _ => add(target), $"{what} to '{sequence}'", sender);
         }
     }
 }

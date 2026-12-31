@@ -6,7 +6,9 @@ namespace M3trik.Unitytk.Interaction
     /// Selects its <see cref="Target"/> by itself once what the target requires, held in a hand,
     /// comes within <see cref="reach"/> of it: a part brought to its slot. It selects for the hand
     /// that holds it (<see cref="Holdable.Holder"/>), whichever hand that is, and acts while enabled
-    /// (a step enables it as it runs), once each time. A part a clip has (<see cref="Holdable.IsLent"/>:
+    /// (a step enables it as it runs), once each time, and once more as the turn of a clip its target plays
+    /// after another comes (<see cref="ClipTrigger.after"/>): at once for a part brought before anything here was
+    /// to play, else as it is brought again, so what its first selection played never sets off the next by itself. A part a clip has (<see cref="Holdable.IsLent"/>:
     /// the slot's own clip seating it, the target selected already) is the clip's to move, not the
     /// hand's to bring: it selects nothing, so the clip is never set off again from its start.
     /// </summary>
@@ -26,6 +28,8 @@ namespace M3trik.Unitytk.Interaction
         public float reach = 0.15f;
 
         bool _done;
+        bool _played;  // its last selection had a clip to play
+        bool _away;  // it selects again once what it selected for has left
         Target _target;
 
         Target Owner => _target != null ? _target : _target = GetComponent<Target>();
@@ -45,8 +49,11 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it selected the target now.</returns>
         public bool Check(Hand hand)
         {
+            if (_away && !Stands(hand)) _done = _away = false;
             if (_done || !InReach(hand)) return false;
+            bool plays = Plays();
             _done = Owner.Select(hand);
+            if (_done) _played = plays;
             return _done;
         }
 
@@ -58,10 +65,29 @@ namespace M3trik.Unitytk.Interaction
         public bool Check()
         {
             Holdable needed = Owner.requires;
-            return needed != null && needed.Holder != null && Check(needed.Holder);
+            return needed != null && (needed.Holder != null || _away) && Check(needed.Holder);
         }
 
-        void OnEnable() => _done = false;
+        // Let it select once more (a clip trigger here whose turn has come): now, or where its last selection played, once
+        // what it requires has been taken from here.
+        internal void Again()
+        {
+            if (_done && _played) _away = true;
+            else _done = false;
+        }
+
+        // Whether a selection now has a clip to play (a press's waits for the press).
+        bool Plays()
+        {
+            foreach (ClipTrigger trigger in GetComponents<ClipTrigger>())
+                if (trigger.isActiveAndEnabled && trigger.Ready && !trigger.PlaysOnPress) return true;
+            return false;
+        }
+
+        // Whether what the target requires is here still: near it in the hand, or a clip's for now.
+        bool Stands(Hand hand) => InReach(hand) || (Owner.requires != null && Owner.requires.IsLent);
+
+        void OnEnable() => _done = _played = _away = false;
 
         void Update() => Check();
     }

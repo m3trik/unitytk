@@ -36,12 +36,12 @@ namespace M3trik.Unitytk.Viewpoints
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("name the camera it makes", nameof(name));
             foreach (Camera each in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID))
                 if (each.enabled && each.gameObject.scene == scene && each.CompareTag("MainCamera")) return each;
-            if (ctx.Planned("create", name)) return null;
-            if (ctx != null && !ctx.ShouldCreate(name, "the user's eyes: the scene has no main camera")) return null;
-            var made = new GameObject(name, typeof(Camera), typeof(AudioListener)) { tag = "MainCamera" };
-            SceneManager.MoveGameObjectToScene(made, scene);
-            ctx.Created(made);
-            return made.GetComponent<Camera>();
+            GameObject made = ctx.Create(new PlannedObject(name, scene), "the user's eyes: the scene has no main camera");
+            if (made == null) return null;
+            made.tag = "MainCamera";
+            Camera eyes = ctx.AddComponent<Camera>(made);
+            ctx.AddComponent<AudioListener>(made);
+            return eyes;
         }
 
         /// <summary>
@@ -55,13 +55,8 @@ namespace M3trik.Unitytk.Viewpoints
         /// <exception cref="ArgumentException"><paramref name="rig"/> is not in a scene.</exception>
         public static Traveler AddTraveler(GameObject rig, OpContext ctx = null)
         {
-            if (rig == null) throw new ArgumentNullException(nameof(rig), "name the user's rig: the camera on a desktop, the origin in a headset");
-            InScene(rig, nameof(rig));
-            Traveler existing = rig.GetComponent<Traveler>();
-            string key = OpContextEdits.Key(rig, typeof(Traveler));
-            if (existing != null || ctx.Planned("create", key)) return existing;
-            if (ctx != null && !ctx.ShouldCreate(key, TravelerAction)) return null;
-            return ctx.AddComponent<Traveler>(rig);
+            OpenScenes.Require(rig, nameof(rig), "name the user's rig: the camera on a desktop, the origin in a headset");
+            return ctx.GetOrAdd<Traveler>(rig, TravelerAction);
         }
 
         /// <summary>
@@ -125,10 +120,7 @@ namespace M3trik.Unitytk.Viewpoints
             Transform rig = traveler.transform;
             traveler.Solve(floor, heading, out Vector3 position, out Quaternion rotation);
             if ((rig.position - position).sqrMagnitude <= 1e-10f && Quaternion.Angle(rig.rotation, rotation) <= 1e-3f) return false;
-            if (ctx != null && !ctx.ShouldChange(rig, StandAction(viewpoint.name, back))) return true;
-            traveler.GoTo(floor, heading);
-            ctx.Edited(rig);
-            return true;
+            return ctx.Edit(rig, _ => traveler.GoTo(floor, heading), StandAction(OpContextEdits.Label(viewpoint.gameObject), back), rig);
         }
 
         /// <summary>
@@ -144,7 +136,7 @@ namespace M3trik.Unitytk.Viewpoints
         public static bool GoTo(PlannedObject rig, TravelTo viewpoint, float back = 0f, OpContext ctx = null)
         {
             if (viewpoint == null) throw new ArgumentNullException(nameof(viewpoint), "name the viewpoint (AddTravelTo)");
-            return PlanGoTo(rig, viewpoint.name, back, ctx);
+            return PlanGoTo(rig, OpContextEdits.Label(viewpoint.gameObject), back, ctx);
         }
 
         /// <summary>
@@ -160,18 +152,18 @@ namespace M3trik.Unitytk.Viewpoints
         public static bool GoTo(PlannedObject rig, PlannedObject viewpoint, float back = 0f, OpContext ctx = null)
         {
             if (viewpoint == null) throw new ArgumentNullException(nameof(viewpoint), "name the planned viewpoint");
-            return PlanGoTo(rig, viewpoint.Name, back, ctx);
+            return PlanGoTo(rig, viewpoint.Path, back, ctx);
         }
 
         static bool PlanGoTo(PlannedObject rig, string viewpoint, float back, OpContext ctx)
         {
             if (rig == null) throw new ArgumentNullException(nameof(rig), "name the planned rig (AddTraveler)");
-            return ctx.PlanChange(rig.Path, StandAction(viewpoint, back));
+            return ctx.PlanChange(rig, StandAction(viewpoint, back));
         }
 
-        // What standing the user at the viewpoint named viewpoint, back meters behind it, says.
+        // What standing the user at viewpoint (its path), back meters behind it, says.
         static string StandAction(string viewpoint, float back)
-            => $"stand the user at '{viewpoint}'" + (back > 0f ? $", {back:0.##} m behind it" : "");
+            => $"stand the user at '{viewpoint}'" + (back > 0f ? $", {back:0.#####} m behind it" : "");
 
         /// <summary>
         /// A viewpoint named <paramref name="name"/> under the top-level object <paramref name="holder"/> of
@@ -192,23 +184,11 @@ namespace M3trik.Unitytk.Viewpoints
             GameObject root = SceneRoots.Find(holder, scene);
             if (root == null)
             {
-                if (ctx.Planned("create", holder) || ctx != null && !ctx.ShouldCreate(holder, "hold the spots the user is brought to"))
-                {
-                    ctx.PlanCreate(PlannedViewpoint(holder, name, scene).Path, ViewpointAction);
-                    return null;
-                }
-                root = new GameObject(holder);
-                SceneManager.MoveGameObjectToScene(root, scene);
-                ctx.Created(root);
+                root = ctx.Create(new PlannedObject(holder, scene), "hold the spots the user is brought to");
+                if (root == null) return ctx.Create(PlannedViewpoint(holder, name, scene), ViewpointAction);  // a dry run's: planned in it
             }
             Transform found = root.transform.Find(name);
-            if (found != null) return found.gameObject;
-            string key = new PlannedObject(name, root.transform).Path;
-            if (ctx.Planned("create", key) || ctx != null && !ctx.ShouldCreate(key, ViewpointAction)) return null;
-            var node = new GameObject(name);
-            node.transform.SetParent(root.transform, false);
-            ctx.Created(node);
-            return node;
+            return found != null ? found.gameObject : ctx.Create(new PlannedObject(name, root.transform), ViewpointAction);
         }
 
         /// <summary>The viewpoint <see cref="AddViewpoint"/> makes, as a dry run that only planned it hands it on.</summary>
@@ -219,7 +199,7 @@ namespace M3trik.Unitytk.Viewpoints
         {
             if (!scene.IsValid()) scene = SceneManager.GetActiveScene();
             GameObject root = SceneRoots.Find(holder, scene);
-            return root != null ? new PlannedObject(name, root.transform) : new PlannedObject(name, new PlannedObject(holder));
+            return root != null ? new PlannedObject(name, root.transform) : new PlannedObject(name, new PlannedObject(holder, scene));
         }
 
         const string ViewpointAction = "a spot the user is brought to";
@@ -238,17 +218,8 @@ namespace M3trik.Unitytk.Viewpoints
         /// <exception cref="ArgumentException"><paramref name="viewpoint"/> is not in a scene.</exception>
         public static TravelTo AddTravelTo(GameObject viewpoint, bool startEnabled = false, OpContext ctx = null)
         {
-            if (viewpoint == null) throw new ArgumentNullException(nameof(viewpoint), "name where the user stands");
-            InScene(viewpoint, nameof(viewpoint));
-            TravelTo existing = viewpoint.GetComponent<TravelTo>();
-            string key = OpContextEdits.Key(viewpoint, typeof(TravelTo));
-            if (existing != null || ctx.Planned("create", key)) return existing;
-            if (ctx != null && !ctx.ShouldCreate(key, TravelAction)) return null;
-            TravelTo made = ctx.AddComponent<TravelTo>(viewpoint);
-            made.enabled = startEnabled;
-            made.backward = Imports.Turned(viewpoint.transform);
-            ctx.Edited(made);
-            return made;
+            OpenScenes.Require(viewpoint, nameof(viewpoint), "name where the user stands");
+            return ctx.GetOrAdd<TravelTo>(viewpoint, TravelAction, t => (t.enabled, t.backward) = (startEnabled, Imports.Turned(viewpoint.transform)));
         }
 
         /// <summary>
@@ -334,24 +305,19 @@ namespace M3trik.Unitytk.Viewpoints
         /// <exception cref="ArgumentException"><paramref name="viewpoint"/> is not in a scene.</exception>
         public static GameObject AddFacing(GameObject viewpoint, Transform facing, OpContext ctx = null)
         {
-            if (viewpoint == null) throw new ArgumentNullException(nameof(viewpoint), "name where the user stands");
+            OpenScenes.Require(viewpoint, nameof(viewpoint), "name where the user stands");
             if (facing == null) throw new ArgumentNullException(nameof(facing), "name what the user faces");
-            InScene(viewpoint, nameof(viewpoint));
             string name = FacingName(viewpoint, facing);
             Transform existing = viewpoint.transform.Find(name);
             if (existing != null) return existing.gameObject;
-            string key = new PlannedObject(name, viewpoint.transform).Path;
-            if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, FacingAction(facing))) return null;
-            var made = new GameObject(name);
-            made.transform.SetParent(viewpoint.transform, false);
+            GameObject made = ctx.Create(new PlannedObject(name, viewpoint.transform), FacingAction(facing));
+            if (made == null) return null;
             Vector3 at = viewpoint.transform.position;
             Vector3 to = SceneBounds.Of(facing, includeDisabled: true).center - at;
             to.y = 0f;
             made.transform.SetPositionAndRotation(at, to.sqrMagnitude > 1e-8f
                 ? Quaternion.LookRotation(to.normalized, Vector3.up)
                 : Imports.Facing(viewpoint.transform));
-            ctx.Created(made);
             return made;
         }
 
@@ -369,7 +335,7 @@ namespace M3trik.Unitytk.Viewpoints
             if (viewpoint == null) throw new ArgumentNullException(nameof(viewpoint), "name the planned viewpoint");
             if (facing == null) throw new ArgumentNullException(nameof(facing), "name what the user faces");
             var place = new PlannedObject(FacingName(viewpoint, facing), viewpoint);
-            ctx.PlanCreate(place.Path, FacingAction(facing));
+            ctx.PlanCreate(place, FacingAction(facing));
             return place;
         }
 
@@ -436,11 +402,5 @@ namespace M3trik.Unitytk.Viewpoints
 
         // What a facing viewpoint's name says it faces: the faced object's path, one name.
         static string Faced(Transform facing) => OpContextEdits.Label(facing.gameObject).Replace('/', '|');
-
-        static void InScene(GameObject node, string parameter)
-        {
-            if (!node.scene.IsValid())
-                throw new ArgumentException($"'{node.name}' is not in a scene (a prefab asset?): name its instance", parameter);
-        }
     }
 }

@@ -31,7 +31,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [OneTimeTearDown]
-        public void Remove() => AssetDatabase.DeleteAsset(Folder);
+        public void Remove() => TestAssets.Delete(Folder);
 
         [SetUp]
         public void SetUp()
@@ -159,6 +159,45 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             player.Finish();
             Assert.That(!player.Busy);
             Assert.That(box.localPosition.x, Is.Not.EqualTo(start).Within(1e-6), "Intro moved the box and left it at its end");
+        }
+
+        // The sheet's "Bringing {with} to {target} plays {clip}, once {after} has played" (use, trigger=near, after): the place
+        // row it is built as lost its after, so the part went into a slot the take before it had not opened yet.
+        [Test]
+        public void A_part_brought_near_its_slot_waits_for_the_take_its_after_names()
+        {
+            var slot = new GameObject("SLOT");
+            slot.transform.SetParent(_instance.transform);
+            slot.transform.localPosition = new Vector3(0, 0, 3);
+            var plan = Plan(TakeWrench + ", {\"behavior\": \"use\", \"text\": \"use\", \"targets\": [\"Box\"], \"clip\": \"Intro\"}, " +
+                            "{\"behavior\": \"use\", \"chip\": \"Use Outro near after Intro\", \"text\": \"use\", \"targets\": [\"SLOT\"], \"clip\": \"Outro\", " +
+                            "\"fields\": {\"with\": \"WRENCH_GRP\"}, \"settings\": {\"trigger\": \"near\", \"after\": \"Intro\"}}");
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, new ManifestScene(_instance), dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, new ManifestScene(_instance), live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            ClipTrigger trigger = Interactions.TriggerOf(slot, "Outro");
+            Assert.That(trigger.after, Is.EqualTo("Intro"));
+
+            GameObject.Find("Task").GetComponent<M3trik.Unitytk.Steps.Sequence>().Begin();
+            Transform box = _instance.transform.Find("Box");
+            foreach (GameObject node in new[] { box.gameObject, _wrench, slot }) Live(node);
+            var hand = new GameObject("HAND").AddComponent<Hand>();
+            hand.transform.SetParent(_instance.transform);
+            var player = _instance.GetComponent<ClipPlayer>();
+            Assert.That(_wrench.GetComponent<Target>().Select(hand), Is.True);
+            _wrench.transform.position = slot.transform.position;
+            slot.GetComponent<SelectNear>().Check(hand);
+            Assert.That(player.Busy, Is.False, "brought near before the take it waits for has played: nothing plays");
+
+            Assert.That(box.GetComponent<Target>().Select(hand), Is.True);
+            Assert.That(player.IsPlaying("Intro"));
+            player.Finish();
+            trigger.Finished("Intro");  // what its listener hears, enabled (Edit Mode calls no OnEnable)
+            _wrench.transform.position = slot.transform.position;
+            Assert.That(slot.GetComponent<SelectNear>().Check(hand), Is.True, "still held there as its turn comes: it goes in");
+            Assert.That(player.IsPlaying("Outro"));
         }
 
         [Test]

@@ -46,6 +46,8 @@ class _CellReading:
         actions: The template's words (pythontk's ``actions``): each word's settings and their types.
     """
 
+    #: How many of the nodes sharing a name an issue spells out; it counts the rest.
+    SHOWN = 5
     #: The cells a row may fill.
     CELLS = ("target", "with", "clip", "members", "label", "to")
     #: The roles a row of a word has (what the strict check reads it by), from the primitives its word is made of
@@ -118,8 +120,11 @@ class _CellReading:
                                     "names apart by case" % (self.warning, name, spelled))] if spelled else []
         if not found:
             return [], [(column, "the delivery has no %s: correct the name, or have the artist add it" % name)]
+        shown = [self.index.shortest(p) for p in found[: self.SHOWN]]
+        if len(found) > len(shown):
+            shown.append("and %s more" % (len(found) - len(shown)))
         return [], [(column, "%s names %s nodes: write the one meant as the end of its path that tells it apart (%s)"
-                     % (name, len(found), ", ".join(self.index.shortest(p) for p in found)))]
+                     % (name, len(found), ", ".join(shown)))]
 
     def _own_helper(self, row: Mapping, helpers: Sequence[str]) -> Mapping:
         """*row*, a placing row that names no helper (its ``where`` empty), as if it named its own where

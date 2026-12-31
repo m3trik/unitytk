@@ -30,7 +30,7 @@ namespace M3trik.Unitytk.RenderEffects
             T part = node.GetComponent<T>();
             if (part == null)
             {
-                string key = OpContextEdits.Key(node, typeof(T));
+                PlannedObject key = OpContextEdits.Key(node, typeof(T));
                 if (_ctx.Planned("create", key)) return null;
                 Asked = true;
                 return _ctx == null || _ctx.ShouldCreate(key, Action) ? Made(node, fill) : null;
@@ -48,15 +48,12 @@ namespace M3trik.Unitytk.RenderEffects
             if (child != null) return On(child.gameObject, fill);
             var at = new PlannedObject(name, parent);
             Asked = true;
-            if (_ctx != null && !_ctx.ShouldCreate(at.Path, Action))
+            if (_ctx != null && !_ctx.ShouldCreate(at, Action))
             {
                 planned.Add((at, material));
                 return null;
             }
-            child = new GameObject(name).transform;
-            child.SetParent(parent, false);
-            _ctx.Created(child.gameObject);
-            return Made(child.gameObject, fill);
+            return Made(_ctx.Create(at), fill);
         }
 
         T Made<T>(GameObject node, Action<T> fill) where T : RenderEffect

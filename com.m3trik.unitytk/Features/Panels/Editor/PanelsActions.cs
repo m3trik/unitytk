@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEngine;
@@ -158,27 +159,20 @@ namespace M3trik.Unitytk.Panels
             }
             Transform child = owner == null ? null : owner.transform.Find(shot);
             PipShot found = child == null ? null : child.GetComponent<PipShot>();
+            void Fill(PipShot s) => (s.target, s.image, s.video, s.caption) = (target, image, video, caption ?? "");
             if (found == null)
             {
-                string key = OpContextEdits.Key(Under(pip, shot), typeof(PipShot));
+                PlannedObject key = OpContextEdits.Key(Under(pip, shot), typeof(PipShot));
                 if (ctx.Planned("create", key)) return null;
                 if (ctx != null && !ctx.ShouldCreate(key, $"show '{what}'")) return null;
                 found = ctx.AddComponent<PipShot>(Child(owner, child, shot, ctx));
                 found.enabled = startEnabled;
-                found.target = target;
-                found.image = image;
-                found.video = video;
-                found.caption = caption ?? "";
+                Fill(found);
                 ctx.Edited(found);
                 return found;
             }
-            if (found.target == target && found.image == image && found.video == video && found.caption == (caption ?? "")) return found;
-            if (ctx != null && !ctx.ShouldChange(found, $"show '{what}'")) return found;
-            found.target = target;
-            found.image = image;
-            found.video = video;
-            found.caption = caption ?? "";
-            ctx.Edited(found);
+            if (found.target != target || found.image != image || found.video != video || found.caption != (caption ?? ""))
+                ctx.Edit(found, Fill, $"show '{what}'");
             return found;
         }
 
@@ -200,15 +194,16 @@ namespace M3trik.Unitytk.Panels
             Transform found = under.Find(name);
             if (found == null)
             {
-                string key = new PlannedObject(name, under).Path;
-                if (ctx.Planned("create", key)) return null;
-                if (ctx != null && !ctx.ShouldCreate(key, $"place picture '{shot}' here"))
+                var spot = new PlannedObject(name, under);
+                if (ctx.Planned("create", spot)) return null;
+                GameObject made = ctx.Create(spot, $"place picture '{shot}' here");
+                if (made == null)
                 {
                     // A dry run plans the shot's change as well, as its live run makes it (SetShotAt's words for it).
-                    EditShot(pip, shot, ctx, s => false, s => { }, $"come up at '{name}'");
+                    EditShot(pip, shot, ctx, s => false, s => { }, $"come up at '{spot.Path}'");
                     return null;
                 }
-                found = Child(under.gameObject, null, name, ctx).transform;
+                found = made.transform;
             }
             SetShotAt(pip, shot, found, ctx);
             return found.gameObject;
@@ -229,9 +224,9 @@ namespace M3trik.Unitytk.Panels
         {
             if (under == null) throw new ArgumentNullException(nameof(under), "name what the picture's spot stands under");
             var spot = new PlannedObject(name, under);
-            if (ctx.Planned("create", spot.Path)) return spot;
-            if (ctx == null || !ctx.ShouldCreate(spot.Path, $"place picture '{shot}' here"))
-                EditShot(pip, shot, ctx, s => false, s => { }, $"come up at '{name}'");
+            if (ctx.Planned("create", spot)) return spot;
+            if (ctx == null || !ctx.ShouldCreate(spot, $"place picture '{shot}' here"))
+                EditShot(pip, shot, ctx, s => false, s => { }, $"come up at '{spot.Path}'");
             return spot;
         }
 
@@ -243,7 +238,7 @@ namespace M3trik.Unitytk.Panels
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetShotAt(string pip, string shot, Transform at, OpContext ctx = null)
             => EditShot(pip, shot, ctx, s => s.at == at, s => s.at = at,
-                        at == null ? "come up where its view's style puts it" : $"come up at '{at.name}'");
+                        at == null ? "come up where its view's style puts it" : $"come up at '{OpContextEdits.Label(at.gameObject)}'");
 
         // Change shot of the view pip where has() says it lacks the change; a dry run's planned shot counts as lacking it.
         static bool EditShot(string pip, string shot, OpContext ctx, Func<PipShot, bool> has, Action<PipShot> make, string what)
@@ -257,13 +252,7 @@ namespace M3trik.Unitytk.Panels
                 ctx.Raise(MissingCode, $"no shot '{shot}' on picture-in-picture '{pip}': make it first (PanelsActions.AddShot)");
                 return false;
             }
-            if (found != null && has(found)) return false;
-            object asked = found != null ? (object)found : planned.Path;
-            if (ctx.Planned("change", asked, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(asked, what)) return true;
-            make(found);
-            ctx.Edited(found);
-            return true;
+            return (found == null || !has(found)) && ctx.Edit(found, make, what, planned);
         }
 
         /// <summary>
@@ -365,7 +354,7 @@ namespace M3trik.Unitytk.Panels
             Transform found = shot.target.Find(name);
             if (found == null)
             {
-                string key = new PlannedObject(name, shot.target).Path;
+                var key = new PlannedObject(name, shot.target);
                 if (ctx.Planned("create", key)) return null;
                 if (ctx != null)
                 {
@@ -418,7 +407,7 @@ namespace M3trik.Unitytk.Panels
             if (shot == null) throw new ArgumentNullException(nameof(shot), "name the shot");
             if (target == null) throw new ArgumentNullException(nameof(target), "name the part it shows");
             var from = new PlannedObject(string.IsNullOrEmpty(spot) ? SpotName(shot.Name) : spot, target);
-            if (ctx.PlanCreate(from.Path, FromAction)) ctx.ShouldChange(shot.Path, LookAction);
+            if (ctx.PlanCreate(from, FromAction)) ctx.ShouldChange(shot, LookAction);
             return from;
         }
 
@@ -451,26 +440,15 @@ namespace M3trik.Unitytk.Panels
                 if (spot != null && spot != from && !own.Contains(spot)) own.Add(spot);
             foreach (Transform spot in own)
             {
+                if (ctx.Planned("delete", spot.gameObject, OwnAction)) continue;  // as its live run finds it
                 changed = true;
                 if (ctx == null || ctx.ShouldDelete(spot.gameObject, OwnAction)) ctx.Destroy(spot.gameObject);
             }
             Camera lens = PipView.Lens(from);
-            if (lens != null && lens.enabled)
-            {
-                changed = true;
-                if (ctx == null || ctx.ShouldChange(lens, LensAction))
-                {
-                    lens.enabled = false;
-                    ctx.Edited(lens);
-                }
-            }
+            if (lens != null && lens.enabled) changed |= ctx.Edit(lens, l => l.enabled = false, LensAction, lens);
             bool backward = lens == null && Imports.Turned(from);
             if (shot.from == from && shot.backward == backward) return changed;
-            if (ctx != null && !ctx.ShouldChange(shot, $"take its picture from '{from.name}'")) return true;
-            shot.from = from;
-            shot.backward = backward;
-            ctx.Edited(shot);
-            return true;
+            return ctx.Edit(shot, s => (s.from, s.backward) = (from, backward), FromSaid(from), shot) || changed;
         }
 
         /// <summary>
@@ -488,16 +466,15 @@ namespace M3trik.Unitytk.Panels
             if (shot == null) throw new ArgumentNullException(nameof(shot), "name the shot");
             if (from == null) throw new ArgumentNullException(nameof(from), "name the object its picture is taken from");
             Camera lens = PipView.Lens(from);
-            bool lensOn = lens != null && lens.enabled;
-            if (lensOn && ctx != null) ctx.ShouldChange(lens, LensAction);  // a dry run's: listed, as its live run asks
-            return ctx.PlanChange(shot.Path, $"take its picture from '{from.name}'") || lensOn;
+            bool off = lens != null && lens.enabled && ctx.PlanChange(lens, LensAction);
+            return ctx.PlanChange(shot, FromSaid(from)) || off;
         }
 
         // A spot made for shot under the part it shows, named name: a build's (PipSpot: a later build may take it away),
         // and a camera framing with fieldOfView (Lens).
         static Transform Spot(PipShot shot, string name, float fieldOfView, OpContext ctx)
         {
-            GameObject spot = Child(shot.target.gameObject, null, name, ctx);
+            GameObject spot = ctx.Create(new PlannedObject(name, shot.target));
             ctx.AddComponent<PipSpot>(spot);
             Lens(spot, shot, fieldOfView, ctx);
             return spot.transform;
@@ -532,11 +509,8 @@ namespace M3trik.Unitytk.Panels
             if (lens == null) throw new ArgumentNullException(nameof(lens), "name the picture's camera");
             float angle = Mathf.Clamp(fieldOfView, 1f, 179f);
             if (Mathf.Approximately(lens.fieldOfView, angle)) return false;
-            if (ctx != null && !ctx.ShouldChange(lens, $"frame with a {angle.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} degree field of view"))
-                return true;
-            lens.fieldOfView = angle;
-            ctx.Edited(lens);
-            return true;
+            return ctx.Edit(lens, l => l.fieldOfView = angle,
+                            $"frame with a {angle.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)} degree field of view", lens);
         }
 
         // A spot camera's own planes, in meters: what its preview shows and how long its frustum is drawn (the picture's
@@ -561,10 +535,7 @@ namespace M3trik.Unitytk.Panels
             foreach (GameObject each in objects)
                 if (each != null && !wanted.Contains(each)) wanted.Add(each);
             if (wanted.Count == view.hidden.Count && wanted.TrueForAll(view.hidden.Contains)) return false;
-            if (ctx != null && !ctx.ShouldChange(view, HiddenAction)) return true;
-            view.hidden = wanted;
-            ctx.Edited(view);
-            return true;
+            return ctx.Edit(view, v => v.hidden = wanted, HiddenAction);
         }
 
         /// <summary>
@@ -578,7 +549,7 @@ namespace M3trik.Unitytk.Panels
         public static bool SetHidden(PlannedObject view, OpContext ctx = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view), "name the planned view");
-            return ctx.PlanChange(view.Path, HiddenAction);
+            return ctx.PlanChange(view, HiddenAction);
         }
 
         /// <summary>The picture view named <paramref name="name"/> as a dry run planned it (<see cref="MakePip"/>); null where none is planned.</summary>
@@ -594,6 +565,9 @@ namespace M3trik.Unitytk.Panels
         const string CarriedAction = "the spot an earlier build made under the shot, which its card carried about";
         const string OwnAction = "the spot a build made for its picture: its row names its own";
         const string LensAction = "never draw to the screen: it frames a picture";
+
+        // What taking its picture from an object there says: its path, so two of one name are two changes.
+        static string FromSaid(Transform from) => $"take its picture from '{OpContextEdits.Label(from.gameObject)}'";
 
         /// <summary>
         /// Give placard <paramref name="placard"/> a page named <paramref name="page"/> (an object
@@ -622,7 +596,7 @@ namespace M3trik.Unitytk.Panels
                     if (!string.IsNullOrEmpty(choice)) wanted.Add(choice);
             if (found == null)
             {
-                string key = OpContextEdits.Key(Under(placard, page), typeof(PlacardPage));
+                PlannedObject key = OpContextEdits.Key(Under(placard, page), typeof(PlacardPage));
                 if (ctx.Planned("create", key)) return null;
                 if (ctx != null && !ctx.ShouldCreate(key, $"show '{heading}' on the placard")) return null;
                 found = ctx.AddComponent<PlacardPage>(Child(owner, child, page, ctx));
@@ -631,10 +605,8 @@ namespace M3trik.Unitytk.Panels
                 ctx.Edited(found);
                 return found;
             }
-            if (found.heading == (heading ?? "") && found.text == (text ?? "") && Same(found.choices, wanted)) return found;
-            if (ctx != null && !ctx.ShouldChange(found, $"show '{heading}' on the placard")) return found;
-            Fill(found, heading, text, wanted);
-            ctx.Edited(found);
+            if (found.heading != (heading ?? "") || found.text != (text ?? "") || !Same(found.choices, wanted))
+                ctx.Edit(found, p => Fill(p, heading, text, wanted), $"show '{heading}' on the placard");
             return found;
         }
 
@@ -664,7 +636,7 @@ namespace M3trik.Unitytk.Panels
         {
             if (target == null) throw new ArgumentNullException(nameof(target), "name what the placard keeps clear of");
             return EditPage(placard, page, ctx, p => p.keepClear.Contains(target), p => p.keepClear.Add(target),
-                            $"keep clear of '{target.name}'");
+                            $"keep clear of '{OpContextEdits.Label(target.gameObject)}'");
         }
 
         /// <summary>
@@ -684,7 +656,7 @@ namespace M3trik.Unitytk.Panels
                             p.ownSpot = true;
                             p.spot = spot;
                         },
-                        $"come up at {spot:F2} from the eyes");
+                        $"come up at {spot.ToString("0.#####")} from the eyes");
 
         /// <summary>
         /// Give page <paramref name="page"/> of placard <paramref name="placard"/> a place of its own in the scene: an object
@@ -704,12 +676,12 @@ namespace M3trik.Unitytk.Panels
             Transform found = under.Find(name);
             if (found == null)
             {
-                string key = new PlannedObject(name, under).Path;
+                var key = new PlannedObject(name, under);
                 if (ctx.Planned("create", key)) return null;
                 if (ctx != null && !ctx.ShouldCreate(key, $"place page '{page}' here"))
                 {
                     // A dry run plans the page's change as well, as its live run makes it (SetAt's words for it).
-                    EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{name}'");
+                    EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{key.Path}'");
                     return null;
                 }
                 found = Child(under.gameObject, null, name, ctx).transform;
@@ -733,9 +705,9 @@ namespace M3trik.Unitytk.Panels
         {
             if (under == null) throw new ArgumentNullException(nameof(under), "name what the page's spot stands under");
             var spot = new PlannedObject(name, under);
-            if (ctx.Planned("create", spot.Path)) return spot;
-            if (ctx == null || !ctx.ShouldCreate(spot.Path, $"place page '{page}' here"))
-                EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{name}'");
+            if (ctx.Planned("create", spot)) return spot;
+            if (ctx == null || !ctx.ShouldCreate(spot, $"place page '{page}' here"))
+                EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{spot.Path}'");
             return spot;
         }
 
@@ -747,7 +719,7 @@ namespace M3trik.Unitytk.Panels
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetAt(string placard, string page, Transform at, OpContext ctx = null)
             => EditPage(placard, page, ctx, p => p.at == at, p => p.at = at,
-                        at == null ? "come up in front of the eyes" : $"come up at '{at.name}'");
+                        at == null ? "come up in front of the eyes" : $"come up at '{OpContextEdits.Label(at.gameObject)}'");
 
         /// <summary>
         /// <see cref="SetAt(string, string, Transform, OpContext)"/> at <paramref name="at"/>, a spot a dry run only planned (another
@@ -763,7 +735,7 @@ namespace M3trik.Unitytk.Panels
         {
             if (at == null) throw new ArgumentNullException(nameof(at), "name the planned spot");
             if (ctx == null || !ctx.DryRun) return false;  // a live run has the spot itself, or none to come up at
-            return EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{at.Name}'");
+            return EditPage(placard, page, ctx, p => false, p => { }, $"come up at '{at.Path}'");
         }
 
         /// <summary>
@@ -807,7 +779,7 @@ namespace M3trik.Unitytk.Panels
         {
             if (right == null) throw new ArgumentNullException(nameof(right), "name the right choices (none: an empty list)");
             return EditPage(placard, page, ctx,
-                            p => p.reveal == reveal && SameLabels(p.right, right),
+                            p => p.reveal == reveal && p.right.SequenceEqual(right),
                             p =>
                             {
                                 p.right = new List<string>(right);
@@ -815,15 +787,6 @@ namespace M3trik.Unitytk.Panels
                             },
                             reveal ? $"mark '{string.Join("', '", right)}' as the answer once a wrong choice is made"
                                    : $"know '{string.Join("', '", right)}' as the answer");
-        }
-
-        // Whether two lists of labels are the same, in order.
-        static bool SameLabels(IList<string> a, IList<string> b)
-        {
-            if (a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++)
-                if (a[i] != b[i]) return false;
-            return true;
         }
 
         /// <summary>
@@ -873,29 +836,24 @@ namespace M3trik.Unitytk.Panels
         /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
         public static bool RevealOn(string placard, string page, PlannedObject node, OpContext ctx = null)
         {
-            string asked = Asked(node);
+            object asked = Asked(node);
             return ctx != null && ctx.DryRun && Reveal(placard, page, asked, null, null, ctx);
         }
 
-        // RevealOn, the object holding the event named by its path (what a plan calls it, made or only planned).
-        static bool Reveal(string placard, string page, string node, Object owner, UnityEngine.Events.UnityEvent when, OpContext ctx)
+        // RevealOn, node the object holding the event, made or only planned.
+        static bool Reveal(string placard, string page, object node, Object owner, UnityEngine.Events.UnityEvent when, OpContext ctx)
         {
             if (!Owner(placard, ctx, out GameObject placed)) return false;
             Transform child = placed == null ? null : placed.transform.Find(page);
             PlacardPage found = child == null ? null : child.GetComponent<PlacardPage>();
-            string what = $"show page '{page}''s held-back choices";
             if ((found == null || owner == null || when == null) && (ctx == null || !ctx.DryRun))
             {
                 ctx.Raise(MissingCode, $"no page '{page}' on placard '{placard}', or no event to reveal it on: make them first");
                 return false;
             }
             if (found != null && owner != null && PersistentCalls.Wired(owner, when, found, nameof(PlacardPage.Reveal), ctx: ctx)) return false;
-            object asked = owner != null ? owner : (object)node;
-            if (ctx.Planned("change", asked, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(asked, what)) return true;
-            UnityEditor.Events.UnityEventTools.AddPersistentListener(when, found.Reveal);
-            ctx.Edited(owner);
-            return true;
+            return ctx.Edit(owner, _ => UnityEditor.Events.UnityEventTools.AddPersistentListener(when, found.Reveal),
+                            $"show page '{page}''s held-back choices", node);
         }
 
         /// <summary>
@@ -930,29 +888,24 @@ namespace M3trik.Unitytk.Panels
         /// <exception cref="ArgumentException"><paramref name="text"/> is empty.</exception>
         public static bool SayOn(string placard, PlannedObject node, string text, OpContext ctx = null)
         {
-            string asked = Asked(node);
+            object asked = Asked(node);
             return ctx != null && ctx.DryRun && Say(placard, asked, null, null, text, ctx);
         }
 
-        // SayOn, the object holding the event named by its path (what a plan calls it, made or only planned).
-        static bool Say(string placard, string node, Object owner, UnityEngine.Events.UnityEventBase when, string text, OpContext ctx)
+        // SayOn, node the object holding the event, made or only planned.
+        static bool Say(string placard, object node, Object owner, UnityEngine.Events.UnityEventBase when, string text, OpContext ctx)
         {
             if (string.IsNullOrEmpty(text)) throw new ArgumentException("name what the placard says", nameof(text));
             if (!Owner(placard, ctx, out GameObject placed)) return false;
             Placard found = placed == null ? null : placed.GetComponent<Placard>();
-            string what = $"have placard '{placard}' say \"{text}\" when it fires";
             if ((found == null || owner == null || when == null) && (ctx == null || !ctx.DryRun))
             {
-                ctx.Raise(MissingCode, $"no placard '{placard}', or no event on '{node}' to say it on: make them first");
+                ctx.Raise(MissingCode, $"no placard '{placard}', or no event on '{(node is GameObject made ? OpContextEdits.Label(made) : node)}' to say it on: make them first");
                 return false;
             }
             if (found != null && owner != null && PersistentCalls.Wired(owner, when, found, nameof(Placard.Tell), ctx: ctx)) return false;
-            object asked = owner != null ? owner : (object)node;
-            if (ctx.Planned("change", asked, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(asked, what)) return true;
-            UnityEditor.Events.UnityEventTools.AddStringPersistentListener(when, found.Tell, text);
-            ctx.Edited(owner);
-            return true;
+            return ctx.Edit(owner, _ => UnityEditor.Events.UnityEventTools.AddStringPersistentListener(when, found.Tell, text),
+                            $"have placard '{placard}' say \"{text}\" when it fires", node);
         }
 
         /// <summary>
@@ -979,7 +932,7 @@ namespace M3trik.Unitytk.Panels
             PlacardList found = child == null ? null : child.GetComponent<PlacardList>();
             if (found == null)
             {
-                string key = OpContextEdits.Key(Under(placard, list), typeof(PlacardList));
+                PlannedObject key = OpContextEdits.Key(Under(placard, list), typeof(PlacardList));
                 if (ctx.Planned("create", key)) return null;
                 if (ctx != null && !ctx.ShouldCreate(key, $"list {string.Join(", ", wanted)} on the placard")) return null;
                 found = ctx.AddComponent<PlacardList>(Child(owner, child, list, ctx));
@@ -988,10 +941,7 @@ namespace M3trik.Unitytk.Panels
                 ctx.Edited(found);
                 return found;
             }
-            if (Same(found.items, wanted)) return found;
-            if (ctx != null && !ctx.ShouldChange(found, $"list {string.Join(", ", wanted)} on the placard")) return found;
-            found.items = wanted;
-            ctx.Edited(found);
+            if (!Same(found.items, wanted)) ctx.Edit(found, l => l.items = wanted, $"list {string.Join(", ", wanted)} on the placard", found);
             return found;
         }
 
@@ -1021,7 +971,7 @@ namespace M3trik.Unitytk.Panels
             Transform child = listNode == null ? null : listNode.Find(TickName(item));
             PlacardTick tick = child == null ? null : child.GetComponent<PlacardTick>();
             if (tick != null) return tick;
-            string key = OpContextEdits.Key(PlannedTick(placard, list, item), typeof(PlacardTick));
+            PlannedObject key = OpContextEdits.Key(PlannedTick(placard, list, item), typeof(PlacardTick));
             if (ctx.Planned("create", key)) return null;
             if (ctx != null && !ctx.ShouldCreate(key, $"tick '{item}' when switched on")) return null;
             tick = ctx.AddComponent<PlacardTick>(Child(listNode.gameObject, child, TickName(item), ctx));
@@ -1050,12 +1000,10 @@ namespace M3trik.Unitytk.Panels
             PanelInputConfiguration config = Object.FindAnyObjectByType<PanelInputConfiguration>(FindObjectsInactive.Include);
             if (config == null)
             {
-                string key = WindowKey(InputName, typeof(PanelInputConfiguration));
-                if (ctx.Planned("create", key)) return null;
+                PlannedObject key = WindowKey(InputName, typeof(PanelInputConfiguration));
+                if (ctx.Planned("create", key.Path)) return null;  // one, whichever scene holds it
                 if (ctx != null && !ctx.ShouldCreate(key, what)) return null;
-                var node = new GameObject(InputName);
-                ctx.Created(node);
-                config = ctx.AddComponent<PanelInputConfiguration>(node);
+                config = ctx.AddComponent<PanelInputConfiguration>(ctx.Create(new PlannedObject(InputName)));
             }
             else if (Configured(config) || (ctx != null && !ctx.ShouldChange(config, what)))
             {
@@ -1077,7 +1025,7 @@ namespace M3trik.Unitytk.Panels
             made = false;
             GameObject node = SceneRoots.Find(name);
             if (node != null && node.TryGetComponent(out T found)) return found;
-            string key = WindowKey(name, typeof(T));
+            PlannedObject key = WindowKey(name, typeof(T));
             if (ctx.Planned("create", key)) return null;
             UIDocument document = node != null ? node.GetComponent<UIDocument>() : null;
             if (ctx != null)
@@ -1087,11 +1035,7 @@ namespace M3trik.Unitytk.Panels
                 bool refit = document == null || ctx.ShouldChange(document, WorldSpaceAction);
                 if (!create || !refit) return null;
             }
-            if (node == null)
-            {
-                node = new GameObject(name);
-                ctx.Created(node);
-            }
+            if (node == null) node = ctx.Create(new PlannedObject(name));
             if (document == null) document = ctx.AddComponent<UIDocument>(node);
             PanelDefaults.WorldSpace(document);
             if (layout != null) document.visualTreeAsset = layout;
@@ -1103,17 +1047,17 @@ namespace M3trik.Unitytk.Panels
         const string WorldSpaceAction = "show its document in the world as the package's windows show theirs";
 
         // What a plan calls part of the top-level object name.
-        static string WindowKey(string name, Type part) => OpContextEdits.Key(new PlannedObject(name), part);
+        static PlannedObject WindowKey(string name, Type part) => OpContextEdits.Key(new PlannedObject(name), part);
 
         // The object child under the top-level object owner, as a plan names it there or only planned.
         static PlannedObject Under(string owner, string child) => new PlannedObject(child, new PlannedObject(owner));
 
-        // What a plan calls the object holding an event: its path, made or only planned.
-        static string Asked(GameObject node)
-            => node != null ? OpContextEdits.Label(node) : throw new ArgumentNullException(nameof(node), "name the object holding the event");
+        // What a plan is asked about for an event: the object holding it, made or only planned.
+        static object Asked(GameObject node)
+            => node != null ? node : throw new ArgumentNullException(nameof(node), "name the object holding the event");
 
-        static string Asked(PlannedObject node)
-            => node != null ? node.Path : throw new ArgumentNullException(nameof(node), "name the object holding the event");
+        static object Asked(PlannedObject node)
+            => node ?? throw new ArgumentNullException(nameof(node), "name the object holding the event");
 
         // The placard named, or a dry run's planned one (null then); false, raised, when neither.
         static bool Owner(string placard, OpContext ctx, out GameObject owner)
@@ -1127,13 +1071,7 @@ namespace M3trik.Unitytk.Panels
         }
 
         static GameObject Child(GameObject owner, Transform child, string name, OpContext ctx)
-        {
-            if (child != null) return child.gameObject;
-            var node = new GameObject(name);
-            node.transform.SetParent(owner.transform, false);
-            ctx.Created(node);
-            return node.gameObject;
-        }
+            => child != null ? child.gameObject : ctx.Create(new PlannedObject(name, owner.transform));
 
         // Change page of placard where has() says it lacks the change; a dry run's planned page counts as lacking it.
         static bool EditPage(string placard, string page, OpContext ctx, Func<PlacardPage, bool> has, Action<PlacardPage> make, string what)
@@ -1147,13 +1085,7 @@ namespace M3trik.Unitytk.Panels
                 ctx.Raise(MissingCode, $"no page '{page}' on placard '{placard}': make it first (PanelsActions.AddPage)");
                 return false;
             }
-            if (found != null && has(found)) return false;
-            object asked = found != null ? (object)found : planned.Path;
-            if (ctx.Planned("change", asked, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(asked, what)) return true;
-            make(found);
-            ctx.Edited(found);
-            return true;
+            return (found == null || !has(found)) && ctx.Edit(found, make, what, planned);
         }
 
         static bool Configured(PanelInputConfiguration config)
@@ -1166,13 +1098,7 @@ namespace M3trik.Unitytk.Panels
             page.choices = choices;
         }
 
-        static bool Same(List<string> a, List<string> b)
-        {
-            if (a == null || a.Count != b.Count) return a == null && b.Count == 0;
-            for (int i = 0; i < a.Count; i++)
-                if (a[i] != b[i]) return false;
-            return true;
-        }
+        static bool Same(List<string> a, List<string> b) => (a ?? new List<string>()).SequenceEqual(b);
 
         internal static T Load<T>(string path) where T : Object
         {

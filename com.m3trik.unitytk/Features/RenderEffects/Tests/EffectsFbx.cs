@@ -24,11 +24,15 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         /// <summary>A record of <paramref name="curves"/> (<see cref="Curve"/>), its tracks and materials as given.</summary>
         public static string Stated(string[] curves, string tracks = "", string materials = "")
-            => "{\"version\": 3, \"tracks\": [" + tracks + "], \"materials\": [" + materials + "], \"curves\": [" + string.Join(", ", curves) + "]}";
+            => "{\"version\": 4, \"tracks\": [" + tracks + "], \"materials\": [" + materials + "], \"curves\": [" + string.Join(", ", curves) + "]}";
 
-        /// <summary>A curve as the record states one: its keys in seconds from its take's start, held where <paramref name="step"/>, else straight.</summary>
+        /// <summary>A curve as the record states one: its keys in seconds from its take's start, held where <paramref name="step"/>, else
+        /// straight; a node's channel by <paramref name="id"/> too (its name by default, the id every node of the file carries).</summary>
         public static string Curve(string clip, string target, string channel, bool step, params (float time, float value)[] keys)
-            => $"{{\"clip\": \"{clip}\", \"target\": \"{target}\", \"channel\": \"{channel}\", \"keys\": [" +
+            => CurveOf(clip, target, channel == "emission" || channel.StartsWith("tint") ? null : target, channel, step, keys);
+
+        static string CurveOf(string clip, string target, string id, string channel, bool step, params (float time, float value)[] keys)
+            => $"{{\"clip\": \"{clip}\", \"target\": \"{target}\", " + (id == null ? "" : $"\"target_id\": \"{id}\", ") + $"\"channel\": \"{channel}\", \"keys\": [" +
                string.Join(", ", System.Array.ConvertAll(keys, k => $"[{F(k.time)}, {F(k.value)}, \"{(step ? "step" : "linear")}\"]")) + "]}";
 
         /// <summary>The record the file's carrier holds by default: every channel above.</summary>
@@ -44,7 +48,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Curve("TakeB", "glow", "highlight", false, (0f, 1f), (1f, 0f)),
             Curve("TakeB", "twoslot", "opacity", false, (0f, 0.5f), (1f, 1f)),
             Curve("TakeB", "hullMat_signal", "emission", false, (0f, 1f), (1f, 0f)),
-        }, "{\"node\": \"glow\", \"highlight_color\": [1.0, 0.5, 0.0], \"highlight_color_dim\": [0.0, 0.0, 0.0]}",
+        }, "{\"node\": \"glow\", \"node_id\": \"glow\", \"highlight_color\": [1.0, 0.5, 0.0], \"highlight_color_dim\": [0.0, 0.0, 0.0]}",
            "{\"material\": \"hullMat_signal\", \"emission_color\": [1.0, 0.5, 0.25], \"emission_strength\": 2.0}");
 
         /// <summary>
@@ -135,28 +139,20 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         }
 
         /// <summary>
-        /// A file with referenced nodes sharing a leaf, <c>a:box</c> and <c>b:box</c>, in one take (TakeA, 0-1 s) that
-        /// fades the node the record names <paramref name="node"/>.
+        /// A file of two nodes that carry one id, <c>a:box</c> and its copy <c>b:box</c>, in one take (TakeA, 0-1 s) that
+        /// fades the object of that id, and one no node carries.
         /// </summary>
-        public static string WriteSharedLeaves(string node)
+        public static string WriteCopies()
         {
             var w = new Writer();
             Mesh(w, 1000, "a:box", 0, "aMat");
-            Mesh(w, 2000, "b:box", 0, "bMat");
-            Carrier(w, Stated(new[] { Curve("TakeA", node, "opacity", false, (0f, 1f), (1f, 0f)) }));
-            Take(w, 0, "TakeA", 0f, 1f);
-            return Document(w, ("TakeA", 0f, 1f));
-        }
-
-        /// <summary>
-        /// A file with the one node <c>a:box</c>, in one take (TakeA, 0-1 s) that fades each node the record names in
-        /// <paramref name="nodes"/>.
-        /// </summary>
-        public static string WriteOneBox(params string[] nodes)
-        {
-            var w = new Writer();
-            Mesh(w, 1000, "a:box", 0, "aMat");
-            Carrier(w, Stated(System.Array.ConvertAll(nodes, node => Curve("TakeA", node, "opacity", false, (0f, 1f), (1f, 0f)))));
+            Model(w, 2000, "b:box", "Mesh", 0, "", "a:box");
+            w.links.Append("\tC: \"OO\",1100,2000\n\tC: \"OO\",1200,2000\n");  // the copy shares the mesh and its material
+            Carrier(w, Stated(new[]
+            {
+                Curve("TakeA", "a:box", "opacity", false, (0f, 1f), (1f, 0f)),
+                CurveOf("TakeA", "b:box", "gone", "opacity", false, (0f, 1f), (1f, 0f)),
+            }));
             Take(w, 0, "TakeA", 0f, 1f);
             return Document(w, ("TakeA", 0f, 1f));
         }
@@ -196,9 +192,11 @@ namespace M3trik.Unitytk.RenderEffects.Tests
 
         static string Ticks(float seconds) => ((long)System.Math.Round((double)seconds * Second)).ToString(CultureInfo.InvariantCulture);
 
-        static void Model(Writer w, long id, string name, string kind, long parent, string properties)
+        // A node, carrying as its id its own name unless another is given.
+        static void Model(Writer w, long id, string name, string kind, long parent, string properties, string carries = null)
         {
             w.models++;
+            properties += $"\t\t\tP: \"data_export_id\", \"KString\", \"\", \"U\", \"{carries ?? name}\"\n";
             w.objects.Append($"\tModel: {id}, \"Model::{name}\", \"{kind}\" {{\n\t\tVersion: 232\n\t\tProperties70:  {{\n{properties}\t\t}}\n" +
                              "\t\tShading: T\n\t\tCulling: \"CullingOff\"\n\t}\n");
             w.links.Append($"\tC: \"OO\",{id},{parent}\n");

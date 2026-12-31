@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Testing;
@@ -362,6 +363,137 @@ namespace M3trik.Unitytk.Panels.Tests
             }
         }
 
+        [Test]
+        public void Panel_input_planned_in_one_scene_serves_every_other()
+        {
+            Assume.That(Object.FindAnyObjectByType<PanelInputConfiguration>(FindObjectsInactive.Include) == null, "the test scene starts with no panel input");
+            UnityEngine.SceneManagement.Scene other = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var dry = new OpContext(dryRun: true);
+                dry.PlanCreate(OpContextEdits.Key(new PlannedObject(PanelsActions.InputName, other), typeof(PanelInputConfiguration)), "as another scene's run asks");
+                Assert.That(PanelsActions.SetUpInput(dry), Is.Null);
+                Assert.That(dry.Changes.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(other);
+            }
+        }
+
+        [Test]
+        public void A_camera_two_pictures_are_taken_from_is_switched_off_once_as_planned()
+        {
+            const string Pip = "PiP (shared camera test)";
+            var part = new GameObject("PART");
+            var lens = new GameObject("CAM").AddComponent<Camera>();
+            List<bool> Run(OpContext ctx)  // whether each said it changed something
+            {
+                var said = new List<bool>();
+                PanelsActions.MakePip(Pip, ctx: ctx);
+                foreach (string id in new[] { "B02", "B03" })
+                {
+                    PipShot shot = PanelsActions.AddShot(Pip, id, part.transform, id, ctx: ctx);
+                    said.Add(shot != null ? PanelsActions.SetShotFrom(shot, lens.transform, ctx)
+                                          : PanelsActions.SetShotFrom(PanelsActions.PlannedShot(Pip, id), lens.transform, ctx));
+                }
+                foreach (float angle in new[] { 30f, 30f, 30.04f }) said.Add(PanelsActions.SetFieldOfView(lens, angle, ctx));
+                return said;
+            }
+            try
+            {
+                foreach (int changes in new[] { 1 + 2 * 2 + 1 + 2, 1 + 1 })  // the view, each shot and where from, the camera, its angles; then the camera and its angle
+                {
+                    var dry = new OpContext(dryRun: true);
+                    List<bool> planned = Run(dry);
+                    var live = new OpContext();
+                    Assert.That(planned, Is.EqualTo(Run(live)), "each says what it did");
+                    Assert.That((live.Changes.Count, lens.enabled), Is.EqualTo((changes, false)));
+                    Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+                    lens.enabled = true;  // a person's: the shots stand, the camera draws again
+                    lens.fieldOfView = 30f;
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(part);
+                Object.DestroyImmediate(lens.gameObject);
+                var pip = GameObject.Find(Pip);
+                if (pip != null) Object.DestroyImmediate(pip);
+            }
+        }
+
+        [Test]
+        public void A_list_given_its_items_twice_in_one_run_is_planned_once()
+        {
+            PanelsActions.MakePlacard(Name);
+            PanelsActions.AddList(Name, "there", new[] { "One" });
+            void Run(OpContext ctx)
+            {
+                for (int again = 0; again < 2; again++)
+                    foreach (string list in new[] { "there", "new" }) PanelsActions.AddList(Name, list, new[] { "Two", "Three" }, ctx: ctx);
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Select(c => c.kind), Is.EqualTo(new[] { "change", "create" }));
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        // A plan tells a shot's or a page's changes apart by their words alone, so what they name is named by its path.
+        [Test]
+        public void A_change_that_names_an_object_says_which_of_two_of_one_name()
+        {
+            const string Pip = "PiP (one name test)";
+            var sides = new[] { new GameObject("LEFT").transform, new GameObject("RIGHT").transform };
+            Transform[] marks = sides.Select(side =>
+            {
+                Transform mark = new GameObject("MARK").transform;
+                mark.SetParent(side, false);
+                return mark;
+            }).ToArray();
+            void Run(OpContext ctx)
+            {
+                PanelsActions.MakePip(Pip, ctx: ctx);
+                PipShot shot = PanelsActions.AddShot(Pip, "B02", sides[0], "The part", ctx: ctx);
+                PanelsActions.MakePlacard(Name, ctx);
+                PanelsActions.AddPage(Name, "A01", "Open the door", "", null, ctx: ctx);
+                foreach (Transform mark in marks)
+                {
+                    if (shot != null) PanelsActions.SetShotFrom(shot, mark, ctx);
+                    else PanelsActions.SetShotFrom(PanelsActions.PlannedShot(Pip, "B02"), mark, ctx);
+                    PanelsActions.SetShotAt(Pip, "B02", mark, ctx);
+                    PanelsActions.SetAt(Name, "A01", mark, ctx);
+                    PanelsActions.KeepClear(Name, "A01", mark, ctx);
+                }
+                foreach (float right in new[] { 0.301f, 0.302f }) PanelsActions.SetSpot(Name, "A01", new Vector3(right, 0f, 0.6f), ctx);
+            }
+            try
+            {
+                foreach (int changes in new[] { 4 + 2 * 4 + 2, 2 * 4 + 2 })  // the view, its shot, the placard and its page made first; then as they stand
+                {
+                    var dry = new OpContext(dryRun: true);
+                    Run(dry);
+                    var live = new OpContext();
+                    Run(live);
+                    Assert.That(live.Changes.Count, Is.EqualTo(changes));
+                    Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+                    PipShot shot = SceneRoots.Find(Pip).transform.Find("B02").GetComponent<PipShot>();
+                    PlacardPage page = SceneRoots.Find(Name).transform.Find("A01").GetComponent<PlacardPage>();
+                    shot.from = shot.at = page.at = null;
+                    page.keepClear.Clear();
+                    page.ownSpot = false;
+                }
+            }
+            finally
+            {
+                foreach (Transform side in sides) Object.DestroyImmediate(side.gameObject);
+                var pip = GameObject.Find(Pip);
+                if (pip != null) Object.DestroyImmediate(pip);
+            }
+        }
+
         // An earlier build made the shot's default spot and the row then named its own camera: the spot was both the
         // default-named one and the one the shot looked from, so a dry run planned its delete twice and the run made it
         // once; and any child of the part the shot looked from was taken for a build's, a person's own locator too.
@@ -381,10 +513,10 @@ namespace M3trik.Unitytk.Panels.Tests
                 Assert.That(made.GetComponent<PipSpot>() != null && shot.from == made.transform, "premise: a build's spot, looked from");
 
                 var dry = new OpContext(dryRun: true);
-                PanelsActions.SetShotFrom(shot, lens.transform, dry);
+                for (int again = 0; again < 2; again++) PanelsActions.SetShotFrom(shot, lens.transform, dry);
                 Assert.That(dry.Changes.Count(c => c.kind == "delete"), Is.EqualTo(1), "its spot planned to go once");
                 var live = new OpContext();
-                PanelsActions.SetShotFrom(shot, lens.transform, live);
+                for (int again = 0; again < 2; again++) PanelsActions.SetShotFrom(shot, lens.transform, live);
                 Assert.That(live.Changes.Select(c => (c.kind, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.action))), "the plan is the run");
                 Assert.That(made == null, "the spot a build made is gone");
                 Assert.That(shot.from, Is.SameAs(lens.transform));
@@ -522,7 +654,7 @@ namespace M3trik.Unitytk.Panels.Tests
             var node = new GameObject(DebugName);
             DebugPanel panel = ObjectFactory.AddComponent<DebugPanel>(node);
             Assert.That(AssetDatabase.GetAssetPath(node.GetComponent<UIDocument>().panelSettings), Is.EqualTo(PanelsActions.WorldPanelPath));
-            Assert.That(node.GetComponent<UIDocument>().worldSpaceSizeMode, Is.EqualTo(UIDocument.WorldSpaceSizeMode.Dynamic),
+            Assert.That(node.GetComponent<UIDocument>().worldSpaceSizeMode.ToString(), Is.EqualTo("Dynamic"),
                         "sized to its content, as a window an action makes (Unity's default: a fixed 1920 by 1080)");
             Assert.That(AssetDatabase.GetDependencies(PanelsActions.WorldPanelPath, true), Does.Contain(PanelsActions.LookPath),
                         "its settings' theme holds the package's look");
@@ -539,7 +671,7 @@ namespace M3trik.Unitytk.Panels.Tests
             // The document's own settings were overwritten unasked, so undo left them the package's.
             var node = new GameObject(DebugName);
             UIDocument document = node.AddComponent<UIDocument>();
-            Assert.That(document.worldSpaceSizeMode, Is.EqualTo(UIDocument.WorldSpaceSizeMode.Fixed), "Unity's own default");
+            Assert.That(document.worldSpaceSizeMode.ToString(), Is.EqualTo("Fixed"), "Unity's own default");
             var dry = new OpContext(dryRun: true);
             Assert.That(PanelsActions.MakeDebugPanel(DebugName, dry), Is.Null);
             Assert.That(dry.Changes.Select(c => c.kind), Is.EqualTo(new[] { "create", "change" }), "the panel made and its document changed, both planned");
@@ -548,11 +680,11 @@ namespace M3trik.Unitytk.Panels.Tests
                 PanelsActions.MakeDebugPanel(DebugName, ctx);
                 Assert.That(ctx.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
             });
-            Assert.That((AssetDatabase.GetAssetPath(document.panelSettings), document.worldSpaceSizeMode),
-                        Is.EqualTo((PanelsActions.WorldPanelPath, UIDocument.WorldSpaceSizeMode.Dynamic)));
+            Assert.That((AssetDatabase.GetAssetPath(document.panelSettings), document.worldSpaceSizeMode.ToString()),
+                        Is.EqualTo((PanelsActions.WorldPanelPath, "Dynamic")));
             Undo.PerformUndo();
             Assert.That(node.GetComponent<DebugPanel>() == null, "one Ctrl+Z took the panel away");
-            Assert.That((document.panelSettings == null, document.worldSpaceSizeMode), Is.EqualTo((true, UIDocument.WorldSpaceSizeMode.Fixed)),
+            Assert.That((document.panelSettings == null, document.worldSpaceSizeMode.ToString()), Is.EqualTo((true, "Fixed")),
                         "and gave the document its own settings back");
         }
 

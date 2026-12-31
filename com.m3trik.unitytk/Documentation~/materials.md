@@ -3,11 +3,10 @@
 A delivery states its materials in its `materials` record as **literal glTF 2.0**
 (the [channel table](import_contract.md) has its shape):
 any glTF reader reads it, and the Khronos glTF Validator checks it as it stands.
-On import, `MaterialsImporter` finds each record material by name among the model's
-materials (Unity's import writes a namespaced `ns:Mat` as `ns_Mat`; `MaterialRecord.Find`
-joins either spelling) and writes it through the kernel's **one material writer**
-(`MaterialWriter`) onto the pipeline's own Lit, by a small declared table of each pipeline's property and keyword names (`LitTable`:
-Built-in `Standard` and `Unlit/*`, URP `Lit` and `Unlit`, HDRP `HDRP/Lit` and
+On import, each record material is found by name among the model's materials (Unity's
+import writes a namespaced `ns:Mat` as `ns_Mat`; either spelling is found) and written
+onto the pipeline's own Lit, by a small table of each pipeline's property and keyword
+names (Built-in `Standard` and `Unlit/*`, URP `Lit` and `Unlit`, HDRP `HDRP/Lit` and
 `HDRP/Unlit`). No custom shader and no property block touch the material, so SRP
 batching, Unity's inspectors and every pipeline tool keep working.
 

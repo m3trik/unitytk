@@ -217,7 +217,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             int v = joints == null ? 0 : joints.Count;
             if (joints == null) return v;
             foreach (ArticulatedJoint joint in joints)
-                v = unchecked(v * 31 + (joint == null ? 7 : joint.GetInstanceID() * 17 + joint.Version));
+                v = unchecked(v * 31 + (joint == null ? 7 : joint.GetEntityId().GetHashCode() * 17 + joint.Version));
             return v;
         }
 

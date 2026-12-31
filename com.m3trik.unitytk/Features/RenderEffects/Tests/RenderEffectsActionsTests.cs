@@ -333,6 +333,28 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(again.Changes, Is.Empty, "a second run plans nothing");
         }
 
+        // Two parts of one path: the plan of a shaped fade on one asks for no shaped twin of the other's material.
+        [Test]
+        public void A_shaped_fade_planned_on_one_of_two_parts_of_one_path_prepares_its_twin_alone_as_its_live_run_does()
+        {
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
+            string path = Folder + "/Shed Twins.asset";
+            GameObject other = _stage.Node(_door.name, _door.transform.parent);
+            _stage.Renderer("Panel", other.transform, _stage.Lit("Iron"));
+            void Run(OpContext ctx)
+            {
+                RenderEffectsActions.AddFadeTo(_door, 0.3f, ctx: ctx, rim: 0.4f);
+                RenderEffectsActions.AddFadeTo(other, 0.3f, ctx: ctx);
+                RenderEffectsActions.PrepareMaterials(_model, path, ctx);
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count(c => c.action.StartsWith("add the twin", StringComparison.Ordinal)), Is.EqualTo(3), "each its even twin, one its shaped");
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EquivalentTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
         [Test]
         public void A_table_already_at_the_path_is_added_to_and_given_to_new_effects_never_a_second_beside_it()
         {
@@ -474,7 +496,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 var plan = new OpContext(dryRun: true);
                 RenderEffectsActions.AddHighlight(twin, ctx: plan);
                 Assert.That(plan.Changes.Single().target, Is.EqualTo($"{twin.name}/{nameof(Highlight)}"), "a root's path is its name");
-                Assert.That(OpContextEdits.Key(_door, typeof(Highlight)), Does.Contain("/" + _door.name + "/"), "the nested one by its path");
+                Assert.That(OpContextEdits.Key(_door, typeof(Highlight)).Path, Does.Contain("/" + _door.name + "/"), "the nested one by its path");
             }
             finally
             {
@@ -536,6 +558,34 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             Assert.That(RenderEffectsActions.AddLook(_door, false, MarkShape.Auto, glow.color), Is.Not.SameAs(look), "another count, another look");
             Assert.That(look.Apply(), Is.True);
             Assert.That(glow.pulseCount, Is.EqualTo(3), "the look's count, from its step's start");
+        }
+
+        [Test]
+        public void What_a_highlight_is_set_to_again_in_one_run_is_planned_once_and_each_value_says_its_own()
+        {
+            Highlight glow = RenderEffectsActions.AddHighlight(_door, true);
+            bool neutral = !glow.neutral, edge = !glow.ringEdge, pulse = !glow.pulse;
+            void Run(OpContext ctx)
+            {
+                for (int again = 0; again < 2; again++)
+                {
+                    RenderEffectsActions.SetPulses(glow, 3, ctx);
+                    RenderEffectsActions.SetNeutral(glow, neutral, ctx);
+                    RenderEffectsActions.SetRingEdge(glow, edge, ctx);
+                    RenderEffectsActions.SetPulse(glow, pulse, ctx);
+                }
+                foreach (float value in new[] { 0.701f, 0.702f, 0.702f })
+                {
+                    RenderEffectsActions.SetEase(glow, value, ctx);
+                    RenderEffectsActions.SetRingSize(glow, value, ctx);
+                }
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count, Is.EqualTo(8));
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
         }
 
         // A mark's shape is its author's (by size, a ring, an outline): made with its highlight, so a dry run plans what its

@@ -43,7 +43,7 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
                 .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Open\"}]}")
                 .Record("audio", "{\"version\": 3, \"cues\": [{\"clip\": \"Open\", \"sound\": \"knock.wav\", \"time\": 0.25, \"offset\": 0, \"stop\": 0.75}], " +
                                  "\"media\": {\"knock.wav\": \"" + digest + "\"}}")
-                .Record("render_effects", "{\"version\": 3, \"tracks\": [], \"curves\": [{\"clip\": \"Open\", \"target\": \"Door\", " +
+                .Record("render_effects", "{\"version\": 4, \"tracks\": [], \"curves\": [{\"clip\": \"Open\", \"target\": \"Door\", \"target_id\": \"Door\", " +
                                           "\"channel\": \"opacity\", \"keys\": [[0, 1, \"linear\"], [1, 0, \"linear\"]]}]}")
                 .Import(Glb);
         }
@@ -84,7 +84,7 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
             LogAssert.Expect(LogType.Log, new Regex("door.glb: carries records its importer does not read"));
             GameObject model = new GlbDelivery().Node("Door", "doorMat").Take("timeline", 2f)
                 .Record("animation", "{\"version\": 3, \"fps\": 30.0, \"shots\": [{\"clip\": \"Open\", \"start\": 1, \"end\": 2}]}")
-                .Record("render_effects", "{\"version\": 3, \"tracks\": [], \"curves\": [{\"clip\": \"Open\", \"target\": \"Door\", " +
+                .Record("render_effects", "{\"version\": 4, \"tracks\": [], \"curves\": [{\"clip\": \"Open\", \"target\": \"Door\", \"target_id\": \"Door\", " +
                                           "\"channel\": \"opacity\", \"keys\": [[0, 1, \"linear\"], [1, 0, \"linear\"]]}]}")
                 .Import(Glb);
             var placed = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -214,7 +214,7 @@ namespace M3trik.Unitytk.Tools.Deliveries.Tests
             LogAssert.Expect(LogType.Log, new Regex("clipped.glb: carries records its importer does not read"));
             GameObject model = new GlbDelivery().Node("Bulb", "Glow", "Plain").Take("On", 1f)
                 .Emission("Glow", new Color(1f, 0.5f, 0f), 4f).Emission("Plain", new Color(0.5f, 0.5f, 0.5f), 2f)
-                .Record("render_effects", "{\"version\": 3, \"tracks\": [], \"curves\": [{\"clip\": \"On\", \"target\": \"Glow\", " +
+                .Record("render_effects", "{\"version\": 4, \"tracks\": [], \"curves\": [{\"clip\": \"On\", \"target\": \"Glow\", " +
                                           "\"channel\": \"emission\", \"keys\": [[0, 0, \"linear\"], [1, 1, \"linear\"]]}]}")
                 .Import(lamp);
             var run = new OpContext(dryRun: true);

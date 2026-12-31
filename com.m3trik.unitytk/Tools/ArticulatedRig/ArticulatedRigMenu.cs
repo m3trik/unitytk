@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using M3trik.Unitytk.ArticulatedRig;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Tools.Menus;
 using UnityEditor;
 using UnityEngine;
 using Rig = M3trik.Unitytk.ArticulatedRig.ArticulatedRig;
@@ -35,20 +37,16 @@ namespace M3trik.Unitytk.Tools.ArticulatedRig
         const string WidenPath = Root + "Widen Limits To Pose";
         const string CapturePath = Root + "Capture Rest From Transform";
         const string XRPath = Root + "Make XR Grabbable";
-        const string LimitsTitle = "Set Limits From Pose";
-
-        /// <summary>How many of the plan's narrowings the ask lists by name.</summary>
-        const int Listed = 12;
 
         [MenuItem(CreatePath)]
         static void Create()
             => OpContext.RunMenu("Create Rig", ctx =>
             {
-                foreach (GameObject go in InScene()) ArticulatedRigActions.CreateRig(go, ctx);
+                foreach (GameObject go in MenuRun.Selected()) ArticulatedRigActions.CreateRig(go, ctx);
             });
 
         [MenuItem(CreatePath, true)]
-        static bool CanCreate() => InScene().Length > 0;
+        static bool CanCreate() => MenuRun.Selected().Length > 0;
 
         [MenuItem(HingePath)]
         static void Hinge() => AddJoints("Add Hinge Joint", Parts(), ArticulatedJoint.Axis.Rz);
@@ -113,30 +111,22 @@ namespace M3trik.Unitytk.Tools.ArticulatedRig
         /// </summary>
         /// <returns>How many limits it set; 0 when declined.</returns>
         internal static int SetLimits(ArticulatedJoint[] joints, Func<string, string, bool> confirm)
-        {
-            var plan = new OpContext(dryRun: true);
-            foreach (ArticulatedJoint joint in joints) ArticulatedRigActions.SetLimitsFromPose(joint, false, plan);
-            string verb = ArticulatedRigActions.Narrow + " ";
-            List<string> narrowed = plan.Changes.Where(c => c.action.StartsWith(verb, StringComparison.Ordinal))
-                                        .Select(c => c.action.Substring(verb.Length)).ToList();
-            if (narrowed.Count > 0)
-            {
-                string listed = string.Join("\n", narrowed.Take(Listed).Select(n => "- " + n));
-                if (narrowed.Count > Listed) listed += $"\n- and {narrowed.Count - Listed} more";
-                string message = $"{LimitsTitle} narrows {narrowed.Count} limit(s), each to the value its joint stands at:\n\n" +
-                                 listed + "\n\nThe joint then stops there. Undo brings the limits back.";
-                if (!confirm(LimitsTitle, message))
-                {
-                    plan.Log($"{LimitsTitle}: cancelled; the limits are left as they are.");
-                    return 0;
-                }
-            }
-            return OpContext.RunMenu(LimitsTitle, ctx =>
+            => MenuRun.Asking("Set Limits From Pose", ctx =>
             {
                 int set = 0;
                 foreach (ArticulatedJoint joint in joints) set += ArticulatedRigActions.SetLimitsFromPose(joint, false, ctx);
                 return set;
-            });
+            }, Question, "the limits are left as they are", confirm);
+
+        // The limits the plan narrows; null: none.
+        static string Question(IReadOnlyList<Change> changes)
+        {
+            string verb = ArticulatedRigActions.Narrow + " ";
+            string[] narrowed = changes.Where(c => c.action.StartsWith(verb, StringComparison.Ordinal))
+                                       .Select(c => c.action.Substring(verb.Length)).ToArray();
+            return narrowed.Length == 0 ? null
+                : $"Set Limits From Pose narrows {narrowed.Length} limit(s), each to the value its joint stands at:\n\n" +
+                  MenuRun.Listed(narrowed) + "\n\nThe joint then stops there. Undo brings the limits back.";
         }
 
         [MenuItem(XRPath)]
@@ -149,12 +139,9 @@ namespace M3trik.Unitytk.Tools.ArticulatedRig
         [MenuItem(XRPath, true)]
         static bool CanXR() => SelectedRigs().Length > 0;
 
-        // The selected objects a scene holds (a prefab asset poses no scene).
-        static GameObject[] InScene() => Array.FindAll(Selection.gameObjects, go => go.scene.IsValid());
-
         // The selected parts under a rig, parents first.
         static Transform[] Parts()
-            => InScene().Select(go => go.transform)
+            => MenuRun.Selected().Select(go => go.transform)
                         .Where(t => t.parent != null && t.parent.GetComponentInParent<Rig>() != null)
                         .OrderBy(Depth).ToArray();
 
@@ -166,8 +153,8 @@ namespace M3trik.Unitytk.Tools.ArticulatedRig
         }
 
         static ArticulatedJoint[] SelectedJoints()
-            => InScene().Select(go => go.GetComponent<ArticulatedJoint>()).Where(j => j != null).ToArray();
+            => MenuRun.Selected().Select(go => go.GetComponent<ArticulatedJoint>()).Where(j => j != null).ToArray();
 
-        static Rig[] SelectedRigs() => InScene().SelectMany(go => go.GetComponents<Rig>()).ToArray();
+        static Rig[] SelectedRigs() => MenuRun.Selected().SelectMany(go => go.GetComponents<Rig>()).ToArray();
     }
 }

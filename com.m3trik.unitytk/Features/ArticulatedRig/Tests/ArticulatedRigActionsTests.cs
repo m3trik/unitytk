@@ -32,7 +32,6 @@ namespace M3trik.Unitytk.ArticulatedRig
         [TearDown]
         public void TearDown()
         {
-            ArticulatedRigPreview.ReleaseAll();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         }
 
@@ -49,6 +48,18 @@ namespace M3trik.Unitytk.ArticulatedRig
         }
 
         static (string, string, string)[] Of(OpContext ctx) => ctx.Changes.Select(c => (c.kind, c.target, c.action)).ToArray();
+
+        [Test]
+        public void A_rig_is_planned_for_each_of_two_roots_of_one_name()
+        {
+            Transform[] lamps = { Lamp(out _, out _), Lamp(out _, out _) };
+            var plan = new OpContext(dryRun: true);
+            var live = new OpContext();
+            foreach (OpContext ctx in new[] { plan, live })
+                foreach (Transform lamp in lamps) ArticulatedRigActions.CreateRig(lamp.gameObject, ctx);
+            Assert.That(plan.Changes.Count, Is.EqualTo(2));
+            Assert.That(Of(live), Is.EqualTo(Of(plan)));
+        }
 
         [Test]
         public void CreateRig_and_AddJoint_plan_what_they_make_undo_in_one_step_and_run_once()
@@ -293,10 +304,10 @@ namespace M3trik.Unitytk.ArticulatedRig
                 Assert.That((changed.Changes.Count, rig.joints[0].channels[0].min, rig.joints[0].channels[0].max, rig.followAnimation),
                             Is.EqualTo((1, Landed(format, -90f, 45f).min, Landed(format, -90f, 45f).max, false)), Of(changed));
 
-                Delivered(ArmRig.Record.Replace("\"name\": \"elbow\"", "\"name\": \"gone\""));
+                Delivered(ArmRig.Record.Replace("\"name_id\": \"elbow\"", "\"name_id\": \"gone\""));
                 var lost = new OpContext();
                 ArticulatedRigActions.Attach(model, lost);
-                Assert.That(lost.Issues.Select(i => i.code), Is.EqualTo(new[] { ArticulatedRigActions.UnplacedCode }), "a joint the file has not");
+                Assert.That(lost.Issues.Select(i => i.code), Is.EqualTo(new[] { ArticulatedRigActions.UnplacedCode }), "a joint no object carries the id of");
                 Assert.That(() => ArticulatedRigActions.Attach(new GameObject("Own")),
                             Throws.ArgumentException.With.Message.Contains("put the FBX, GLB or USDZ in a scene or a prefab first"));
             }
@@ -313,7 +324,7 @@ namespace M3trik.Unitytk.ArticulatedRig
             const string folder = "Assets/UnitytkArticulatedRigActionsTests";
             string Of(OpContext ctx) => string.Join("\n", ctx.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"));
             // The elbow and the mesh under it, both grab parts.
-            string record = ArmRig.Record.Replace(@"""grab"": [", @"""grab"": [{""node"": ""elbow"", ""joint"": 1}, ");
+            string record = ArmRig.Record.Replace(@"""grab"": [", @"""grab"": [{""node"": ""elbow"", ""node_id"": ""elbow"", ""joint"": 1}, ");
             try
             {
                 var model = (GameObject)PrefabUtility.InstantiatePrefab(new GlbDelivery()
@@ -328,7 +339,7 @@ namespace M3trik.Unitytk.ArticulatedRig
                 Assert.That(model.GetComponentsInChildren<MeshCollider>(true).Length, Is.EqualTo(1));
 
                 const string fbx = folder + "/own.fbx";
-                System.IO.File.WriteAllText(fbx, TwoTakeFbx.Write("articulation", "{\"version\": 2, \"rigs\": []}"));
+                System.IO.File.WriteAllText(fbx, TwoTakeFbx.Write("articulation", "{\"version\": 3, \"rigs\": []}"));
                 AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceSynchronousImport);
                 var placed = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx));
                 var own = new OpContext(dryRun: true);

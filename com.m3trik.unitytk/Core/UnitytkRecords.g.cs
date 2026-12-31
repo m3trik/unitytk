@@ -6,7 +6,8 @@
 // The release whose writer writes the version unitytk reads of each record
 // (pythontk RecordSpec.since): what a past version's refusal names, so a
 // delivery is exported again with a writer that writes what this package
-// reads; and how a GLB states a file it embeds.
+// reads; the property an object's id is; and how a GLB states a file it
+// embeds.
 public static partial class UnitytkRecords
 {
     /// <summary>The key a GLB's embedded file states its bytes' media type by (pythontk GlbMedia).</summary>
@@ -15,6 +16,12 @@ public static partial class UnitytkRecords
     /// <summary>The key an 8-bit picture of an HDR map states its range by: its linear texels times it are the map.</summary>
     internal const string GlbScale = "scale";
 
+    /// <summary>The user property an object of a delivery carries its id in (pythontk SceneRecords.OBJECT_ID).</summary>
+    public const string ObjectId = "data_export_id";
+
+    /// <summary>The property of a USD <c>Skeleton</c> that holds its joints' ids, each with its joint's path (pythontk RecordIds.JOINTS).</summary>
+    internal const string JointIds = "data_export_joints";
+
     /// <summary>The release whose writer writes the version unitytk reads of the
     /// <paramref name="key"/> record ("pythontk 0.29.0"), or null where its
     /// declaration names none.</summary>
@@ -22,9 +29,11 @@ public static partial class UnitytkRecords
     {
         switch (key)
         {
-            case "lightmaps": return "pythontk 0.29.0";
-            case "shadows": return "pythontk 0.29.0";
-            case "render_effects": return "pythontk 0.31.0";
+            case "lightmaps": return "pythontk 0.33.0";
+            case "shadows": return "pythontk 0.33.0";
+            case "lods": return "pythontk 0.33.0";
+            case "render_effects": return "pythontk 0.33.0";
+            case "articulation": return "pythontk 0.33.0";
             default: return null;
         }
     }

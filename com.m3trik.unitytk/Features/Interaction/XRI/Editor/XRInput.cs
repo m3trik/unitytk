@@ -30,28 +30,18 @@ namespace M3trik.Unitytk.Interaction.XRI
 
         public void Wire(GameObject node, OpContext ctx)
         {
-            XRSimpleInteractable interactable = node.GetComponent<XRSimpleInteractable>();
-            string interactableKey = OpContextEdits.Key(node, typeof(XRSimpleInteractable));
-            if (interactable == null && !ctx.Planned("create", interactableKey)
-                && (ctx == null || ctx.ShouldCreate(interactableKey, "let a controller select it")))
-                interactable = ctx.AddComponent<XRSimpleInteractable>(node);
-            XRSelect select = node.GetComponent<XRSelect>();
-            string selectKey = OpContextEdits.Key(node, typeof(XRSelect));
-            if (select == null && !ctx.Planned("create", selectKey)
-                && (ctx == null || ctx.ShouldCreate(selectKey, "select it for the controller's hand")))
-                select = ctx.AddComponent<XRSelect>(node);
-
-            const string what = "select and press it for the controller's hand while the controller selects";
+            XRSimpleInteractable interactable = ctx.GetOrAdd<XRSimpleInteractable>(node, "let a controller select it");
+            XRSelect select = ctx.GetOrAdd<XRSelect>(node, "select it for the controller's hand");
             bool entered = interactable != null && select != null
                            && PersistentCalls.Wired(interactable, interactable.selectEntered, select, nameof(XRSelect.OnSelectEntered), ctx: ctx);
             bool exited = interactable != null && select != null
                           && PersistentCalls.Wired(interactable, interactable.selectExited, select, nameof(XRSelect.OnSelectExited), ctx: ctx);
             if (entered && exited) return;
-            if ((interactable == null || select == null) && ctx.Planned("change", node, what)) return;
-            if (ctx != null && !ctx.ShouldChange(Interactions.Asked(interactable, node), what)) return;
-            if (!entered) UnityEventTools.AddPersistentListener(interactable.selectEntered, select.OnSelectEntered);
-            if (!exited) UnityEventTools.AddPersistentListener(interactable.selectExited, select.OnSelectExited);
-            ctx.Edited(interactable);
+            ctx.Edit(interactable, i =>
+            {
+                if (!entered) UnityEventTools.AddPersistentListener(i.selectEntered, select.OnSelectEntered);
+                if (!exited) UnityEventTools.AddPersistentListener(i.selectExited, select.OnSelectExited);
+            }, "select and press it for the controller's hand while the controller selects", node);
         }
 
         // A headset's rig brings its own interactors and hands: nothing to give the eyes.

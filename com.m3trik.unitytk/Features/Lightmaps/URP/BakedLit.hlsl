@@ -16,7 +16,7 @@
 // bake is divided by the same factor: the diffuse stays the bake, as stored. Nothing here is the material's own, so
 // its UnityPerMaterial buffer is Lit's and the SRP Batcher draws it; each renderer reads the probe Unity gives it, so
 // two deliveries in one scene each draw their own.
-half4 UnitytkBakedFragmentPBR(InputData inputData, SurfaceData surfaceData)
+void UnitytkReflectByBake(inout InputData inputData, inout SurfaceData surfaceData)
 {
 #if defined(LIGHTMAP_ON) && defined(_UNITYTK_REFLECT_BY_BAKE)
     const half3 luma = half3(0.2126h, 0.7152h, 0.0722h);
@@ -28,8 +28,24 @@ half4 UnitytkBakedFragmentPBR(InputData inputData, SurfaceData surfaceData)
     surfaceData.occlusion *= factor;
     inputData.bakedGI /= factor;
 #endif
+}
+
+#ifdef URP_LIGHT_ACCUM4  // Unity 6.7's URP: the pass states what the surface is, once keywords, and is given its own type
+URP_LIGHT_ACCUM4 UnitytkBakedFragmentPBR(InputData inputData, SurfaceData surfaceData, bool isSpecularSetup,
+                                         bool useSpecularHighlights, bool useAlphaPremultiply, bool useClearCoat,
+                                         bool receiveShadows, bool isSurfaceTypeTransparent, bool useEnvironmentReflections)
+{
+    UnitytkReflectByBake(inputData, surfaceData);
+    return UniversalFragmentPBR(inputData, surfaceData, isSpecularSetup, useSpecularHighlights, useAlphaPremultiply,
+                                useClearCoat, receiveShadows, isSurfaceTypeTransparent, useEnvironmentReflections);
+}
+#else
+half4 UnitytkBakedFragmentPBR(InputData inputData, SurfaceData surfaceData)
+{
+    UnitytkReflectByBake(inputData, surfaceData);
     return UniversalFragmentPBR(inputData, surfaceData);
 }
+#endif
 
 #define UniversalFragmentPBR UnitytkBakedFragmentPBR
 

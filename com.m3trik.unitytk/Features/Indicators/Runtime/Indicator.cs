@@ -63,16 +63,20 @@ namespace M3trik.Unitytk.Indicators
         public Color outlineColor = DefaultOutlineColor;
 
         /// <summary>
-        /// How far the dark <see cref="outline"/> reaches past the flat arrow's edge, in meters at its own size (13 cm long): a thin
+        /// How far the dark <see cref="outline"/> reaches past the flat arrow's edge, in meters at <see cref="DefaultSize"/>: a thin
         /// border that sets the arrow off a bright or busy scene without weighing it down.
         /// </summary>
-        public const float OutlineRim = 0.0045f;
+        public const float OutlineRim = 0.035f * DefaultSize;
 
         [Tooltip("Moves the arrow over the target's top; off, the arrow stays where it was placed (riding what it sits under), bobbing along its own axis.")]
         public bool follow = true;
 
-        /// <summary>The <see cref="size"/> of an indicator just added, in meters.</summary>
-        public const float DefaultSize = 0.13f;
+        /// <summary>
+        /// The <see cref="size"/> of an indicator just added, in meters: the one standard length, which a spot is searched for
+        /// too (<c>SpotPlacementModel.Arrow</c>). From the 1.5 m a step stands off its part it spans about 8 degrees of the
+        /// view, so it reads at a glance; 13 cm, the length before, spanned 5 and read small.
+        /// </summary>
+        public const float DefaultSize = 0.2f;
 
         [Tooltip("How long the arrow it makes is, tip to tail, in meters, however the target is scaled.")]
         [Min(0.01f)]
@@ -405,11 +409,11 @@ namespace M3trik.Unitytk.Indicators
             return drawn.Contains;
         }
 
-        // A flat arrow 13 cm long (a head and a shaft, both faces), its tip at its origin pointing down
+        // A flat arrow of the standard length (a head and a shaft, both faces), its tip at its origin pointing down
         // and its face toward +Z, glowing in its color, a thin outline in its outline color just behind it.
         Transform MakeFlatArrow()
         {
-            const float head = 0.035f, headLength = 0.05f, shaft = 0.012f, length = 0.13f, rim = OutlineRim;
+            const float length = DefaultSize, head = 0.27f * length, headLength = 0.385f * length, shaft = 0.092f * length, rim = OutlineRim;
             var made = new GameObject("Arrow");
             made.transform.SetParent(transform, false);
             Shown(made, Flat("Indicator Flat Arrow", 0f, head, headLength, shaft, length, 0f),
@@ -458,12 +462,12 @@ namespace M3trik.Unitytk.Indicators
             shown.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        // An arrow 13 cm long (a head and a shaft), its tip at its origin pointing down, glowing its color
+        // An arrow of the standard length (a head and a shaft), its tip at its origin pointing down, glowing its color
         // as it is (a plain material on the pipeline's Lit, its emission on), casting no shadow.
         Transform MakeArrow()
         {
             const int sides = 16;
-            const float headRadius = 0.022f, headLength = 0.04f, shaftRadius = 0.008f, length = DefaultSize;
+            const float length = DefaultSize, headRadius = 0.17f * length, headLength = 0.31f * length, shaftRadius = 0.062f * length;
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             // A ring of sides at height y, radius r; the first of its vertices.
@@ -510,12 +514,7 @@ namespace M3trik.Unitytk.Indicators
 
         void OnDestroy()
         {
-            foreach (Object made in _owned)
-            {
-                if (made == null) continue;
-                if (Application.isPlaying) Destroy(made);
-                else DestroyImmediate(made);
-            }
+            foreach (Object made in _owned) SceneObjects.Destroy(made);
             _owned.Clear();
         }
     }

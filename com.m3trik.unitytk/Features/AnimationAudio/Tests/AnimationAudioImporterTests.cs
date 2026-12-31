@@ -35,7 +35,7 @@ namespace M3trik.Unitytk.AnimationAudio.Tests
             "{\"clip\": \"outro\", \"sound\": \"chime.wav\", \"time\": 0.0, \"offset\": 0.5, \"stop\": 1.0}]}";
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         static void Import(string record)
         {

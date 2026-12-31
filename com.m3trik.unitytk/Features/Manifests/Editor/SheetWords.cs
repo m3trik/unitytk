@@ -64,6 +64,18 @@ namespace M3trik.Unitytk.Manifests
             return string.Join(" ", parts);
         }
 
+        /// <summary>
+        /// A name in words, each with its first letter raised and the rest as written: <c>press_hold</c> as <c>Press Hold</c>,
+        /// <c>debugTools</c> as <c>DebugTools</c>.
+        /// </summary>
+        /// <param name="name">A behavior's or a part's name; null or empty: empty.</param>
+        public static string InWords(string name)
+        {
+            string[] words = (name ?? "").Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < words.Length; i++) words[i] = char.ToUpper(words[i][0], CultureInfo.InvariantCulture) + words[i].Substring(1);
+            return string.Join(" ", words);
+        }
+
         // Whether child is made only by key settings the row gives, each left the row's (point's "placed": where=): its
         // key's value says it.
         static bool SaidByKey(SheetChild child, HashSet<string> keys)

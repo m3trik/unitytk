@@ -22,6 +22,7 @@ path, or a declared alias.
 """
 
 import re
+from bisect import bisect_left
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
@@ -47,6 +48,22 @@ SUFFIXES = (
 MOTION = ("Lcl Translation", "Lcl Rotation", "Lcl Scaling", "Visibility")
 #: The change of value under which a keyed channel holds still.
 MOTION_TOLERANCE = 1e-5
+
+
+class _Branches:
+    """Node paths in the order that puts what stands at or under a node side by side, so that a
+    subtree is found by bisection and no other path is read."""
+
+    def __init__(self, paths: Iterable[str]):
+        self._paths = tuple(paths)
+        # "|" as the lowest character: a node's subtree comes before any name its own begins (A|B before AB).
+        self._rows = sorted((p.replace("|", "\0"), n) for n, p in enumerate(self._paths))
+
+    def under(self, top: str) -> List[str]:
+        """The paths at *top* and under it, in the order they were given."""
+        key = top.replace("|", "\0")
+        start, end = bisect_left(self._rows, (key,)), bisect_left(self._rows, (key + "\1",))
+        return [self._paths[n] for n in sorted(n for _, n in self._rows[start:end])]
 
 
 class _DeliveryIndexInternal:
@@ -79,27 +96,30 @@ class _DeliveryIndexInternal:
         if not obj:
             return top
         wanted = obj.casefold()
-        named = sorted(
-            (p for p in self.paths if (p == top or p.startswith(top + "|")) and self._leaf(p).casefold() == wanted),
-            key=lambda p: p.count("|"),
-        )
+        named = [p for p in self._nodes.under(top) if self._leaf(p).casefold() == wanted]
         if not named:
             return top
-        own = named[0]
-        meshes = [m for m in self.worn if m == top or m.startswith(top + "|")]
-        if not all(m == own or m.startswith(own + "|") for m in meshes):
+        node = own = min(named, key=lambda p: p.count("|"))
+        if len(self._wearing.under(own)) < len(self._wearing.under(top)):
             return top
-        above = [p for p in self._moving if (p == top or p.startswith(top + "|")) and own.startswith(p + "|")]
-        return top if above else own
+        while node != top:
+            node = node.rpartition("|")[0]
+            if node in self._moving:
+                return top
+        return own
 
     @classmethod
     def _top_most(cls, paths: List[str]) -> List[str]:
         """The paths of *paths* with no other of them above (one per chain)."""
-        ordered = sorted(paths, key=lambda p: p.count("|"))
         tops: List[str] = []
-        for path in ordered:
-            if not any(path.startswith(top + "|") for top in tops):
+        known = set()
+        for path in sorted(paths, key=lambda p: p.count("|")):
+            above = path.rpartition("|")[0]
+            while above and above not in known:
+                above = above.rpartition("|")[0]
+            if not above:
                 tops.append(path)
+                known.add(path)
         return tops
 
     @staticmethod
@@ -184,13 +204,13 @@ class _DeliveryIndexInternal:
             by_leaf.setdefault(cls._leaf(path), []).append(path)
         out: Dict[str, Tuple[str, ...]] = {}
         for take, channels in keys.items():
-            found: List[str] = []
+            moving: Dict[str, None] = {}  # in the file's order, each name once
             for (target, _prop, _comp), curve in channels.items():
                 values = [key[1] for key in curve]
                 if values and max(values) - min(values) > MOTION_TOLERANCE:
-                    # ``name#uid`` where names repeat: every node of that name.
-                    found += by_leaf.get(target.split("#", 1)[0], [])
-            out[take] = tuple(dict.fromkeys(found))
+                    moving[target.split("#", 1)[0]] = None
+            # ``name#uid`` where names repeat: every node of that name.
+            out[take] = tuple(dict.fromkeys(path for name in moving for path in by_leaf.get(name, ())))
         return out
 
 
@@ -273,6 +293,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         )
         self._suffix_rx = self._suffix_pattern(self.suffixes)
         self._moving = frozenset(p for nodes in self.moved.values() for p in nodes)  # what any take moves
+        self._nodes, self._wearing = _Branches(self.paths), _Branches(self.worn)
         chains: Dict[str, List[str]] = {}
         for path in self.paths:
             chains.setdefault(self.name_of(path), []).append(path)
@@ -445,12 +466,11 @@ class DeliveryIndex(_DeliveryIndexInternal):
         def motion():
             if not any(a.get("channels") for a in gltf.get("animations") or []):
                 return {}, []
-            moved: Dict[str, List[str]] = {}
+            moved: Dict[str, Dict[str, None]] = {}
             for i, take in enumerate(takes):  # glTF lets two animations share a name
-                at = moved.setdefault(take, [])
-                at.extend(paths[n] for n in reader.moving_nodes(i) if n in paths and paths[n] not in at)
+                moved.setdefault(take, {}).update((paths[n], None) for n in reader.moving_nodes(i) if n in paths)
             shots = read.get(ptk.SceneRecords.SHOTS.key) or {}
-            return moved, reader.take_setup_jumps(float(shots.get("fps") or 30.0))
+            return {take: tuple(at) for take, at in moved.items()}, reader.take_setup_jumps(float(shots.get("fps") or 30.0))
 
         moved, jumps, issues = cls._motion(motion)
         return cls(
@@ -639,7 +659,7 @@ class DeliveryIndex(_DeliveryIndexInternal):
         Parameters:
             path: A node's path in this delivery.
         """
-        for node in [path] + [p for p in self.paths if p.startswith(path + "|")]:
+        for node in [path] + self._nodes.under(path):
             for material in self.worn.get(node, ()):
                 found = self.states.get(material.rsplit(":", 1)[-1])
                 if found:

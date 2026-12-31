@@ -102,6 +102,7 @@ namespace M3trik.Unitytk.Lightmaps.URP.Tests
             var plan = new OpContext(dryRun: true);
             Assert.That(LightmapsActions.ReadProbesWhole(_pipeline, plan), Is.EqualTo(1));
             Assert.That(LightmapsActions.SwitchOcclusionOff(_pipeline, plan), Is.EqualTo(1));
+            Assert.That(LightmapsActions.ReadProbesWhole(_pipeline, plan) + LightmapsActions.SwitchOcclusionOff(_pipeline, plan), Is.Zero, "planned already");
             Assert.That(plan.Changes.Select(c => (c.kind, c.target)),
                         Is.EqualTo(new[] { ("change", "PC_Renderer"), ("change", "ScreenSpaceAmbientOcclusion") }));
             Assert.That((_renderer.renderingMode, _occlusion.isActive), Is.EqualTo((RenderingMode.ForwardPlus, true)), "a plan changes nothing");

@@ -21,7 +21,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
     /// <item><c>room</c>: <c>Crate</c> (its own map, <c>Crate_Lightmap.exr</c>), <c>Floor</c> and
     /// <c>Wall</c> (one atlas, <c>Room_Lightmap.exr</c>, each its own rect), and two machines,
     /// <c>MACHINE_A/BODY</c> and <c>MACHINE_B/BODY</c>, the same name under different parents
-    /// (each its rect of the atlas).</item>
+    /// (each its rect of the atlas). Each node carries as its id its name, a BODY's with its parent's.</item>
     /// <item>The probe, <c>Room_Probe.exr</c>, a 64 x 32 panorama, captured at (1, 1.5, -2) in a box
     /// from (-5, 0, -4) to (3, 4, 6), in meters as the record states every length.</item>
     /// </list>
@@ -42,19 +42,14 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             ["MACHINE_B/BODY"] = new Vector4(0.5f, 0.25f, 0.5f, 0.75f),
         };
 
-        /// <summary>The record the carrier holds by default, its names with <paramref name="ns"/> before each.</summary>
-        public static string Record(int version = LightmapRecord.CurrentVersion, string ns = "")
+        /// <summary>The record the carrier holds by default.</summary>
+        public static string Record(int version = LightmapRecord.CurrentVersion)
         {
-            string Entry(string name, string map, Vector4 r, params string[] hierarchy)
-                => $"{{\"name\": \"{ns}{name}\", \"map\": \"{map}\", \"scaleOffset\": [{F(r.x)}, {F(r.y)}, {F(r.z)}, {F(r.w)}], " +
-                   $"\"hierarchy\": [{string.Join(", ", hierarchy.Select(h => $"\"{ns}{h}\""))}]}}";
-            return $"{{\"version\": {version}, \"objects\": [" +
-                   string.Join(", ",
-                       Entry("Crate", CrateMap, Rects["Crate"], "room", "Crate"),
-                       Entry("Floor", RoomMap, Rects["Floor"], "room", "Floor"),
-                       Entry("Wall", RoomMap, Rects["Wall"], "room", "Wall"),
-                       Entry("BODY", RoomMap, Rects["MACHINE_A/BODY"], "room", "MACHINE_A", "BODY"),
-                       Entry("BODY", RoomMap, Rects["MACHINE_B/BODY"], "room", "MACHINE_B", "BODY")) +
+            string Entry(string id, Vector4 r)
+                => $"{{\"name\": \"{Leaf(id)}\", \"name_id\": \"{id}\", \"map\": \"{(id == "Crate" ? CrateMap : RoomMap)}\", " +
+                   $"\"scaleOffset\": [{F(r.x)}, {F(r.y)}, {F(r.z)}, {F(r.w)}], " +
+                   $"\"hierarchy\": [{string.Join(", ", ("room/" + id).Split('/').Select(h => $"\"{h}\""))}]}}";
+            return $"{{\"version\": {version}, \"objects\": [" + string.Join(", ", Rects.Select(r => Entry(r.Key, r.Value))) +
                    $"], \"probe\": {{\"map\": \"{Probe}\", \"position\": [1, 1.5, -2], " +
                    "\"box\": {\"min\": [-5, 0, -4], \"max\": [3, 4, 6]}}}";
         }
@@ -62,19 +57,21 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         /// <summary>
         /// Write the delivery to <paramref name="path"/>: its carrier holding
         /// <paramref name="record"/> (none when null) and the rendering record <paramref name="rendering"/> (none when null),
-        /// its nodes named with <paramref name="ns"/> before each, and <paramref name="files"/> embedded by name.
+        /// its nodes named with <paramref name="ns"/> before each, and <paramref name="files"/> embedded by name; where
+        /// <paramref name="copied"/>, <c>MACHINE_B</c>'s <c>BODY</c> is a copy of <c>MACHINE_A</c>'s, its id with it.
         /// </summary>
-        public static void Write(string path, string record, string ns = "", IDictionary<string, byte[]> files = null, string rendering = null)
+        public static void Write(string path, string record, string ns = "", IDictionary<string, byte[]> files = null, string rendering = null,
+                                 bool copied = false)
         {
             var w = new Writer();
             Null(w, 100, ns + "room", 0);
-            Mesh(w, 1000, ns + "Crate", 100, new Vector3(0f, 0f, 0f));
-            Mesh(w, 2000, ns + "Floor", 100, new Vector3(150f, 0f, 0f));
-            Mesh(w, 3000, ns + "Wall", 100, new Vector3(300f, 0f, 0f));
+            Mesh(w, 1000, ns, "Crate", 100, new Vector3(0f, 0f, 0f));
+            Mesh(w, 2000, ns, "Floor", 100, new Vector3(150f, 0f, 0f));
+            Mesh(w, 3000, ns, "Wall", 100, new Vector3(300f, 0f, 0f));
             Null(w, 4000, ns + "MACHINE_A", 100);
-            Mesh(w, 4100, ns + "BODY", 4000, new Vector3(0f, 150f, 0f));
+            Mesh(w, 4100, ns, "MACHINE_A/BODY", 4000, new Vector3(0f, 150f, 0f));
             Null(w, 5000, ns + "MACHINE_B", 100);
-            Mesh(w, 5100, ns + "BODY", 5000, new Vector3(150f, 150f, 0f));
+            Mesh(w, 5100, ns, copied ? "MACHINE_A/BODY" : "MACHINE_B/BODY", 5000, new Vector3(150f, 150f, 0f));
             Model(w, 9000, "data_export", "Null", 0, record == null ? null : P("lightmaps", "KString", "", "U", record),
                   also: rendering == null ? null : P("rendering", "KString", "", "U", rendering));
             long video = 20000;
@@ -129,12 +126,14 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             [Probe] = Exr(64, 32, new Color(0.25f, 0.5f, 1f, 1f)),
         };
 
-                sealed class Writer
+        sealed class Writer
         {
             public readonly Node objects = new Node("Objects");
             public readonly Node links = new Node("Connections");
             public int models, geometries, materials, videos;
         }
+
+        static string Leaf(string id) => id.Substring(id.LastIndexOf('/') + 1);
 
         static string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -153,9 +152,10 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         static void Null(Writer w, long id, string name, long parent) => Model(w, id, name, "Null", parent, null);
 
         // A one-meter quad facing +Z, its texture UVs and its lightmap UVs (the second set), and a material of its own.
-        static void Mesh(Writer w, long id, string name, long parent, Vector3 at)
+        static void Mesh(Writer w, long id, string ns, string carries, long parent, Vector3 at)
         {
-            Model(w, id, name, "Mesh", parent, null, at);
+            string name = ns + Leaf(carries);
+            Model(w, id, name, "Mesh", parent, P("data_export_id", "KString", "", "U", carries), at);
             double[] corners = { 0, 0, 1, 0, 1, 1, 0, 1 };
             var vertices = new double[12];
             var normals = new double[12];

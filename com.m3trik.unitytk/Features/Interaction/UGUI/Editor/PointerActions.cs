@@ -10,7 +10,6 @@ using M3trik.Unitytk.Kernel;
 using UnityEditor.EventSystems;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
 
 namespace M3trik.Unitytk.Interaction.UGUI
 {
@@ -45,20 +44,13 @@ namespace M3trik.Unitytk.Interaction.UGUI
         {
             camera = Viewer.ViewCamera(camera);
             if (camera == null) throw new ArgumentException("the scene has no main camera: name the camera the user sees through", nameof(camera));
-            if (!camera.gameObject.scene.IsValid()) throw new ArgumentException($"'{camera.name}' is not in a scene (a prefab asset?): name its instance", nameof(camera));
-            string key = OpContextEdits.Key(camera.gameObject, typeof(PhysicsRaycaster));
-            if (camera.GetComponent<PhysicsRaycaster>() == null && !ctx.Planned("create", key)
-                && (ctx == null || ctx.ShouldCreate(key, RaycasterAction)))
-                ctx.AddComponent<PhysicsRaycaster>(camera.gameObject);
-            string assisted = OpContextEdits.Key(camera.gameObject, typeof(PointerAssist));
-            if (assist && camera.GetComponent<PointerAssist>() == null && !ctx.Planned("create", assisted)
-                && (ctx == null || ctx.ShouldCreate(assisted, AssistAction)))
-                ctx.AddComponent<PointerAssist>(camera.gameObject);
-            if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() != null || ctx.Planned("create", EventSystemName)) return;
-            if (ctx != null && !ctx.ShouldCreate(EventSystemName, EventSystemAction)) return;
-            var events = new GameObject(EventSystemName, typeof(EventSystem));
-            SceneManager.MoveGameObjectToScene(events, camera.gameObject.scene);
-            ctx.Created(events);
+            OpenScenes.Require(camera.gameObject, nameof(camera));
+            ctx.GetOrAdd<PhysicsRaycaster>(camera.gameObject, RaycasterAction);
+            if (assist) ctx.GetOrAdd<PointerAssist>(camera.gameObject, AssistAction);
+            if (Routed(ctx)) return;
+            GameObject events = ctx.Create(new PlannedObject(EventSystemName, camera.gameObject.scene), EventSystemAction);
+            if (events == null) return;
+            ctx.AddComponent<EventSystem>(events);
             InputModuleComponentFactory.AddInputModule(events);
             ctx.Edited(events);
         }
@@ -75,8 +67,11 @@ namespace M3trik.Unitytk.Interaction.UGUI
         {
             ctx.PlanCreate(OpContextEdits.Key(camera, typeof(PhysicsRaycaster)), RaycasterAction);
             if (assist) ctx.PlanCreate(OpContextEdits.Key(camera, typeof(PointerAssist)), AssistAction);
-            if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() == null) ctx.PlanCreate(EventSystemName, EventSystemAction);
+            if (!Routed(ctx)) ctx.PlanCreate(new PlannedObject(EventSystemName, camera.Scene), EventSystemAction);
         }
+
+        // Whether an EventSystem is there, or planned: one, whichever scene holds it.
+        static bool Routed(OpContext ctx) => UnityEngine.Object.FindAnyObjectByType<EventSystem>() != null || ctx.Planned("create", EventSystemName);
 
         const string RaycasterAction = "send its clicks into the scene";
         const string AssistAction = "let a click just off a target select it";
@@ -95,12 +90,8 @@ namespace M3trik.Unitytk.Interaction.UGUI
         {
             camera = Viewer.ViewCamera(camera);
             if (camera == null) throw new ArgumentException("the scene has no main camera: name the camera the user sees through", nameof(camera));
-            if (!camera.gameObject.scene.IsValid()) throw new ArgumentException($"'{camera.name}' is not in a scene (a prefab asset?): name its instance", nameof(camera));
-            PointerLook look = camera.GetComponent<PointerLook>();
-            string key = OpContextEdits.Key(camera.gameObject, typeof(PointerLook));
-            if (look != null || ctx.Planned("create", key)) return look;
-            if (ctx != null && !ctx.ShouldCreate(key, LookAction)) return null;
-            return ctx.AddComponent<PointerLook>(camera.gameObject);
+            OpenScenes.Require(camera.gameObject, nameof(camera));
+            return ctx.GetOrAdd<PointerLook>(camera.gameObject, LookAction);
         }
 
         /// <summary>

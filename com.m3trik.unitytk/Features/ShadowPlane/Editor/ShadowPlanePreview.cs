@@ -1,211 +1,100 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using M3trik.Unitytk.Kernel;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace M3trik.Unitytk.ShadowPlane
 {
     /// <summary>
-    /// The one keeper of what shadow planes show outside play mode. There a plane gets
-    /// no LateUpdate, so an inspector that shows one (<see cref="Show"/>) hands it here:
-    /// each editor update it is placed and faded from where its source and contact stand
-    /// now, so dragging the light moves its shadow, and its placement is given back --
-    /// its transform as it was, its block cleared, its cache slot freed -- when the
-    /// inspector closes, the plane is removed, disabled or deactivated, and before a scene
-    /// is closed, before scripts reload and as play mode starts; before a scene or a prefab
-    /// is written its transform is given back, and placed again once it is written (the
-    /// kernel's save hook, <see cref="ISaveSuspended"/>). So nothing a preview placed reaches
-    /// a saved scene or prefab. A plane
-    /// that does not follow its source is only faded: its transform is never held, so a
-    /// move made to it stays. A plane in a prefab or model asset shows nothing (open the
-    /// prefab, or place it in a scene).
+    /// The one keeper of what shadow planes show outside play mode, where a plane gets no LateUpdate. Each inspector that
+    /// shows one (<see cref="Open"/>) hands it here, and while any of them is open the plane is drawn placed and faded from
+    /// where its source and contact stand: placed as a camera starts, so dragging the light moves its shadow, and back
+    /// where its scene holds it once the camera has drawn (the kernel's <see cref="FrameOverlay"/>). So nothing a preview
+    /// placed can be saved, copied or undone. A plane that does not follow its source is only faded. As the last inspector
+    /// closes, the plane is disabled or deactivated, play mode starts or scripts reload, its renderer's block is cleared
+    /// and its cache slot freed. A plane in a prefab or model asset shows nothing (open the prefab, or place it in a scene).
     /// </summary>
     /// <remarks>
-    /// The list is the registry the C# rules allow: empty after every domain reload (each
-    /// plane is given back first), holding a plane only while it shows.
+    /// The registry the C# rules allow is the planes that show, each held only while it does: empty after every domain
+    /// reload (each is let go first, and Unity opens its inspectors again after).
     /// </remarks>
     [InitializeOnLoad]
     internal static class ShadowPlanePreview
     {
-        sealed class Held
-        {
-            public ShadowPlane plane;
-            public Transform transform;
-            /// <summary>The preview placed the plane, and holds its transform as it was.</summary>
-            public bool placed;
-            public Vector3 position, scale;
-            public Quaternion rotation;
-        }
-
-        static readonly List<Held> _held = new List<Held>();
+        // After what moves the objects a plane is placed from, before what reads where the plane stands.
+        static readonly FrameOverlay _overlay = new FrameOverlay(PutOn, order: -10);
+        // The planes drawn: each holds a block on its renderer, and may hold a cache slot.
+        static readonly List<ShadowPlane> _shown = new List<ShadowPlane>();
 
         static ShadowPlanePreview()
         {
-            EditorApplication.update += Update;
             AssemblyReloadEvents.beforeAssemblyReload += BeforeReload;
             EditorApplication.playModeStateChanged += OnPlayMode;
-            SaveSuspension.Add(new Saves());
-            EditorSceneManager.sceneClosing += (scene, removing) => ReleaseIn(scene);
+        }
+
+        /// <summary><paramref name="inspector"/> opened: its planes show while any inspector of theirs is open.</summary>
+        internal static void Open(UnityEditor.Editor inspector) => _overlay.Open(inspector);
+
+        /// <summary><paramref name="inspector"/> closed: every plane no other open inspector shows is let go.</summary>
+        internal static void Close(UnityEditor.Editor inspector)
+        {
+            _overlay.Close(inspector);
+            LetGo(plane => !Shows(plane));
         }
 
         /// <summary>
-        /// Around a write of a scene or a prefab (one made from a scene object, dragged into the
-        /// Project window or <c>PrefabUtility.SaveAsPrefabAsset</c>, or an instance's overrides
-        /// applied): every placed plane's transform given back before it is written, so the file
-        /// holds the plane's own transform, and every shown plane placed again once it is.
+        /// Whether <paramref name="plane"/> is drawn as it plays: an open inspector's, enabled on an active object of a
+        /// loaded scene, outside play mode (where it places itself).
         /// </summary>
-        sealed class Saves : ISaveSuspended
+        internal static bool Shows(ShadowPlane plane)
+            => plane != null && !EditorApplication.isPlayingOrWillChangePlaymode && plane.enabled && plane.gameObject.activeInHierarchy
+               && OpenScenes.Holds(plane) && _overlay.Inspected.Contains(plane);
+
+        static void PutOn()
         {
-            public void Suspend()
+            LetGo(plane => !Shows(plane));
+            foreach (Object o in _overlay.Inspected)
+                if (o is ShadowPlane plane && !_shown.Contains(plane) && Shows(plane)) _shown.Add(plane);
+            foreach (ShadowPlane plane in _shown)
             {
-                foreach (Held held in _held) GiveBack(held);
+                if (plane.Places) _overlay.Keep(plane.transform);
+                plane.Stage();
             }
-
-            public void Resume() => Update();
-        }
-
-        /// <summary>Whether <paramref name="plane"/> shows through the preview.</summary>
-        internal static bool Showing(ShadowPlane plane) => IndexOf(plane) >= 0;
-
-        /// <summary>
-        /// Show <paramref name="planes"/> now, each a loaded scene's: none in play mode,
-        /// where each places itself, nor one in a prefab asset or Prefab Mode's preview.
-        /// </summary>
-        internal static void Show(IEnumerable<Object> planes)
-        {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            bool shown = false;
-            foreach (Object o in planes)
-            {
-                if (!(o is ShadowPlane plane) || plane == null || !InScene(plane) || !Live(plane)) continue;
-                int i = IndexOf(plane);
-                if (i < 0)
-                {
-                    _held.Add(new Held { plane = plane, transform = plane.transform });
-                    i = _held.Count - 1;
-                }
-                Step(_held[i]);
-                shown = true;
-            }
-            if (shown) SceneView.RepaintAll();
+            // Every plane marched now, while all of them stand where they are drawn: one left for a later frame's budget,
+            // or marched again as the atlas grows for another, would be marched where its scene holds it.
+            ShadowPlaneCache.Flush(int.MaxValue);
         }
 
         /// <summary>
-        /// Apply the plane now. Its transform is held only while the preview places it
-        /// (<see cref="ShadowPlane.Places"/>): taken as it is before the first placement,
-        /// given back the moment it stops placing (follow source turned off, its contact or
-        /// source gone), so a move made while only its fade follows is the person's, and stays.
-        /// </summary>
-        static void Step(Held held)
-        {
-            ShadowPlane plane = held.plane;
-            if (plane.Places && !held.placed)
-            {
-                Transform t = held.transform;
-                held.position = t.localPosition;
-                held.rotation = t.localRotation;
-                held.scale = t.localScale;
-                held.placed = true;
-            }
-            else if (!plane.Places && held.placed)
-            {
-                GiveBack(held);
-            }
-            plane.ApplyNow();
-        }
-
-        // The transform as it was before the preview placed it.
-        static void GiveBack(Held held)
-        {
-            if (held.placed && held.transform != null)
-            {
-                held.transform.localPosition = held.position;
-                held.transform.localRotation = held.rotation;
-                held.transform.localScale = held.scale;
-            }
-            held.placed = false;
-        }
-
-        /// <summary>Give back what <paramref name="planes"/> show (their inspector closing).</summary>
-        internal static void End(IEnumerable<Object> planes)
-        {
-            foreach (Object o in planes)
-            {
-                int i = o is ShadowPlane plane ? IndexOf(plane) : -1;
-                if (i >= 0) Drop(i);
-            }
-        }
-
-        /// <summary>
-        /// Before scripts reload: every plane given back, and the cache's atlas freed
+        /// Before scripts reload: every plane let go, and the cache's atlas freed
         /// (<see cref="ShadowPlaneCache.Dispose"/>), which the reload would orphan: no static
         /// holds it after.
         /// </summary>
         internal static void BeforeReload()
         {
-            ReleaseAll();
+            LetGo(plane => true);
             ShadowPlaneCache.Dispose();
-        }
-
-        /// <summary>Give back every plane it shows.</summary>
-        internal static void ReleaseAll()
-        {
-            for (int i = _held.Count - 1; i >= 0; i--) Drop(i);
-        }
-
-        static int IndexOf(ShadowPlane plane)
-        {
-            for (int i = 0; i < _held.Count; i++)
-                if (ReferenceEquals(_held[i].plane, plane)) return i;
-            return -1;
-        }
-
-        // Its transform as it was (where the preview placed it), its block cleared and its cache slot freed.
-        static void Drop(int i)
-        {
-            Held held = _held[i];
-            _held.RemoveAt(i);
-            GiveBack(held);
-            if (held.plane != null)
-            {
-                ShadowPlaneCache.Release(held.plane);
-                Renderer r = held.plane.GetComponent<Renderer>();
-                if (r != null) r.SetPropertyBlock(null);
-            }
-            SceneView.RepaintAll();
-        }
-
-        static void Update()
-        {
-            if (_held.Count == 0) return;
-            for (int i = _held.Count - 1; i >= 0; i--)
-            {
-                ShadowPlane plane = _held[i].plane;
-                if (plane == null || !Live(plane)) Drop(i);
-                else Step(_held[i]);
-            }
         }
 
         internal static void OnPlayMode(PlayModeStateChange change)
         {
-            if (change == PlayModeStateChange.ExitingEditMode) ReleaseAll();
+            if (change == PlayModeStateChange.ExitingEditMode) LetGo(plane => true);
         }
 
-        // Every held plane on an object of scene, or on none any more.
-        static void ReleaseIn(Scene scene)
+        // Each plane drawn that which names: its cache slot freed (a destroyed one's too), its renderer's block cleared.
+        static void LetGo(Predicate<ShadowPlane> which)
         {
-            for (int i = _held.Count - 1; i >= 0; i--)
-                if (_held[i].transform == null || _held[i].transform.gameObject.scene == scene) Drop(i);
+            for (int i = _shown.Count - 1; i >= 0; i--)
+            {
+                ShadowPlane plane = _shown[i];
+                if (!which(plane)) continue;
+                _shown.RemoveAt(i);
+                ShadowPlaneCache.Release(plane);
+                if (plane != null && plane.TryGetComponent(out Renderer renderer)) renderer.SetPropertyBlock(null);
+            }
         }
-
-        // Enabled on an active object (outside play mode, Unity sends it no OnEnable).
-        static bool Live(ShadowPlane plane) => plane.enabled && plane.gameObject.activeInHierarchy;
-
-        // A loaded scene's object, outside any prefab asset or Prefab Mode's preview.
-        static bool InScene(ShadowPlane plane)
-            => plane.gameObject.scene.IsValid() && !EditorSceneManager.IsPreviewSceneObject(plane.gameObject)
-               && !EditorUtility.IsPersistent(plane);
     }
 }

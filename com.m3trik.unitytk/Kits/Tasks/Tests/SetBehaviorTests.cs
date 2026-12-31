@@ -98,7 +98,7 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             try
             {
                 GameObject model = new GlbDelivery().Node("SOLENOID_LED", "ledMat").Node("PANEL", "panelMat")
-                    .Record("render_effects", "{\"version\": 3, \"tracks\": [], \"curves\": [], \"materials\": [{\"material\": \"ledMat\", " +
+                    .Record("render_effects", "{\"version\": 4, \"tracks\": [], \"curves\": [], \"materials\": [{\"material\": \"ledMat\", " +
                                               "\"emission_color\": [1, 1, 1], \"states\": [{\"name\": \"off\", \"tint\": [1, 1, 1], \"weight\": 0}, " +
                                               "{\"name\": \"amber\", \"tint\": [1, 0.5, 0], \"weight\": 1}]}]}")
                     .Import(folder + "/board.glb");

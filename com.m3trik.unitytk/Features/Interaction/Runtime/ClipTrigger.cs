@@ -75,16 +75,19 @@ namespace M3trik.Unitytk.Interaction
         /// <summary>
         /// A clip of its <see cref="player"/> finished (its <see cref="ClipPlayer.onFinished"/>, which it listens to while enabled):
         /// the one it plays after (<see cref="after"/>) arms it, and each other trigger on its target that plays that clip stands
-        /// down until enabled again, so a selection plays the next of them and never the last again.
+        /// down until enabled again, so a selection plays the next of them and never the last again. A <see cref="SelectNear"/>
+        /// there selects once more: what was brought near before its turn is there still, and what played the last is brought again.
         /// </summary>
         /// <param name="finished">The clip's name.</param>
         public void Finished(string finished)
         {
             if (finished == clip) _played = true;
             if (string.IsNullOrEmpty(after) || finished != after) return;
+            bool came = !_armed;
             _armed = true;
             foreach (ClipTrigger other in GetComponents<ClipTrigger>())
                 if (other != this && other.clip == after) other._spent = true;
+            if (came && TryGetComponent(out SelectNear near)) near.Again();
         }
 
         /// <summary>How far a timed press is to playing, 0 to 1 (<see cref="pressSeconds"/>); 0 when none is held.</summary>

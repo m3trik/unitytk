@@ -23,7 +23,7 @@ using System.Globalization;
 public static partial class LodsRecord
 {
     /// <summary>The `lods` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     /// <summary>The `lods` record's declared shape (LodsRecord).</summary>
     public static class Shape
@@ -56,17 +56,21 @@ public static partial class LodsRecord
         /// </summary>
         public sealed class LodGroupEntry
         {
-            /// <summary>
-            /// The group's node: the object whose children are its levels, by name, as every
-            /// record binds a node (exactly, else its namespace-stripped leaf).
-            /// </summary>
+            /// <summary>The name of the group's node, the object whose children are its levels: a label.</summary>
             public string name;
+            /// <summary>The id the group's node carries in the file; absent: the file does not hold it.</summary>
+            public string name_id;
             /// <summary>
             /// The level nodes under it, LOD0 (the most detailed) first:
             /// '&lt;base&gt;_LOD&lt;n&gt;' by the convention engines read; each a mesh or a
             /// subtree of them.
             /// </summary>
             public List<string> levels;
+            /// <summary>
+            /// Per level, the id its node carries in the file; an empty one: the file does not
+            /// hold it.
+            /// </summary>
+            public List<string> levels_id;
             /// <summary>
             /// One switch height per level: the fraction of the screen's height (0..1) below
             /// which that level is no longer drawn, falling level by level; the last is the
@@ -79,11 +83,13 @@ public static partial class LodsRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "LodGroupEntry", "name", "levels", "heights");
-                Wire.NotNull(o, "LodGroupEntry", "name", "levels", "heights");
+                Wire.NotNull(o, "LodGroupEntry", "name", "name_id", "levels", "levels_id", "heights");
                 return new LodGroupEntry
                 {
                     name = Wire.Str(o, "name"),
+                    name_id = Wire.Str(o, "name_id"),
                     levels = Wire.Strs(o, "levels"),
+                    levels_id = Wire.Strs(o, "levels_id"),
                     heights = Wire.Nums(o, "heights"),
                 };
             }

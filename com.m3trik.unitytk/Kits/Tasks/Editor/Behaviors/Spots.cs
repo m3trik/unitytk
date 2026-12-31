@@ -115,6 +115,17 @@ namespace M3trik.Unitytk.Kits.Tasks
             return default;
         }
 
+        // The viewpoint the user stands on as step runs, as a dry run that only plans it names it; null where no teleport brings
+        // them to one.
+        static PlannedObject PlannedStanding(ManifestScene scene, PlanStep step)
+        {
+            var (by, stood) = StandingTeleport(scene, step);
+            if (by == null) return null;
+            Transform named = Placed(by) ? null : scene.Node(by.targets[0]);
+            return named != null ? new PlannedObject(named.name, named.parent)
+                : ViewpointsActions.PlannedViewpoint(TaskKit.ViewpointsName(scene), TaskKit.ViewpointName(stood, by, scene.Settings<TaskSettings>()));
+        }
+
         // Where the user's eyes are and the way they face while step runs: as the teleport that brought
         // them there left them (its viewpoint, moved toward what it faces to its stand-off, facing that
         // as the scene stood when they arrived: a door that opens later does not turn them). Null where
@@ -518,7 +529,8 @@ namespace M3trik.Unitytk.Kits.Tasks
                     return;
                 }
                 if (shared != null) PanelsActions.SetAt(placard, step.id, shared, ctx);
-                else PanelsActions.SetAt(placard, step.id, new PlannedObject(PlacardName(holder), stands), ctx);
+                else PanelsActions.SetAt(placard, step.id, stands != null ? new PlannedObject(PlacardName(holder), stands)
+                                                                          : new PlannedObject(PlacardName(holder), PlannedStanding(scene, holder)), ctx);
                 // Its own spot a build made before and no person settled: gone, so no helper stands in the scene that moves nothing.
                 if (own != null && (ctx == null || ctx.ShouldDelete(own.gameObject, "take away a page spot its page no longer comes up at")))
                     ctx.Destroy(own.gameObject);
@@ -543,11 +555,8 @@ namespace M3trik.Unitytk.Kits.Tasks
                 if (!teleports) return;
                 PanelsActions.SetSpot(placard, step.id, preferred, ctx);  // a dry run's: the spot is planned
                 // And its place under the viewpoint its live run stands the user on, planned as that run makes it.
-                var (by, stood) = StandingTeleport(scene, step);
-                if (by == null || !scene.Settings<TaskSettings>().placardSpots) return;
-                Transform named = Placed(by) ? null : scene.Node(by.targets[0]);
-                PlannedObject view = named != null ? new PlannedObject(named.name, named.parent)
-                    : ViewpointsActions.PlannedViewpoint(TaskKit.ViewpointsName(scene), TaskKit.ViewpointName(stood, by, scene.Settings<TaskSettings>()));
+                PlannedObject view = PlannedStanding(scene, step);
+                if (view == null || !scene.Settings<TaskSettings>().placardSpots) return;
                 Placements.Place(PanelsActions.AddPageSpot(placard, step.id, view, "PLACARD_" + step.id, ctx), PlacardKey(step), ctx);
                 return;
             }
@@ -625,11 +634,8 @@ namespace M3trik.Unitytk.Kits.Tasks
             if (user == null)
             {
                 // A dry run's, before any viewpoint is made: the spot planned under the viewpoint its live run stands the user on.
-                var (by, stood) = StandingTeleport(scene, step);
-                if (by == null) return;
-                Transform named = Placed(by) ? null : scene.Node(by.targets[0]);
-                PlannedObject view = named != null ? new PlannedObject(named.name, named.parent)
-                    : ViewpointsActions.PlannedViewpoint(TaskKit.ViewpointsName(scene), TaskKit.ViewpointName(stood, by, settings));
+                PlannedObject view = PlannedStanding(scene, step);
+                if (view == null) return;
                 Placements.Place(PanelsActions.AddShotSpot(pip, step.id, view, name, ctx), key, ctx);
                 return;
             }

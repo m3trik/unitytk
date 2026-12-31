@@ -145,7 +145,7 @@ namespace M3trik.Unitytk.Interaction.Tests
 
             public void Wire(GameObject node, OpContext ctx)
             {
-                string key = new PlannedObject("Marker", node.transform).Path;
+                var key = new PlannedObject("Marker", node.transform);
                 if (node.transform.Find("Marker") != null || ctx.Planned("create", key)) return;
                 if (ctx != null && !ctx.ShouldCreate(key, "mark it")) return;
                 var marker = new GameObject("Marker");
@@ -155,7 +155,7 @@ namespace M3trik.Unitytk.Interaction.Tests
 
             public void Equip(Camera eyes, OpContext ctx) => Wire(eyes.gameObject, ctx);
 
-            public void Equip(PlannedObject eyes, OpContext ctx) => ctx.PlanCreate(new PlannedObject("Marker", eyes).Path, "mark it");
+            public void Equip(PlannedObject eyes, OpContext ctx) => ctx.PlanCreate(new PlannedObject("Marker", eyes), "mark it");
         }
 
         [Test]
@@ -552,6 +552,36 @@ namespace M3trik.Unitytk.Interaction.Tests
             Assert.That(lamp.intensity, Is.EqualTo(1f).Within(1e-4f), "and given back after");
         }
 
+        // The same of a value that is no float: a delivery keys a part's visibility as its renderers' switch as well, and
+        // kept as floats alone the switch stayed off in the saved scene, the old filter and its screws with it.
+        [Test]
+        public void A_pose_gives_back_a_renderers_switch_and_a_blend_shape_its_clips_key()
+        {
+            GameObject part = Child("PART", Vector3.zero), face = Child("FACE", Vector3.zero);
+            var drawn = part.AddComponent<MeshRenderer>();
+            var skin = face.AddComponent<SkinnedMeshRenderer>();
+            var mesh = new Mesh { vertices = new[] { Vector3.zero, Vector3.right, Vector3.up }, triangles = new[] { 0, 1, 2 } };
+            mesh.AddBlendShapeFrame("Smile", 100f, new Vector3[3], null, null);
+            skin.sharedMesh = mesh;
+            var take = new AnimationClip { name = "Take" };
+            take.SetCurve("PART", typeof(MeshRenderer), "m_Enabled", new AnimationCurve(new Keyframe(0, 1), new Keyframe(1, 0)));
+            take.SetCurve("FACE", typeof(SkinnedMeshRenderer), "blendShape.Smile", AnimationCurve.Linear(0, 0, 1, 80));
+            try
+            {
+                using (Interactions.PosedAfter(_root, new[] { take }))
+                {
+                    Assert.That(drawn.enabled, Is.False, "posed as the take leaves it: switched off");
+                    Assert.That(skin.GetBlendShapeWeight(0), Is.EqualTo(80f).Within(0.01f));
+                }
+                Assert.That(drawn.enabled, Is.True, "and drawn again after");
+                Assert.That(skin.GetBlendShapeWeight(0), Is.EqualTo(0f).Within(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
         // The window a caller gives (a sheet's) had no test of its own: one side given keeps what is found for the other,
         // both found is the entry's Auto, and a second run plans nothing.
         [Test]
@@ -925,6 +955,176 @@ namespace M3trik.Unitytk.Interaction.Tests
             Assert.That(Interactions.FitTool(_lock, Vector3.zero, Vector3.zero, new OpContext()), Is.False, "no holdable: nothing to fit");
         }
 
+        [Test]
+        public void Two_fits_a_millimeter_apart_are_two_changes_and_each_says_its_own()
+        {
+            Interactions.MakeHoldable(_key);
+            Interactions.AddClip(_root, _unlock);
+            void Run(OpContext ctx)
+            {
+                foreach (float reach in new[] { 0.001f, 0.002f })
+                {
+                    Interactions.FitTool(_key, new Vector3(0, 0, reach), Vector3.zero, ctx);
+                    Interactions.FitTool(_key, Vector3.up, Vector3.zero, reach, ctx);
+                    Interactions.SetHeldPose(_key, new Vector3(0, 0, reach), Vector3.zero, ctx);
+                    Interactions.SetSpeed(_root, "Unlock", 0.5f + reach / 10f, ctx);
+                }
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            Assert.That(dry.Changes.Select(c => c.action).Distinct().Count(), Is.EqualTo(8), "its reach, its travel, how it is held and its clip's speed, twice each");
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        // A dry run finds nothing made, so what is asked again in it must be found in its plan; two triggers of one object are set in
+        // the same words, and each is planned.
+        [Test]
+        public void What_a_trigger_is_set_to_again_in_one_run_is_planned_once_and_each_triggers_own()
+        {
+            var lift = new AnimationClip { name = "Lift" };
+            lift.SetCurve("LOCK", typeof(Transform), "localPosition.y", AnimationCurve.Linear(0, 1, 1, 2));
+            Interactions.MakeHoldable(_key);
+            Interactions.MakeTarget(_lock);
+            Interactions.AddClip(_root, _unlock);
+            Interactions.AddClip(_root, lift);
+            ClipTrigger unlock = Interactions.AddClipTrigger(_lock, _root, "Unlock");
+            Interactions.AddClipTrigger(_lock, _root, "Lift");
+            void Run(OpContext ctx)
+            {
+                for (int again = 0; again < 2; again++)
+                {
+                    Interactions.SetPress(unlock, 0.125f, ctx);
+                    Interactions.SetReverseOnRelease(unlock, true, ctx);
+                    Interactions.SetAfter(unlock, "Lift", ctx);
+                    Interactions.AddClipTrigger(_lock, _root, "Lift", _key, pressSeconds: 0.125f, reverseOnRelease: true, ctx: ctx, after: "Unlock");
+                }
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count, Is.EqualTo(9), "each trigger's press (and its target's), release and turn, and the second's tool");
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        // A dry run leaves a click a click, so the turn it planned must be found in its plan.
+        [Test]
+        public void A_click_turned_to_a_hold_twice_in_one_run_is_planned_once()
+        {
+            Interactions.MakeTarget(_lock);
+            Interactions.AddClip(_root, _unlock);
+            Interactions.AddClipTrigger(_lock, _root, "Unlock");
+            void Run(OpContext ctx)
+            {
+                for (int again = 0; again < 2; again++) Interactions.AddClipTrigger(_lock, _root, "Unlock", whileHeld: true, ctx: ctx);
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count, Is.EqualTo(2), "the trigger and its target");
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        // A plan tells a player's or a trigger's changes apart by their words alone, so what they name is named by its path.
+        [Test]
+        public void A_change_that_names_a_tool_says_which_of_two_of_one_name()
+        {
+            GameObject box = Child("BOX", Vector3.zero);
+            GameObject other = Child("KEY", Vector3.one);
+            other.transform.SetParent(box.transform);
+            foreach (GameObject key in new[] { _key, other }) Interactions.MakeHoldable(key);
+            var lift = new AnimationClip { name = "Lift" };
+            lift.SetCurve("LOCK", typeof(Transform), "localPosition.y", AnimationCurve.Linear(0, 1, 1, 2));
+            Interactions.MakeTarget(_lock);
+            Interactions.AddClip(_root, lift);
+            Interactions.AddClipTrigger(_lock, _root, "Lift");
+            void Run(OpContext ctx)
+            {
+                foreach (GameObject key in new[] { _key, other })
+                {
+                    Interactions.AddClipTrigger(_lock, _root, "Lift", key, ctx: ctx);
+                    Interactions.SetLeaves(_root, lift, key, ctx: ctx);
+                    Interactions.SetReturns(_root, lift, key, ctx: ctx);
+                }
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count, Is.EqualTo(6), "each key at work, left and sent home");
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+
+            // Both taken back were said in the same words, so a plan listed the two as one. Added: 2026-12-25
+            void Back(OpContext ctx)
+            {
+                Interactions.SetLeaves(_root, lift, _key, false, ctx);
+                Interactions.SetReturns(_root, lift, _key, false, ctx);
+            }
+            dry = new OpContext(dryRun: true);
+            Back(dry);
+            live = new OpContext();
+            Back(live);
+            Assert.That(live.Changes.Select(c => c.action).Distinct().Count(), Is.EqualTo(2), "two changes, each in its own words");
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        // Two deliveries of one name: a plan names both alike, and lists each, once however often a run asks.
+        [TestCase(nameof(Interactions.PlayAfter))]
+        [TestCase(nameof(Interactions.SetSpeed))]
+        [TestCase(nameof(Interactions.MakeTarget))]
+        [TestCase(nameof(Interactions.TakeOnSelect))]
+        [TestCase(nameof(Interactions.FitTool))]
+        [TestCase(nameof(Interactions.SetHeldPose))]
+        [TestCase(nameof(Interactions.AddHand))]
+        public void What_is_done_to_two_objects_of_one_path_is_planned_for_each_as_its_live_run_does_it(string action)
+        {
+            var lift = new AnimationClip { name = "Lift" };
+            lift.SetCurve("LOCK", typeof(Transform), "localPosition.y", AnimationCurve.Linear(0, 1, 1, 2));
+            using (Interactions.OnlyInputs())
+            {
+                Interactions.MakeHoldable(_key);
+                Interactions.MakeTarget(_key);
+                Interactions.MakeTarget(_lock);
+                Interactions.AddClip(_root, _unlock);
+                Interactions.AddClip(_root, lift);
+                GameObject twin = Object.Instantiate(_root);
+                twin.name = _root.name;
+                List<Core.Change> Run(bool dryRun)
+                {
+                    var ctx = new OpContext(dryRun);
+                    foreach (GameObject root in new[] { _root, twin, _root, twin })
+                    {
+                        GameObject key = root.transform.Find("KEY").gameObject;
+                        switch (action)
+                        {
+                            case nameof(Interactions.PlayAfter): Interactions.PlayAfter(root, "Lift", "Unlock", ctx); break;
+                            case nameof(Interactions.SetSpeed): Interactions.SetSpeed(root, "Lift", 2f, ctx); break;
+                            case nameof(Interactions.MakeTarget): Interactions.MakeTarget(root.transform.Find("LOCK").gameObject, key, ctx); break;
+                            case nameof(Interactions.TakeOnSelect): Interactions.TakeOnSelect(key, ctx); break;
+                            case nameof(Interactions.FitTool): Interactions.FitTool(key, Vector3.one, Vector3.zero, ctx); break;
+                            case nameof(Interactions.SetHeldPose): Interactions.SetHeldPose(key, Vector3.one, Vector3.zero, ctx); break;
+                            case nameof(Interactions.AddHand): Interactions.AddHand(root, ctx); break;
+                        }
+                    }
+                    return ctx.Changes;
+                }
+                try
+                {
+                    List<Core.Change> dry = Run(true), live = Run(false);
+                    Assert.That(live.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Select(c => (c.kind, c.target, c.action))));
+                    Assert.That((live.Count > 0, live.Count % 2, Run(true).Count), Is.EqualTo((true, 0, 0)), "both, and a second run changes nothing");
+                }
+                finally
+                {
+                    if (twin.TryGetComponent(out ClipPlayer player)) player.Clear();
+                    Object.DestroyImmediate(twin);
+                }
+            }
+        }
+
         // A skinned part on one bone under node, with an earlier build's collider of its mesh as bound.
         static void SkinnedPlug(GameObject node)
         {
@@ -1015,6 +1215,55 @@ namespace M3trik.Unitytk.Interaction.Tests
             part.Reclaim();
             _key.transform.position = _lock.transform.position;
             Assert.That(near.Check(), Is.True, "back in the hand, brought near: the slot's own selection");
+        }
+
+        // Held at its slot while the take before it still plays (a lid opening), a part had spent the slot's one selection on
+        // nothing: its clip's turn came and nothing played it until a click did.
+        [Test]
+        public void A_slot_selects_itself_again_as_the_turn_of_its_clip_comes()
+        {
+            Interactions.MakeHoldable(_key);
+            Target slot = Interactions.MakeTarget(_lock, _key);
+            Interactions.AddClip(_root, _unlock);
+            ClipTrigger trigger = Interactions.AddClipTrigger(_lock, _root, "Unlock", startEnabled: true, after: "Open");
+            SelectNear near = Interactions.AddSelectNear(_lock, startEnabled: true);
+            var hand = Interactions.AddHand(Child("HAND", new Vector3(0, 2, 0)));
+            hand.Take(_key.GetComponent<Holdable>());
+            _key.transform.position = _lock.transform.position;
+            int selected = 0;
+            slot.onSelected.AddListener(_ => selected++);
+            Assert.That((near.Check(), near.Check(), selected), Is.EqualTo((true, false, 1)), "brought near: once");
+            trigger.Finished("Another");
+            Assert.That(near.Check(), Is.False, "another clip finishing changes nothing");
+            trigger.Finished("Open");
+            Assert.That((near.Check(), near.Check(), selected), Is.EqualTo((true, false, 2)), "its turn, the part still there: once more");
+            trigger.Finished("Open");
+            Assert.That(near.Check(), Is.False, "the take played again: its turn had come already");
+        }
+
+        // The other way round: the slot's own first clip is what the next waits for. Its end is not the part brought again.
+        [Test]
+        public void A_slot_whose_selection_played_waits_for_the_part_to_be_brought_again()
+        {
+            Interactions.MakeHoldable(_key);
+            Target slot = Interactions.MakeTarget(_lock, _key);
+            Interactions.AddClip(_root, _unlock);
+            Interactions.AddClip(_root, new AnimationClip { name = "Open" });
+            Interactions.AddClipTrigger(_lock, _root, "Open", startEnabled: true);
+            ClipTrigger next = Interactions.AddClipTrigger(_lock, _root, "Unlock", startEnabled: true, after: "Open");
+            SelectNear near = Interactions.AddSelectNear(_lock, startEnabled: true);
+            var hand = Interactions.AddHand(Child("HAND", new Vector3(0, 2, 0)));
+            hand.Take(_key.GetComponent<Holdable>());
+            _key.transform.position = _lock.transform.position;
+            int selected = 0;
+            slot.onSelected.AddListener(_ => selected++);
+            Assert.That((near.Check(), near.Check(), selected), Is.EqualTo((true, false, 1)), "brought near: once");
+            next.Finished("Open");
+            Assert.That((next.Ready, near.Check(), selected), Is.EqualTo((true, false, 1)), "its take ended, the part still there: nothing by itself");
+            _key.transform.position = _lock.transform.position + Vector3.right;
+            Assert.That(near.Check(), Is.False, "taken away");
+            _key.transform.position = _lock.transform.position;
+            Assert.That((near.Check(), near.Check(), selected), Is.EqualTo((true, false, 2)), "brought again: once more");
         }
 
         [Test]

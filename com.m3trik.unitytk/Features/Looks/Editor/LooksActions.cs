@@ -83,8 +83,7 @@ namespace M3trik.Unitytk.Looks
         public static SceneLook SetLook(GameObject root, string toneMapping, float exposure, Texture2D table = null,
                                         float span = LookCurve.Brightest, DisplayOptions options = null, OpContext ctx = null)
         {
-            if (root == null) throw new ArgumentNullException(nameof(root), "name what the look goes on");
-            if (!root.scene.IsValid()) throw new ArgumentException($"'{root.name}' is not in a scene (a prefab asset?): name its instance", nameof(root));
+            OpenScenes.Require(root, nameof(root), "name what the look goes on");
             if (!(toneMapping == null && table != null) && !LookCurve.Knows(toneMapping))
                 throw new ArgumentException($"'{toneMapping}' is not a tone mapping it shows: name one of {LookCurve.Names}" +
                                             (table == null ? ", or give a table of its own" : ""), nameof(toneMapping));
@@ -96,18 +95,8 @@ namespace M3trik.Unitytk.Looks
             string through = table == null ? toneMapping : toneMapping != null ? $"its table '{table.name}' (in place of {toneMapping})"
                                                                                : $"its table '{table.name}'";
             string what = $"show the scene through {through} at exposure {exposure}";
-            bool fresh = look == null;  // made now: set up as made, not asked again
-            if (fresh)
-            {
-                string key = OpContextEdits.Key(root, typeof(SceneLook));
-                if (ctx.Planned("create", key)) return null;
-                if (ctx != null && !ctx.ShouldCreate(key, what)) return null;
-                look = ctx.AddComponent<SceneLook>(root);
-            }
-            else if (Shows(look, kept, exposure, table, span, options)) return look;
-            else if (ctx != null && !ctx.ShouldChange(look, what)) return look;
-            Fill(look, kept, exposure, table, span, options);
-            ctx.Edited(look);
+            if (look == null) return ctx.GetOrAdd<SceneLook>(root, what, l => Fill(l, kept, exposure, table, span, options));
+            if (!Shows(look, kept, exposure, table, span, options)) ctx.Edit(look, l => Fill(l, kept, exposure, table, span, options), what);
             return look;
         }
 

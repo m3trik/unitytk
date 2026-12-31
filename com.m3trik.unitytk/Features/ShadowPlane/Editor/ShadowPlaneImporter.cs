@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------------
 // The ShadowPlane feature's editor part (M3trik.Unitytk.ShadowPlane.Editor): the
-// import half of a delivery's ``shadows`` record (shadows v4), published by
+// import half of a delivery's ``shadows`` record (shadows v5), published by
 // the producers' ShadowRig onto the shared ``data_export`` carrier. The record
 // is read through its generated shape (ShadowRecord.g.cs, beside this file) at
 // the version pythontk declares alone: another version, or a record that fails
@@ -12,8 +12,8 @@
 //   * OnPostprocessGameObjectWithUserProperties collects the channel off the
 //     ``data_export`` node (IRecordSource); OnPostprocessModel resolves each
 //     plane record into a ShadowPlane component BY REFERENCE: its plane, its
-//     source and its contact found by name (RecordNames: exact, else the
-//     namespace-stripped leaf; a tie stays unbound and is reported), a source
+//     source and its contact by the ids they carry (IRecordSource.Objects; one
+//     no object carries is reported), a source
 //     node holding a Light taken as that Light and a bare one given a switched-
 //     off stand-in Light, the record's lengths (meters) as the import's locals, its
 //     angles in degrees and its frame vectors in Unity's axes. The delivered
@@ -33,7 +33,7 @@
 //     description mapping AFTER OnPostprocessMaterial, overwriting anything set
 //     there. At OnPostprocessModel the embedded materials are final sub-assets,
 //     so in-place mutation sticks.
-//   * OnPreprocessTexture pins `*_horizon` maps as DATA (sRGB off, alpha kept,
+//   * OnPreprocessTexture pins `*_horizon` maps, numbered ones too, as DATA (sRGB off, alpha kept,
 //     no mips, clamp, point, NPOT kept, RGBA32 on Standalone and Android) --
 //     first import only, the lightmap carrier's precedent.
 //
@@ -42,6 +42,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
@@ -89,13 +91,20 @@ namespace M3trik.Unitytk.ShadowPlane
         /// </summary>
         internal static readonly Vector3 LightAxis = Vector3.down;
 
-        /// <summary>The file-name stem a horizon map ends with: its first import is pinned as data.</summary>
+        /// <summary>
+        /// What a horizon map's file-name stem ends with, a number after it or none (<c>Box_horizon</c>,
+        /// <c>Box_horizon_1</c>): its first import is pinned as data.
+        /// </summary>
         public const string HorizonStemMarker = "_horizon";
+
+        // By the name, not the record that names the map: one lying beside its model is imported before the record is read,
+        // and pinning it then would take a second import, over whatever the person set since.
+        static readonly Regex HorizonStem = new Regex(HorizonStemMarker + "(_[0-9]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         const string Tag = "ShadowPlane";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 4;
+        const uint VERSION = 5;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -122,7 +131,7 @@ namespace M3trik.Unitytk.ShadowPlane
             // an enforced policy -- re-pinning on every reimport would revert what the
             // user later set in the Inspector.
             if (!assetImporter.importSettingsMissing) return;
-            if (Path.GetFileNameWithoutExtension(assetPath).EndsWith(HorizonStemMarker, StringComparison.OrdinalIgnoreCase))
+            if (HorizonStem.IsMatch(Path.GetFileNameWithoutExtension(assetPath)))
                 PinHorizon((TextureImporter)assetImporter, true);
         }
 
@@ -278,7 +287,7 @@ namespace M3trik.Unitytk.ShadowPlane
                 return mat;
             }
 
-            List<ShadowPlane> planes = Place(root.transform, payload, frame ?? GltfFrame.Default, root.transform.localToWorldMatrix, LightAxis, name =>
+            List<ShadowPlane> planes = Place(root.transform, payload, records.Objects(root.transform, assetPath), frame ?? GltfFrame.Default, root.transform.localToWorldMatrix, LightAxis, name =>
             {
                 string path = MediaFiles.Nearest<Texture2D>(folders, name);
                 Texture2D map = path != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(path) : null;
@@ -321,9 +330,10 @@ namespace M3trik.Unitytk.ShadowPlane
 
         /// <summary>
         /// Give the model <paramref name="root"/> the shadow planes of <paramref name="record"/>: each by reference, wearing what
-        /// <paramref name="wear"/> gives it, its shadow casting and receiving and its probes off. A plane whose name does not
-        /// bind is left out and said.
+        /// <paramref name="wear"/> gives it, its shadow casting and receiving and its probes off. A plane no renderer of the
+        /// model is is left out and said.
         /// </summary>
+        /// <param name="objects">The model's objects by their ids (<see cref="IRecordSource.Objects"/>).</param>
         /// <param name="frame">The frame the model's importer landed the record in.</param>
         /// <param name="rest">The root's matrix as its importer left it, which the record's ground and lengths are stated in.</param>
         /// <param name="shines">The way a directional light's bare node shines, in its own axes as they landed (<see cref="LightAxis"/>).</param>
@@ -342,7 +352,7 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <param name="untargeted">Where a plane placed with no target is said (<see cref="Untargeted"/>); null: among the
         /// <paramref name="problems"/>.</param>
         /// <returns>The planes; one a dry run only planned is not among them.</returns>
-        internal static List<ShadowPlane> Place(Transform root, Shape.Payload record, GltfFrame frame, Matrix4x4 rest, Vector3 shines,
+        internal static List<ShadowPlane> Place(Transform root, Shape.Payload record, RecordIds<Transform> objects, GltfFrame frame, Matrix4x4 rest, Vector3 shines,
                                                 Func<string, Texture2D> map, Func<Renderer, Shape.Plane, Texture2D, Material> wear,
                                                 OpContext ctx, List<string> problems, out bool changed,
                                                 IReadOnlyDictionary<string, string> delivered = null, Func<Texture2D, bool> brought = null,
@@ -350,34 +360,28 @@ namespace M3trik.Unitytk.ShadowPlane
         {
             changed = false;
             Vector3 up = (root.localToWorldMatrix * rest.inverse).MultiplyVector(Vector3.up).normalized;
-            var renderers = new List<Renderer>(root.GetComponentsInChildren<Renderer>(true));
-            var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
-            RecordNames.Match<Transform>[] matches = RecordNames.Resolve(
-                renderers.ConvertAll(r => r.transform), record.planes.ConvertAll(p => new RecordNames.Entry(p.name)),
-                t => t.name, t => t.parent, root);
-            var drawn = new HashSet<Renderer>();
-            foreach (var match in matches)
-                if (match.Outcome == RecordNames.Outcome.Bound) drawn.Add(renderers[match.Index]);
+            var drawn = new List<(Shape.Plane rec, Renderer renderer)>();
+            foreach (Shape.Plane rec in record.planes)
+            {
+                List<Transform> nodes = objects.Find(rec.name_id);
+                List<Renderer> own = nodes.ConvertAll(n => n.GetComponent<Renderer>()).FindAll(r => r != null);
+                if (nodes.Count == 0) problems.Add(UnitytkRecords.Unmet($"shadow plane '{rec.name}'", rec.name_id, "it is left out"));
+                else if (own.Count == 0) problems.Add($"shadow plane '{rec.name}': its object has no mesh here, so it is left out.");
+                drawn.AddRange(own.ConvertAll(r => (rec, r)));
+            }
+            var shadows = new HashSet<Renderer>(drawn.ConvertAll(d => d.renderer));
             var maps = new Dictionary<string, Texture2D>();
             var planes = new List<ShadowPlane>();
             var fresh = new List<ShadowPlane>();
-            for (int i = 0; i < record.planes.Count; i++)
+            foreach (var (rec, renderer) in drawn)
             {
-                Shape.Plane rec = record.planes[i];
-                RecordNames.Match<Transform> match = matches[i];
-                if (match.Outcome != RecordNames.Outcome.Bound)
-                {
-                    problems.Add(Unbound("plane", rec.name, match.Outcome, match.Candidates, rec.name));
-                    continue;
-                }
-                Renderer renderer = renderers[match.Index];
-                Transform contact = Node(nodes, rec.contact, "contact", rec.name, root, problems);
-                Transform target = TargetOf(contact, root, drawn);
+                Transform contact = Node(objects, rec.contact, rec.contact_id, "contact", rec.name, renderer.transform, problems);
+                Transform target = TargetOf(contact, root, shadows);
                 // A target set by hand where the file names none (the remedy Untargeted gives) is the plane's to keep.
                 ShadowPlane had = renderer.GetComponent<ShadowPlane>();
                 if (contact != null && target == null && (had == null || had.target == null))
                     (untargeted ?? problems).Add(Untargeted(rec.name, contact, root));
-                Transform node = Node(nodes, rec.source, "source", rec.name, root, problems);
+                Transform node = Node(objects, rec.source, rec.source_id, "source", rec.name, renderer.transform, problems);
                 Light light = node != null ? SourceLight(node, rec.source_type, shines, ctx, problems, ref changed) : null;
                 if (!maps.TryGetValue(rec.horizon.texture, out Texture2D horizon))
                     maps[rec.horizon.texture] = horizon = map(rec.horizon.texture);
@@ -409,7 +413,8 @@ namespace M3trik.Unitytk.ShadowPlane
                         if (p.horizonMap != was) p.horizonHash = "";
                         return;
                     }
-                    string at = AnimationUtility.CalculateTransformPath(p.transform, root);
+                    Transform of = PrefabUtility.GetCorrespondingObjectFromOriginalSource(renderer.transform);  // as its file names it
+                    string at = of != null ? AnimationUtility.CalculateTransformPath(of, of.root) : AnimationUtility.CalculateTransformPath(p.transform, root);
                     p.horizonHash = p.target != null && p.horizonMap != null && delivered.TryGetValue(at, out string hash) ? hash : "";
                 }, Action, ref made);
                 changed |= made;
@@ -479,25 +484,17 @@ namespace M3trik.Unitytk.ShadowPlane
             plane.horizonRect = new Vector4((float)hz.rect[0], (float)hz.rect[1], (float)hz.rect[2], (float)hz.rect[3]);
         }
 
-        /// <summary>
-        /// The node a plane's <paramref name="role"/> names, or null: none named, or a
-        /// name that is absent or tied (said).
-        /// </summary>
-        static Transform Node(IList<Transform> nodes, string name, string role, string plane, Transform root,
+        /// <summary>The object a plane's <paramref name="role"/> is, the nearest to its node <paramref name="beside"/>; null
+        /// where the record names none, or none of the model is it (said).</summary>
+        static Transform Node(RecordIds<Transform> objects, string name, string id, string role, string plane, Transform beside,
                               List<string> problems)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            RecordNames.Match<Transform> match = RecordNames.Find(nodes, name, t => t.name, t => t.parent, root);
-            if (match.Outcome == RecordNames.Outcome.Bound) return match.Item;
-            problems.Add(Unbound(role, name, match.Outcome, match.Candidates, plane));
-            return null;
-        }
-
-        static string Unbound(string role, string name, RecordNames.Outcome outcome, string[] candidates, string plane)
-        {
-            string whose = role == "plane" ? $"shadow plane '{name}'" : $"shadow plane '{plane}''s {role} '{name}'";
-            string fallback = role == "plane" ? "it is left out" : "it is left unbound, and the plane draws at its intensity without moving";
-            return RecordNamesLog.Message(whose, outcome, candidates, fallback);
+            Transform node = objects.Find(id, beside).FirstOrDefault();
+            if (node == null)
+                problems.Add(UnitytkRecords.Unmet($"shadow plane '{plane}''s {role} '{name}'", id,
+                                                  "it is left unbound, and the plane draws at its intensity without moving"));
+            return node;
         }
 
         /// <summary>
@@ -526,15 +523,12 @@ namespace M3trik.Unitytk.ShadowPlane
                 return own;
             }
             changed = true;
-            if (ctx != null && (ctx.Planned("create", new PlannedObject(StandInName, node).Path)
-                                || !ctx.ShouldCreate(new PlannedObject(StandInName, node).Path, StandInAction)))
-                return null;
-            var light = new GameObject(StandInName).AddComponent<Light>();
-            light.transform.SetParent(node, false);
+            GameObject made = ctx.Create(new PlannedObject(StandInName, node), StandInAction);
+            if (made == null) return null;
+            Light light = ctx.AddComponent<Light>(made);
             light.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, shines);
             light.type = directional ? LightType.Directional : LightType.Point;
             light.enabled = false;
-            ctx.Created(light.gameObject);
             return light;
         }
 

@@ -88,7 +88,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         ManifestAssessment _assessed;
         List<ManifestLines.Line> _lines = new List<ManifestLines.Line>();
         readonly List<ManifestLines.Line> _shown = new List<ManifestLines.Line>();
-        readonly Dictionary<int, int> _owners = new Dictionary<int, int>();  // a scene object's instance ID -> its line's tree ID
+        readonly Dictionary<EntityId, int> _owners = new Dictionary<EntityId, int>();  // a scene object's ID -> its line's tree ID
         readonly Dictionary<ManifestLines.Line, int> _ids = new Dictionary<ManifestLines.Line, int>();
         bool _stale, _busy, _helpOpen;
         ManifestLines.Line _task;  // the Settings panel's model: what the task builds once, and the manifest's own values
@@ -867,14 +867,10 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             string picked = EditorUtility.OpenFilePanel("The plan (the JSON the sheet's reader writes)", "Assets", "json");
             if (string.IsNullOrEmpty(picked)) return;
-            string full = Path.GetFullPath(picked).Replace('\\', '/');
-            string assets = Path.GetFullPath(Application.dataPath).Replace('\\', '/');
-            var plan = full.StartsWith(assets, StringComparison.OrdinalIgnoreCase)
-                ? AssetDatabase.LoadAssetAtPath<TextAsset>("Assets" + full.Substring(assets.Length))
-                : null;
+            var plan = AssetDatabase.LoadAssetAtPath<TextAsset>(ManifestsActions.AssetPath(picked));
             if (plan == null)
             {
-                EditorUtility.DisplayDialog("New Manifest", "Pick a plan under this project's Assets folder: stage it there first, with its delivery.", "OK");
+                EditorUtility.DisplayDialog("New Manifest", "Pick a plan in this project, under Assets or in a package you can edit: stage it there first, with its delivery.", "OK");
                 return;
             }
             Manifest made = Run("New Manifest", run => ManifestsActions.Create(plan, run));
@@ -946,7 +942,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             _notices = new VisualElement();
             root.Add(_notices);
 
-            _empty = new Label("Pick a manifest above, or New... to make one from a plan (the JSON the sheet's reader writes, staged under Assets with its delivery).")
+            _empty = new Label("Pick a manifest above, or New... to make one from a plan (the JSON the sheet's reader writes, staged in this project with its delivery).")
             {
                 style = { whiteSpace = WhiteSpace.Normal, marginLeft = 8, marginTop = 12, marginRight = 8, opacity = 0.8f },
             };
@@ -1738,7 +1734,7 @@ namespace M3trik.Unitytk.Tools.Manifests
             foreach (Object part in Parts(line))
             {
                 GameObject node = part is Component component ? component.gameObject : part as GameObject;
-                if (node != null && !_owners.ContainsKey(node.GetInstanceID())) _owners[node.GetInstanceID()] = id;
+                if (node != null && !_owners.ContainsKey(node.GetEntityId())) _owners[node.GetEntityId()] = id;
             }
         }
 
@@ -2105,7 +2101,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (_manifest == null || line == null) return "settings|none";
             ManifestAssessment.Step shared = _assessed?.shared;
-            return string.Join("|", "settings", _manifest.GetInstanceID(), line.label, line.unfit, string.Join(",", _manifest.settings.Select(s => s == null ? 0 : s.GetInstanceID())),
+            return string.Join("|", "settings", _manifest.GetEntityId(), line.label, line.unfit, string.Join(",", _manifest.settings.Select(s => s == null ? "" : s.GetEntityId().ToString())),
                                string.Join(",", _manifest.off), string.Join(",", line.tokens.Select(k => $"{k.behavior}:{k.off}:{k.tuned}")),
                                string.Join(",", line.rows.Select(r => $"{r.part.behavior}:{r.part.status}:{r.part.off}")), line.status,
                                shared == null ? "-" : $"{shared.notes.Count}:{shared.changes.Count}:{shared.parts.Count}:{shared.adjusted.Count}:{shared.made}",
@@ -2629,7 +2625,7 @@ namespace M3trik.Unitytk.Tools.Manifests
         {
             if (_tree == null || !FollowSelection || _busy || focusedWindow == this) return;
             GameObject active = Selection.activeGameObject;
-            if (active == null || !_owners.TryGetValue(active.GetInstanceID(), out int id)) return;
+            if (active == null || !_owners.TryGetValue(active.GetEntityId(), out int id)) return;
             _tree.SetSelectionById(id);
             _tree.ScrollToItemById(id);
         }

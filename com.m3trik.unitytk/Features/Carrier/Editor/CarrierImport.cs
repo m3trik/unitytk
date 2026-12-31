@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using M3trik.Unitytk.Carrier;
 using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
@@ -54,10 +55,11 @@ public static class CarrierImport
     /// <paramref name="assetPath"/>'s channel value in <paramref name="pending"/>
     /// -- by the reader precedence the GLB applier follows (pythontk
     /// <c>_Sidecar._data_export_carrier</c>), so the two deliverables of one
-    /// export read the same record. An assembly export carries one
-    /// <c>NS:data_export</c> per referenced module (or a grouped module's own-named
-    /// <c>data_export</c> under its group) beside the scene's own, in whatever
-    /// order the writer put them: the scene's own wins
+    /// export read the same record. A delivery states every record on one
+    /// carrier; an older one of an assembly carries one <c>NS:data_export</c> per
+    /// referenced module (or a grouped module's own-named <c>data_export</c> under its
+    /// group) beside the scene's own, in whatever order the writer put them: the
+    /// scene's own wins
     /// (<see cref="DeliveryFile.IsSceneCarrier"/>: the root-level one, a top-level
     /// child of the model) -- the first of them, as pythontk keeps it
     /// (<c>FbxMedia._applied_channels</c>) and <see cref="CarrierFile"/> -- and a
@@ -95,6 +97,42 @@ public static class CarrierImport
     public static bool TryGetProp(
         string[] names, object[] values, string attr, out string value)
         => UnitytkRecords.TryGetProperty(names, values, attr, out value);
+
+    // The objects the running import of each model handed over with an id.
+    static readonly Dictionary<string, List<(Transform node, string id)>> _carrying =
+        new Dictionary<string, List<(Transform, string)>>(StringComparer.Ordinal);
+
+    /// <summary>Keep the id <paramref name="node"/> of the model at <paramref name="assetPath"/> carries, where its user properties hold one.</summary>
+    internal static void Carry(string assetPath, GameObject node, string[] names, object[] values)
+    {
+        if (!TryGetProp(names, values, UnitytkRecords.ObjectId, out string id)) return;
+        if (!_carrying.TryGetValue(assetPath, out var held)) _carrying[assetPath] = held = new List<(Transform, string)>();
+        held.Add((node.transform, id));
+    }
+
+    /// <summary>
+    /// The objects of the model <paramref name="root"/>, made of the delivery at <paramref name="assetPath"/>, by the ids they
+    /// carry: those its running FBX import handed over; else (a placed model, or another importer's, which hands no object's
+    /// properties on) those standing where the file's objects do (<see cref="DeliveryFile.Objects{T}"/>). A placed model's is
+    /// what its asset's is, so one renamed there is found still, and one deleted there leaves its id to no other.
+    /// </summary>
+    internal static RecordIds<Transform> Objects(Transform root, string assetPath)
+    {
+        var held = _carrying.TryGetValue(assetPath, out var all) ? all.FindAll(h => h.node != null && h.node.IsChildOf(root))
+                                                                 : new List<(Transform node, string id)>();
+        if (held.Count == 0 && CarrierFile.At(assetPath) is DeliveryFile file)
+        {
+            Transform Made(Transform t)
+            {
+                // Not ...FromSourceAtPath: that finds nothing in a model a ScriptedImporter made (measured, 6000.3.10f1).
+                Transform own = PrefabUtility.GetCorrespondingObjectFromOriginalSource(t);
+                return own != null && AssetDatabase.GetAssetPath(own) == assetPath ? own : t;
+            }
+            var made = file.Objects(Made(root).GetComponentsInChildren<Transform>(true), t => t.name, t => t.parent).ToLookup(o => o.node, o => o.id);
+            held = root.GetComponentsInChildren<Transform>(true).SelectMany(node => made[Made(node)].Select(id => (node, id))).ToList();
+        }
+        return new RecordIds<Transform>(held, t => t.parent);
+    }
 
     // ---- Embedded media --------------------------------------------------
     //
@@ -201,8 +239,12 @@ public static class CarrierImport
     // (a file landing is a dependency changing) never ask again meanwhile.
     static string _extracting;
 
-    /// <summary>Forget what an earlier import of the model at <paramref name="assetPath"/> named: its import starts.</summary>
-    public static void BeginImport(string assetPath) => _named.Remove(assetPath);
+    /// <summary>Forget what an earlier import of the model at <paramref name="assetPath"/> named and handed over: its import starts.</summary>
+    public static void BeginImport(string assetPath)
+    {
+        _named.Remove(assetPath);
+        _carrying.Remove(assetPath);
+    }
 
     /// <summary>
     /// Each path where a file this import of the model at

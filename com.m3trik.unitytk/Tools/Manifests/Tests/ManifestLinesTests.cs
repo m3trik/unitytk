@@ -473,6 +473,8 @@ namespace M3trik.Unitytk.Tools.Manifests.Tests
             Assert.That(SheetWords.NoWord, Does.Contain("pause"), "an old sheet's, built and never offered");
             Assert.That(SheetWords.Of("advance")?.Made, Is.Not.Empty, "advance is a word now: a row its step makes, never written in Action");
             Assert.That(SheetWords.NoWord, Does.Not.Contain("note"), "a note is no action: the Notes of the row beside it");
+            Assert.That(new[] { "press_hold", "debugTools", "_a__b_", "", null }.Select(SheetWords.InWords),
+                        Is.EqualTo(new[] { "Press Hold", "DebugTools", "A B", "", "" }), "a name in words: the rest of each as written");
             Assert.That(ManifestLines.BehaviorLabel("test_press"), Is.EqualTo("Test Press"), "a builder no word folds keeps its own name");
         }
 

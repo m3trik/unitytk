@@ -159,9 +159,7 @@ namespace M3trik.Unitytk.Looks
 
         void DestroyMade()
         {
-            if (_made == null) return;
-            if (Application.isPlaying) Destroy(_made);
-            else DestroyImmediate(_made);
+            SceneObjects.Destroy(_made);
             _made = null;
         }
     }

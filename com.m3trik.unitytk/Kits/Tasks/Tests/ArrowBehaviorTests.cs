@@ -27,6 +27,12 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
         }
 
         [Test]
+        public void An_arrow_is_drawn_as_long_as_the_room_kept_for_it()
+        {
+            Assert.That(Indicators.Indicator.DefaultSize, Is.EqualTo(Placement.Placer.DefaultArrowLength));
+        }
+
+        [Test]
         public void An_arrow_the_kit_made_is_known_by_its_key_whatever_its_name_and_by_the_names_builds_gave_before()
         {
             Assert.That(ArrowBehavior.ArrowName("A01"), Is.EqualTo("Indicator A01"));
@@ -101,6 +107,30 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
 
             var again = new OpContext();
             ManifestsActions.Build(named, new ManifestScene(_root), again);
+            Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
+        }
+
+        // The sheet's "Point solid 2" (shape=solid, where=): the kit's arrow on the placed spot was flat whatever its row said.
+        [Test]
+        public void An_arrow_on_the_object_its_where_names_has_the_shape_its_row_says()
+        {
+            _root = new GameObject("cabinet_2026");
+            var nut = new GameObject("NUT");
+            var place = new GameObject("ARROW_NUT");
+            nut.transform.SetParent(_root.transform);
+            place.transform.SetParent(_root.transform);
+            var plan = SheetPlan.Read("{\"version\": 6, \"steps\": [{\"id\": \"A01\", \"actions\": [{\"behavior\": \"point\", " +
+                                      "\"chip\": \"Point solid ARROW_NUT\", \"text\": \"point\", \"targets\": [\"NUT\"], \"fields\": {\"where\": \"ARROW_NUT\"}, " +
+                                      "\"settings\": {\"shape\": \"solid\", \"where\": \"ARROW_NUT\"}}]}]}", "test plan", out string refusal);
+            Assert.That(refusal, Is.Null);
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(plan, new ManifestScene(_root), dry);
+            var live = new OpContext();
+            ManifestsActions.Build(plan, new ManifestScene(_root), live);
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(dry.Changes.Select(c => (c.kind, c.target, c.action))));
+            Assert.That(place.GetComponentInChildren<Indicators.Indicator>(true).flat, Is.False);
+            var again = new OpContext();
+            ManifestsActions.Build(plan, new ManifestScene(_root), again);
             Assert.That(again.Changes, Is.Empty, "a second build changes nothing");
         }
 

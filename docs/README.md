@@ -52,7 +52,7 @@ Other clients: the [agent setup](https://github.com/m3trik/m3trik/blob/main/docs
 ## Links
 
 - **[User guide](https://github.com/m3trik/unitytk/blob/main/docs/USER_GUIDE.md)**: the quick start, a GLB or a USDZ, the samples, driving Unity from Python.
-- **[The Unity package](https://github.com/m3trik/unitytk/blob/main/com.m3trik.unitytk/README.md)**: each import feature in full, and extending it.
+- **[The Unity package](https://github.com/m3trik/unitytk/blob/main/com.m3trik.unitytk/README.md)**: each import feature in full.
 - **[Tool examples](https://github.com/m3trik/m3trik/blob/main/docs/TOOL_DEMOS.md)**: one build sheet followed from Maya to the built Unity scene.
 - **[Contributing](https://github.com/m3trik/unitytk/blob/main/AGENTS.md)**, the **[changelog](https://github.com/m3trik/unitytk/blob/main/CHANGELOG.md)** and the **[issues](https://github.com/m3trik/unitytk/issues)**.
 

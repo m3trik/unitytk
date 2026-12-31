@@ -26,33 +26,27 @@ namespace M3trik.Unitytk.Lightmaps
         /// <summary>Each renderer a map lights.</summary>
         internal readonly List<LightmapSet.Receiver> receivers = new List<LightmapSet.Receiver>();
 
-        readonly List<string> _tied = new List<string>(), _missing = new List<string>(), _unencoded = new List<string>(),
-                              _noUv2 = new List<string>();
-        readonly int _objects, _absent;
+        readonly List<Entry> _unmet = new List<Entry>();
+        readonly List<string> _meshless = new List<string>(), _missing = new List<string>(), _unencoded = new List<string>(), _noUv2 = new List<string>();
+        readonly int _objects;
 
         /// <summary>
-        /// Bind <paramref name="record"/> to the renderers under <paramref name="root"/> and to its maps in
-        /// <paramref name="folders"/>, each file it reads named to <paramref name="dependsOn"/>.
+        /// Bind <paramref name="record"/> to the renderers of a model's <paramref name="objects"/>
+        /// (<see cref="IRecordSource.Objects"/>) and to its maps in <paramref name="folders"/>, each file it reads named to
+        /// <paramref name="dependsOn"/>.
         /// </summary>
-        internal DeliveredLightmaps(Transform root, Payload record, string[] folders, Action<string> dependsOn = null)
+        internal DeliveredLightmaps(RecordIds<Transform> objects, Payload record, string[] folders, Action<string> dependsOn = null)
         {
             _objects = record.objects.Count;
-            RecordNames.Match<Transform>[] matches = Receivers(root, record.objects.ConvertAll(e => new RecordNames.Entry(e.name, e.hierarchy)));
-            for (int i = 0; i < matches.Length; i++)
+            foreach (Entry entry in record.objects)
             {
-                Entry entry = record.objects[i];
-                RecordNames.Match<Transform> match = matches[i];
-                if (match.Outcome == RecordNames.Outcome.Ambiguous)
-                {
-                    _tied.Add(RecordNamesLog.Message($"lightmaps: '{entry.name}'", match.Outcome, match.Candidates, "it is left unbound"));
-                    continue;
-                }
-                if (match.Outcome == RecordNames.Outcome.Absent)
-                {
-                    _absent++;
-                    continue;
-                }
-                Renderer receiver = match.Item.GetComponent<Renderer>();
+                List<Transform> nodes = objects.Find(entry.name_id);
+                if (nodes.Count == 0) _unmet.Add(entry);
+                else if (!nodes.Exists(n => n.TryGetComponent(out Renderer _))) _meshless.Add(entry.name);
+            }
+            foreach (var (entry, node) in record.objects.SelectMany(e => objects.Find(e.name_id).Select(n => (e, n))))
+            {
+                if (!node.TryGetComponent(out Renderer receiver)) continue;
                 if (!HasLightmapUvs(receiver))
                 {
                     _noUv2.Add(entry.name);
@@ -96,7 +90,11 @@ namespace M3trik.Unitytk.Lightmaps
         /// <summary>What of the record is not bound, or reads wrong, in a project of <paramref name="space"/>: each with its code.</summary>
         internal IEnumerable<(string code, string message)> Problems(ColorSpace space)
         {
-            foreach (string tied in _tied) yield return (LightmapsActions.UnboundCode, tied);
+            foreach (var of in _unmet.GroupBy(e => string.IsNullOrEmpty(e.name_id)))  // in the file, or not
+                yield return (LightmapsActions.UnboundCode,
+                              UnitytkRecords.Unmet($"lightmaps: {string.Join(", ", of.Select(e => e.name))}", of.First().name_id, "each is left unbound"));
+            if (_meshless.Count > 0)
+                yield return (LightmapsActions.UnboundCode, $"lightmaps: no mesh here, so left unbound: {string.Join(", ", _meshless)}.");
             if (_noUv2.Count > 0)
                 yield return (LightmapsActions.UnboundCode,
                               $"lightmaps: {Counted.Of(_noUv2.Count, "object")} {(_noUv2.Count == 1 ? "has" : "have")} no second UV set (uv2), which a " +
@@ -122,8 +120,15 @@ namespace M3trik.Unitytk.Lightmaps
         internal string Bound(string root, string probe)
             => $"lightmaps: a Lightmap Set on '{root}' binds {receivers.Count} of " +
                $"{Counted.Of(_objects, "object")} to {Counted.Of(maps.Count, "map")}" +
-               (_absent > 0 ? $" ({_absent} not in this file)" : "") +
                (probe != null ? $", with the reflection probe '{probe}'." : ".");
+
+        /// <summary>
+        /// A probe's box over the record's, a centimeter past each wall of an eight-meter room (a share of it, so right in any
+        /// unit the file lands in). The record's box is the room's own walls: ended on one, it holds a pixel of the wall or not
+        /// by rounding, and those left out show the scene's own reflection as bright lines. Too little to see in what the box
+        /// projects.
+        /// </summary>
+        const float Skin = 1.0025f;
 
         /// <summary>Where a record's probe stands under its model's root, at a scale of 1.</summary>
         internal struct ProbePlace
@@ -132,7 +137,7 @@ namespace M3trik.Unitytk.Lightmaps
             internal Vector3 position;
             internal Quaternion rotation;
 
-            /// <summary>The middle of its box, from the capture point, and the box's size.</summary>
+            /// <summary>The middle of its box, from the capture point, and the box's size (<see cref="Skin"/> times the record's).</summary>
             internal Vector3 center, size;
 
             /// <summary>Whether its reflection is projected onto the box: the room it was captured in. False: an open scene's, distant.</summary>
@@ -173,7 +178,7 @@ namespace M3trik.Unitytk.Lightmaps
             place.position = model.InverseTransformPoint(at);
             place.rotation = Quaternion.Inverse(model.rotation);
             place.center = box.center - at;
-            place.size = box.size;
+            place.size = box.size * Skin;
             return true;
         }
 
@@ -211,20 +216,6 @@ namespace M3trik.Unitytk.Lightmaps
             => set.probe != null && set.probe.customBakedTexture == cube && set.probe.boxProjection == place.boxed
                && set.probe.transform.localPosition == place.position && set.probe.transform.localRotation == place.rotation
                && set.probeCenter == place.center && set.probeSize == place.size;
-
-        /// <summary>
-        /// Which renderer under <paramref name="root"/> (inactive ones included) each of
-        /// <paramref name="entries"/> lights, as ONE assignment by the one rule every reader
-        /// of a record follows (<see cref="RecordNames"/>: exact name, then leaf; the entry's
-        /// hierarchy against where each renderer sits; a tie never guessed): each bound
-        /// match's <c>Item</c> is the renderer's transform. One per entry, in order.
-        /// </summary>
-        internal static RecordNames.Match<Transform>[] Receivers(Transform root, IList<RecordNames.Entry> entries)
-        {
-            var receivers = new List<Transform>();
-            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true)) receivers.Add(r.transform);
-            return RecordNames.Resolve(receivers, entries, t => t.name, t => t.parent, root);
-        }
 
         /// <summary>Whether <paramref name="r"/>'s mesh carries a second UV set (or it has no mesh to ask).</summary>
         static bool HasLightmapUvs(Renderer r)

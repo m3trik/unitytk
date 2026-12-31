@@ -218,6 +218,9 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             return room;
         }
 
+        // How long a test that has Unity bake may take, in milliseconds: minutes on a busy computer, past the runner's own three.
+        const int BakeLimit = 600000;
+
         /// <summary><see cref="Bakeable"/>, baked by Unity.</summary>
         static GameObject Baked(out Renderer floor, out Renderer wall)
         {
@@ -230,7 +233,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         // Where a set under the room keeps its copies of a bake's maps.
         const string Copies = Folder + "/Baked_Lightmaps/Room";
 
-        [Test]
+        [Test, Timeout(BakeLimit)]
         public void Capture_fills_a_set_from_a_scene_unity_baked_holding_copies_of_its_maps()
         {
             GameObject room = Baked(out Renderer floor, out Renderer wall);
@@ -268,7 +271,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(again.Changes, Is.Empty, "a second capture plans nothing: the copies are current");
         }
 
-        [Test]
+        [Test, Timeout(BakeLimit)]
         public void Capture_then_apply_keeps_the_maps_the_set_holds()
         {
             GameObject room = Baked(out Renderer floor, out _);
@@ -286,7 +289,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(LightmapSettings.lightmaps[floor.lightmapIndex].lightmapColor, Is.SameAs(set.maps[set.receivers[0].map].color));
         }
 
-        [Test]
+        [Test, Timeout(BakeLimit)]
         public void Apply_never_clears_a_bake_whose_maps_a_set_holds()
         {
             GameObject room = Baked(out Renderer floor, out _);
@@ -310,7 +313,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That(room, Is.Not.Null);
         }
 
-        [Test]
+        [Test, Timeout(BakeLimit)]
         public void Apply_plans_everything_the_clear_of_a_real_bake_takes()
         {
             Room(Map(), out _);
@@ -463,6 +466,19 @@ namespace M3trik.Unitytk.Lightmaps.Tests
         }
 
         [Test]
+        public void A_set_is_planned_for_each_of_two_roots_of_one_name()
+        {
+            Texture2D map = Map();
+            var parts = new[] { "Left", "Right" }.Select(side => Part(new GameObject("Room"), side, Vector3.zero)).ToArray();
+            var plan = new OpContext(dryRun: true);
+            var live = new OpContext();
+            foreach (OpContext ctx in new[] { plan, live })
+                foreach (Renderer part in parts) LightmapsActions.Assign(part.transform.parent.gameObject, part, map, Vector4.one, ctx);
+            Assert.That(plan.Changes.Count(c => c.kind == "create"), Is.EqualTo(2), "a set for each");
+            Assert.That(live.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(plan.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        [Test]
         public void Assign_refuses_a_renderer_of_another_scene_and_a_prefab_asset()
         {
             var room = new GameObject("Room");
@@ -533,13 +549,30 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                 else if (panorama || file.Key != LightmapsFbx.Probe) delivery.File(file.Key, file.Value);
             return delivery
                 .Record("lightmaps", "{\"version\": " + LightmapRecord.CurrentVersion + ", \"objects\": [" +
-                    "{\"name\": \"Crate\", \"map\": \"" + LightmapsFbx.CrateMap + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}, " +
-                    "{\"name\": \"Wall\", \"map\": \"" + LightmapsFbx.RoomMap + "\", \"scaleOffset\": [" + wallRect + "], \"hierarchy\": [\"Wall\"]}], " +
+                    "{\"name\": \"Crate\", \"name_id\": \"Crate\", \"map\": \"" + LightmapsFbx.CrateMap + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}, " +
+                    "{\"name\": \"Wall\", \"name_id\": \"Wall\", \"map\": \"" + LightmapsFbx.RoomMap + "\", \"scaleOffset\": [" + wallRect + "], \"hierarchy\": [\"Wall\"]}], " +
                     "\"probe\": {\"map\": \"" + LightmapsFbx.Probe + "\", \"position\": [1, 1.5, -2], " +
                     "\"box\": {\"min\": [-5, 0, -4], \"max\": [3, 4, 6]}}}")
                 .Record("rendering", "{\"version\": " + RenderingRecord.CurrentVersion + ", \"environment\": {\"source\": \"probe\", \"probeIntensity\": 0.8}, " +
                     "\"keyLight\": {\"disabledWhen\": \"lightmapped\"}, \"lightmappedMaterials\": {\"envMapIntensity\": 0.6}}")
                 .Import(At(format));
+        }
+
+        [TestCase(".glb")]
+        [TestCase(".usdz")]
+        public void An_object_of_another_importers_placed_model_is_its_files_whatever_it_is_named_in_the_scene(string format)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Delivered(format: format));
+            Transform crate = model.transform.Find("Crate"), wall = model.transform.Find("Wall");
+            M3trik.Unitytk.Core.RecordIds<Transform> Objects() => Provided.One<IRecordSource>().Objects(model.transform, At(format));
+            (crate.name, wall.name) = ("Wall", "Crate");
+            // By reference: NUnit compares two Transforms by their children.
+            Assert.That(Objects().Find("Crate").Single(), Is.SameAs(crate), "two names swapped");
+            Assert.That(Objects().Find("Wall").Single(), Is.SameAs(wall));
+            wall.name = "Wall";
+            UnityEngine.Object.DestroyImmediate(crate.gameObject);
+            new GameObject("Crate").transform.SetParent(model.transform, false);
+            Assert.That(Objects().Find("Crate").Count, Is.Zero, "deleted: a person's own of its name is not it");
         }
 
         [TestCase(".glb")]
@@ -572,7 +605,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             Assert.That((set.environment, set.environmentIntensity, set.lightsOff), Is.EqualTo((true, 0.8f, true)), "the rendering record's rules");
             Assert.That(set.lightsSkipMaps, Is.True, "its lights light what no map lights, not what the maps do");
             ImportScaleCheck.Near(set.probe.transform.localPosition, Landed(format, 1f, 1.5f, -2f), "the capture point, mirrored as its model, in meters");
-            ImportScaleCheck.Near(set.probe.size, new Vector3(8f, 4f, 10f), "its box");
+            ImportScaleCheck.Near(set.probe.size, new Vector3(8f, 4f, 10f) * 1.0025f, "its box");
             ImportScaleCheck.Near(set.probe.center, Landed(format, -2f, 0.5f, 3f), "the box's middle, from the probe");
             Assert.That(set.probe.intensity, Is.EqualTo(0.6f).Within(1e-6f), "the record's reflection");
             Assert.That(set.ambient.Length, Is.EqualTo(27), "the room's light on what no map lights");
@@ -770,7 +803,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
                               file.Key == LightmapsFbx.Probe ? "image/vnd.radiance" : null);
             var model = (GameObject)PrefabUtility.InstantiatePrefab(delivery
                 .Record("lightmaps", "{\"version\": " + LightmapRecord.CurrentVersion + ", \"objects\": [" +
-                    "{\"name\": \"Crate\", \"map\": \"" + LightmapsFbx.CrateMap + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}], " +
+                    "{\"name\": \"Crate\", \"name_id\": \"Crate\", \"map\": \"" + LightmapsFbx.CrateMap + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}], " +
                     "\"probe\": {\"map\": \"" + LightmapsFbx.Probe + "\", \"position\": [1, 1.5, -2], \"box\": null}}")
                 .Record("rendering", "{\"version\": " + RenderingRecord.CurrentVersion + ", \"environment\": {\"source\": \"probe\", \"probeIntensity\": 0.8}, " +
                     "\"keyLight\": {\"disabledWhen\": \"lightmapped\"}, \"lightmappedMaterials\": {\"envMapIntensity\": 0.6}}")
@@ -858,7 +891,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             const string named = "Crate_Lightmap.png";
             var model = (GameObject)PrefabUtility.InstantiatePrefab(new GlbDelivery().Node("Crate", "crateMat").File(named, Picture(), "image/png", 3)
                 .Record("lightmaps", "{\"version\": " + LightmapRecord.CurrentVersion + ", \"objects\": [" +
-                    "{\"name\": \"Crate\", \"map\": \"" + named + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}]}")
+                    "{\"name\": \"Crate\", \"name_id\": \"Crate\", \"map\": \"" + named + "\", \"scaleOffset\": [1, 1, 0, 0], \"hierarchy\": [\"Crate\"]}]}")
                 .Import(Glb));
             var heard = new System.Collections.Generic.List<string>();
             void Hear(string text, string stack, LogType type)

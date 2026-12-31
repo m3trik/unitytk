@@ -55,6 +55,8 @@ class _UnityCompileInternal:
     COMPILER = ("DotNetSdkRoslyn", "csc.dll")
     RUNTIME = {"windows": ("NetCoreRuntime", "dotnet.exe")}
     RUNTIME_DEFAULT = ("NetCoreRuntime", "dotnet")
+    #: Unity 6.7 ships one whole .NET SDK in place of the two (the kernel's ``CSharpConsole.Csc`` reads the same).
+    SDK = "DotNetSdk"
     #: Below the Data folder: the engine and editor modules, and the .NET Standard facade.
     ENGINE = ("Managed", "UnityEngine")
     NETSTANDARD = ("NetStandard", "ref", "2.1.0", "netstandard.dll")
@@ -134,6 +136,23 @@ class _UnityCompileInternal:
             raise FileNotFoundError("no Unity editor is installed: install one through Unity Hub")
         version = max(editors, key=UnityCli.version_key)
         return editors[version], version
+
+    @classmethod
+    def _compiler(cls, data: Path, system: str) -> Tuple[Path, Path]:
+        """The runtime and the compiler the editor whose Data folder is *data* ships.
+
+        Raises:
+            FileNotFoundError: It ships neither layout's.
+        """
+        runtime = data / Path(*cls.RUNTIME.get(system, cls.RUNTIME_DEFAULT))
+        compiler = data / Path(*cls.COMPILER)
+        if not compiler.is_file():
+            runtime = data / cls.SDK / runtime.name
+            found = sorted((data / cls.SDK / "sdk").glob("*/Roslyn/bincore/csc.dll"))
+            compiler = found[-1] if found else compiler
+        if not (runtime.is_file() and compiler.is_file()):
+            raise FileNotFoundError(f"this editor ships no compiler at {compiler} (on {runtime})")
+        return runtime, compiler
 
     @staticmethod
     def _version_defines(version: str) -> List[str]:
@@ -301,7 +320,7 @@ class _UnityCompileInternal:
                     references.append(str(dll))
             if in_editor:  # the project's editor assemblies name mscorlib (NETFX_SHIMS)
                 references += shims
-        runtime = data / Path(*cls.RUNTIME.get(system, cls.RUNTIME_DEFAULT))
+        runtime, compiler = cls._compiler(data, system)
         built: Dict[str, str] = {}
         folder = out / name.replace("+", "_")
         folder.mkdir(parents=True, exist_ok=True)
@@ -338,7 +357,7 @@ class _UnityCompileInternal:
             rsp.write_text("\n".join(lines) + "\n", encoding="utf-8")
             try:
                 proc = subprocess.run(
-                    [str(runtime), str(data / Path(*cls.COMPILER)), f"@{rsp}"],
+                    [str(runtime), str(compiler), f"@{rsp}"],
                     capture_output=True,
                     text=True,
                     encoding="utf-8",

@@ -157,18 +157,18 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             node.SetActive(false);
             var highlight = node.AddComponent<Highlight>();
             highlight.intensity = 1f;
-            highlight.ease = 0.2f;
+            highlight.ease = 1f;  // long beside a slow machine's frame
             highlight.unscaledTime = true;
             node.SetActive(true);
             float first = highlight.Current;
             Assert.That(first, Is.LessThan(0.2f), "next to nothing as it comes on");
-            yield return new WaitForSecondsRealtime(0.3f);
+            yield return new WaitForSecondsRealtime(1.1f);
             Assert.That(highlight.Current, Is.EqualTo(1f).Within(1e-3f), "whole once it has come in");
             M3trik.Unitytk.Contracts.Switching.Set(highlight, false);
             Assert.That(highlight.enabled, Is.True, "asked to go: it eases out, still on");
-            yield return new WaitForSecondsRealtime(0.1f);
+            yield return new WaitForSecondsRealtime(0.3f);
             Assert.That(highlight.Current, Is.LessThan(0.9f).And.GreaterThan(0f), "on its way out");
-            yield return new WaitForSecondsRealtime(0.25f);
+            yield return new WaitForSecondsRealtime(0.9f);
             Assert.That(highlight.enabled, Is.False, "gone: it switched itself off");
         }
     }
