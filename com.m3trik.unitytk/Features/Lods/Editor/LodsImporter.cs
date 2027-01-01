@@ -30,8 +30,9 @@ namespace M3trik.Unitytk.Lods
     /// <see cref="LODGroup"/> from the <c>lods</c> record on <c>data_export</c>
     /// (<see cref="UnitytkRecords.Lods"/>), read through its generated shape
     /// (<see cref="LodsRecord"/>) at the one version it declares: the group's node
-    /// bound by name (<see cref="RecordNames"/>), each level's renderers one LOD,
-    /// drawn down to its height on screen, the object culled below the last.
+    /// and its levels by the ids they carry (<see cref="IRecordSource.Objects"/>), each
+    /// level's renderers one LOD, drawn down to its height on screen, the object culled
+    /// below the last.
     /// </summary>
     /// <remarks>
     /// Prior art: Unity's model importer builds a LODGroup from the <c>_LODn</c>
@@ -47,7 +48,7 @@ namespace M3trik.Unitytk.Lods
         const string Tag = "Lods";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 2;
+        const uint VERSION = 3;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -88,16 +89,6 @@ namespace M3trik.Unitytk.Lods
         /// never culled (pythontk's <c>LodChain.default_heights</c>).</summary>
         static float DefaultHeight(int k, int count) => k == count - 1 ? 0f : 0.5f * Mathf.Pow(0.5f, k);
 
-        /// <summary>The child of <paramref name="node"/> that is level <paramref name="name"/>,
-        /// by the format's name rule over its children (<see cref="RecordNames.Find{T}"/>):
-        /// null when none is, or several are (a tie, two exact ones included).</summary>
-        static Transform LevelOf(Transform node, string name, out bool ambiguous)
-        {
-            RecordNames.Match<Transform> match = RecordNames.Find(node.Cast<Transform>().ToArray(), name, t => t.name, t => t.parent, node);
-            ambiguous = match.Outcome == RecordNames.Outcome.Ambiguous;
-            return match.Outcome == RecordNames.Outcome.Bound ? match.Item : null;
-        }
-
         /// <summary>
         /// One LODGroup per group of the record <paramref name="json"/> on the model
         /// <paramref name="root"/>; the root's merged group (Unity's) keeps what no
@@ -109,40 +100,27 @@ namespace M3trik.Unitytk.Lods
             Shape.Payload payload = records.Read(
                 UnitytkRecords.Lods, json, LodsRecord.CurrentVersion, Shape.Payload.Read, Tag, assetPath);
             if (payload == null || payload.groups.Count == 0) return 0;
-            var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
-            // The groups bind as one assignment, as the format's lists of objects do: a node holds one LOD group, so two
-            // never take one.
-            RecordNames.Match<Transform>[] matches = RecordNames.Resolve(
-                nodes, payload.groups.ConvertAll(g => new RecordNames.Entry(g.name)),
-                t => t.name, t => t.parent, root.transform);
+            RecordIds<Transform> objects = records.Objects(root.transform, assetPath);
             var claimed = new HashSet<Renderer>();
             var planned = new List<(Transform node, LOD[] lods)>();
-            for (int i = 0; i < payload.groups.Count; i++)
+            foreach (Shape.LodGroupEntry group in payload.groups)
+                if (objects.Find(group.name_id).Count == 0)
+                    ImportLog.Warning(assetPath, UnitytkRecords.Unmet($"LOD group {group.name}", group.name_id, "it is left as Unity imported it"));
+            foreach (var (group, node) in payload.groups.SelectMany(g => objects.Find(g.name_id).Select(n => (g, n))))
             {
-                Shape.LodGroupEntry group = payload.groups[i];
-                if (matches[i].Outcome != RecordNames.Outcome.Bound)
-                {
-                    ImportLog.Warning(assetPath, $"LOD group {group.name}: no one node of that name " +
-                                                 $"({matches[i].Outcome}); left as Unity imported it.");
-                    continue;
-                }
-                Transform node = nodes[matches[i].Index];
                 int count = group.levels.Count;
                 bool fits = group.heights != null && group.heights.Length == count;
                 if (!fits)
                     ImportLog.Warning(assetPath, $"LOD group {group.name}: {group.heights?.Length ?? 0} height(s) for " +
                                                  $"{count} levels; it switches at the default ladder.");
                 var kept = new List<(int k, Renderer[] renderers)>();
-                var missing = new List<string>();
+                var missing = new List<(string name, string id)>();
                 for (int k = 0; k < count; k++)
                 {
-                    Transform level = LevelOf(node, group.levels[k], out bool ambiguous);
-                    if (level == null)
-                    {
-                        missing.Add(group.levels[k] + (ambiguous ? " (several children of that name)" : ""));
-                        continue;
-                    }
-                    kept.Add((k, level.GetComponentsInChildren<Renderer>(true)));
+                    string id = group.levels_id?.ElementAtOrDefault(k);
+                    Transform level = objects.Find(id, node).FirstOrDefault();
+                    if (level == null) missing.Add((group.levels[k], id));
+                    else kept.Add((k, level.GetComponentsInChildren<Renderer>(true)));
                 }
                 if (kept.Count < 2)
                 {
@@ -150,9 +128,8 @@ namespace M3trik.Unitytk.Lods
                                                  "file; left as Unity imported it.");
                     continue;
                 }
-                if (missing.Count > 0)
-                    ImportLog.Warning(assetPath, $"LOD group {group.name}: {string.Join(", ", missing)} not found; " +
-                                                 "the next level kept draws its range.");
+                foreach (var (name, id) in missing)
+                    ImportLog.Warning(assetPath, UnitytkRecords.Unmet($"LOD group {group.name}'s {name}", id, "the next level kept draws its range"));
                 // Each kept level switches where it did; the last kept draws down to the
                 // group's cull (pythontk's LodChain.kept_heights).
                 float HeightOf(int k) => fits ? (float)group.heights[k] : DefaultHeight(k, count);

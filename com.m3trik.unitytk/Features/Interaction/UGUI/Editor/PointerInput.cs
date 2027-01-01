@@ -20,13 +20,7 @@ namespace M3trik.Unitytk.Interaction.UGUI
 
         public string Name => "pointer";
 
-        public void Wire(GameObject node, OpContext ctx)
-        {
-            string key = OpContextEdits.Key(node, typeof(PointerSelect));
-            if (node.GetComponent<PointerSelect>() != null || ctx.Planned("create", key)) return;
-            if (ctx != null && !ctx.ShouldCreate(key, "select it with a click")) return;
-            ctx.AddComponent<PointerSelect>(node);
-        }
+        public void Wire(GameObject node, OpContext ctx) => ctx.GetOrAdd<PointerSelect>(node, "select it with a click");
 
         // A desktop user's: their clicks into the scene, and their look.
         public void Equip(Camera eyes, OpContext ctx)

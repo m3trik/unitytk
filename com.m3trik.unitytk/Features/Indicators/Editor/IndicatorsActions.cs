@@ -53,16 +53,13 @@ namespace M3trik.Unitytk.Indicators
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene.</exception>
         public static Marker AddMarker(GameObject target, bool ownMesh = false, bool startEnabled = false, OpContext ctx = null)
         {
-            InScene(target, nameof(target), "name where it marks");
-            foreach (Transform child in target.transform)
-                if (child.name == MarkerName && child.TryGetComponent(out Marker existing)) return existing;
-            string key = OpContextEdits.Key(target, typeof(Marker));
+            OpenScenes.Require(target, nameof(target), "name where it marks");
+            Marker existing = Find<Marker>(target, MarkerName);
+            if (existing != null) return existing;
+            PlannedObject key = OpContextEdits.Key(target, typeof(Marker));
             if (ctx.Planned("create", key)) return null;
             if (ctx != null && !ctx.ShouldCreate(key, MarkAction)) return null;
-            var node = new GameObject(MarkerName);
-            node.transform.SetParent(target.transform, false);
-            ctx.Created(node);
-            Marker marker = ctx.AddComponent<Marker>(node);
+            Marker marker = ctx.AddComponent<Marker>(ctx.Create(new PlannedObject(MarkerName, target.transform)));
             marker.ownMesh = ownMesh;
             marker.enabled = startEnabled;
             ctx.Edited(marker);
@@ -116,16 +113,12 @@ namespace M3trik.Unitytk.Indicators
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene, or <paramref name="name"/> is empty.</exception>
         public static Indicator AddIndicator(GameObject target, string name, bool follow = false, bool startEnabled = false, OpContext ctx = null)
         {
-            InScene(target, nameof(target), "name what it points at");
+            OpenScenes.Require(target, nameof(target), "name what it points at");
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("name its child", nameof(name));
-            Indicator existing = Find(target, name);
+            Indicator existing = Find<Indicator>(target, name);
             if (existing != null) return existing;
-            string key = ChildKey(target, name);
-            if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, PointAction)) return null;
-            var node = new GameObject(name);
-            node.transform.SetParent(target.transform, false);
-            ctx.Created(node);
+            GameObject node = ctx.Create(new PlannedObject(name, target.transform), PointAction);
+            if (node == null) return null;
             Indicator indicator = ctx.AddComponent<Indicator>(node);
             indicator.enabled = startEnabled;
             indicator.follow = follow;
@@ -152,7 +145,7 @@ namespace M3trik.Unitytk.Indicators
             if (authored == null) throw new ArgumentNullException(nameof(authored), "name the delivery's arrow");
             if (target != null)
             {
-                Indicator existing = Find(target, ChildName);
+                Indicator existing = Find<Indicator>(target, ChildName);
                 if (existing != null) return existing;
             }
             Indicator indicator = AddIndicator(target, ChildName, follow: false, startEnabled, ctx);
@@ -161,9 +154,7 @@ namespace M3trik.Unitytk.Indicators
                 ctx.PlanChange(authored.gameObject, Hide);  // planned with the indicator, once
                 return null;
             }
-            if (ctx != null && !ctx.ShouldChange(authored.gameObject, Hide)) return indicator;
-            authored.gameObject.SetActive(false);
-            ctx.Edited(authored.gameObject);
+            ctx.Edit(authored.gameObject, arrow => arrow.SetActive(false), Hide);
             indicator.arrow = authored;  // the indicator is this run's: its undo takes the fields with it
             ctx.Edited(indicator);
             return indicator;
@@ -185,9 +176,9 @@ namespace M3trik.Unitytk.Indicators
         /// <exception cref="ArgumentException"><paramref name="target"/> or <paramref name="place"/> is not in a scene.</exception>
         public static Indicator AddIndicatorAt(GameObject target, Transform place, bool startEnabled = false, OpContext ctx = null)
         {
-            InScene(target, nameof(target), "name what it points at");
+            OpenScenes.Require(target, nameof(target), "name what it points at");
             if (place == null) throw new ArgumentNullException(nameof(place), "name where the arrow is");
-            Indicator existing = Find(place.gameObject, ChildName);
+            Indicator existing = Find<Indicator>(place.gameObject, ChildName);
             if (existing != null) return existing;
             Indicator indicator = AddIndicator(place.gameObject, ChildName, follow: false, startEnabled, ctx);
             if (indicator == null) return null;
@@ -221,14 +212,14 @@ namespace M3trik.Unitytk.Indicators
             ease = Mathf.Max(0f, ease);
             if (indicator.color == color && Mathf.Approximately(indicator.size, size) && indicator.outline == outline
                 && Mathf.Approximately(indicator.ease, ease) && indicator.flat == flat) return false;
-            if (ctx != null && !ctx.ShouldChange(indicator, StyleAction)) return true;
-            indicator.color = color;
-            indicator.size = size;
-            indicator.outline = outline;
-            indicator.ease = ease;
-            indicator.flat = flat;
-            ctx.Edited(indicator);
-            return true;
+            return ctx.Edit(indicator, i =>
+            {
+                i.color = color;
+                i.size = size;
+                i.outline = outline;
+                i.ease = ease;
+                i.flat = flat;
+            }, StyleAction);
         }
 
         /// <summary>
@@ -250,10 +241,10 @@ namespace M3trik.Unitytk.Indicators
         public static bool SetStyle(GameObject target, string name, Color color, float size, bool outline = true, OpContext ctx = null,
                                     float ease = Indicator.DefaultEase, bool flat = true)
         {
-            InScene(target, nameof(target), "name what it points at");
-            Indicator indicator = Find(target, name);
+            OpenScenes.Require(target, nameof(target), "name what it points at");
+            Indicator indicator = Find<Indicator>(target, name);
             if (indicator != null) return SetStyle(indicator, color, size, outline, ctx, ease, flat);
-            string key = ChildKey(target, name);
+            var key = new PlannedObject(name, target.transform);
             if (ctx == null || !ctx.DryRun || !ctx.Planned("create", key)) return false;
             if (Indicator.DefaultColor == color && Mathf.Approximately(Indicator.DefaultSize, Mathf.Max(0.01f, size)) && outline
                 && Mathf.Approximately(Indicator.DefaultEase, Mathf.Max(0f, ease)) && flat) return false;
@@ -274,11 +265,7 @@ namespace M3trik.Unitytk.Indicators
         public static bool SetColor(Marker marker, Color color, OpContext ctx = null)
         {
             if (marker == null) throw new ArgumentNullException(nameof(marker), "name the marker (one a dry run only planned: pass where it marks)");
-            if (marker.color == color) return false;
-            if (ctx != null && !ctx.ShouldChange(marker, ColorAction)) return true;
-            marker.color = color;
-            ctx.Edited(marker);
-            return true;
+            return marker.color != color && ctx.Edit(marker, m => m.color = color, ColorAction);
         }
 
         /// <summary>
@@ -294,10 +281,9 @@ namespace M3trik.Unitytk.Indicators
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene.</exception>
         public static bool SetColor(GameObject target, Color color, OpContext ctx = null)
         {
-            InScene(target, nameof(target), "name where it marks");
-            foreach (Transform child in target.transform)
-                if (child.name == MarkerName && child.TryGetComponent(out Marker existing)) return SetColor(existing, color, ctx);
-            return PlanColor(OpContextEdits.Key(target, typeof(Marker)), color, ctx);
+            OpenScenes.Require(target, nameof(target), "name where it marks");
+            Marker existing = Find<Marker>(target, MarkerName);
+            return existing != null ? SetColor(existing, color, ctx) : PlanColor(OpContextEdits.Key(target, typeof(Marker)), color, ctx);
         }
 
         /// <summary>
@@ -318,7 +304,7 @@ namespace M3trik.Unitytk.Indicators
 
         // A dry run's: the color its live run gives the marker it plans under key (a change named by the marker's object, as
         // the live run asks), where it differs from the one a new marker has.
-        static bool PlanColor(string key, Color color, OpContext ctx)
+        static bool PlanColor(PlannedObject key, Color color, OpContext ctx)
         {
             if (ctx == null || !ctx.DryRun || !ctx.Planned("create", key) || color == Indicator.DefaultColor) return false;
             return ctx.PlanChange(key, ColorAction);
@@ -338,8 +324,8 @@ namespace M3trik.Unitytk.Indicators
         /// <exception cref="ArgumentException"><paramref name="target"/> is not in a scene.</exception>
         public static bool RemoveIndicator(GameObject target, string name, OpContext ctx = null)
         {
-            InScene(target, nameof(target), "name what it points at");
-            Indicator indicator = Find(target, name);
+            OpenScenes.Require(target, nameof(target), "name what it points at");
+            Indicator indicator = Find<Indicator>(target, name);
             if (indicator == null) return false;
             if (ctx.Planned("delete", indicator.gameObject, RemoveAction)) return false;
             if (ctx != null && !ctx.ShouldDelete(indicator.gameObject, RemoveAction)) return true;
@@ -347,21 +333,12 @@ namespace M3trik.Unitytk.Indicators
             return true;
         }
 
-        // The indicator on target's child named name; null where it has none.
-        static Indicator Find(GameObject target, string name)
+        // The T on target's child named name; null where it has none.
+        static T Find<T>(GameObject target, string name) where T : Component
         {
             foreach (Transform child in target.transform)
-                if (child.name == name && child.TryGetComponent(out Indicator found)) return found;
+                if (child.name == name && child.TryGetComponent(out T found)) return found;
             return null;
-        }
-
-        // What a plan calls the indicator made on target's child named name: the child's path.
-        static string ChildKey(GameObject target, string name) => new PlannedObject(name, target.transform).Path;
-
-        static void InScene(GameObject node, string parameter, string what)
-        {
-            if (node == null) throw new ArgumentNullException(parameter, what);
-            if (!node.scene.IsValid()) throw new ArgumentException($"'{node.name}' is not in a scene (a prefab asset?): name its instance", parameter);
         }
     }
 }

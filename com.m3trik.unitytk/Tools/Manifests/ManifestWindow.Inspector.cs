@@ -112,10 +112,10 @@ namespace M3trik.Unitytk.Tools.Manifests
         // step's lock and the Notes. A value set, a state that changed with it (to update), changes none of it.
         string DetailKey(List<ManifestLines.Line> chosen)
         {
-            if (_plan == null) return _manifest == null ? "" : "unread|" + _manifest.GetInstanceID();  // its own fields, bound
+            if (_plan == null) return _manifest == null ? "" : "unread|" + _manifest.GetEntityId().ToString();  // its own fields, bound
             if (_settingsOpen && _task != null) return SettingsShown(_task);
             if (chosen.Count == 0 || _manifest == null) return "";
-            var key = new StringBuilder().Append(_manifest.GetInstanceID()).Append('|').Append(_only);
+            var key = new StringBuilder().Append(_manifest.GetEntityId().ToString()).Append('|').Append(_only);
             foreach (ManifestLines.Line line in chosen)
             {
                 key.Append('\n').Append(line.step).Append('|').Append(line.target).Append('|').Append(line.notes).Append('|').Append(line.description)
@@ -150,11 +150,17 @@ namespace M3trik.Unitytk.Tools.Manifests
             return step != null && token.row >= 0 && token.row < step.rows.Count ? step.rows[token.row] : null;
         }
 
-        // The line and token as the table shows them now (a refresh makes them anew): the same line, the same row.
+        // A line as the table shows it now (a refresh makes it anew); null: no more of it.
+        ManifestLines.Line Current(ManifestLines.Line was)
+        {
+            ManifestLines.Line step = _lines.FirstOrDefault(l => l.step == was.step);
+            return step == null || was.IsStep ? step : step.rows.FirstOrDefault(r => r.target == was.target);
+        }
+
+        // The line and token as the table shows them now: the same line, the same row.
         (ManifestLines.Line line, ManifestLines.Token token) Current((ManifestLines.Line line, ManifestLines.Token token) was)
         {
-            ManifestLines.Line step = _lines.FirstOrDefault(l => l.step == was.line.step);
-            ManifestLines.Line line = step == null ? null : was.line.IsStep ? step : step.rows.FirstOrDefault(r => r.target == was.line.target);
+            ManifestLines.Line line = Current(was.line);
             ManifestLines.Token token = line?.tokens.FirstOrDefault(t => t.behavior == was.token.behavior && t.source == was.token.source && t.added == was.token.added);
             return (line, token);
         }
@@ -285,14 +291,31 @@ namespace M3trik.Unitytk.Tools.Manifests
             IReadOnlyList<Object> parts = Parts(line);
             if (parts.Count > 0) Heading("The step's own parts");
             foreach (Object part in parts) PartRow(_detail, part);
-            if (step != null && step.changes.Count > 0 && !step.made) Would(_detail, step.changes);
+            var would = new VisualElement { name = "step-would" };
+            _detail.Add(would);
+            Restated(() =>
+            {
+                would.Clear();
+                ManifestAssessment.Step now = _assessed?.Find(line.step);
+                if (now != null && now.changes.Count > 0 && !now.made) Would(would, now.changes);
+            });
+        }
+
+        // What the detail says of a state: said now, and again in place by a refresh that keeps the detail (an edit's
+        // assessment, a build).
+        void Restated(Action say)
+        {
+            say();
+            _restaters.Add(say);
         }
 
         // The line a chip's one behavior shows under: its step (or object) and the behavior, in its state's mark.
         void Breadcrumb(ManifestLines.Line line, ManifestLines.Token token)
         {
             var top = Row();
-            top.Add(Mark(ChipLevel(token)));
+            var mark = Mark("");
+            top.Add(mark);
+            Restated(() => SetMark(mark, ChipLevel(Current((line, token)).token ?? token)));
             string where = line.IsStep ? $"{line.step}  •  {line.description}" : $"{line.description}  •  {line.step}";
             var said = new Label($"{where}  \u203a  {ManifestLines.BehaviorLabel(token.behavior)}") { name = "breadcrumb", tooltip = "Its behavior alone. Show the whole line below, or choose the line." };
             said.AddToClassList("manifest-detail__head");
@@ -305,14 +328,20 @@ namespace M3trik.Unitytk.Tools.Manifests
         // edit; a step's issues; an object's Select. What its behaviors say (its voice, its page, where it goes) is theirs.
         void LineHeader(ManifestLines.Line line, List<ManifestLines.Line> lines)
         {
-            string head = (line.IsStep ? $"{line.step}  •  {line.description}" : $"{line.description}  •  {line.step}")
-                          + (line.label.Length > 0 ? $"  —  {line.label}" : "")
-                          + (lines.Count > 1 ? $"   (+{lines.Count - 1} more, set together)" : "");
             var top = Row();
-            top.Add(Mark(string.IsNullOrEmpty(line.status) ? "" : ManifestStatus.Level(line.status)));
-            var said = new Label(head);
+            var mark = Mark("");
+            top.Add(mark);
+            var said = new Label { name = "line-head" };
             said.AddToClassList("manifest-detail__head");
             top.Add(said);
+            Restated(() =>
+            {
+                ManifestLines.Line now = Current(line) ?? line;
+                SetMark(mark, string.IsNullOrEmpty(now.status) ? "" : ManifestStatus.Level(now.status));
+                said.text = (now.IsStep ? $"{now.step}  •  {now.description}" : $"{now.description}  •  {now.step}")
+                            + (now.label.Length > 0 ? $"  —  {now.label}" : "")
+                            + (lines.Count > 1 ? $"   (+{lines.Count - 1} more, set together)" : "");
+            });
             top.Add(new VisualElement { style = { flexGrow = 1 } });
             if (!line.IsStep)
                 top.Add(new Button(() => SelectInScene(lines, frame: true)) { name = "select", text = "Select", tooltip = "Select it in the scene and frame it." });
@@ -342,8 +371,17 @@ namespace M3trik.Unitytk.Tools.Manifests
                 GridText(header, "Step", stepLine == null ? line.step : $"{line.step}  •  {stepLine.description}", "The step its rows are in.");
             }
             CellField(line, Manifest.Cell.Notes, header);
-            if (line.IsStep && _assessed?.Find(line.step) is ManifestAssessment.Step assessed)
-                foreach (var (status, text) in ManifestLines.StepIssues(assessed)) Issue(line, header, status, text);
+            if (line.IsStep)
+            {
+                var issues = new VisualElement { name = "step-issues" };
+                header.Add(issues);
+                Restated(() =>
+                {
+                    issues.Clear();
+                    if (_assessed?.Find(line.step) is ManifestAssessment.Step assessed)
+                        foreach (var (status, text) in ManifestLines.StepIssues(assessed)) Issue(line, issues, status, text);
+                });
+            }
             _detail.Add(header);
         }
 
@@ -564,8 +602,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 ManifestAssessment.Row built = several ? null : RowOf(now[0].line, first);
                 if (built != null && built.changes.Count > 0 && !built.made && built.state == ManifestAssessment.State.Ready) Would(would, built.changes);
             }
-            Restate();
-            _restaters.Add(Restate);
+            Restated(Restate);
             (into ?? _detail).Add(card);
             if (key == _focus)
             {
@@ -1052,8 +1089,7 @@ namespace M3trik.Unitytk.Tools.Manifests
                 bool Own() => isShared ? !ManifestsActions.IsLinked(_manifest, behavior, name)
                                        : ManifestsActions.SettingOf(_manifest, type, name).level == ManifestsActions.SettingLevel.Manifest;
                 void SetBar() => Bar(field, _manifest != null && Own());
-                SetBar();
-                _restaters.Add(SetBar);
+                Restated(SetBar);
                 field.RegisterValueChangeCallback(_ =>
                 {
                     if (ManifestsActions.ValueOf(copy, name) == shown[name]) return;  // bound, or set back: nothing to keep

@@ -340,6 +340,65 @@ namespace M3trik.Unitytk.Steps.Tests
         }
 
         [Test]
+        public void A_step_named_anew_and_an_autopilot_given_its_sequence_are_planned_once()
+        {
+            StepsActions.CreateSequence(Name);
+            StepsActions.AddStep(Name, "A01", "Open the door");
+            StepsActions.AddAutopilot(_door, "none of the name");
+            void Run(OpContext ctx)
+            {
+                for (int again = 0; again < 2; again++)
+                {
+                    StepsActions.AddStep(Name, "A01", "Open the gate", ctx);
+                    StepsActions.AddAutopilot(_door, Name, ctx: ctx);
+                }
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count, Is.EqualTo(2));
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        // A plan tells a step's changes apart by their words alone: they say the value, and the path of what they name.
+        [Test]
+        public void Two_values_and_two_parts_of_one_name_are_two_changes_of_a_step()
+        {
+            StepsActions.CreateSequence(Name);
+            StepsActions.AddStep(Name, "A01", "Open the door");
+            var lamps = new List<Light>();
+            foreach (string side in new[] { "LEFT", "RIGHT" })
+            {
+                var lamp = new GameObject("LAMP");
+                lamp.transform.SetParent(new GameObject(side).transform, false);
+                lamp.transform.parent.SetParent(_door.transform, false);
+                lamps.Add(lamp.AddComponent<Light>());
+                StepsActions.EnableDuring(Name, "A01", lamp, lamps[lamps.Count - 1]);
+            }
+            void Run(OpContext ctx)
+            {
+                foreach (Light lamp in lamps)
+                {
+                    StepsActions.Unactivate(Name, "A01", lamp, ctx);
+                    StepsActions.CallOnEnter(Name, "A01", _door.transform, nameof(Transform.LookAt), lamp.transform, typeof(Transform), ctx);
+                }
+                foreach (float seconds in new[] { 1.21f, 1.24f }) StepsActions.SetDwell(Name, "A01", seconds, ctx);
+                foreach (string to in new[] { "A02", "A03" })
+                {
+                    StepsActions.AddChoice(Name, "A01", "Next", to, ctx);
+                    StepsActions.AddOtherwise(Name, "A01", to, ctx);
+                }
+            }
+            var dry = new OpContext(dryRun: true);
+            Run(dry);
+            var live = new OpContext();
+            Run(live);
+            Assert.That(live.Changes.Count, Is.EqualTo(10), "each part switched on no more and looked at, each time and each way on");
+            Assert.That(dry.Changes.Select(c => (c.kind, c.target, c.action)), Is.EqualTo(live.Changes.Select(c => (c.kind, c.target, c.action))));
+        }
+
+        [Test]
         public void A_step_of_a_missing_sequence_is_raised_and_makes_nothing()
         {
             var ctx = new OpContext();

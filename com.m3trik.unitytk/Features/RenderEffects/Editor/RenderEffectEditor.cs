@@ -7,10 +7,10 @@ namespace M3trik.Unitytk.RenderEffects
 {
     /// <summary>
     /// The inspector of every render effect: its fields; a word, and the action to fix
-    /// it, where its materials' twins are not prepared; and each edit shown in the Scene
-    /// view on the renderers it covers, through the one keeper of what effects show outside
-    /// play mode (<see cref="RenderEffectsPreview"/>), which gives them back as the inspector
-    /// closes, before a scene is saved and wherever else it does.
+    /// it, where its materials' twins are not prepared; and each edit drawn on the renderers
+    /// it covers until the last inspector showing it closes, through the one keeper of what
+    /// effects show outside play mode (<see cref="RenderEffectsPreview"/>): the renderers
+    /// themselves keep their materials as authored.
     /// </summary>
     [CustomEditor(typeof(RenderEffect), true)]
     [CanEditMultipleObjects]
@@ -18,9 +18,13 @@ namespace M3trik.Unitytk.RenderEffects
     {
         string _unprepared;
 
-        void OnEnable() => _unprepared = targets.Length == 1 ? Unprepared(target as RenderEffect) : null;
+        void OnEnable()
+        {
+            _unprepared = targets.Length == 1 ? Unprepared(target as RenderEffect) : null;
+            RenderEffectsPreview.Open(this);
+        }
 
-        void OnDisable() => RenderEffectsPreview.End(targets);
+        void OnDisable() => RenderEffectsPreview.Close(this);
 
         public override void OnInspectorGUI()
         {
@@ -40,8 +44,8 @@ namespace M3trik.Unitytk.RenderEffects
             foreach (Object o in targets)
             {
                 if (!RenderEffectsPreview.Showing(o as RenderEffect)) continue;
-                EditorGUILayout.HelpBox("Showing in the Scene view: the materials as authored are back when this " +
-                                        "inspector closes, and before the scene is saved.", MessageType.None);
+                EditorGUILayout.HelpBox("Drawn as it plays until the last inspector showing it closes: the objects keep their " +
+                                        "own materials, and the scene saves those.", MessageType.None);
                 break;
             }
         }

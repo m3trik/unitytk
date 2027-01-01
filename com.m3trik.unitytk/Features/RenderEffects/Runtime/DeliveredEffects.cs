@@ -21,8 +21,7 @@ namespace M3trik.Unitytk.RenderEffects
     /// <see cref="Attach(GameObject, DeliveryFile, IEnumerable{AnimationClip}, List{string})"/>.
     /// </summary>
     /// <remarks>
-    /// <para>A node is joined by the rule every reader of the record follows (<see cref="RecordNames"/>): the exact name,
-    /// then the one node of its leaf, a tie never guessed. A material is joined as the materials record's is
+    /// <para>A node is each object that carries the id its curve states (<see cref="RecordIds{T}"/>). A material is joined as the materials record's is
     /// (<see cref="MaterialRecord.Find{T}"/>).</para>
     /// <para>Prior art: glTF's <c>KHR_animation_pointer</c> animates an emission and <c>KHR_node_visibility</c> a node's
     /// presence, each in a GLB alone, and no format states an opacity over a subtree; the record states the same curves in
@@ -49,7 +48,7 @@ namespace M3trik.Unitytk.RenderEffects
         // One value of the model a curve animates.
         struct Animated
         {
-            public string name;             // as the record names its node or material
+            public string key;              // what its curves state it by (KeyOf)
             public EffectChannel channel;
             public Component target;        // null where it was only planned
         }
@@ -77,7 +76,8 @@ namespace M3trik.Unitytk.RenderEffects
             if (record == null) return null;
             AnimationRecord.Shape.Payload shots = AnimationRecord.Read(file.Record(UnitytkRecords.Animation), model.name, out refusal);
             if (refusal != null) problems.Add(refusal);
-            return Attach(model, Place(model.transform, record, TakeSpan.Of(clips, shots), RenderPipelineHosts.Current, new EffectParts(), problems));
+            var objects = new RecordIds<Transform>(file.Objects(model.GetComponentsInChildren<Transform>(true), t => t.name, t => t.parent), t => t.parent);
+            return Attach(model, Place(model.transform, record, objects, TakeSpan.Of(clips, shots), RenderPipelineHosts.Current, new EffectParts(), problems));
         }
 
         /// <summary>Give <paramref name="model"/> a player of <paramref name="curves"/>, its own kept where it has one; null for none to play.</summary>
@@ -112,18 +112,19 @@ namespace M3trik.Unitytk.RenderEffects
         /// </summary>
         /// <param name="root">The model's root.</param>
         /// <param name="record">The record.</param>
+        /// <param name="objects">The model's objects by the ids they carry.</param>
         /// <param name="spans">What the model's clips play of its takes, in the takes' order.</param>
         /// <param name="host">The render pipeline's, which reads a material's own emission; null: none serves it.</param>
         /// <param name="parts">How the components are made.</param>
         /// <param name="problems">Where what is left out is said, a sentence each.</param>
         /// <returns>The curves, clip by clip for each value; one whose component was only planned has no target.</returns>
-        internal static List<EffectCurve> Place(Transform root, Payload record, List<TakeSpan> spans, IRenderPipelineHost host,
-                                                EffectParts parts, List<string> problems)
+        internal static List<EffectCurve> Place(Transform root, Payload record, RecordIds<Transform> objects, List<TakeSpan> spans,
+                                                IRenderPipelineHost host, EffectParts parts, List<string> problems)
         {
             ILookup<(string, EffectChannel), Curve> curves = record.curves.Where(c => Channels.ContainsKey(c.channel) && c.keys.Count > 0)
-                                                                   .ToLookup(c => (c.target, Channels[c.channel]));
+                                                                   .ToLookup(c => (KeyOf(c), Channels[c.channel]));
             var animated = new List<Animated>();
-            Nodes(root, record, curves.Select(c => c.Key).ToList(), parts, animated, problems);
+            Nodes(objects, record, curves.SelectMany(c => c).Where(c => !OfMaterial(Channels[c.channel])), parts, animated, problems);
             Materials(root, record, curves.Select(c => c.Key).ToList(), host, parts, animated, problems);
 
             List<TakeSpan> takes = spans.GroupBy(s => s.take, NameCase.Comparer).Select(g => g.First()).ToList();
@@ -139,7 +140,7 @@ namespace M3trik.Unitytk.RenderEffects
                 float left = rest;
                 foreach (TakeSpan take in takes)
                 {
-                    Curve curve = curves[(each.name, each.channel)].FirstOrDefault(c => take.Plays(c.clip.Trim()));
+                    Curve curve = curves[(each.key, each.channel)].FirstOrDefault(c => take.Plays(c.clip.Trim()));
                     List<Key> keys = curve != null ? KeysOf(curve) : resting;
                     float before = left;
                     bool held = keys.TrueForAll(k => k.value == before);
@@ -167,42 +168,31 @@ namespace M3trik.Unitytk.RenderEffects
 
         static bool OfMaterial(EffectChannel channel) => channel >= EffectChannel.Emission;
 
-        static void Nodes(Transform root, Payload record, List<(string name, EffectChannel channel)> stated, EffectParts parts,
+        // A material by its name, a node by its id.
+        static string KeyOf(Curve curve) => OfMaterial(Channels[curve.channel]) ? curve.target : curve.target_id;
+
+        static void Nodes(RecordIds<Transform> objects, Payload record, IEnumerable<Curve> curves, EffectParts parts,
                           List<Animated> animated, List<string> problems)
         {
-            List<IGrouping<string, EffectChannel>> named = stated.Where(s => !OfMaterial(s.channel)).GroupBy(s => s.name, s => s.channel).ToList();
-            if (named.Count == 0) return;
-            List<Transform> nodes = root.GetComponentsInChildren<Transform>(true).Where(t => t != root).ToList();
-            // Each name binds alone (the format's name rule: the record is none of its lists of objects).
-            List<RecordNames.Match<Transform>> found = named.ConvertAll(n => RecordNames.Find(nodes, n.Key, t => t.name, t => t.parent, root));
-            for (int i = 0; i < named.Count; i++)
+            foreach (var stated in curves.GroupBy(c => (id: c.target_id, c.target)))
             {
-                string name = named[i].Key;
-                if (found[i].Outcome != RecordNames.Outcome.Bound)
-                {
-                    problems.Add($"its render_effects record animates the node '{name}', " +
-                                 (found[i].Outcome == RecordNames.Outcome.Ambiguous
-                                     ? $"and several are named so ({string.Join(", ", found[i].Candidates)}): its effects are left out. Give them " +
-                                       "names that tell them apart, and export again."
-                                     : "which the model has none of: its effects are left out. Export it again; where the node is the file's one " +
-                                       "top-level node, put it under a group (Unity's import makes such a node the model's root)."));
-                    continue;
-                }
-                GameObject node = found[i].Item.gameObject;
-                foreach (EffectChannel channel in named[i])
+                string id = stated.Key.id;
+                List<Transform> nodes = objects.Find(id);
+                if (nodes.Count == 0) problems.Add(UnitytkRecords.Unmet($"the node '{stated.Key.target}' its render effects animate", id, "they are left out"));
+                foreach (var (node, channel) in nodes.SelectMany(n => stated.Select(c => Channels[c.channel]).Distinct().Select(c => (n.gameObject, c))))
                 {
                     Component target = node.transform;
                     if (channel == EffectChannel.Opacity) target = parts.On<Fade>(node);
                     else if (channel == EffectChannel.Highlight)
                     {
-                        Track settings = record.tracks.Find(t => t.node == name);
+                        Track settings = record.tracks.Find(t => t.node_id == id);
                         target = parts.On<Highlight>(node, highlight =>
                         {
                             highlight.color = MaterialColor.Encode(ColorOf(settings?.highlight_color, Color.white));
                             highlight.colorDim = MaterialColor.Encode(ColorOf(settings?.highlight_color_dim, Color.black));
                         });
                     }
-                    animated.Add(new Animated { name = name, channel = channel, target = target });
+                    animated.Add(new Animated { key = id, channel = channel, target = target });
                 }
             }
         }
@@ -216,7 +206,7 @@ namespace M3trik.Unitytk.RenderEffects
                                                   t => Fill(t, emitter.material, emitter.entry, host));
                 foreach ((string name, EffectChannel channel) value in stated)
                     if (value.name == emitter.name && OfMaterial(value.channel))
-                        animated.Add(new Animated { name = emitter.name, channel = value.channel, target = track });
+                        animated.Add(new Animated { key = emitter.name, channel = value.channel, target = track });
             }
         }
 

@@ -128,12 +128,30 @@ namespace M3trik.Unitytk.Kernel.Tests
             Assert.That(m.GetColor("_EmissionColor").r, Is.GreaterThan(1f), "above 1 kept");
             Assert.That(m.GetTexture("_EmissionMap"), Is.SameAs(map));
             Assert.That(m.IsKeywordEnabled("_EMISSION"), Is.True);
-            Assert.That(m.globalIlluminationFlags, Is.EqualTo(MaterialGlobalIlluminationFlags.RealtimeEmissive));
+            Assert.That(m.globalIlluminationFlags, Is.EqualTo(MaterialWriter.Emitting));
 
             MaterialWriter.Write(m, new LitSurface(), RenderPipelineHosts.BuiltIn);
             Assert.That(m.IsKeywordEnabled("_EMISSION"), Is.False);
             Assert.That(m.GetTexture("_EmissionMap"), Is.Null, "the earlier map does not survive");
             Assert.That(m.globalIlluminationFlags, Is.EqualTo(MaterialGlobalIlluminationFlags.EmissiveIsBlack));
+        }
+
+        // A status light delivered dark lost its map, so the state that lit it showed a plain white disc.
+        [Test]
+        public void A_light_dark_at_rest_keeps_the_map_what_lights_it_shows_through()
+        {
+            var map = Map("Lamp_Emissive");
+            foreach (IRenderPipelineHost host in new[] { RenderPipelineHosts.BuiltIn, RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn })
+            {
+                var m = Written(new LitSurface { emissionMap = map }, host);
+                Assert.That(m.GetTexture(host.Lit.EmissionMap), Is.SameAs(map), host.Name);
+                Assert.That(MaterialWriter.EmissionOf(m, host).maxColorComponent, Is.EqualTo(0f), host.Name + ": dark");
+                Assert.That(m.globalIlluminationFlags, Is.EqualTo(MaterialGlobalIlluminationFlags.EmissiveIsBlack), host.Name);
+
+                var lit = Made(MaterialWriter.Twin(m, TwinState.Emitting, host));
+                Assert.That(lit.GetTexture(host.Lit.EmissionMap), Is.SameAs(map), host.Name + ": lit through its map");
+                Assert.That(lit.IsKeywordEnabled(host.Lit.EmissionKeyword), Is.True, host.Name);
+            }
         }
 
         [Test]
@@ -765,7 +783,7 @@ namespace M3trik.Unitytk.Kernel.Tests
             var original = Written(new LitSurface { emission = Color.white }, host);
             var emitting = Made(MaterialWriter.Twin(original, TwinState.Emitting, host));
             Assert.That(emitting.IsKeywordEnabled("_EMISSIVE_COLOR_MAP"), Is.False, "an emission with no map: nothing to sample");
-            Assert.That(emitting.globalIlluminationFlags, Is.EqualTo(MaterialGlobalIlluminationFlags.RealtimeEmissive));
+            Assert.That(emitting.globalIlluminationFlags, Is.EqualTo(MaterialWriter.Emitting));
             var glowing = Made(MaterialWriter.Twin(original, TwinState.Glowing, host));
             Assert.That(glowing.IsKeywordEnabled("_EMISSIVE_COLOR_MAP"), Is.False, "a glow samples no map");
         }

@@ -23,7 +23,7 @@ using System.Globalization;
 public static partial class LightmapRecord
 {
     /// <summary>The `lightmaps` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>The `lightmaps` record's declared shape (LightmapRecord).</summary>
     public static class Shape
@@ -69,12 +69,10 @@ public static partial class LightmapRecord
         /// <summary>One baked object: the node it lights and how its lightmap is read.</summary>
         public sealed class Entry
         {
-            /// <summary>
-            /// The object's node name as the file spells it, namespace included ('NS:leaf'):
-            /// the join key to the imported node, which a reader whose import drops the
-            /// namespace matches by the name after the last ':'.
-            /// </summary>
+            /// <summary>The object's node name, namespace included ('NS:leaf'): a label.</summary>
             public string name;
+            /// <summary>The id the object carries in the file; absent: the file does not hold it.</summary>
+            public string name_id;
             /// <summary>
             /// The lightmap image's file name, no folder; the deliverable carries the image
             /// under that name (an FBX embeds it).
@@ -87,7 +85,7 @@ public static partial class LightmapRecord
             public double[] scaleOffset;
             /// <summary>
             /// Its node's path from the scene root, each name from the root down and its own
-            /// last, namespaces kept: what tells apart objects that share a name.
+            /// last, namespaces kept: a label, as the name is.
             /// </summary>
             public List<string> hierarchy;
 
@@ -96,10 +94,11 @@ public static partial class LightmapRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Entry", "name", "map", "scaleOffset", "hierarchy");
-                Wire.NotNull(o, "Entry", "name", "map", "scaleOffset", "hierarchy");
+                Wire.NotNull(o, "Entry", "name", "name_id", "map", "scaleOffset", "hierarchy");
                 return new Entry
                 {
                     name = Wire.Str(o, "name"),
+                    name_id = Wire.Str(o, "name_id"),
                     map = Wire.Str(o, "map"),
                     scaleOffset = Wire.Nums(o, "scaleOffset", 4),
                     hierarchy = Wire.Strs(o, "hierarchy"),

@@ -1,7 +1,9 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using M3trik.Unitytk.Contracts;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace M3trik.Unitytk.Lods.Tests
 {
@@ -54,9 +56,9 @@ namespace M3trik.Unitytk.Lods.Tests
         }
 
         static string Record(string groups = null)
-            => @"{""version"": 1, ""groups"": [" + (groups ??
-               @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}, " +
-               @"{""name"": ""stool"", ""levels"": [""stool_LOD0"", ""stool_LOD1"", ""stool_LOD2""], ""heights"": [0.5, 0.25, 0.0]}") +
+            => @"{""version"": 2, ""groups"": [" + (groups ??
+               @"{""name"": ""chair"", ""name_id"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""levels_id"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}, " +
+               @"{""name"": ""stool"", ""name_id"": ""stool"", ""levels"": [""stool_LOD0"", ""stool_LOD1"", ""stool_LOD2""], ""levels_id"": [""stool_LOD0"", ""stool_LOD1"", ""stool_LOD2""], ""heights"": [0.5, 0.25, 0.0]}") +
                "]}";
 
         [Test]
@@ -84,7 +86,7 @@ namespace M3trik.Unitytk.Lods.Tests
         {
             GameObject root = UnityImport();
             string onlyChair =
-                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}";
+                @"{""name"": ""chair"", ""name_id"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""levels_id"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}";
             Assert.That(LodsImporter.Build(root, Record(onlyChair), Model, new PureRecordSource()), Is.EqualTo(1));
             LOD[] rest = root.GetComponent<LODGroup>().GetLODs();
             Assert.That(rest.SelectMany(l => l.renderers).Select(r => r.name),
@@ -95,33 +97,23 @@ namespace M3trik.Unitytk.Lods.Tests
         public void A_group_the_file_lacks_is_left_as_unity_imported_it()
         {
             GameObject root = UnityImport();
-            string missing = @"{""name"": ""table"", ""levels"": [""table_LOD0"", ""table_LOD1""], ""heights"": [0.5, 0.0]}";
+            string missing = @"{""name"": ""table"", ""name_id"": ""table"", ""levels"": [""table_LOD0"", ""table_LOD1""], ""levels_id"": [""table_LOD0"", ""table_LOD1""], ""heights"": [0.5, 0.0]}";
+            LogAssert.Expect(LogType.Warning, new Regex("LOD group table: no one object of the model carries its id, so it is left as Unity imported it"));
             Assert.That(LodsImporter.Build(root, Record(missing), Model, new PureRecordSource()), Is.EqualTo(0));
             Assert.That(root.GetComponent<LODGroup>(), Is.Not.Null, "Unity's own group stays");
         }
 
         [Test]
-        public void A_level_whose_namespace_the_import_dropped_still_binds()
+        public void Each_copy_of_a_group_switches_its_own_levels()
         {
             GameObject root = UnityImport();
-            string spaced =
-                @"{""name"": ""props:chair"", ""levels"": [""props:chair_LOD0"", ""props:chair_LOD1"", ""props:chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}";
-            Assert.That(LodsImporter.Build(root, Record(spaced), Model, new PureRecordSource()), Is.EqualTo(1));
-            Assert.That(root.transform.Find("chair").GetComponent<LODGroup>().GetLODs().Length, Is.EqualTo(3));
-        }
-
-        [Test]
-        public void Two_groups_that_join_one_node_never_both_take_it()
-        {
-            // A node holds one LOD group, so the groups bind as one assignment: the exact name keeps the node and its
-            // namesake's leaf is not in the file, where binding each alone let the last silently rewrite the first.
-            GameObject root = UnityImport();
-            string twins =
-                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.0]}, " +
-                @"{""name"": ""props:chair"", ""levels"": [""props:chair_LOD0"", ""props:chair_LOD1"", ""props:chair_LOD2""], ""heights"": [0.5, 0.25, 0.0]}";
-            Assert.That(LodsImporter.Build(root, Record(twins), Model, new PureRecordSource()), Is.EqualTo(1));
-            Assert.That(root.transform.Find("chair").GetComponent<LODGroup>().GetLODs()[0].screenRelativeTransitionHeight,
-                        Is.EqualTo(0.6f));
+            Transform chair = root.transform.Find("chair");
+            Transform copy = Object.Instantiate(chair, root.transform);
+            copy.name = chair.name; // the stand-in's id
+            Assert.That(LodsImporter.Build(root, Record(), Model, new PureRecordSource()), Is.EqualTo(3));
+            foreach (Transform each in new[] { chair, copy })
+                Assert.That(each.GetComponent<LODGroup>().GetLODs().Select(l => l.renderers.Single().transform.parent), Has.All.SameAs(each),
+                            "each level the nearest to its own group");
         }
 
         [Test]
@@ -132,7 +124,7 @@ namespace M3trik.Unitytk.Lods.Tests
             twin.name = "chair_LOD1";
             twin.transform.SetParent(root.transform.Find("chair"), false);
             string chair =
-                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.05]}";
+                @"{""name"": ""chair"", ""name_id"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""levels_id"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.05]}";
             Assert.That(LodsImporter.Build(root, Record(chair), Model, new PureRecordSource()), Is.EqualTo(1));
             LOD[] lods = root.transform.Find("chair").GetComponent<LODGroup>().GetLODs();
             Assert.That(lods.Select(l => l.renderers.Single().name), Is.EqualTo(new[] { "chair_LOD0", "chair_LOD2" }), "no guess");
@@ -144,7 +136,7 @@ namespace M3trik.Unitytk.Lods.Tests
             GameObject root = UnityImport();
             Object.DestroyImmediate(root.transform.Find("chair/chair_LOD2").gameObject);
             string chair =
-                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.05]}";
+                @"{""name"": ""chair"", ""name_id"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""levels_id"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6, 0.3, 0.05]}";
             Assert.That(LodsImporter.Build(root, Record(chair), Model, new PureRecordSource()), Is.EqualTo(1));
             LOD[] lods = root.transform.Find("chair").GetComponent<LODGroup>().GetLODs();
             Assert.That(lods.Select(l => l.screenRelativeTransitionHeight), Is.EqualTo(new[] { 0.6f, 0.05f }));
@@ -155,7 +147,7 @@ namespace M3trik.Unitytk.Lods.Tests
         {
             GameObject root = UnityImport();
             string chair =
-                @"{""name"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6]}";
+                @"{""name"": ""chair"", ""name_id"": ""chair"", ""levels"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""levels_id"": [""chair_LOD0"", ""chair_LOD1"", ""chair_LOD2""], ""heights"": [0.6]}";
             LodsImporter.Build(root, Record(chair), Model, new PureRecordSource());
             LOD[] lods = root.transform.Find("chair").GetComponent<LODGroup>().GetLODs();
             Assert.That(lods.Select(l => l.screenRelativeTransitionHeight), Is.EqualTo(new[] { 0.5f, 0.25f, 0f }));

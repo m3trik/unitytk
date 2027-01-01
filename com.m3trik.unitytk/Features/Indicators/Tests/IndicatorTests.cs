@@ -219,10 +219,10 @@ namespace M3trik.Unitytk.Indicators.Tests
             _target.transform.localScale = Vector3.one * 0.01f;  // a delivery in centimeters
             var indicator = new GameObject("Indicator").AddComponent<Indicator>();
             indicator.transform.SetParent(_target.transform, false);
-            indicator.size = 0.26f;  // twice the default
+            indicator.size = 2f * Indicator.DefaultSize;
             indicator.Show();
-            Assert.That(indicator.arrow.lossyScale.x, Is.EqualTo(0.26f / Indicator.DefaultSize).Within(1e-4f), "its size, not the target's scale");
-            Assert.That(indicator.arrow.lossyScale.y, Is.EqualTo(0.26f / Indicator.DefaultSize).Within(1e-4f));
+            Assert.That(indicator.arrow.lossyScale.x, Is.EqualTo(2f).Within(1e-4f), "its size, not the target's scale");
+            Assert.That(indicator.arrow.lossyScale.y, Is.EqualTo(2f).Within(1e-4f));
         }
 
         // scripts-a6's frame review (2026-11-28): taking the key, its arrow was there in one frame and gone in the next, as
@@ -363,12 +363,12 @@ namespace M3trik.Unitytk.Indicators.Tests
             Assert.That(indicator.arrow.Find("Outline").GetComponent<MeshRenderer>().sharedMaterial.color, Is.EqualTo(Color.red));
         }
 
-        // User 2026-11-28: "Let's take the black border on the arrows and make it slightly less thick": 4.5 mm on the 13 cm arrow,
-        // down from 6 mm, one constant.
+        // User 2026-11-28: "Let's take the black border on the arrows and make it slightly less thick": 3.5
+        // percent of its length, down from 4.6, one constant.
         [Test]
         public void An_arrows_dark_outline_reaches_just_its_rim_past_the_arrows_edge()
         {
-            Assert.That(Indicator.OutlineRim, Is.EqualTo(0.0045f), "a thin border, a quarter thinner than the first");
+            Assert.That(Indicator.OutlineRim, Is.EqualTo(0.035f * Indicator.DefaultSize), "a thin border, a quarter thinner than the first");
             _target = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var indicator = new GameObject("Indicator").AddComponent<Indicator>();
             indicator.transform.SetParent(_target.transform, false);

@@ -16,7 +16,7 @@ that would make a peer compile.
 | `Features/<Feature>/` | One capability: `Model/` (a host-free port, `noEngineReferences`), `Runtime/` (components), `Editor/` (its actions and importer), a door per outside package (`XRI/`, `URP/`), `Tests/` | Core, Kernel, Contracts; never a peer feature | `M3trik.Unitytk.<Feature>[.Model/.Editor/.<Door>]` |
 | `Tools/<family>/` | Menus and windows over the features' actions; view state only (the Manifest window, the launchpad for [a scene a build sheet sets up](https://github.com/m3trik/unitytk/blob/main/docs/tools/manifest.md), is one) | anything below | an editor assembly referencing only the features it serves |
 | `Kits/<Kit>/` | Recipes over several features' actions, and prefab kits: the one part that composes features ([a kit](https://github.com/m3trik/unitytk/blob/main/docs/design/kit.md); the Tasks kit holds the behaviors a [task's sheet rows](https://github.com/m3trik/unitytk/blob/main/docs/reference/tasks.md) read as, which the [manifest](https://github.com/m3trik/unitytk/blob/main/docs/tools/manifest.md) builds) | the features' public API | `M3trik.Unitytk.Kits.<Kit>.Editor` (and `.Tests`) |
-| `Samples~/<Sample>/` | A feature's [sample](samples.md#samples): its delivery (generated) and its demo recipe | the feature's public API | `M3trik.Unitytk.Samples.<Sample>` (and `.Editor`), compiled where the sample is imported |
+| `Samples~/<Sample>/` | A feature's [sample](../../com.m3trik.unitytk/Documentation~/samples.md#samples): its delivery (generated) and its demo recipe | the feature's public API | `M3trik.Unitytk.Samples.<Sample>` (and `.Editor`), compiled where the sample is imported |
 
 The foundation (Core, Kernel and Contracts) changes only with the maintainer's
 approval. Agents build everything above it. Prototypes live in the owned
@@ -93,4 +93,6 @@ was not adopted, goes under `Prior art:` in its main type's `<remarks>`.
 
 ## Links
 
-- [The package's README](../README.md): what it is, and every page of its manual.
+- [The foundation](foundation.md), [a feature](feature.md), [a contract](contract.md), [a door](door.md),
+  [a tool](tool.md) and [a kit](kit.md): each kind of part in half a page.
+- [The package's README](../../com.m3trik.unitytk/README.md): what it is, and its manual.

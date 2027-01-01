@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Threading;
 using M3trik.Unitytk.Kernel;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace M3trik.Unitytk.RenderEffects.Tests
 {
@@ -101,6 +103,79 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                     Assert.That(v.magnitude, Is.EqualTo(0.5f).Within(2e-3f), "each on the sphere (its mesh's own corners lie within 0.0015 of it)");
                 Assert.That(outline.Hull(cube), Is.SameAs(box), "made once and kept");
             }
+        }
+
+        // A slab's corner beside a pocket modeled in it is a blunt one of its hull, which few directions meet: missed, the
+        // hull fell 6 mm short of a door's leaf there (13 mm on a course's), and its outline sank behind the leaf's own edge.
+        [TestCase(0.07f)]
+        [TestCase(0.2f)]
+        public void A_hull_reaches_the_blunt_corners_of_its_mesh(float pocket)
+        {
+            Mesh cube = _stage.Made(GameObject.CreatePrimitive(PrimitiveType.Cube)).GetComponent<MeshFilter>().sharedMesh;
+            CombineInstance Bar(Vector3 at, Vector3 size) => new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(at, Quaternion.identity, size) };
+            var leaf = _stage.Made(new Mesh { name = "Leaf" });
+            leaf.CombineMeshes(new[]
+            {
+                Bar(Vector3.zero, new Vector3(0.63f, 1.84f, 0.09f)),
+                Bar(new Vector3(0f, 0.82f, -0.045f - pocket / 2f), new Vector3(0.3f, 0.16f, pocket)),
+                Bar(new Vector3(0.24f, 0f, 0.085f), new Vector3(0.04f, 0.2f, 0.08f)),
+            }, true, true);
+            using (var outline = new HighlightOutline(Highlight.OutlinePixels))
+            {
+                Mesh hull = outline.Hull(leaf);
+                Vector3[] corners = hull.vertices;
+                int[] faces = hull.triangles;
+                float most = 0f;
+                for (int f = 0; f < faces.Length; f += 3)
+                {
+                    var plane = new Plane(corners[faces[f]], corners[faces[f + 1]], corners[faces[f + 2]]);
+                    foreach (Vector3 v in leaf.vertices) most = Mathf.Max(most, plane.GetDistanceToPoint(v));
+                }
+                Assert.That(most, Is.LessThan(1e-3f), "how far, in meters, a corner of the leaf stands out of its hull");
+            }
+        }
+
+        // A mesh imported without Read/Write is on the GPU alone, in the editor as in a build: its corners come back from
+        // there, whichever stream holds them and whatever shares it, and no frame waits for them.
+        [TestCase(0)]
+        [TestCase(1)]
+        public void A_mesh_that_cannot_be_read_has_the_hull_its_readable_twin_has(int stream)
+        {
+            var corners = new[] { Vector3.zero, new Vector3(2f, 0f, 0f), new Vector3(0f, 3f, 0f), new Vector3(0f, 0f, 1f), new Vector3(0.1f, 0.1f, 0.1f) };
+            Mesh Made(bool readable)
+            {
+                var mesh = _stage.Made(new Mesh { name = readable ? "Read" : "Sealed" });
+                mesh.SetVertexBufferParams(corners.Length,
+                    new VertexAttributeDescriptor(VertexAttribute.Position, stream: stream),
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, dimension: 2, stream: 0));
+                var data = new[] { new List<float>(), new List<float>() };  // each stream's, a vertex after another
+                foreach (Vector3 corner in corners)
+                {
+                    data[stream].AddRange(new[] { corner.x, corner.y, corner.z });
+                    data[0].AddRange(new[] { 9f, 9f });
+                }
+                for (int s = 0; s <= stream; s++) mesh.SetVertexBufferData(data[s], 0, 0, data[s].Count, s);
+                mesh.SetTriangles(new[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 }, 0);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(!readable);
+                return mesh;
+            }
+            using (var outline = new HighlightOutline(Highlight.OutlinePixels))
+            {
+                Mesh read = outline.Hull(Made(true)), unread = Made(false), back = outline.Hull(unread);
+                Assert.That(read.vertexCount, Is.EqualTo(4), "premise: its four corners, the point inside them left out");
+                Assert.That((back == null, outline.Reading), Is.EqualTo((true, true)), "asked for, never waited for");
+                for (int i = 0; i < 1000 && outline.Reading; i++)
+                {
+                    AsyncGPUReadback.WaitAllRequests();
+                    Thread.Sleep(5);
+                    back = outline.Hull(unread);
+                }
+                Assert.That(back, Is.Not.Null, "a mesh that cannot be read");
+                Assert.That(back.vertices, Is.EquivalentTo(read.vertices));
+                outline.Hull(Made(false));  // disposed with one on its way
+            }
+            AsyncGPUReadback.WaitAllRequests();
         }
 
         // A piece outlined only round a box is the part's silhouette beside its largest piece when it is as large on screen

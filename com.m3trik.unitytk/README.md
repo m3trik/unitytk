@@ -16,7 +16,6 @@ Ships as one UPM package (`com.m3trik.unitytk`), installed by one line in a proj
 - [Render effects](Documentation~/render_effects.md)
 - [Materials](Documentation~/materials.md)
 - [Articulated rigs](Documentation~/articulated_rigs.md)
-- [Extending the package: its anatomy](Documentation~/extending.md)
 - [Troubleshooting](Documentation~/troubleshooting.md)
 
 ## License

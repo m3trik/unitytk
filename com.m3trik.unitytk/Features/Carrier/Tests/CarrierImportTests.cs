@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -35,7 +36,7 @@ namespace M3trik.Unitytk.Carrier.Tests
         }
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         static byte[] Png(Color color)
         {

@@ -48,7 +48,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// What this import writes, versioned: Unity reimports every model it processed when the number changes. Raise it
         /// when what the import writes changes.
         /// </summary>
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         /// <summary>
         /// After every importer that writes or swaps a model's materials (the material
@@ -76,7 +76,7 @@ namespace M3trik.Unitytk.RenderEffects
             var parts = new EffectParts();
             var problems = new List<string>();
             List<EffectCurve> curves = DeliveredEffects.Place(
-                root.transform, record, ModelTakes.Of(importer, name => _clips.TryGetValue(name, out AnimationClip clip) ? clip : null),
+                root.transform, record, Records.Objects(root.transform, assetPath), ModelTakes.Of(importer, name => _clips.TryGetValue(name, out AnimationClip clip) ? clip : null),
                 host, parts, problems);
             foreach (string problem in problems) ImportLog.Warning(assetPath, problem);
             if (record.curves.Count > 0 && importer != null && !importer.importAnimation)

@@ -6,20 +6,21 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// <summary>
     /// The articulated rigs the feature's tests pose. The arm: two hinges about z, a base
     /// and an elbow 0.1 m out, with a grab part on the elbow -- as Unity's FBX import lands a
-    /// delivery (X mirrored, meters), with its v2 record. And a flat model built in Unity:
+    /// delivery (X mirrored, meters), with its record, every object's
+    /// id its own name. And a flat model built in Unity:
     /// every part a child of the root, its hinges in its anchors, chained by its parents.
     /// </summary>
     static class ArmRig
     {
-        /// <summary>The arm's record (version 2): every joint, anchor, channel and limit, and the grab part.</summary>
-        public const string Record = @"{""version"": 2, ""rigs"": [{""name"": ""arm"", ""joints"": [
-            {""name"": ""base"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
+        /// <summary>The arm's record: every joint, anchor, channel and limit, and the grab part.</summary>
+        public const string Record = @"{""version"": 3, ""rigs"": [{""name"": ""arm"", ""joints"": [
+            {""name"": ""base"", ""name_id"": ""base"", ""parent"": null, ""t"": [0, 0, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -90, ""max"": 60, ""weight"": 1}]},
-            {""name"": ""elbow"", ""parent"": 0, ""t"": [0.1, 0, 0], ""q"": [0, 0, 0, 1],
+            {""name"": ""elbow"", ""name_id"": ""elbow"", ""parent"": 0, ""t"": [0.1, 0, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -150, ""max"": 150, ""weight"": 1}]}],
-            ""grab"": [{""node"": ""elbow_geo"", ""joint"": 1}]}]}";
+            ""grab"": [{""node"": ""elbow_geo"", ""node_id"": ""elbow_geo"", ""joint"": 1}]}]}";
 
         /// <summary>The same rig as a version 1 record wrote it: no anchors, lengths in the file's units.</summary>
         public const string Version1 = @"{""version"": 1, ""rigs"": [{""name"": ""arm"", ""joints"": [

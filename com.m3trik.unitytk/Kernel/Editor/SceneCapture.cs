@@ -88,7 +88,11 @@ namespace M3trik.Unitytk.Kernel
                 else Frame(view, Extent(targets), width / (float)height);
                 view.enabled = false;
                 target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                (RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn).Render(view, target);
+                // Drawn twice, the second kept: URP's first drawing with a shader the editor has just compiled gives every
+                // object one material's values (unitytk's upstream_patches.py, FIRST_DRAWING, says when Unity is cured).
+                IRenderPipelineHost host = RenderPipelineHosts.Current ?? RenderPipelineHosts.BuiltIn;
+                host.Render(view, target);
+                host.Render(view, target);
                 RenderTexture.active = target;
                 image = new Texture2D(width, height, TextureFormat.RGB24, false);
                 image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
@@ -152,12 +156,10 @@ namespace M3trik.Unitytk.Kernel
         {
             foreach (GameObject root in Roots())
                 foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-                    if (t.name == name || PathOf(t) == name.TrimStart('/'))
+                    if (t.name == name || OpContextEdits.Label(t.gameObject) == name.TrimStart('/'))
                         return t.gameObject;
             return null;
         }
-
-        static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         static IEnumerable<GameObject> Roots()
         {

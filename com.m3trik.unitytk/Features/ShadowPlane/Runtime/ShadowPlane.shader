@@ -13,7 +13,9 @@
 // One mode, the horizon map: the target's height-field map, marched toward the
 // source; alpha = the march x _Fade, the fade the component computes each frame
 // from the placement (pythontk ShadowProjection.fade, ported in
-// ShadowPlaneModel), never above the plane's intensity. The evaluation is NOT
+// ShadowPlaneModel), never above the plane's intensity, x the material's own
+// opacity (_Opacity's alpha, which a render effect's Fade dims as it does any
+// material's main color). The evaluation is NOT
 // written here: it is `ShadowPlaneHorizon.hlsl`, a generated mirror of
 // pythontk's `geo_utils/shadow_horizon.glsl` (the single source of truth, run
 // by the producers' previews and the WebXR viewer too), spliced by
@@ -41,6 +43,7 @@ Shader "m3trik/ShadowPlane"
 {
     Properties
     {
+        [MainColor] _Opacity("Opacity (its alpha; a shadow is black)", Color) = (1, 1, 1, 1)
         _Fade("Fade (the component's, each frame; 0 until it writes one)", Range(0.0, 1.0)) = 0.0
         _HorizonMap("Horizon Map (data: linear, no mips, uncompressed)", 2D) = "black" {}
         _HorizonRect("Horizon Rect (scale xy, offset zw)", Vector) = (1, 1, 0, 0)
@@ -82,6 +85,7 @@ Shader "m3trik/ShadowPlane"
         sampler2D _ShadowCache;          // the global cache atlas (R)
         float4 _ShadowCacheTexel;        // its texel size: 1/w, 1/h (global)
         float4 _ShadowCacheClip;         // y: -1 where a texture's rows start at the top (global)
+        fixed4 _Opacity;                 // the material's own, one for every plane that wears it
 
         UNITY_INSTANCING_BUFFER_START(Props)
             UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
@@ -223,8 +227,8 @@ Shader "m3trik/ShadowPlane"
                     alpha = HorizonAlpha(i.worldPos);
                 }
                 // A shadow: black, at the march times the fade (which the
-                // plane's intensity caps).
-                return fixed4(0.0, 0.0, 0.0, alpha * UNITY_ACCESS_INSTANCED_PROP(Props, _Fade));
+                // plane's intensity caps) times the material's opacity.
+                return fixed4(0.0, 0.0, 0.0, alpha * UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) * _Opacity.a);
             }
             ENDCG
         }

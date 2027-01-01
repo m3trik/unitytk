@@ -83,6 +83,7 @@ namespace M3trik.Unitytk.RenderEffects
         readonly List<Material> _scratch = new List<Material>();
         IRenderPipelineHost _host;
         bool _fresh = true;
+        bool _on = true;  // what it shows is on its renderers: always in a player, in the editor's preview only while a camera draws
         static readonly HashSet<string> _warned = new HashSet<string>();
         static readonly List<EffectWriter> _holding = new List<EffectWriter>();
 
@@ -376,11 +377,12 @@ namespace M3trik.Unitytk.RenderEffects
                 bool hide = _groups[_rendererGroup[r]].hidden;
                 if (hide != _hid[r])
                 {
-                    renderer.forceRenderingOff = hide;
+                    if (_on) renderer.forceRenderingOff = hide;
                     _hid[r] = hide;
                 }
                 if (!_changed[r]) continue;
                 _changed[r] = false;
+                if (!_on) continue;
                 renderer.GetSharedMaterials(_scratch);
                 for (int s = _firstSlot[r], end = s + _slotCount[r]; s < end; s++)
                 {
@@ -482,34 +484,43 @@ namespace M3trik.Unitytk.RenderEffects
         // -- giving back ------------------------------------------------------------------
 
         /// <summary>
-        /// Every slot it changed back on its shared original (one something else changed
-        /// since is left as it is), every renderer it hid shown, and its instances freed.
+        /// Put what it shows on its renderers, or take it off: every slot it changed back on its shared original (one
+        /// something else changed since is left as it is) and every renderer it hid shown, its twins kept for the next
+        /// time. The editor's preview takes it off between frames; a write then moves its twins alone.
         /// </summary>
-        internal void Release()
+        internal void Wear(bool on)
         {
+            if (on == _on) return;
+            _on = on;
             for (int r = 0; r < _renderers.Count; r++)
             {
                 Renderer renderer = _renderers[r];
                 if (renderer == null) continue;
-                if (_hid[r]) renderer.forceRenderingOff = false;
-                renderer.GetSharedMaterials(_scratch);
+                if (_hid[r]) renderer.forceRenderingOff = on;
                 bool any = false;
                 for (int s = _firstSlot[r], end = s + _slotCount[r]; s < end; s++)
                 {
                     Slot slot = _slots[s];
-                    if (slot.worn == null || slot.index >= _scratch.Count) continue;
-                    if (_scratch[slot.index] != slot.worn) continue;
-                    _scratch[slot.index] = slot.original;
+                    if (slot.worn == null) continue;
+                    if (!any) renderer.GetSharedMaterials(_scratch);
                     any = true;
+                    if (slot.index < _scratch.Count && _scratch[slot.index] == (on ? slot.original : slot.worn))
+                        _scratch[slot.index] = on ? slot.worn : slot.original;
                 }
                 if (any) renderer.SetSharedMaterials(_scratch);
             }
-            foreach (Instance instance in _instances)
-            {
-                if (instance.twin == null) continue;
-                if (Application.isPlaying) Object.Destroy(instance.twin);
-                else Object.DestroyImmediate(instance.twin);
-            }
+        }
+
+        /// <summary>Whether the renderer at <paramref name="index"/> of <see cref="Renderers"/> is hidden (its alpha at 0).</summary>
+        internal bool Hides(int index) => _hid[index];
+
+        /// <summary>What it shows taken off its renderers (<see cref="Wear"/>), and its instances freed.</summary>
+        internal void Release()
+        {
+            bool on = _on;
+            Wear(false);
+            _on = on;
+            foreach (Instance instance in _instances) SceneObjects.Destroy(instance.twin);
             _renderers.Clear();
             _rendererGroup.Clear();
             _firstSlot.Clear();

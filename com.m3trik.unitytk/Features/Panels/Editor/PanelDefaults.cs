@@ -38,7 +38,7 @@ namespace M3trik.Unitytk.Panels
         internal static void WorldSpace(UIDocument document)
         {
             document.panelSettings = PanelsActions.Load<PanelSettings>(PanelsActions.WorldPanelPath);
-            document.worldSpaceSizeMode = UIDocument.WorldSpaceSizeMode.Dynamic;
+            document.worldSpaceSizeMode = 0;  // Dynamic, by value: Unity 6.7 moved the enum out of UIDocument, so no one name compiles on both
         }
 
         // The window's document: the package's world space where it has no panel settings, the placard's layout where it has none.

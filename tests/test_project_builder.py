@@ -118,6 +118,32 @@ class TestProjectBuilder(UnityTkTestCase):
             self.assertEqual(manifest["dependencies"][name], version)
         self.assertEqual(manifest["dependencies"]["com.unity.render-pipelines.universal"], "17.3.0", "the template's kept")
 
+    def test_a_new_project_holds_what_the_cli_adds_to_the_version_it_is_tested_with(self):
+        """The CLI adds ``com.unity.pipeline`` at its newest, and 1.2.0 does not
+        compile in 6000.3.10f1 (``RuntimeHitTest.cs(104)``), so nothing in a new
+        project did. One that is there keeps the version it states.
+        Fixed: 2026-12-23"""
+
+        def newest(path, **kwargs):
+            _made_by_cli(path, **kwargs)
+            manifest = self._manifest(path)
+            manifest["dependencies"].update({"com.unity.pipeline": "1.2.0", "com.unity.cinemachine": "3.1.8"})
+            Path(path, "Packages", "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        with patch.object(UnityCli, "create_project", side_effect=newest):
+            folder = ProjectBuilder.build()
+            manifest = self._manifest(folder)
+            self.assertEqual(manifest["dependencies"]["com.unity.pipeline"], "1.0.1")
+            self.assertEqual(manifest["dependencies"]["com.unity.cinemachine"], "3.1.8", "the rest is as it was made")
+            for own in ("1.2.0", "0.9.0"):
+                manifest["dependencies"]["com.unity.pipeline"] = own
+                Path(folder, "Packages", "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                ProjectBuilder.build()
+                self.assertEqual(self._manifest(folder)["dependencies"]["com.unity.pipeline"], own)
+        with patch.object(UnityCli, "create_project", side_effect=_made_by_cli):
+            bare = ProjectBuilder.build(key="bare")
+        self.assertNotIn("com.unity.pipeline", self._manifest(bare)["dependencies"], "one the CLI left out stays out")
+
     def test_builtin_takes_the_builtin_template_in_a_folder_of_its_own(self):
         with patch.object(UnityCli, "create_project", side_effect=_made_by_cli) as made:
             urp = ProjectBuilder.build()
@@ -394,6 +420,26 @@ class TestProjectBuilder(UnityTkTestCase):
         self.assertTrue(launched.call_args.kwargs["hidden"], "in a job that ends everything it started")
         self.assertEqual(launched.call_args.kwargs["timeout"], 5.0)
 
+    def test_a_finished_run_whose_editor_is_slow_to_close_counts(self):
+        """Its results were whole, and the run was told as one that did not run. Half a results
+        file is no finished run. Added: 2026-12-24"""
+        project = self._project()
+
+        def slow(written):
+            def run(exe, args, **_):
+                Path(args[args.index("-logFile") + 1]).write_text("closing\n", encoding="utf-8")
+                Path(args[args.index("-testResults") + 1]).write_text(written, encoding="utf-8")
+                raise subprocess.TimeoutExpired(exe, 5.0)
+
+            return patch.object(ptk.AppLauncher, "run", side_effect=run)
+
+        with slow(INCONCLUSIVE):
+            outcome = ProjectBuilder.test(project=project, timeout=5.0)
+        self.assertEqual((outcome["code"], outcome["ok"], outcome["inconclusive"]), (None, True, 1))
+        with slow(INCONCLUSIVE[: len(INCONCLUSIVE) // 2]):
+            with self.assertRaisesRegex(RuntimeError, "did not finish within 5 s"):
+                ProjectBuilder.test(project=project, timeout=5.0)
+
     def test_the_filter_is_unitys_test_filter(self):
         """Added: 2026-11-08"""
         project = self._project()
@@ -509,6 +555,25 @@ class TestProjectBuilder(UnityTkTestCase):
             self.assertIn("com.m3trik.unitytk", self._manifest(keyed)["dependencies"], "the package itself stays")
         kept = ProjectBuilder.linked({"testables": ["com.other"]}, ProjectBuilder.package_dir(), tests=False)
         self.assertEqual(kept["testables"], ["com.other"], "another package's tests are the project's own")
+
+    def test_a_newer_editors_own_packages_are_used(self):
+        """An editor ships the packages made for it (no download, and older ones
+        may not compile in it): a newer one of the package's doors is taken, an
+        older one never. Added: 2026-12-25"""
+        editor = self.cache / "Editor" / "Unity.exe"
+        shipped = editor.parent / "Data/Resources/PackageManager/Editor/manifest.json"
+        shipped.parent.mkdir(parents=True)
+        shipped.write_text(json.dumps({"packages": {
+            "com.unity.xr.interaction.toolkit": {"version": "3.10.0"}, "com.unity.inputsystem": {"version": "1.2.0"},
+            "com.unity.test-framework": {"minimumVersion": "9.0.0"},
+        }}), encoding="utf-8")
+        with patch.object(UnityCli, "create_project", side_effect=_made_by_cli), patch.object(
+            UnityCli, "editors", return_value={"6000.7.1f1": str(editor)}
+        ), patch.object(ProjectBuilder, "import_samples"):
+            wanted = self._manifest(ProjectBuilder.build(key="new"))["dependencies"]
+        self.assertEqual(wanted["com.unity.xr.interaction.toolkit"], "3.10.0", "the editor's, by number and not by text")
+        for name in ("com.unity.inputsystem", "com.unity.test-framework"):
+            self.assertEqual(wanted[name], ProjectBuilder.DOOR_PACKAGES[name], "the version the package is tested with")
 
     def test_the_tuning_is_its_parameters(self):
         """Each tuned setting is a parameter, today's values its defaults.

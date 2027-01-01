@@ -34,29 +34,6 @@ class _UnityProjectInternal:
     _VERSION = re.compile(r"^m_EditorVersion:\s*(\S+)", re.M)
     _COMPILE_ERROR = re.compile(r"^.*error CS\d{4}:.*$", re.M)
 
-    @staticmethod
-    def _lockfile_held(path: Path) -> bool:
-        """Whether an editor holds *path* (``Temp/UnityLockfile``): opened without
-        creating it, then let go at once."""
-        try:
-            fd = os.open(str(path), os.O_RDWR)
-        except FileNotFoundError:
-            return False
-        except PermissionError:  # Windows: the editor holds it, shared with nobody
-            return True
-        try:
-            if os.name != "nt":
-                import fcntl
-
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except OSError:
-                    return True
-                fcntl.flock(fd, fcntl.LOCK_UN)
-            return False
-        finally:
-            os.close(fd)
-
 
 class UnityProject(_UnityProjectInternal):
     """A Unity project's folder, read and written safely (see the module docstring)."""
@@ -259,7 +236,7 @@ class UnityProject(_UnityProjectInternal):
     def open_by(cls, project: str) -> Optional[str]:
         """What says an editor has *project* open, else ``None``: Unity's own lock
         file is held, or ``Library/EditorInstance.json`` names a Unity that runs."""
-        if cls._lockfile_held(Path(project, "Temp", "UnityLockfile")):
+        if ptk.FileLock(Path(project, "Temp", "UnityLockfile")).is_held():
             return "its Temp/UnityLockfile is held"
         try:
             text = Path(project, "Library", "EditorInstance.json").read_text(encoding="utf-8")

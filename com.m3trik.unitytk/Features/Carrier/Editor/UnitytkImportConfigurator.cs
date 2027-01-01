@@ -6,7 +6,8 @@ using UnityEditor;
 
 /// <summary>
 /// Extracts the embedded files the batch's importers asked for
-/// (<see cref="CarrierImport.ApplyPending"/>). Lives in its own
+/// (<see cref="CarrierImport.ApplyPending"/>), and keeps the id of each object of a
+/// model as Unity hands it over (<see cref="CarrierImport.Objects"/>). Lives in its own
 /// postprocessor because reimporting from OnPostprocessAllAssets is the
 /// supported pattern; doing it mid-import is not. A model whose extracted
 /// media were deleted under a cached import is reimported first, so its
@@ -29,6 +30,9 @@ public class UnitytkImportConfigurator : AssetPostprocessor
     {
         if (Imports.IsDelivery(assetPath)) CarrierImport.BeginImport(assetPath);
     }
+
+    void OnPostprocessGameObjectWithUserProperties(UnityEngine.GameObject go, string[] names, object[] values)
+        => CarrierImport.Carry(assetPath, go, names, values);
 
     void OnPostprocessModel(UnityEngine.GameObject root)
     {

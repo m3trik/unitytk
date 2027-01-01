@@ -33,25 +33,25 @@ namespace M3trik.Unitytk.ArticulatedRig
         const string Recipe = "M3trik.Unitytk.Samples.ArticulatedRig.ArticulatedRigDemoRecipe, M3trik.Unitytk.Samples.ArticulatedRig.Editor";
 
         /// <summary>
-        /// The record the sample delivers (articulation v2, as the recipe's rig wrote it): glTF's
+        /// The record the sample delivers (as the recipe's rig wrote it, each id here its object's name): glTF's
         /// frame, meters, every anchor the identity. The tests read it in its own frame.
         /// </summary>
-        const string Record = @"{""version"": 2, ""rigs"": [{""name"": ""lamp"", ""joints"": [
-            {""name"": ""lamp_LowerArm_jnt"", ""parent"": null, ""t"": [0, 0.03, 0], ""q"": [0, 0, 0.7071067811865476, 0.7071067811865476],
+        const string Record = @"{""version"": 3, ""rigs"": [{""name"": ""lamp"", ""joints"": [
+            {""name"": ""lamp_LowerArm_jnt"", ""name_id"": ""lamp_LowerArm_jnt"", ""parent"": null, ""t"": [0, 0.03, 0], ""q"": [0, 0, 0.7071067811865476, 0.7071067811865476],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""zyx"",
              ""channels"": [{""channel"": ""rx"", ""min"": -90, ""max"": 90, ""weight"": 1},
                             {""channel"": ""rz"", ""min"": -35, ""max"": 35, ""weight"": 1}]},
-            {""name"": ""lamp_UpperArm_jnt"", ""parent"": 0, ""t"": [0.31, 0, 0], ""q"": [0, 0, -0.7071067811865476, 0.7071067811865476],
+            {""name"": ""lamp_UpperArm_jnt"", ""name_id"": ""lamp_UpperArm_jnt"", ""parent"": 0, ""t"": [0.31, 0, 0], ""q"": [0, 0, -0.7071067811865476, 0.7071067811865476],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -60, ""max"": 45, ""weight"": 1}]},
-            {""name"": ""lamp_Extension_jnt"", ""parent"": 1, ""t"": [0.14, 0, 0], ""q"": [0, 0, 0, 1],
+            {""name"": ""lamp_Extension_jnt"", ""name_id"": ""lamp_Extension_jnt"", ""parent"": 1, ""t"": [0.14, 0, 0], ""q"": [0, 0, 0, 1],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""tx"", ""min"": -0.04, ""max"": 0.08, ""weight"": 1}]},
-            {""name"": ""lamp_Head_jnt"", ""parent"": 2, ""t"": [0.16, 0, 0], ""q"": [0, 0, -0.7071067811865476, 0.7071067811865476],
+            {""name"": ""lamp_Head_jnt"", ""name_id"": ""lamp_Head_jnt"", ""parent"": 2, ""t"": [0.16, 0, 0], ""q"": [0, 0, -0.7071067811865476, 0.7071067811865476],
              ""anchor"": {""t"": [0, 0, 0], ""q"": [0, 0, 0, 1]}, ""rotate_order"": ""xyz"",
              ""channels"": [{""channel"": ""rz"", ""min"": -50, ""max"": 70, ""weight"": 1}]}],
-            ""grab"": [{""node"": ""LowerArm"", ""joint"": 0}, {""node"": ""UpperArm"", ""joint"": 1},
-                       {""node"": ""Extension"", ""joint"": 2}, {""node"": ""Head"", ""joint"": 3}]}]}";
+            ""grab"": [{""node"": ""LowerArm"", ""node_id"": ""LowerArm"", ""joint"": 0}, {""node"": ""UpperArm"", ""node_id"": ""UpperArm"", ""joint"": 1},
+                       {""node"": ""Extension"", ""node_id"": ""Extension"", ""joint"": 2}, {""node"": ""Head"", ""node_id"": ""Head"", ""joint"": 3}]}]}";
 
         /// <summary>The rig's space, the node its root joint hangs under.</summary>
         const string Space = "lamp_RIG";

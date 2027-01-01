@@ -182,6 +182,9 @@ namespace M3trik.Unitytk.RenderEffects
         int _way = 1;              // and which way it moves from there: +1 in, -1 out (EaseOff)
         GlowCard _card;
         HighlightOutline _outline;
+
+        /// <summary>Whether its outline still waits for a mesh's corners (<see cref="HighlightOutline.Reading"/>).</summary>
+        internal bool OutlineReading => _outline != null && _outline.Reading;
         readonly List<Renderer> _renderers = new List<Renderer>();
         readonly List<Renderer> _shown = new List<Renderer>();
 

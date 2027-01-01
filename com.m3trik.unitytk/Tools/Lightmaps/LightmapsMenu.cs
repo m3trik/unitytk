@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using M3trik.Unitytk.Lightmaps;
+using M3trik.Unitytk.Tools.Menus;
 using UnityEditor;
 using UnityEngine;
 
@@ -26,10 +29,6 @@ namespace M3trik.Unitytk.Tools.Lightmaps
         const string ApplyPath = "Tools/unitytk/Lightmaps/Apply Scene Lightmaps";
         const string CapturePath = "Tools/unitytk/Lightmaps/Capture Scene Lightmaps";
         const string ValidatePath = "Tools/unitytk/Lightmaps/Validate Scene Lightmaps";
-        const string ApplyTitle = "Apply Scene Lightmaps";
-
-        /// <summary>How many of the plan's deletes the ask lists by name.</summary>
-        const int Listed = 12;
 
         [MenuItem(ApplyPath)]
         static void Apply() => Apply((title, message) => EditorUtility.DisplayDialog(title, message, "Clear and Apply", "Cancel"));
@@ -42,42 +41,31 @@ namespace M3trik.Unitytk.Tools.Lightmaps
         /// </summary>
         /// <returns>How many renderers the sets bind; 0 when declined.</returns>
         internal static int Apply(Func<string, string, bool> confirm)
+            => MenuRun.Asking("Apply Scene Lightmaps", ctx => LightmapsActions.Apply(ctx), Question, "Unity's bake is left as it is", confirm);
+
+        // What the clear of Unity's bake deletes; null: it holds none.
+        static string Question(IReadOnlyList<Change> changes)
         {
-            var plan = new OpContext(dryRun: true);
-            LightmapsActions.Apply(plan);
-            var deletes = plan.Changes.Where(c => c.kind == "delete").ToList();
-            if (deletes.Count > 0)
-            {
-                string listed = string.Join("\n", deletes.Take(Listed).Select(c => $"- {c.target} ({c.action})"));
-                if (deletes.Count > Listed) listed += $"\n- and {deletes.Count - Listed} more";
-                var probes = plan.Changes.FirstOrDefault(c => c.kind == "change" && c.target == "light probes");
-                string message = $"Applying the scene lightmaps clears Unity's bake first, which deletes {deletes.Count} file(s):\n\n" +
-                                 listed + (probes != null ? $"\n\nIt also clears {probes.action.Replace("clear ", "")}." : "") +
-                                 "\n\nNo undo brings them back: re-bake (Generate Lighting) to return to Unity's bake.";
-                if (!confirm(ApplyTitle, message))
-                {
-                    plan.Log($"{ApplyTitle}: cancelled; Unity's bake is left as it is.");
-                    return 0;
-                }
-            }
-            return OpContext.RunMenu(ApplyTitle, ctx => LightmapsActions.Apply(ctx));
+            string[] deletes = changes.Where(c => c.kind == "delete").Select(c => $"{c.target} ({c.action})").ToArray();
+            if (deletes.Length == 0) return null;
+            Change probes = changes.FirstOrDefault(c => c.kind == "change" && c.target == "light probes");
+            return $"Applying the scene lightmaps clears Unity's bake first, which deletes {deletes.Length} file(s):\n\n" +
+                   MenuRun.Listed(deletes) + (probes != null ? $"\n\nIt also clears {probes.action.Replace("clear ", "")}." : "") +
+                   "\n\nNo undo brings them back: re-bake (Generate Lighting) to return to Unity's bake.";
         }
 
         [MenuItem(CapturePath)]
         static void Capture()
             => OpContext.RunMenu("Capture Scene Lightmaps", ctx =>
             {
-                GameObject[] roots = InScene();
+                GameObject[] roots = MenuRun.Selected();
                 int count = 0;
                 foreach (GameObject root in roots) count += LightmapsActions.Capture(root, ctx);
-                ctx.Log($"Capture Scene Lightmaps: {Core.Counted.Of(count, "renderer")} captured under the {Core.Counted.Of(roots.Length, "selected object")}.");
+                ctx.Log($"Capture Scene Lightmaps: {Counted.Of(count, "renderer")} captured under the {Counted.Of(roots.Length, "selected object")}.");
             });
 
         [MenuItem(CapturePath, true)]
-        static bool CanCapture() => InScene().Length > 0;
-
-        // The selected objects a scene holds (a prefab asset lights no scene).
-        static GameObject[] InScene() => Array.FindAll(Selection.gameObjects, go => go.scene.IsValid());
+        static bool CanCapture() => MenuRun.Selected().Length > 0;
 
         [MenuItem(ValidatePath)]
         static void Validate()

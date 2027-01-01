@@ -164,14 +164,15 @@ namespace M3trik.Unitytk.Kits.Tasks
             Indicator arrow = IndicatorsActions.AddIndicatorAt(node, where, ctx: ctx);
             var planned = new PlannedObject(IndicatorsActions.ChildName, where);  // a dry run's: the object its live run makes
             Apart(arrow, planned, ctx);
+            bool flat = settings.shape == PointShape.Flat;
             if (arrow != null)
             {
-                IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
+                IndicatorsActions.SetStyle(arrow, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase, flat);
                 Cues.During(scene, step, arrow.gameObject, arrow, aims, settings, ctx);
                 Interaction.Interactions.DisableOnTake(node, arrow, ctx);
                 return;
             }
-            IndicatorsActions.SetStyle(where.gameObject, IndicatorsActions.ChildName, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase);
+            IndicatorsActions.SetStyle(where.gameObject, IndicatorsActions.ChildName, settings.color, settings.size, settings.arrowOutline, ctx, settings.cueEase, flat);
             Cues.During<Indicator>(scene, step, planned, aims, ctx);
             Interaction.Interactions.DisableOnTake(node, planned, ctx);
         }

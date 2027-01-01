@@ -365,6 +365,17 @@ class TestUnityHost(UnityTkTestCase):
         self.assertIn("never close it yourself", outcome.error)
         launched.assert_not_called()
 
+    def test_on_another_machine_it_takes_its_project_its_version_and_this_checkouts_package(self):
+        _write_manifest(self.project, {"dependencies": {UnityHost.PACKAGE: self.local}})
+        needs = UnityHost.operation_host().project([str(self.project / "Assets" / "Scenes" / "Main.unity")])
+        self.assertEqual(needs.root, str(self.project.resolve()))
+        self.assertEqual(needs.release, "6000.3.10f1")
+        self.assertEqual(needs.beside, {str(ProjectBuilder.package_dir()): "Packages/com.m3trik.unitytk"})
+        self.assertIn("/Library", needs.skip)
+        # From git, the package comes from where the manifest says, there as here.
+        _write_manifest(self.project, {"dependencies": {UnityHost.PACKAGE: UnityHost.GIT_URL.format(version=unitytk.__version__)}})
+        self.assertEqual(UnityHost.remote_project([str(self.project)]).beside, {})
+
     def test_its_runner_is_kept_per_session_and_project(self):
         runner = UnityHost.operation_host()
         self.assertIsNotNone(runner.command)

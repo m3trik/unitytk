@@ -451,7 +451,7 @@ namespace M3trik.Unitytk.Materials
             if (packed == null) return null;
             byte[] png = MaskTextures.Stamped(packed.EncodeToPNG(), source.Name);
             var asset = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            if (asset != null && held != null && Same(held, png))
+            if (asset != null && held.AsSpan().SequenceEqual(png))
             {
                 UnityEngine.Object.DestroyImmediate(packed);
                 return asset;
@@ -467,14 +467,6 @@ namespace M3trik.Unitytk.Materials
                 importer.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-        }
-
-        static bool Same(byte[] a, byte[] b)
-        {
-            if (a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++)
-                if (a[i] != b[i]) return false;
-            return true;
         }
     }
 }

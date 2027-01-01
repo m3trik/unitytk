@@ -23,8 +23,8 @@ namespace M3trik.Unitytk.Core
         /// <summary>One string property of a prim.</summary>
         internal struct Property
         {
-            /// <summary>The prim's name; its path through its parent where it is not at the root.</summary>
-            public string prim;
+            /// <summary>The prim's names from the layer's root down, its own last.</summary>
+            public string[] path;
             /// <summary>Whether the prim is at the layer's root, or a child of its default prim.</summary>
             public bool rootLevel;
             /// <summary>The property's name, its namespace aside.</summary>
@@ -65,13 +65,12 @@ namespace M3trik.Unitytk.Core
                     {
                         pending = text;
                     }
-                    else if (assigned && word != null && word.StartsWith(Namespace, StringComparison.Ordinal) && Last(prims) is string prim)
+                    else if (assigned && word != null && word.StartsWith(Namespace, StringComparison.Ordinal) && Last(prims) != null)
                     {
-                        string parent = prims.Count > 1 ? prims[prims.Count - 2] : null;
-                        bool root = prims.Count == 1 || (prims.Count == 2 && parent != null && parent == defaultPrim);
+                        bool root = prims.Count == 1 || (prims.Count == 2 && prims[0] != null && prims[0] == defaultPrim);
                         found.Add(new Property
                         {
-                            prim = root ? prim : parent + "|" + prim,
+                            path = prims.FindAll(p => p != null).ToArray(),
                             rootLevel = root,
                             name = word.Substring(Namespace.Length),
                             text = text,

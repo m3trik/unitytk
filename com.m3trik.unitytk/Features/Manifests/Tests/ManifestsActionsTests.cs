@@ -1185,6 +1185,36 @@ namespace M3trik.Unitytk.Manifests.Tests
         }
 
         [Test]
+        public void A_file_is_found_by_its_path_on_disk_under_assets_and_in_a_package_whatever_its_folder_is_called()
+        {
+            Assert.That(ManifestsActions.AssetPath(Application.dataPath + "/Tasks/door.plan.json"), Is.EqualTo("Assets/Tasks/door.plan.json"));
+            Assert.That(ManifestsActions.AssetPath((Application.dataPath + "/door.plan.json").Replace('/', '\\')), Is.EqualTo("Assets/door.plan.json"));
+            foreach (System.Type part in new[] { typeof(ManifestsActions), typeof(UnityEngine.TestTools.UnityTestAttribute) })  // this one, and one Unity keeps under <name>@<hash>
+            {
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(part.Assembly);
+                Assert.That(ManifestsActions.AssetPath(package.resolvedPath + "/package.json"), Is.EqualTo(package.assetPath + "/package.json"));
+            }
+            Assert.That((ManifestsActions.AssetPath(Path.GetTempPath() + "door.plan.json"), ManifestsActions.AssetPath("")), Is.EqualTo(("", "")), "none of its own");
+        }
+
+        // Unity saves nothing in a package it keeps in its cache: a manifest made there was lost, and each edit of it.
+        [Test]
+        public void A_plan_in_a_read_only_package_is_refused_a_manifest_and_said_what_to_do()
+        {
+            string path = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(UnityEngine.TestTools.UnityTestAttribute).Assembly).assetPath + "/package.json";
+            var plan = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+            Assert.That(plan, Is.Not.Null, "premise: a text of a package Unity keeps");
+            foreach (bool dryRun in new[] { true, false })
+            {
+                var ctx = new OpContext(dryRun);
+                Assert.That(ManifestsActions.Create(plan, ctx), Is.Null);
+                var said = ctx.Issues.Single();
+                Assert.That((said.code, said.severity, said.location, ctx.Changes.Count), Is.EqualTo((ManifestsActions.ManifestCode, "error", path, 0)));
+                Assert.That(said.message, Does.Contain("read-only package").And.Contain("copy the plan and its delivery under Assets"));
+            }
+        }
+
+        [Test]
         public void A_manifest_with_no_plan_takes_the_one_its_read_staged()
         {
             const string staged = "Assets/ManifestsActionsTests staged.plan.json";

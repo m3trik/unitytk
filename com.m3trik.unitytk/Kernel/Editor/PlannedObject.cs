@@ -7,14 +7,16 @@ namespace M3trik.Unitytk.Kernel
     /// <summary>
     /// An object a dry run only planned, standing in for it where an action takes the object: it is not
     /// there to hand over, so an action given one plans on it what its live run makes, under the keys its
-    /// live run asks with (<see cref="OpContextEdits.Key(PlannedObject, Type)"/>,
+    /// live run asks with (<see cref="OpContextEdits.Key(PlannedObject, Type, string)"/>,
     /// <see cref="OpContextEdits.PlanCreate"/>), and returns nothing. A chained dry run then plans what its
-    /// live run makes, and no caller restates an action's keys.
+    /// live run makes, and no caller restates an action's keys. A part to add is asked about by one too, planned on its object
+    /// (<see cref="OpContextEdits.Key(GameObject, Type, string)"/>).
     /// </summary>
     /// <remarks>
     /// Named as the live run names the object once it is made: by its <see cref="Path"/>, as
     /// <see cref="OpContextEdits.Label(GameObject)"/> names a made one, so two same-named objects under
-    /// different parents, planned or made, never share a key.
+    /// different parents, planned or made, never share a key. Where two parents share a path too, a plan tells them
+    /// apart by the object there each is under, and two top-level ones by their scene: hand an ask the planned object itself, not its path.
     /// </remarks>
     public sealed class PlannedObject
     {

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Kernel;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -80,7 +81,7 @@ namespace M3trik.Unitytk.Testing
                 {
                     material.SetColor("_EmissionColor", new Color((float)e[0], (float)e[1], (float)e[2], 1f));
                     material.EnableKeyword("_EMISSION");
-                    material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    material.globalIlluminationFlags = MaterialWriter.Emitting;
                 }
                 materials[made.name] = material;
                 ctx.AddObjectToAsset("material " + made.name, material);

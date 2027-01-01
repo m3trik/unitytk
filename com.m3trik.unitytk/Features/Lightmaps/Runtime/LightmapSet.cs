@@ -513,7 +513,7 @@ namespace M3trik.Unitytk.Lightmaps
         {
             LightmapSet shows = sets[0];
             foreach (LightmapSet set in sets)
-                if (set.GetInstanceID() < shows.GetInstanceID()) shows = set;
+                if (set.GetEntityId().CompareTo(shows.GetEntityId()) < 0) shows = set;
             return shows;
         }
 

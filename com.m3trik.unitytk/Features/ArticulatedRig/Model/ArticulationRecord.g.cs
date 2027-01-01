@@ -24,7 +24,7 @@ using System.Globalization;
 public static partial class ArticulationRecord
 {
     /// <summary>The `articulation` record's schema version: the one read.</summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     /// <summary>The `articulation` record's declared shape (ArticulationRecord).</summary>
     public static class Shape
@@ -80,7 +80,7 @@ public static partial class ArticulationRecord
             }
         }
 
-        /// <summary>One joint of the record: its pose, joined to its node by name.</summary>
+        /// <summary>One joint of the record: its pose, and the node it poses.</summary>
         public sealed class Joint
         {
             /// <summary>
@@ -112,15 +112,17 @@ public static partial class ArticulationRecord
             public string rotate_order;
             /// <summary>The channels it turns or slides on, in state order.</summary>
             public List<Channel> channels;
-            /// <summary>The joint node's name: the join key to the imported transform.</summary>
+            /// <summary>The joint node's name: a label.</summary>
             public string name;
+            /// <summary>The id the joint's node carries in the file; absent: the file does not hold it.</summary>
+            public string name_id;
 
             /// <summary>One read off a parsed JSON value; null when it is not an object.</summary>
             public static Joint Read(object value)
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Joint", "parent", "t", "q", "anchor", "rotate_order", "channels", "name");
-                Wire.NotNull(o, "Joint", "t", "q", "anchor", "rotate_order", "channels", "name");
+                Wire.NotNull(o, "Joint", "t", "q", "anchor", "rotate_order", "channels", "name", "name_id");
                 Wire.Choice(o, "rotate_order", "xyz", "yzx", "zxy", "xzy", "yxz", "zyx");
                 return new Joint
                 {
@@ -131,6 +133,7 @@ public static partial class ArticulationRecord
                     rotate_order = Wire.Str(o, "rotate_order"),
                     channels = Wire.Objs(o, "channels", Channel.Read),
                     name = Wire.Str(o, "name"),
+                    name_id = Wire.Str(o, "name_id"),
                 };
             }
         }
@@ -199,8 +202,10 @@ public static partial class ArticulationRecord
         /// <summary>A part a hand grabs, and the joint it rides.</summary>
         public sealed class Grab
         {
-            /// <summary>The part's node name; a runtime resolves it under its joint's node.</summary>
+            /// <summary>The part's node name: a label.</summary>
             public string node;
+            /// <summary>The id the part carries in the file; absent: the file does not hold it.</summary>
+            public string node_id;
             /// <summary>The index of the joint the part rides.</summary>
             public int? joint;
 
@@ -209,10 +214,11 @@ public static partial class ArticulationRecord
             {
                 if (!(value is IDictionary<string, object> o)) return null;
                 Wire.Require(o, "Grab", "node", "joint");
-                Wire.NotNull(o, "Grab", "node", "joint");
+                Wire.NotNull(o, "Grab", "node", "node_id", "joint");
                 return new Grab
                 {
                     node = Wire.Str(o, "node"),
+                    node_id = Wire.Str(o, "node_id"),
                     joint = Wire.Int(o, "joint"),
                 };
             }

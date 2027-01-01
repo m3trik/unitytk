@@ -76,12 +76,12 @@ namespace M3trik.Unitytk.Core.Tests
         public void An_older_file_is_exported_again_with_the_release_that_writes_what_is_read()
         {
             // Rule 6 of the scene data design: the release named where the record's declaration names it.
-            Assert.That(UnitytkRecords.Since("lightmaps"), Is.EqualTo("pythontk 0.29.0"));
+            Assert.That(UnitytkRecords.Since("lightmaps"), Is.EqualTo("pythontk 0.33.0"));
             Assert.That(UnitytkRecords.Since("audio"), Is.Null, "a declaration that names none");
             Assert.That(
-                UnitytkRecords.Refusal("shadows", 3, 4, "b.fbx"),
-                Is.EqualTo("'b.fbx' carries the shadows record v3; unitytk reads v4 only, so it is not read -- " +
-                           "export the delivery again with pythontk 0.29.0 or later."));
+                UnitytkRecords.Refusal("shadows", 4, 5, "b.fbx"),
+                Is.EqualTo("'b.fbx' carries the shadows record v4; unitytk reads v5 only, so it is not read -- " +
+                           "export the delivery again with pythontk 0.33.0 or later."));
         }
 
         [TestCase(typeof(FormatException))]
@@ -96,6 +96,15 @@ namespace M3trik.Unitytk.Core.Tests
             Assert.That(refusal, Is.EqualTo(
                 "'c.fbx' carries the lightmaps record v1, which fails its declared shape (bad field), " +
                 "so it is not read -- export the delivery again from a current DCC exporter."));
+        }
+
+        [Test]
+        public void An_object_not_found_is_said_with_another_export_only_where_the_file_lacks_it()
+        {
+            Assert.That(UnitytkRecords.Unmet("LOD group 'x'", null, "it is left out"),
+                        Does.StartWith("LOD group 'x': the file holds no object for it, so it is left out").And.Contain("export the delivery again"));
+            Assert.That(UnitytkRecords.Unmet("LOD group 'x'", "aa.1", "it is left out"),
+                        Does.StartWith("LOD group 'x': no one object of the model carries its id, so it is left out").And.Not.Contain("export"));
         }
 
         [Test]

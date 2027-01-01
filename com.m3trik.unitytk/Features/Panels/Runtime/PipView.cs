@@ -538,8 +538,7 @@ namespace M3trik.Unitytk.Panels
             if (_player != null) _player.targetTexture = null;
             if (_texture == null) return;
             _texture.Release();
-            if (Application.isPlaying) Destroy(_texture);
-            else DestroyImmediate(_texture);
+            SceneObjects.Destroy(_texture);
             _texture = null;
         }
 

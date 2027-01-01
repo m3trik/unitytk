@@ -114,29 +114,21 @@ namespace M3trik.Unitytk.Interaction
         public static Hand EquipUser(Camera eyes, Vector3 handAt, float nearClip, OpContext ctx = null)
         {
             if (eyes == null) throw new ArgumentNullException(nameof(eyes), "name the camera the user sees through");
-            InScene(eyes.gameObject);
+            OpenScenes.Require(eyes.gameObject, nameof(eyes));
             Hand hand = SceneHand(eyes.gameObject.scene);
-            string key = new PlannedObject(HandName, eyes.transform).Path;
-            if (hand == null && !ctx.Planned("create", key) && (ctx == null || ctx.ShouldCreate(key, HandAction)))
+            if (hand == null)
             {
-                var node = new GameObject(HandName);
-                node.transform.SetParent(eyes.transform, false);
-                node.transform.localPosition = handAt;
-                ctx.Created(node);
-                hand = ctx.AddComponent<Hand>(node);
+                GameObject node = ctx.Create(new PlannedObject(HandName, eyes.transform), HandAction);
+                if (node != null)
+                {
+                    node.transform.localPosition = handAt;
+                    hand = ctx.AddComponent<Hand>(node);
+                }
             }
-            else if (hand != null && hand.name == HandName && hand.transform.parent == eyes.transform && hand.transform.localPosition != handAt
-                     && (ctx == null || ctx.ShouldChange(hand.transform, HandPlaceAction)))
-            {
-                hand.transform.localPosition = handAt;  // the hand an earlier run made here, where it is asked for now
-                ctx.Edited(hand.transform);
-            }
+            else if (hand.name == HandName && hand.transform.parent == eyes.transform && hand.transform.localPosition != handAt)
+                ctx.Edit(hand.transform, t => t.localPosition = handAt, HandPlaceAction);  // the hand an earlier run made here, where it is asked for now
             foreach (ITargetInput input in _inputs) input.Equip(eyes, ctx);
-            if (nearClip > 0f && eyes.nearClipPlane > nearClip && (ctx == null || ctx.ShouldChange(eyes, NearClipAction)))
-            {
-                eyes.nearClipPlane = nearClip;
-                ctx.Edited(eyes);
-            }
+            if (nearClip > 0f && eyes.nearClipPlane > nearClip) ctx.Edit(eyes, e => e.nearClipPlane = nearClip, NearClipAction);
             return hand;
         }
 
@@ -154,9 +146,9 @@ namespace M3trik.Unitytk.Interaction
         {
             if (eyes == null) throw new ArgumentNullException(nameof(eyes), "name the planned camera the user sees through");
             Hand hand = SceneHand(eyes.Scene);
-            if (hand == null) ctx.PlanCreate(new PlannedObject(HandName, eyes).Path, HandAction);
+            if (hand == null) ctx.PlanCreate(new PlannedObject(HandName, eyes), HandAction);
             foreach (ITargetInput input in _inputs) input.Equip(eyes, ctx);
-            if (nearClip > 0f && NewCameraNearClip > nearClip) ctx.PlanChange(eyes.Path, NearClipAction);
+            if (nearClip > 0f && NewCameraNearClip > nearClip) ctx.PlanChange(eyes, NearClipAction);
             return hand;
         }
 
@@ -183,11 +175,8 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static Hand AddHand(GameObject node, OpContext ctx = null)
         {
-            InScene(node);
-            Hand existing = node.GetComponent<Hand>();
-            if (existing != null || Planned<Hand>(node, ctx)) return existing;
-            if (ctx != null && !ctx.ShouldCreate(Key<Hand>(node), "add a Hand")) return null;
-            return ctx.AddComponent<Hand>(node);
+            OpenScenes.Require(node, nameof(node));
+            return ctx.GetOrAdd<Hand>(node, "add a Hand");
         }
 
         /// <summary>
@@ -201,14 +190,8 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static Holdable MakeHoldable(GameObject node, OpContext ctx = null)
         {
-            InScene(node);
-            Holdable existing = node.GetComponent<Holdable>();
-            if (existing != null || Planned<Holdable>(node, ctx)) return existing;
-            if (ctx != null && !ctx.ShouldCreate(Key<Holdable>(node), "make it holdable, resting where it stands")) return null;
-            Holdable holdable = ctx.AddComponent<Holdable>(node);
-            holdable.CaptureHome();
-            ctx.Edited(holdable);
-            return holdable;
+            OpenScenes.Require(node, nameof(node));
+            return ctx.GetOrAdd<Holdable>(node, "make it holdable, resting where it stands", h => h.CaptureHome());
         }
 
         /// <summary>
@@ -222,15 +205,9 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>The component; null in a dry run that would make one, or where the node is no holdable.</returns>
         public static SendHome AddSendHome(GameObject node, bool startEnabled = false, OpContext ctx = null)
         {
-            InScene(node);
-            SendHome existing = node.GetComponent<SendHome>();
-            if (existing != null || Planned<SendHome>(node, ctx)) return existing;
-            if (!Part(node, ctx, out Holdable _)) return null;
-            if (ctx != null && !ctx.ShouldCreate(Key<SendHome>(node), "send it back to its rest when enabled")) return null;
-            SendHome send = ctx.AddComponent<SendHome>(node);
-            send.enabled = startEnabled;
-            ctx.Edited(send);
-            return send;
+            OpenScenes.Require(node, nameof(node));
+            if (!Part(node, ctx, out Holdable _)) return null;  // what a SendHome requires: one there has it
+            return ctx.GetOrAdd<SendHome>(node, "send it back to its rest when enabled", s => s.enabled = startEnabled);
         }
 
         /// <summary>
@@ -280,7 +257,7 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static Target MakeTarget(GameObject node, GameObject requires = null, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             Holdable needed = requires == null ? null : requires.GetComponent<Holdable>();
             if (requires != null && needed == null && !Planned<Holdable>(requires, ctx))
             {
@@ -288,11 +265,7 @@ namespace M3trik.Unitytk.Interaction
                                            "make it one first (Interactions.MakeHoldable)");
                 requires = null;
             }
-            Target target = node.GetComponent<Target>();
-            if (target == null && !Planned<Target>(node, ctx))
-            {
-                if (ctx == null || ctx.ShouldCreate(Key<Target>(node), "make it a target")) target = ctx.AddComponent<Target>(node);
-            }
+            Target target = ctx.GetOrAdd<Target>(node, "make it a target");
             if ((target != null || Planned<Target>(node, ctx)) && _inputs.Count > 0)
             {
                 AddColliders(node, ctx: ctx);  // every input's rays find it: given once, for all of them
@@ -300,13 +273,8 @@ namespace M3trik.Unitytk.Interaction
             }
             if (requires == null) return target;
             // A holdable only planned (a dry run's) is no requirement yet: it differs from any.
-            bool differs = target == null || needed == null || target.requires != needed;
-            string what = $"require '{OpContextEdits.Label(requires)}' in hand";
-            if (!differs || ((target == null || needed == null) && ctx.Planned("change", node, what))) return target;
-            if (ctx != null && !ctx.ShouldChange(Asked(target, node), what))
-                return target;
-            target.requires = needed;
-            ctx.Edited(target);
+            if (target == null || needed == null || target.requires != needed)
+                ctx.Edit(target, t => t.requires = needed, $"require '{OpContextEdits.Label(requires)}' in hand", node);
             return target;
         }
 
@@ -336,23 +304,20 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static int AddColliders(GameObject node, bool convex = false, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             int added = 0;
             if (node.GetComponentsInChildren<MeshFilter>(true).Length == 0 && node.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length == 0)
             {
                 if (node.GetComponent<Collider>() != null || Planned<BoxCollider>(node, ctx)) return 0;
-                if (ctx != null && !ctx.ShouldCreate(Key<BoxCollider>(node), "give it a box, so a ray finds it: it shows no mesh")) return 1;
-                ctx.AddComponent<BoxCollider>(node).size = Vector3.one * EmptyTargetBox;
+                ctx.GetOrAdd<BoxCollider>(node, "give it a box, so a ray finds it: it shows no mesh", b => b.size = Vector3.one * EmptyTargetBox);
                 return 1;
             }
             foreach (MeshFilter mesh in node.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mesh.sharedMesh == null || mesh.GetComponent<Collider>() != null || Planned<MeshCollider>(mesh.gameObject, ctx)) continue;
                 added++;
-                if (ctx != null && !ctx.ShouldCreate(Key<MeshCollider>(mesh.gameObject), convex ? "give it a convex collider, so a ray finds it"
-                                                                                                 : "give it a collider, so a ray finds it")) continue;
-                MeshCollider made = ctx.AddComponent<MeshCollider>(mesh.gameObject);
-                made.convex = convex;
+                ctx.GetOrAdd<MeshCollider>(mesh.gameObject, convex ? "give it a convex collider, so a ray finds it" : "give it a collider, so a ray finds it",
+                                       c => c.convex = convex);
             }
             const string unbound = "take away its collider of the mesh as bound: its bones carry it elsewhere";
             foreach (SkinnedMeshRenderer skin in node.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -366,10 +331,8 @@ namespace M3trik.Unitytk.Interaction
                 {
                     if (bone.GetComponent<Collider>() != null || Planned<BoxCollider>(bone.gameObject, ctx)) continue;
                     added++;
-                    if (ctx != null && !ctx.ShouldCreate(Key<BoxCollider>(bone.gameObject), $"give it a box around what of '{skin.name}' it carries, so a ray finds it")) continue;
-                    BoxCollider boxed = ctx.AddComponent<BoxCollider>(bone.gameObject);
-                    boxed.center = box.center;
-                    boxed.size = box.size;
+                    ctx.GetOrAdd<BoxCollider>(bone.gameObject, $"give it a box around what of '{skin.name}' it carries, so a ray finds it",
+                                          b => (b.center, b.size) = (box.center, box.size));
                 }
             }
             return added;
@@ -435,18 +398,10 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="root"/> is not in a scene.</exception>
         public static ClipPlayer AddClip(GameObject root, AnimationClip clip, WindowRules rules, Vector2? window, OpContext ctx = null)
         {
-            InScene(root);
+            OpenScenes.Require(root, nameof(root));
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name one of the delivery's takes");
-            if (root.GetComponent<Animator>() == null && !Planned<Animator>(root, ctx))
-            {
-                if (ctx == null || ctx.ShouldCreate(Key<Animator>(root), "add an Animator for its clips"))
-                    ctx.AddComponent<Animator>(root);
-            }
-            ClipPlayer player = root.GetComponent<ClipPlayer>();
-            if (player == null && !Planned<ClipPlayer>(root, ctx))
-            {
-                if (ctx == null || ctx.ShouldCreate(Key<ClipPlayer>(root), "add a Clip Player")) player = ctx.AddComponent<ClipPlayer>(root);
-            }
+            ctx.GetOrAdd<Animator>(root, "add an Animator for its clips");
+            ClipPlayer player = ctx.GetOrAdd<ClipPlayer>(root, "add a Clip Player");
             List<Holdable> lends = ClipMotion.Lends(root, clip);
             List<Holdable> rests = ClipMotion.Rests(root, clip, lends);
             var (moves, holds) = ClipMotion.Parts(clip);
@@ -460,7 +415,7 @@ namespace M3trik.Unitytk.Interaction
                 ? !entry.auto || Mathf.Approximately(entry.from, want.x) && Mathf.Approximately(entry.until, want.y)
                 : entry.auto == auto && Mathf.Approximately(entry.from, want.x) && Mathf.Approximately(entry.until, want.y));
             bool parts = entry != null && entry.moves.SequenceEqual(moves) && entry.holds.SequenceEqual(holds);
-            if (entry != null && Same(entry.lends, lends) && Same(entry.rests, rests) && timed && parts) return player;
+            if (entry != null && entry.lends.SequenceEqual(lends) && entry.rests.SequenceEqual(rests) && timed && parts) return player;
             string what = entry == null ? Adds(clip.name) : $"bring '{clip.name}' up to date: the holdables it moves, the parts it plays, the stretch it plays";
             if (player == null && ctx.Planned("change", root, what)) return player;
             if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return player;
@@ -533,17 +488,11 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool PlayAfter(GameObject root, string clip, string after, OpContext ctx = null)
         {
-            InScene(root);
+            OpenScenes.Require(root, nameof(root));
             if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, after, ctx) || !Plays(root, player, clip, ctx)) return false;
             ClipPlayer.Entry first = player == null ? null : player.Find(after);
             if (first != null && first.then == clip) return false;
-            string what = $"play '{clip}' when '{after}' ends";
-            if (first == null && ctx.Planned("change", root, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(Asked(player, root), what))
-                return true;
-            first.then = clip;
-            ctx.Edited(player);
-            return true;
+            return ctx.Edit(player, _ => first.then = clip, $"play '{clip}' when '{after}' ends", root);
         }
 
         /// <summary>
@@ -562,21 +511,21 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetLeaves(GameObject root, AnimationClip clip, GameObject placed, bool leaves = true, OpContext ctx = null)
         {
-            InScene(root);
-            InScene(placed);
+            OpenScenes.Require(root, nameof(root));
+            OpenScenes.Require(placed, nameof(placed));
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name one of the delivery's takes");
             if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, clip.name, ctx)) return false;
             if (!Part(placed, ctx, out Holdable held)) return false;
             ClipPlayer.Entry entry = player == null ? null : player.Find(clip.name);
             bool left = entry != null && held != null && entry.leaves.Contains(held);
             if (left == leaves) return false;
-            string what = left ? $"bring '{placed.name}' back to the hand as '{clip.name}' ends" : $"leave '{placed.name}' where '{clip.name}' puts it";
-            if (ctx.Planned("change", root, what)) return false;  // a dry run asked once: its live run changes it once
-            if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return true;
-            if (left) entry.leaves.Remove(held);
-            else entry.leaves.Add(held);
-            ctx.Edited(player);
-            return true;
+            string what = left ? $"no longer leave '{OpContextEdits.Label(placed)}' where '{clip.name}' puts it"
+                               : $"leave '{OpContextEdits.Label(placed)}' where '{clip.name}' puts it";
+            return ctx.Edit(player, _ =>
+            {
+                if (left) entry.leaves.Remove(held);
+                else entry.leaves.Add(held);
+            }, what, root);
         }
 
         /// <summary>
@@ -593,22 +542,21 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetReturns(GameObject root, AnimationClip clip, GameObject tool, bool returns = true, OpContext ctx = null)
         {
-            InScene(root);
-            InScene(tool);
+            OpenScenes.Require(root, nameof(root));
+            OpenScenes.Require(tool, nameof(tool));
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name one of the delivery's takes");
             if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, clip.name, ctx)) return false;
             if (!Part(tool, ctx, out Holdable held)) return false;
             ClipPlayer.Entry entry = player == null ? null : player.Find(clip.name);
             bool home = entry != null && held != null && entry.returns.Contains(held);
             if (home == returns) return false;
-            string what = home ? $"bring '{tool.name}' back to the hand as '{clip.name}' ends"
-                               : $"send '{tool.name}' back where it rests as '{clip.name}' ends";
-            if (ctx.Planned("change", root, what)) return false;  // a dry run asked once: its live run changes it once
-            if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return true;
-            if (home) entry.returns.Remove(held);
-            else entry.returns.Add(held);
-            ctx.Edited(player);
-            return true;
+            string what = home ? $"no longer send '{OpContextEdits.Label(tool)}' back where it rests as '{clip.name}' ends"
+                               : $"send '{OpContextEdits.Label(tool)}' back where it rests as '{clip.name}' ends";
+            return ctx.Edit(player, _ =>
+            {
+                if (home) entry.returns.Remove(held);
+                else entry.returns.Add(held);
+            }, what, root);
         }
 
         /// <summary>
@@ -623,17 +571,13 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetSpeed(GameObject root, string clip, float speed, OpContext ctx = null)
         {
-            InScene(root);
+            OpenScenes.Require(root, nameof(root));
             if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, clip, ctx)) return false;
             speed = Mathf.Max(0.01f, speed);
             ClipPlayer.Entry entry = player == null ? null : player.Find(clip);
             if (entry != null ? Mathf.Approximately(entry.speed, speed) : Mathf.Approximately(speed, 1f)) return false;  // a clip just added plays at 1
-            string what = $"play '{clip}' at {speed.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} of its speed";
-            if (entry == null && ctx.Planned("change", root, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(Asked(player, root), what)) return true;
-            entry.speed = speed;
-            ctx.Edited(player);
-            return true;
+            string what = $"play '{clip}' at {speed.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)} of its speed";
+            return ctx.Edit(player, _ => entry.speed = speed, what, root);
         }
 
         /// <summary>
@@ -669,8 +613,8 @@ namespace M3trik.Unitytk.Interaction
                                                  bool whileHeld = false, float pressSeconds = 0f, bool reverseOnRelease = false,
                                                  bool startEnabled = false, OpContext ctx = null, string after = null)
         {
-            InScene(target);
-            InScene(player);
+            OpenScenes.Require(target, nameof(target));
+            OpenScenes.Require(player, nameof(player));
             if (!Part(target, ctx, out Target selected) || !Part(player, ctx, out ClipPlayer clips) || !Plays(player, clips, clip, ctx)) return null;
             pressSeconds = Mathf.Max(0f, pressSeconds);
             ClipTrigger trigger = TriggerOf(target, clip, whileHeld);
@@ -691,14 +635,15 @@ namespace M3trik.Unitytk.Interaction
                 bool toBe = tool != null && works == null && IsHoldable(tool, ctx);  // a dry run only planned it holdable: left as it is
                 if (works != null && played != null && played.lends.Contains(works)) works = null;  // the clip moves it: lent, never at work
                 if (played == null || toBe || trigger.tool == works) return trigger;
-                string hand = works != null ? $"have '{works.name}' work for '{clip}'" : $"play '{clip}' with no tool at work";
-                if (ctx != null && !ctx.ShouldChange(trigger, hand)) return trigger;
-                trigger.tool = works;
-                trigger.workAt = works == null ? null : ClipMotion.MovedUnder(player, played.clip, target.transform);
-                ctx.Edited(trigger);
+                string hand = works != null ? $"have '{OpContextEdits.Label(works.gameObject)}' work for '{clip}'" : $"play '{clip}' with no tool at work";
+                ctx.Edit(trigger, t =>
+                {
+                    t.tool = works;
+                    t.workAt = works == null ? null : ClipMotion.MovedUnder(player, played.clip, target.transform);
+                }, hand, trigger);
                 return trigger;
             }
-            string key = $"{OpContextEdits.Key(target, typeof(ClipTrigger))} {clip}";
+            PlannedObject key = OpContextEdits.Key(target, typeof(ClipTrigger), clip);
             if (ctx.Planned("create", key)) return null;
             if (tool != null && !IsHoldable(tool, ctx))
             {
@@ -739,6 +684,7 @@ namespace M3trik.Unitytk.Interaction
         static void Turn(ClipTrigger trigger, Target selected, bool whileHeld, OpContext ctx)
         {
             string what = whileHeld ? $"play '{trigger.clip}' while pressed" : $"play '{trigger.clip}' when selected";
+            if (ctx.Planned("change", trigger, what)) return;  // as its live run finds it
             bool turn = ctx == null || ctx.ShouldChange(trigger, what);
             bool rewire = ctx == null || ctx.ShouldChange(selected, what);
             if (!turn || !rewire) return;
@@ -783,7 +729,8 @@ namespace M3trik.Unitytk.Interaction
             seconds = Mathf.Max(0f, seconds);
             if (Mathf.Approximately(trigger.pressSeconds, seconds)) return false;
             Target selected = trigger.GetComponent<Target>();
-            string what = seconds > 0f ? $"play its clip once a press has been held {seconds:0.#} s" : "play its clip on a click";
+            string what = seconds > 0f ? $"play its clip once a press has been held {seconds:0.#####} s" : "play its clip on a click";
+            if (ctx.Planned("change", trigger, what)) return false;  // as its live run finds it
             bool change = ctx == null || ctx.ShouldChange(trigger, what);
             bool rewire = selected == null || ctx == null || ctx.ShouldChange(selected, what);
             if (!change || !rewire) return true;
@@ -810,11 +757,7 @@ namespace M3trik.Unitytk.Interaction
             if (trigger == null) throw new ArgumentNullException(nameof(trigger), "name the trigger (one a dry run only planned: give AddClipTrigger its after)");
             after ??= "";
             if ((trigger.after ?? "") == after) return false;
-            string what = after.Length > 0 ? $"play its clip once '{after}' has played" : "play its clip whatever played before";
-            if (ctx != null && !ctx.ShouldChange(trigger, what)) return true;
-            trigger.after = after;
-            ctx.Edited(trigger);
-            return true;
+            return ctx.Edit(trigger, t => t.after = after, after.Length > 0 ? $"play its clip once '{after}' has played" : "play its clip whatever played before", trigger);
         }
 
         /// <summary>
@@ -831,11 +774,8 @@ namespace M3trik.Unitytk.Interaction
         {
             if (trigger == null) throw new ArgumentNullException(nameof(trigger), "name the trigger (one a dry run only planned: give AddClipTrigger its release)");
             if (trigger.reverseOnRelease == reverse) return false;
-            if (ctx != null && !ctx.ShouldChange(trigger, reverse ? "play its clip back to its start as the press is let go"
-                                                                  : "stop its clip where it stands as the press is let go")) return true;
-            trigger.reverseOnRelease = reverse;
-            ctx.Edited(trigger);
-            return true;
+            return ctx.Edit(trigger, t => t.reverseOnRelease = reverse, reverse ? "play its clip back to its start as the press is let go"
+                                                                                : "stop its clip where it stands as the press is let go", trigger);
         }
 
         /// <summary>
@@ -865,19 +805,18 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool FitTool(GameObject tool, Vector3 tip, Vector3 turn, float seconds, OpContext ctx = null)
         {
-            InScene(tool);
+            OpenScenes.Require(tool, nameof(tool));
             if (!Part(tool, ctx, out Holdable holdable)) return false;
             bool keeps = seconds < 0f;
             if (holdable != null && holdable.tipPosition == tip && holdable.tipRotation == turn
                 && (keeps || Mathf.Approximately(holdable.travelSeconds, seconds))) return false;
-            string what = keeps ? $"fit it to its work: tip {tip}, turned {turn}" : $"fit it to its work: tip {tip}, turned {turn}, {seconds:0.##} s to get there";
-            if (holdable == null && ctx.Planned("change", tool, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(Asked(holdable, tool), what)) return true;
-            holdable.tipPosition = tip;
-            holdable.tipRotation = turn;
-            if (!keeps) holdable.travelSeconds = seconds;
-            ctx.Edited(holdable);
-            return true;
+            string what = $"fit it to its work: tip {Said(tip)}, turned {Said(turn)}" + (keeps ? "" : $", {seconds:0.#####} s to get there");
+            return ctx.Edit(holdable, h =>
+            {
+                h.tipPosition = tip;
+                h.tipRotation = turn;
+                if (!keeps) h.travelSeconds = seconds;
+            }, what, tool);
         }
 
         /// <summary>
@@ -892,17 +831,11 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool SetHeldPose(GameObject node, Vector3 position, Vector3 turn, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             if (!Part(node, ctx, out Holdable holdable)) return false;
             if (holdable != null ? holdable.heldPosition == position && holdable.heldRotation == turn
                                  : position == Vector3.zero && turn == Vector3.zero) return false;
-            string what = $"hold it {position} from the hand, turned {turn}";
-            if (holdable == null && ctx.Planned("change", node, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(Asked(holdable, node), what)) return true;
-            holdable.heldPosition = position;
-            holdable.heldRotation = turn;
-            ctx.Edited(holdable);
-            return true;
+            return ctx.Edit(holdable, h => (h.heldPosition, h.heldRotation) = (position, turn), $"hold it {Said(position)} from the hand, turned {Said(turn)}", node);
         }
 
         /// <summary>The trigger on <paramref name="target"/> that plays <paramref name="clip"/> (on a click, or while held); null when it has none.</summary>
@@ -934,21 +867,15 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>The start; null in a dry run that would make one, or where a part is missing (raised).</returns>
         public static ClipStart AddClipStart(GameObject root, string clip, OpContext ctx = null)
         {
-            InScene(root);
+            OpenScenes.Require(root, nameof(root));
             if (!Part(root, ctx, out ClipPlayer player) || !Plays(root, player, clip, ctx)) return null;
             string name = ClipStartName(clip);
             Transform found = root.transform.Find(name);
             if (found != null && found.TryGetComponent(out ClipStart made)) return made;
-            string key = new PlannedObject(name, root.transform).Path;
-            if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, $"play '{clip}' by itself as it is switched on")) return null;
-            GameObject node = found != null ? found.gameObject : new GameObject(name);
-            if (found == null)
-            {
-                node.transform.SetParent(root.transform, false);
-                ctx.Created(node);
-            }
-            ClipStart start = ctx.AddComponent<ClipStart>(node);
+            var at = new PlannedObject(name, root.transform);
+            if (ctx.Planned("create", at)) return null;
+            if (ctx != null && !ctx.ShouldCreate(at, $"play '{clip}' by itself as it is switched on")) return null;
+            ClipStart start = ctx.AddComponent<ClipStart>(found != null ? found.gameObject : ctx.Create(at));
             start.enabled = false;
             start.player = player;
             start.clip = clip;
@@ -968,15 +895,9 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>The component; null in a dry run that would make one, or where the node is no target (raised).</returns>
         public static SelectNear AddSelectNear(GameObject node, bool startEnabled = false, OpContext ctx = null)
         {
-            InScene(node);
-            SelectNear existing = node.GetComponent<SelectNear>();
-            if (existing != null || Planned<SelectNear>(node, ctx)) return existing;
-            if (!Part(node, ctx, out Target _)) return null;
-            if (ctx != null && !ctx.ShouldCreate(Key<SelectNear>(node), "select it once what it requires comes near")) return null;
-            SelectNear near = ctx.AddComponent<SelectNear>(node);
-            near.enabled = startEnabled;
-            ctx.Edited(near);
-            return near;
+            OpenScenes.Require(node, nameof(node));
+            if (!Part(node, ctx, out Target _)) return null;  // what a SelectNear requires: one there has it
+            return ctx.GetOrAdd<SelectNear>(node, "select it once what it requires comes near", n => n.enabled = startEnabled);
         }
 
 
@@ -989,16 +910,10 @@ namespace M3trik.Unitytk.Interaction
         /// <returns>Whether it changed anything (or would, in a dry run).</returns>
         public static bool TakeOnSelect(GameObject node, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             if (!Part(node, ctx, out Target selected) || !Part(node, ctx, out Holdable holdable)) return false;
             if (selected != null && holdable != null && PersistentCalls.Wired(selected, selected.onSelected, holdable, nameof(Holdable.TakeBy), null, ctx)) return false;
-            const string what = "take it into the hand when selected";
-            if ((selected == null || holdable == null) && ctx.Planned("change", node, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(Asked(selected, node), what))
-                return true;
-            UnityEventTools.AddPersistentListener(selected.onSelected, holdable.TakeBy);
-            ctx.Edited(selected);
-            return true;
+            return ctx.Edit(selected, s => UnityEventTools.AddPersistentListener(s.onSelected, holdable.TakeBy), "take it into the hand when selected", node);
         }
 
         /// <summary>
@@ -1017,18 +932,14 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static bool DisableOnTake(GameObject node, Behaviour part, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             if (part == null) throw new ArgumentNullException(nameof(part), "name what goes off (a dry run that only planned it: pass its PlannedObject)");
             Holdable held = node.GetComponent<Holdable>();
             if (held == null && !Planned<Holdable>(node, ctx)) return false;
-            string what = $"switch '{OpContextEdits.Label(part.gameObject)}' off once it is taken";
             if (held != null && PersistentCalls.Wired(held, held.onTaken, part, EnabledSetter.Name, false, ctx)) return false;
-            if (ctx.Planned("change", node, what)) return false;
-            if (ctx != null && !ctx.ShouldChange(Asked(held, node), what)) return true;
             var off = (UnityEngine.Events.UnityAction<bool>)Delegate.CreateDelegate(typeof(UnityEngine.Events.UnityAction<bool>), part, EnabledSetter);
-            UnityEventTools.AddBoolPersistentListener(held.onTaken, off, false);
-            ctx.Edited(held);
-            return true;
+            return ctx.Edit(held, h => UnityEventTools.AddBoolPersistentListener(h.onTaken, off, false),
+                            $"switch '{OpContextEdits.Label(part.gameObject)}' off once it is taken", node);
         }
 
         /// <summary>
@@ -1043,7 +954,7 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static bool DisableOnTake(GameObject node, PlannedObject part, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             if (part == null) throw new ArgumentNullException(nameof(part), "name the planned object the part is on");
             return IsHoldable(node, ctx) && ctx.PlanChange(node, $"switch '{part.Path}' off once it is taken");
         }
@@ -1068,7 +979,7 @@ namespace M3trik.Unitytk.Interaction
         public static TargetCue AddTargetCue(GameObject node, Behaviour cue, IEnumerable<GameObject> targets, bool waitsForHand = true,
                                              bool goesOnceActed = true, OpContext ctx = null)
         {
-            InScene(node);
+            OpenScenes.Require(node, nameof(node));
             if (cue == null) throw new ArgumentNullException(nameof(cue), "name what it shows (a dry run that only planned it: pass its PlannedObject and type)");
             if (targets == null) throw new ArgumentNullException(nameof(targets), "name the targets it points out");
             var watched = new List<GameObject>();
@@ -1077,7 +988,7 @@ namespace M3trik.Unitytk.Interaction
             TargetCue found = null;
             foreach (TargetCue each in node.GetComponents<TargetCue>())
                 if (each.cue == cue) found = each;
-            string key = CueKey(OpContextEdits.Key(node, typeof(TargetCue)), cue.GetType());
+            PlannedObject key = OpContextEdits.Key(node, typeof(TargetCue), cue.GetType().Name);  // an object may carry a cue of each kind
             if (found == null)
             {
                 if (ctx.Planned("create", key)) return null;
@@ -1095,11 +1006,12 @@ namespace M3trik.Unitytk.Interaction
             foreach (GameObject target in watched)
                 if (!found.targets.Contains(target)) lacks.Add(target);
             if (lacks.Count == 0 && found.waitsForHand == waitsForHand && found.goesOnceActed == goesOnceActed) return found;
-            if (ctx != null && !ctx.ShouldChange(found, CueAction)) return found;
-            found.targets.AddRange(lacks);
-            found.waitsForHand = waitsForHand;
-            found.goesOnceActed = goesOnceActed;
-            ctx.Edited(found);
+            ctx.Edit(found, c =>
+            {
+                c.targets.AddRange(lacks);
+                c.waitsForHand = waitsForHand;
+                c.goesOnceActed = goesOnceActed;
+            }, CueAction);
             return found;
         }
 
@@ -1117,7 +1029,7 @@ namespace M3trik.Unitytk.Interaction
         {
             if (node == null) throw new ArgumentNullException(nameof(node), "name the planned object the cue is on");
             if (cue == null) throw new ArgumentNullException(nameof(cue), "name the cue's type");
-            return ctx.PlanCreate(CueKey(OpContextEdits.Key(node, typeof(TargetCue)), cue), CueAction);
+            return ctx.PlanCreate(OpContextEdits.Key(node, typeof(TargetCue), cue.Name), CueAction);
         }
 
         /// <summary>The name of the object <see cref="AddWorkSpot(ClipTrigger, OpContext)"/> makes for the tool named
@@ -1147,8 +1059,8 @@ namespace M3trik.Unitytk.Interaction
             Transform found = rides.Find(name);
             if (found == null)
             {
-                string key = new PlannedObject(name, rides).Path;
-                if (ctx.Planned("create", key))
+                var spot = new PlannedObject(name, rides);
+                if (ctx.Planned("create", spot))
                 {
                     ctx.ShouldChange(trigger, UseSpotAction);  // a dry run's: another clip's trigger planned the spot, this one its use of it
                     return null;
@@ -1157,15 +1069,12 @@ namespace M3trik.Unitytk.Interaction
                 if (ctx != null)
                 {
                     // Each asked apart: a dry run (false) plans both, as the live run makes both.
-                    bool create = ctx.ShouldCreate(key, SpotAction);
+                    bool create = ctx.ShouldCreate(spot, SpotAction);
                     use = ctx.ShouldChange(trigger, UseSpotAction);
                     if (!create) return null;
                 }
-                var node = new GameObject(name);
-                node.transform.SetParent(rides, false);
-                ctx.Created(node);
-                found = node.transform;
-                if (!use) return node;
+                found = ctx.Create(spot).transform;
+                if (!use) return found.gameObject;
             }
             else if (trigger.workAt == found || ctx != null && !ctx.ShouldChange(trigger, UseSpotAction)) return found.gameObject;
             trigger.workAt = found;
@@ -1187,8 +1096,8 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public static PlannedObject AddWorkSpot(GameObject target, GameObject root, AnimationClip clip, GameObject tool, OpContext ctx = null)
         {
-            InScene(target);
-            InScene(root);
+            OpenScenes.Require(target, nameof(target));
+            OpenScenes.Require(root, nameof(root));
             if (clip == null) throw new ArgumentNullException(nameof(clip), "name one of the delivery's takes");
             if (tool == null) throw new ArgumentNullException(nameof(tool), "name the tool");
             if (MovesIt(root, clip, tool)) return null;
@@ -1196,8 +1105,8 @@ namespace M3trik.Unitytk.Interaction
             if (rides == null) rides = target.transform;
             var spot = new PlannedObject(WorkSpotName(tool.name), rides);
             if (ctx == null || !ctx.DryRun) return spot;
-            if (rides.Find(spot.Name) == null) ctx.PlanCreate(spot.Path, SpotAction);  // made already for another clip of the part: reused
-            ctx.ShouldChange(OpContextEdits.Label(target), UseSpotAction);  // each trigger's own use of it
+            if (rides.Find(spot.Name) == null) ctx.PlanCreate(spot, SpotAction);  // made already for another clip of the part: reused
+            ctx.ShouldChange(target, UseSpotAction);  // each trigger's own use of it
             return spot;
         }
 
@@ -1220,9 +1129,6 @@ namespace M3trik.Unitytk.Interaction
         const string SpotAction = "the spot its tool works at";
         const string UseSpotAction = "have its tool work at its own spot";
 
-        // What a plan calls the switch of one cue on an object: an object may carry a cue of each kind.
-        static string CueKey(string key, Type cue) => $"{key} {cue.Name}";
-
         const string CueAction = "show its cue only while its target can be acted on";
 
         /// <summary>
@@ -1236,11 +1142,8 @@ namespace M3trik.Unitytk.Interaction
         /// <exception cref="ArgumentException"><paramref name="node"/> is not in a scene.</exception>
         public static InteractionActor AddStepActor(GameObject node, OpContext ctx = null)
         {
-            InScene(node);
-            InteractionActor existing = node.GetComponent<InteractionActor>();
-            if (existing != null || Planned<InteractionActor>(node, ctx)) return existing;
-            if (ctx != null && !ctx.ShouldCreate(Key<InteractionActor>(node), StepActorAction)) return null;
-            return ctx.AddComponent<InteractionActor>(node);
+            OpenScenes.Require(node, nameof(node));
+            return ctx.GetOrAdd<InteractionActor>(node, StepActorAction);
         }
 
         /// <summary>
@@ -1275,14 +1178,17 @@ namespace M3trik.Unitytk.Interaction
         // -- helpers ---------------------------------------------------------------
 
         // What a plan calls T on node (OpContextEdits.Key).
-        static string Key<T>(GameObject node) => OpContextEdits.Key(node, typeof(T));
+        static PlannedObject Key<T>(GameObject node) => OpContextEdits.Key(node, typeof(T));
 
         // What a change to node's part is asked on: the part, else (a dry run only planned it) node, which a plan
         // names alike (a component by its object's label), so a dry run plans what its live run changes.
-        internal static UnityEngine.Object Asked(Component part, GameObject node) => part != null ? (UnityEngine.Object)part : node;
+        static UnityEngine.Object Asked(Component part, GameObject node) => part != null ? (UnityEngine.Object)part : node;
 
         // Whether this dry run already planned to make a T on node (as if it had been made).
         static bool Planned<T>(GameObject node, OpContext ctx) => ctx.Planned("create", Key<T>(node));
+
+        // A vector as an action's words give it: as finely as Unity tells two apart, so two changes never read as one.
+        static string Said(Vector3 value) => value.ToString("0.#####");
 
         // What AddClip asks to give a player a clip it does not play yet.
         static string Adds(string clip) => $"play '{clip}'";
@@ -1346,19 +1252,5 @@ namespace M3trik.Unitytk.Interaction
         /// <param name="clip">One of its clips.</param>
         /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="clip"/> is null.</exception>
         public static List<Transform> Moves(GameObject root, AnimationClip clip) => ClipMotion.Moves(root, clip);
-
-        static bool Same(List<Holdable> a, List<Holdable> b)
-        {
-            if (a == null || a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++)
-                if (a[i] != b[i]) return false;
-            return true;
-        }
-
-        static void InScene(GameObject node)
-        {
-            if (node == null) throw new ArgumentNullException(nameof(node), "name a scene object");
-            if (!node.scene.IsValid()) throw new ArgumentException($"'{node.name}' is not in a scene (a prefab asset?): name its instance", nameof(node));
-        }
     }
 }

@@ -29,8 +29,8 @@ namespace M3trik.Unitytk.Lightmaps
     /// <summary>
     /// The importer of a delivery's <c>lightmaps</c> record (<see cref="UnitytkRecords.Lightmaps"/>,
     /// read through <see cref="LightmapRecord"/> at its one version): it gives the
-    /// model's root a <see cref="LightmapSet"/> holding each object's renderer -- found
-    /// by name and hierarchy, namespace-tolerant (<see cref="RecordNames"/>), a tie left
+    /// model's root a <see cref="LightmapSet"/> holding each object's renderer -- by the
+    /// id it carries (<see cref="IRecordSource.Objects"/>), one no object carries left
     /// unbound and said -- with its map and rect, every map the record names (a texture
     /// imported as a lightmap, read through UV set 1, Unity's uv2, applied as stored:
     /// linear, any factor already folded in by the producer) and the bake's reflection
@@ -65,7 +65,7 @@ namespace M3trik.Unitytk.Lightmaps
         const string Tag = "Lightmaps";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 11;
+        const uint VERSION = 12;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -364,7 +364,7 @@ namespace M3trik.Unitytk.Lightmaps
             bool asked = media.RequestEmbeddedFiles(assetPath, DeliveredLightmaps.Wanted(record, assetPath));
             string[] folders = media.MediaFolders(assetPath);
 
-            var delivered = new DeliveredLightmaps(root.transform, record, folders, dependsOn);
+            var delivered = new DeliveredLightmaps(records.Objects(root.transform, assetPath), record, folders, dependsOn);
             var set = root.AddComponent<LightmapSet>();
             set.mode = LightmapsMode.NonDirectional;  // the maps are direction-free irradiance
             set.lightsSkipMaps = true;  // the delivery's own lights light what no map lights, never a mapped surface twice

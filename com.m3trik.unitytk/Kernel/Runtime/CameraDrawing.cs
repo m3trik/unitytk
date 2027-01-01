@@ -7,11 +7,16 @@ namespace M3trik.Unitytk.Kernel
 {
     /// <summary>
     /// The one subscriber to Unity's per-camera render callbacks, for every runtime part that acts as a camera
-    /// draws, the doors' among them. A scriptable pipeline raises <see cref="RenderPipelineManager"/>'s callbacks and
-    /// the Built-in pipeline <see cref="Camera"/>'s, each never the other's, so this hooks both while anything listens
+    /// draws, the doors' among them. A scriptable pipeline raises <see cref="RenderPipelineManager"/>'s callbacks for what
+    /// it draws and the Built-in pipeline <see cref="Camera"/>'s, so this hooks both while anything listens
     /// and gives each listener one event whichever pipeline draws: <see cref="Rendering"/> for each camera a render
     /// draws, before the first of them starts, then <see cref="Starting"/> and <see cref="Ended"/> as each one draws.
     /// It hooks them as its first listener joins and lets them go as its last leaves.
+    ///
+    /// In the editor Unity draws some of a Scene view's work itself, whichever pipeline is on, and raises the Built-in
+    /// callbacks for it: finding what is under the mouse, and several of the view's draw modes. Of those some raise
+    /// <see cref="Starting"/> and never <see cref="Ended"/>, so an editor listener that changes something as a camera
+    /// starts cannot count on the end of each.
     /// </summary>
     /// <remarks>
     /// Prior art: Unity's own callbacks (<c>RenderPipelineManager.beginContextRendering</c>,

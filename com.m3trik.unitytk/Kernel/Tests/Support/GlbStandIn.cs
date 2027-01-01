@@ -126,7 +126,7 @@ namespace M3trik.Unitytk.Testing
             MaterialColor.Set(material, "_EmissionColor", new Color(e[0] * strength, e[1] * strength, e[2] * strength, 1f));
             material.EnableKeyword("_EMISSION");
             // Not EmissiveIsBlack, the pipeline default's: the editor's validation of the material turns its keyword off then.
-            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            material.globalIlluminationFlags = MaterialWriter.Emitting;
             return material;
         }
 

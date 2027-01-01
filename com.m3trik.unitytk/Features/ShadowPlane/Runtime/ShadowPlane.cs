@@ -306,12 +306,7 @@ namespace M3trik.Unitytk.ShadowPlane
             if (_block == null) _block = new MaterialPropertyBlock();  // reuse
         }
 
-        void LateUpdate()
-        {
-            // stage only: ShadowPlaneCache marches every staged plane in one
-            // command buffer before the frame's first camera renders
-            Apply(false);
-        }
+        void LateUpdate() => Stage();
 
         void OnDisable()
         {
@@ -324,12 +319,13 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>
         /// Place the plane, compute its fade and push its block now instead of
         /// waiting for the next LateUpdate -- for scripts that moved the source and
-        /// need it on screen this frame, the inspector's preview and editor tests.
+        /// need it on screen this frame, and editor tests.
         /// Self-initializing, so it is also safe before OnEnable has run.
         /// </summary>
         public void ApplyNow()
         {
-            Apply(true);
+            Stage();
+            ShadowPlaneCache.Flush();
         }
 
         /// <summary>Whether an apply places the plane: <see cref="followSource"/> on, a contact and a source.</summary>
@@ -358,7 +354,12 @@ namespace M3trik.Unitytk.ShadowPlane
             cacheValid = false;
         }
 
-        void Apply(bool flush)
+        /// <summary>
+        /// What a frame does: place the plane, compute its fade and push its block, its march staged where it is due --
+        /// <see cref="ShadowPlaneCache"/> marches every staged plane in one command buffer, before the frame's first
+        /// camera renders (the inspector's preview, as each one does).
+        /// </summary>
+        internal void Stage()
         {
             if (_rend == null || _block == null) Init();
             Light light = SourceLight;
@@ -373,9 +374,7 @@ namespace M3trik.Unitytk.ShadowPlane
             {
                 Fade = intensity;
             }
-            if (_rend == null) return;
-            WriteBlock(light);
-            if (flush) ShadowPlaneCache.Flush();
+            if (_rend != null) WriteBlock(light);
         }
 
         /// <summary>

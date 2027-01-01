@@ -90,7 +90,7 @@ namespace M3trik.Unitytk.Manifests
             // Read once per import of the plan's file: an assessment, the window and a build each ask for it, and a large
             // plan's parse is most of an assessment's time.
             Hash128 imported = AssetDatabase.GetAssetDependencyHash(path);
-            int id = manifest.plan.GetInstanceID();
+            EntityId id = manifest.plan.GetEntityId();
             if (Plans.TryGetValue(id, out var known) && known.imported == imported)
             {
                 refusal = known.refusal;
@@ -173,8 +173,8 @@ namespace M3trik.Unitytk.Manifests
 
         // Each plan asset read (by its instance), with the import it was read from: a cache, rebuilt after a domain reload.
         // What a build makes of a plan is a copy (Effective), so the plan read is never changed.
-        static readonly Dictionary<int, (Hash128 imported, SheetPlan.Shape.Payload plan, string refusal)> Plans =
-            new Dictionary<int, (Hash128, SheetPlan.Shape.Payload, string)>();
+        static readonly Dictionary<EntityId, (Hash128 imported, SheetPlan.Shape.Payload plan, string refusal)> Plans =
+            new Dictionary<EntityId, (Hash128, SheetPlan.Shape.Payload, string)>();
 
         // The plan asset at path, read; a sheet itself (a CSV picked where its plan goes) is refused with how to stage it.
         static SheetPlan.Shape.Payload Read(TextAsset plan, string path, out string refusal)
@@ -232,13 +232,22 @@ namespace M3trik.Unitytk.Manifests
         /// </summary>
         /// <param name="plan">The plan's asset (the JSON the sheet's reader writes).</param>
         /// <param name="ctx">The run's context: asked before the asset is written.</param>
-        /// <returns>The manifest; null where the plan cannot be read (an issue says why) or a dry run plans it.</returns>
+        /// <returns>The manifest; null where the plan cannot be read, or is in a read-only package (an issue says what to do), or a dry
+        /// run plans it.</returns>
         public static Manifest Create(TextAsset plan, OpContext ctx = null)
         {
             string planPath = plan != null ? AssetDatabase.GetAssetPath(plan) : "";
             if (string.IsNullOrEmpty(planPath))
             {
-                ctx.Raise(ManifestCode, "that is no plan asset: pick the JSON the sheet's reader writes, under Assets", "error");
+                ctx.Raise(ManifestCode, "that is no plan asset: pick the JSON the sheet's reader writes, in this project", "error");
+                return null;
+            }
+            string path = Stem(planPath) + ".manifest.asset";
+            var known = AssetDatabase.LoadAssetAtPath<Manifest>(path);
+            if (known == null && AssetDatabase.TryGetAssetFolderInfo(Path.GetDirectoryName(planPath).Replace('\\', '/'), out _, out bool readOnly) && readOnly)
+            {
+                ctx.Raise(ManifestCode, "that plan is in a read-only package, where Unity saves no manifest beside it: copy the plan and its " +
+                                        "delivery under Assets, and pick the copy", "error", planPath);
                 return null;
             }
             SheetPlan.Shape.Payload read = Read(plan, planPath, out string refusal);
@@ -247,9 +256,6 @@ namespace M3trik.Unitytk.Manifests
                 ctx.Raise(ManifestCode, refusal, "error", planPath);
                 return null;
             }
-            string stem = Stem(planPath);
-            string path = stem + ".manifest.asset";
-            var known = AssetDatabase.LoadAssetAtPath<Manifest>(path);
             if (known != null) return known;
             if (ctx != null && !ctx.ShouldWrite(path, "make the plan's manifest")) return null;
             var made = ScriptableObject.CreateInstance<Manifest>();
@@ -849,13 +855,22 @@ namespace M3trik.Unitytk.Manifests
             return true;
         }
 
+        // The asset path of a file by its path on disk: a package's by the package's name, whatever its folder is called. "" for
+        // one outside the project and its packages.
+        internal static string AssetPath(string file)
+        {
+            if (string.IsNullOrEmpty(file)) return "";
+            string full = Path.GetFullPath(file).Replace('\\', '/');
+            string packaged = FileUtil.GetLogicalPath(full);  // unchanged where no package holds it
+            return packaged != full ? packaged : FileUtil.GetProjectRelativePath(full);
+        }
+
         // Give a manifest with no plan the one its reader just staged (the outcome's plan file), as Create gives one.
         internal static void TakeStaged(Manifest manifest, SheetReader.Result result, OpContext ctx)
         {
             string written = SheetReader.Outcome(result.printed)?.result is IDictionary<string, object> made
                              && made.TryGetValue("plan", out object file) && file is string path ? path : "";
-            string full = written.Length == 0 ? "" : Path.GetFullPath(written).Replace('\\', '/');
-            string asset = full.StartsWith(ProjectFolder + "/", StringComparison.OrdinalIgnoreCase) ? full.Substring(ProjectFolder.Length + 1) : "";
+            string asset = AssetPath(written);
             var plan = asset.Length == 0 ? null : AssetDatabase.LoadAssetAtPath<TextAsset>(asset);
             SheetPlan.Shape.Payload read = plan == null ? null : Read(plan, asset, out _);
             if (read == null)
@@ -1109,7 +1124,7 @@ namespace M3trik.Unitytk.Manifests
         }
 
         // The manifests whose saved names were mapped (Upgrade), by instance: once each while the editor runs.
-        static readonly HashSet<int> Upgraded = new HashSet<int>();
+        static readonly HashSet<EntityId> Upgraded = new HashSet<EntityId>();
 
         /// <summary>
         /// Map the behavior names <paramref name="manifest"/> saved to the names they are now
@@ -1121,7 +1136,7 @@ namespace M3trik.Unitytk.Manifests
         /// <returns>Whether it changed.</returns>
         public static bool Upgrade(Manifest manifest)
         {
-            if (manifest == null || !Upgraded.Add(manifest.GetInstanceID())) return false;
+            if (manifest == null || !Upgraded.Add(manifest.GetEntityId())) return false;
             bool changed = false;
             string Now(string saved)
             {
@@ -1285,11 +1300,7 @@ namespace M3trik.Unitytk.Manifests
                 throw new ArgumentException($"row {row} of {entry.step} is no {entry.behavior} row of its object: name one RowsFor lists", nameof(row));
             string key = KeyAt(manifest, entry.step, row) ?? "";
             if (entry.row == row && entry.key == key) return false;
-            if (ctx != null && !ctx.ShouldChange(manifest, $"keep an edit of {entry.behavior} in {entry.step} for its row {row + 1}")) return true;
-            entry.row = row;
-            entry.key = key;
-            ctx.Edited(manifest);
-            return true;
+            return ctx.Edit(manifest, _ => (entry.row, entry.key) = (row, key), $"keep an edit of {entry.behavior} in {entry.step} for its row {row + 1}");
         }
 
         /// <summary>Drop <paramref name="entry"/>, one of the manifest's edits or own values (one that fits no row: <see cref="Unfit"/>).</summary>
@@ -1302,11 +1313,11 @@ namespace M3trik.Unitytk.Manifests
             if (manifest == null || entry == null) throw new ArgumentNullException(manifest == null ? nameof(manifest) : nameof(entry));
             bool kept = entry is Manifest.Edit edit ? manifest.edits.Contains(edit) : entry is Manifest.Tune tune && manifest.tunes.Contains(tune);
             if (!kept) return false;
-            if (ctx != null && !ctx.ShouldChange(manifest, $"drop an edit of {entry.behavior} in {entry.step}")) return true;
-            if (entry is Manifest.Edit gone) manifest.edits.Remove(gone);
-            else manifest.tunes.Remove((Manifest.Tune)entry);
-            ctx.Edited(manifest);
-            return true;
+            return ctx.Edit(manifest, m =>
+            {
+                if (entry is Manifest.Edit gone) m.edits.Remove(gone);
+                else m.tunes.Remove((Manifest.Tune)entry);
+            }, $"drop an edit of {entry.behavior} in {entry.step}");
         }
 
         /// <summary>
@@ -2037,10 +2048,7 @@ namespace M3trik.Unitytk.Manifests
             {
                 List<Manifest.Edit> taken = manifest.edits.FindAll(e => e != null && e.step == step && e.target == target && ManifestBehaviors.Same(e.Keyed, behavior) && !e.add);
                 if (taken.Count == 0) return false;
-                if (ctx != null && !ctx.ShouldChange(manifest, $"go by the sheet again for {behavior} on '{leaf}' in {step}")) return true;
-                foreach (Manifest.Edit each in taken) manifest.edits.Remove(each);
-                ctx.Edited(manifest);
-                return true;
+                return ctx.Edit(manifest, m => taken.ForEach(each => m.edits.Remove(each)), $"go by the sheet again for {behavior} on '{leaf}' in {step}");
             }
             bool wanted = sheets ? !on : on;  // an edit is kept only where it differs from the sheet
             if (wanted == (known != null)) return false;
@@ -2612,7 +2620,8 @@ namespace M3trik.Unitytk.Manifests
         /// which changes only what differs from it) and the scene saved where it is the manifest's and the run changed
         /// something (a build that changes nothing plans nothing, its save neither). A dry
         /// run of a manifest whose delivery is not placed yet plans the placement and every row the build
-        /// then makes (over an instance in a preview scene, gone as it ends).
+        /// then makes (over an instance stood in the open scene while it plans, gone as it ends: what is there, a camera or a
+        /// wall in a page's view, counts as it does for the live run).
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="ctx">The run's context: a dry run lists the changes; null just makes them.</param>
@@ -2645,7 +2654,7 @@ namespace M3trik.Unitytk.Manifests
                 KeepChanged(manifest, plan, scene, ctx);
                 adjusted = ManifestAdjustments.Keep(manifest, scene.Root.scene, ctx, BoundProperties(manifest, plan, scene));
             }
-            Scene preview = default;
+            var stood = new List<GameObject>();
             ManifestAssessment built;
             List<(Component part, FieldInfo field, object value)> lifted = null;
             try
@@ -2653,7 +2662,11 @@ namespace M3trik.Unitytk.Manifests
                 if (scene == null)
                 {
                     scene = Place(manifest, ctx);
-                    if (scene == null && ctx != null && ctx.DryRun && manifest.delivery != null) scene = Preview(manifest, out preview);
+                    if (scene == null && ctx != null && ctx.DryRun && manifest.delivery != null)
+                    {
+                        Stand(manifest, stood);
+                        scene = SceneOf(manifest);
+                    }
                 }
                 if (scene == null) return null;
                 // The builders work over the parts as the last build left them; what a person adjusted goes back after.
@@ -2664,7 +2677,7 @@ namespace M3trik.Unitytk.Manifests
             finally
             {
                 ManifestAdjustments.Lower(lifted);
-                if (preview.IsValid()) EditorSceneManager.ClosePreviewScene(preview);
+                foreach (GameObject each in stood) UnityEngine.Object.DestroyImmediate(each);
             }
             if (ctx == null || ctx.Changes.Count > asked) Save(manifest, ctx);  // what the run changed: a build that changes nothing writes nothing
             if (ctx != null && ctx.DryRun) return built;  // a plan: nothing was built to report
@@ -2748,16 +2761,14 @@ namespace M3trik.Unitytk.Manifests
             }
         }
 
-        // The manifest's delivery and extras as instances in a new preview scene, which the caller closes: what a dry run
-        // of a delivery not placed yet builds over, as its live run builds over the instances it places.
-        static ManifestScene Preview(Manifest manifest, out Scene preview)
+        // The manifest's delivery and extras the open scene lacks, stood in it: what a dry run of a delivery not placed yet
+        // builds over, as its live run builds over the instances it places. The caller destroys them, kept in stood as each
+        // is made. Not in a preview scene: a builder looks round the open one (its camera), and what blocks a view there is
+        // asked of its physics.
+        static void Stand(Manifest manifest, List<GameObject> stood)
         {
-            preview = EditorSceneManager.NewPreviewScene();
-            var root = (GameObject)PrefabUtility.InstantiatePrefab(manifest.delivery, preview);
-            var extras = new List<GameObject>();
-            foreach (GameObject extra in manifest.extras)
-                if (extra != null) extras.Add((GameObject)PrefabUtility.InstantiatePrefab(extra, preview));
-            return new ManifestScene(root, extras) { Manifest = manifest, AssetFolder = AssetFolder(manifest) };
+            foreach (GameObject model in new List<GameObject>(manifest.extras) { manifest.delivery })
+                if (model != null && Placed(model) == null) stood.Add((GameObject)PrefabUtility.InstantiatePrefab(model));
         }
 
         // What this build gave the parts it holds: each setting a behavior builds a part from (IManifestBound), then every

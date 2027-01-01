@@ -626,6 +626,24 @@ namespace M3trik.Unitytk.Kits.Tasks.Tests
             Assert.That(Camera.main.transform.position, Is.Not.EqualTo(Vector3.zero), "the rig made, and stood before the first viewpoint");
         }
 
+        // The first build's plan stood the delivery in a scene of its own, where no camera of the open scene was found (it
+        // planned one more) and nothing blocked a page's view (four pages were planned elsewhere). Added: 2026-12-25
+        [Test]
+        public void A_first_build_in_a_scene_with_a_camera_plans_what_it_then_does()
+        {
+            new GameObject("Main Camera", typeof(Camera)).tag = "MainCamera";
+            UnityEngine.SceneManagement.Scene open = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            bool dirty = open.isDirty;
+            var dry = new OpContext(dryRun: true);
+            ManifestsActions.Build(_task, dry);
+            Assert.That(open.GetRootGameObjects().Select(g => g.name), Is.EqualTo(new[] { "Main Camera" }), "a dry run leaves nothing");
+            Assert.That(open.isDirty, Is.EqualTo(dirty), "nor marks the scene changed");
+            Assert.That(ManifestsActions.Placed(_task.delivery), Is.Null);
+            var live = new OpContext();
+            ManifestsActions.Build(_task, live);
+            Assert.That(live.Changes.Select(c => $"{c.kind} {c.target}: {c.action}"), Is.EqualTo(dry.Changes.Select(c => $"{c.kind} {c.target}: {c.action}")));
+        }
+
         [Test]
         public void A_task_kept_as_an_asset_resets_though_the_new_scene_unloads_it()
         {

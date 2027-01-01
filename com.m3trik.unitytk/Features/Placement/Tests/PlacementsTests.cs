@@ -122,6 +122,7 @@ namespace M3trik.Unitytk.Placement.Tests
             var plan = new OpContext(dryRun: true);
             Assert.That(Placements.Restore(spot, plan), Is.True);
             Assert.That(spot.Adjusted, Is.True, "a plan moves nothing");
+            Assert.That(Placements.Restore(spot, plan), Is.False, "planned already");
             Assert.That(plan.Changes.Count, Is.EqualTo(1));
             Assert.That(Placements.Restore(spot, new OpContext()), Is.True);
             Assert.That(spot.Adjusted, Is.False);
@@ -340,6 +341,7 @@ namespace M3trik.Unitytk.Placement.Tests
             var renderer = anchor.GetComponent<Renderer>();
             var dry = new OpContext(dryRun: true);
             Assert.That(Placements.HideAnchor(anchor.gameObject, dry), Is.EqualTo(1));
+            Assert.That(Placements.HideAnchor(anchor.gameObject, dry), Is.Zero, "planned already");
             Assert.That(dry.Changes.Select(c => (c.kind, c.target)), Is.EqualTo(new[] { ("change", "room/UI_SCREEN") }), "by its path");
             Assert.That(renderer.enabled, Is.True, "a dry run hides nothing");
             OpContext.RunMenu("Hide anchor", ctx => Placements.HideAnchor(anchor.gameObject, ctx));

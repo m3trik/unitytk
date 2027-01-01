@@ -478,7 +478,7 @@ namespace M3trik.Unitytk.Kits.Tasks
                 Interaction.Interactions.EquipUser(state.Rig, settings.nearClip, ctx);
                 return null;
             }
-            state.Rig = new PlannedObject(eyes.name, eyes.transform.parent);
+            state.Rig = eyes.transform.parent != null ? new PlannedObject(eyes.name, eyes.transform.parent) : new PlannedObject(eyes.name, home);
             ViewpointsActions.AddTraveler(eyes.gameObject, settings.eyeHeight, ctx);
             Interaction.Interactions.EquipUser(eyes, settings.handInView, settings.nearClip, ctx);
             scene.Hold(eyes);

@@ -6,7 +6,7 @@ the sheet, and C# builds the plan's rows.
 ```
 build sheet (CSV, or a sheet's URL) ─┐
                                      ├─ sheet.sync ─► plan.json + the delivery, staged under Assets ─► Manifest: Assess / Build ─► the scene
-delivery (FBX: nodes and takes) ─────┘   Python: unitytk.sheets                                        C#: Features/Manifests, each row its kit's builder
+delivery (FBX, GLB or USD) ──────────┘   Python: unitytk.sheets                                        C#: Features/Manifests, each row its kit's builder
 ```
 
 ## The plan between the halves
@@ -26,7 +26,7 @@ fields, settings and issues. It names no kit's data: a kit's own data is its set
 | `ReadingSpec` | How one template's sheet is read, as data (`sheets/readings/*.json`): strictness, name rules, the step ID's shape, the column order |
 | The cell reading | A sheet in the format, read by its cells as written: no phrase matched, no name inferred |
 | `ClauseBook`, `ClauseSpec` | A sheet of sentences, read by regex templates (`sheets/clauses/*.json`, and a project's own beside its sheet); each declares its `roles` and the groups that name a node |
-| `DeliveryIndex` | The delivery's node paths, takes and object names, read from the FBX with no DCC and no Unity |
+| `DeliveryIndex` | The delivery's node paths, takes and object names, read from the FBX, GLB or USD with no DCC and no Unity |
 | `NodeMatcher` | Which node a phrase names, in ordered tiers; a tie is stated, never guessed |
 | `SheetSync`, `SheetCheck`, `SheetConverter` | The operations `sheet.sync` (stage the plan, the delivery and the sounds into a project), `sheet.check` (the strict check) and `sheet.convert` (a sheet of sentences rewritten in cells) |
 

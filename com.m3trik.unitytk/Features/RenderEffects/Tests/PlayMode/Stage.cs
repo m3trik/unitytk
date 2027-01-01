@@ -13,16 +13,36 @@ namespace M3trik.Unitytk.RenderEffects.Tests
     /// Scene objects a test builds and takes away, in Edit Mode and Play Mode alike (the
     /// Edit Mode tests reference this assembly for it): materials written on the project's
     /// own pipeline Lit (<see cref="MaterialWriter"/>, whichever pipeline the project
-    /// draws with), renderers wearing them, and the host's names to read them by.
+    /// draws with), renderers wearing them, and the host's names to read them by. Outside play mode
+    /// too an effect applied here holds its renderers as in a player (<see cref="AsPlayed"/>), but on a
+    /// stage of the editor preview's own tests.
     /// </summary>
     internal sealed class Stage : IDisposable
     {
         readonly List<UnityEngine.Object> _made = new List<UnityEngine.Object>();
+        readonly IDisposable _played;
 
-        public Stage()
+        /// <param name="previewed">Outside play mode, leave what an effect shows to the editor's preview: on its renderers only while a camera draws.</param>
+        public Stage(bool previewed = false)
         {
             Host = RenderPipelineHosts.Current;
             Assume.That(Host, Is.Not.Null, "a unitytk render-pipeline host serves this project's pipeline");
+            if (!previewed) _played = AsPlayed();
+        }
+
+        /// <summary>
+        /// Until disposed, an effect applied outside play mode holds its renderers as in a player, the editor's preview
+        /// set aside: whoever applies one releases it.
+        /// </summary>
+        public static IDisposable AsPlayed() => new Played();
+
+        sealed class Played : IDisposable
+        {
+            readonly Action<RenderEffect> _keeper = RenderEffect.editModeKeeper;
+
+            public Played() => RenderEffect.editModeKeeper = null;
+
+            public void Dispose() => RenderEffect.editModeKeeper = _keeper;
         }
 
         public IRenderPipelineHost Host { get; }
@@ -115,6 +135,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
             for (int i = _made.Count - 1; i >= 0; i--)
                 if (_made[i] != null) UnityEngine.Object.DestroyImmediate(_made[i]);
             _made.Clear();
+            _played?.Dispose();
         }
 
         public static void AssertRgb(Color actual, Color expected, string why)

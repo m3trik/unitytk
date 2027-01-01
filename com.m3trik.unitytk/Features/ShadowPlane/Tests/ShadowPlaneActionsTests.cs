@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,6 +13,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace M3trik.Unitytk.ShadowPlane.Tests
@@ -36,6 +38,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         [SetUp]
         public void SetUp()
         {
+            if (Active.path == ScenePath) return;  // set up again as play mode reloads: the test's scene goes on
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
             EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
@@ -44,7 +47,6 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         [TearDown]
         public void TearDown()
         {
-            ShadowPlanePreview.ReleaseAll();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             foreach (Object o in _made) Object.DestroyImmediate(o);
             _made.Clear();
@@ -128,6 +130,10 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             var plane = model.transform.Find("Crate_shadow").GetComponent<ShadowPlane>();
             Assert.That(Current(plane), Is.True, "the delivered map is current for the delivered geometry");
             string first = plane.horizonHash;
+            plane.name = "Shade";  // a person's own name for it
+            ShadowPlaneActions.Attach(model);
+            Assert.That(plane.horizonHash, Is.EqualTo(first), "renamed in the scene, it is the file's plane still");
+            plane.name = "Crate_shadow";
 
             Delivered(1.25f);  // exported again: the lid moved, the record as it was
             Transform lid = model.transform.Find("Crate/Crate_lid");
@@ -269,6 +275,9 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         static Scene Active => SceneManager.GetActiveScene();
+
+        // Where the plane stands as a camera draws it.
+        static Vector3 Drawn(ShadowPlane plane) => DrawnFrame.Found(() => plane.transform.localPosition);
 
         /// <summary>The cube's triangles in world space: the frame, at a contact on the origin.</summary>
         static List<(double[] points, int[] triangles)> World(GameObject box)
@@ -762,6 +771,151 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
+        public void The_materials_opacity_dims_the_shadow_marched_or_cached()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8))
+                Assert.Inconclusive("no graphics device draws here (-nographics): nothing to measure");
+            ShadowPlane plane = Rig(Lamp(new Vector3(1.5f, 4f, -1f)), out GameObject box);
+            ShadowPlaneActions.BakeHorizon(plane);
+            box.GetComponent<Renderer>().enabled = false;  // the shadow alone
+            Material material = plane.GetComponent<Renderer>().sharedMaterial;
+            using (var frame = new DrawnFrame(96))
+            {
+                frame.Camera.backgroundColor = Color.white;
+                frame.Camera.transform.position = Vector3.up * 3f;
+                frame.Camera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                // How dark the ground's darkest pixel is, linear: the shadow's own opacity there.
+                float Darkest()
+                {
+                    float least = frame.Pixels().Min(p => p.g / 255f);
+                    return 1f - (QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.GammaToLinearSpace(least) : least);
+                }
+                foreach (bool cached in new[] { false, true })
+                {
+                    plane.cacheShadow = cached;
+                    material.color = Color.white;
+                    plane.ApplyNow();
+                    float full = Darkest();
+                    Assert.That(full, Is.GreaterThan(0.3f), "a shadow is drawn");
+                    // What a Fade writes on its twin of it: the main color, its alpha times the Fade's (MaterialWriter.SetTwinValues).
+                    var twin = new Material(material);
+                    _made.Add(twin);
+                    MaterialWriter.SetTwinValues(twin, material, RenderPipelineHosts.Current, 0.5f, null);
+                    plane.GetComponent<Renderer>().sharedMaterial = twin;
+                    plane.ApplyNow();
+                    Assert.That(Darkest(), Is.EqualTo(0.5f * full).Within(0.02f), $"at half, cached {cached}: half as dark");
+                    plane.GetComponent<Renderer>().sharedMaterial = material;
+                    plane.ApplyNow();
+                    Assert.That(Darkest(), Is.EqualTo(full).Within(0.01f), "back");
+                }
+            }
+        }
+
+        [Test]
+        public void Planes_inspected_together_each_draw_the_shadow_they_play_with()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8))
+                Assert.Inconclusive("no graphics device draws here (-nographics): nothing to measure");
+            // Six: the cache's atlas grows for the fifth, and every plane is marched into the new one.
+            Light lamp = Lamp(new Vector3(1.5f, 4f, -1f));
+            var planes = new ShadowPlane[6];
+            for (int i = 0; i < planes.Length; i++)
+            {
+                planes[i] = Rig(lamp, out _);
+                planes[i].name = $"Crate{i}_shadow";
+                ShadowPlaneActions.BakeHorizon(planes[i]);
+                planes[i].target.position = new Vector3(2f * (i % 3 - 1), 0f, 2f * (i / 3));
+            }
+            foreach (MeshRenderer box in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (box.name == "Crate_mesh") box.enabled = false;  // the shadows alone
+            var frame = new DrawnFrame(128);
+            frame.Camera.backgroundColor = Color.white;
+            frame.Camera.transform.position = new Vector3(0f, 7f, 1f);
+            frame.Camera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            UnityEditor.Editor editor = null;
+            try
+            {
+                Color32[] unplaced = frame.Pixels();
+                editor = UnityEditor.Editor.CreateEditor(planes.Cast<Object>().ToArray());
+                Color32[] shown = frame.Pixels(), next = frame.Pixels();
+                Object.DestroyImmediate(editor);
+                foreach (ShadowPlane plane in planes) plane.ApplyNow();
+                foreach (ShadowPlane plane in planes) plane.ApplyNow();  // the atlas grown: those marched before are marched again
+                Color32[] played = frame.Pixels();
+                Assert.That(DrawnFrame.Differ(played, unplaced), Is.GreaterThan(200), "six shadows on the ground");
+                Assert.That(DrawnFrame.Differ(shown, played), Is.EqualTo(0), "the first frame draws each as it plays");
+                Assert.That(DrawnFrame.Differ(next, played), Is.EqualTo(0), "and the next");
+            }
+            finally
+            {
+                if (editor != null) Object.DestroyImmediate(editor);
+                frame.Dispose();
+            }
+        }
+
+        [Test]
+        public void A_previewed_plane_deleted_gives_up_its_place_in_the_cache()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8))
+                Assert.Inconclusive("no graphics device draws here (-nographics): no atlas is made");
+            ShadowPlanePreview.BeforeReload();  // from a cache that holds nothing
+            int listening = CameraDrawing.Listeners;
+            ShadowPlane plane = Rig(Lamp(new Vector3(1.5f, 2f, -1f)), out _);
+            ShadowPlaneActions.BakeHorizon(plane);
+            var editor = UnityEditor.Editor.CreateEditor(plane);
+            try
+            {
+                Drawn(plane);
+                Assert.That(ShadowPlaneCache.Atlas != null && plane.cacheSlot >= 0, Is.True, "it caches while it shows");
+                Object.DestroyImmediate(plane.gameObject);
+                DrawnFrame.Found(() => 0);
+                Assert.That(ShadowPlaneCache.Atlas == null, Is.True, "no plane is left: no atlas either");
+            }
+            finally
+            {
+                Object.DestroyImmediate(editor);
+            }
+            Assert.That(CameraDrawing.Listeners, Is.EqualTo(listening), "and nothing runs as a camera draws");
+        }
+
+        [UnityTest, Timeout(EditorCopies.Limit)]
+        public IEnumerator Every_copy_the_editor_makes_of_a_shown_plane_stands_where_the_scene_holds_it()
+        {
+            yield return EditorCopies.EachHoldsItsOwn(Folder, () =>
+            {
+                ShadowPlane plane = Rig(Lamp(new Vector3(2f, 3f, 1f)), out _);
+                plane.transform.localPosition = new Vector3(0.25f, 0f, -0.5f);
+                return plane;
+            }, plane => { }, go => go.transform.localPosition.ToString("F4") + go.transform.localScale.ToString("F4"));
+        }
+
+        [UnityTest]
+        public IEnumerator In_play_mode_the_plane_places_itself_whichever_inspector_is_open()
+        {
+            ShadowPlane made = Rig(Lamp(new Vector3(2f, 3f, 1f)), out _);
+            made.transform.localPosition = new Vector3(0.25f, 0f, -0.5f);
+            Assert.That(EditorSceneManager.SaveScene(Active), Is.True);
+            UnityEditor.Editor.CreateEditor(made);
+            Assert.That(Drawn(made), Is.Not.EqualTo(made.transform.localPosition));
+            yield return new EnterPlayMode();  // scripts may reload: no local or field from above is read past here
+            ShadowPlane plane = Object.FindAnyObjectByType<ShadowPlane>();
+            UnityEditor.Editor.CreateEditor(plane);
+            yield return null;
+            yield return null;
+            Vector3 placed = plane.transform.localPosition;
+            plane.enabled = false;
+            var written = new Vector3(3f, 0f, 3f);
+            plane.transform.localPosition = written;  // a player's script has it now
+            Vector3 drawn = Drawn(plane), after = plane.transform.localPosition;
+            foreach (ShadowPlaneEditor open in Resources.FindObjectsOfTypeAll<ShadowPlaneEditor>()) Object.DestroyImmediate(open);
+            yield return new ExitPlayMode();
+            Assert.That(placed, Is.Not.EqualTo(new Vector3(0.25f, 0f, -0.5f)), "placed by its own LateUpdate, and it stays placed");
+            Assert.That((drawn, after), Is.EqualTo((written, written)), "drawn where the script put it, and left there");
+            Assert.That(Object.FindAnyObjectByType<ShadowPlane>().transform.localPosition, Is.EqualTo(new Vector3(0.25f, 0f, -0.5f)),
+                        "back in edit mode: where the scene holds it");
+        }
+
+        [Test]
         public void A_prefab_saved_with_the_inspector_open_holds_the_plane_as_it_was()
         {
             ShadowPlane plane = Rig(Lamp(new Vector3(2f, 3f, 1f)), out _);
@@ -770,8 +924,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             var editor = UnityEditor.Editor.CreateEditor(plane);
             try
             {
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.True);
-                Assert.That(plane.transform.localPosition, Is.Not.EqualTo(was), "placed by the preview");
+                Assert.That(Drawn(plane), Is.Not.EqualTo(was), "placed by the preview");
                 GameObject prefab = PrefabUtility.SaveAsPrefabAsset(plane.target.gameObject, Folder + "/Crate.prefab");
                 Assert.That(prefab.GetComponentInChildren<ShadowPlane>().transform.localPosition, Is.EqualTo(was),
                             "the prefab holds the plane's own transform, never the preview's placement");
@@ -783,7 +936,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void A_saved_scene_holds_the_planes_own_transform_and_the_preview_places_it_again()
+        public void A_saved_scene_holds_the_planes_own_transform_and_the_preview_places_it_still()
         {
             ShadowPlane plane = Rig(Lamp(new Vector3(2f, 3f, 1f)), out _);
             var was = new Vector3(0.25f, 0f, -0.5f);
@@ -792,11 +945,10 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             var editor = UnityEditor.Editor.CreateEditor(plane);
             try
             {
-                Vector3 placed = plane.transform.localPosition;
+                Vector3 placed = Drawn(plane);
                 Assert.That(placed, Is.Not.EqualTo(was), "placed by the preview");
                 Assert.That(EditorSceneManager.SaveScene(Active), Is.True);
-                Assert.That(ShadowPlanePreview.Showing(plane), Is.True, "the inspector is open: it shows on");
-                Assert.That(plane.transform.localPosition, Is.EqualTo(placed), "placed again once the scene is written");
+                Assert.That(Drawn(plane), Is.EqualTo(placed), "the inspector is open: drawn placed after the scene is written");
             }
             finally
             {

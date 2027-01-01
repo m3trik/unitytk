@@ -19,9 +19,9 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
     /// source node's stand-in, its contact, its target), in meters, binds the delivered
     /// horizon map and depends on it, and puts the plane on the shared material where the
     /// pipeline's host draws the package shader (the host's unlit shader where it is
-    /// absent or undrawn, Unity's material where no host serves the pipeline); names
-    /// resolve exactly, else by their leaf, and a tie stays unbound and is reported; the
-    /// silhouette extension is ignored; a v2 record is refused with its fix and a stale
+    /// absent or undrawn, Unity's material where no host serves the pipeline); each copy
+    /// of a plane casts by the parts nearest to it, and one two are as near to is said; the
+    /// silhouette extension is ignored; an older record is refused with its fix and a stale
     /// plane goes; an asset that is no delivery is left alone; a horizon map's first
     /// import is pinned; and the record it reads is declared.
     /// </summary>
@@ -35,7 +35,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         /// <summary>The fixture's canvas: lopsided, so a side or an edge read wrong shows.</summary>
         const string Canvas = "[-0.4, 1.6, -0.8, 0.3]";
 
-        /// <summary>A record (the current version unless <paramref name="version"/>), every length in
+        /// <summary>A record (the current version unless <paramref name="version"/>), each id its object's name, every length in
         /// meters, its silhouette an extension Unity ignores.</summary>
         internal static string Record(string name = Plane, string source = "Lamp", string contact = "Crate_contact",
                                       string sourceType = "point", int version = ShadowRecord.CurrentVersion,
@@ -51,7 +51,8 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         static string PlaneRecord(string name, string source, string contact, string sourceType, string sourceRamp = "0.01",
                                   string map = MapFile, string intensity = "0.8")
             => @"{
-            ""name"": """ + name + @""", ""source"": """ + source + @""", ""contact"": """ + contact + @""",
+            ""name"": """ + name + @""", ""name_id"": """ + name + @""", ""source"": """ + source + @""", ""source_id"": """ + source + @""",
+            ""contact"": """ + contact + @""", ""contact_id"": """ + contact + @""",
             ""intensity"": " + intensity + @", ""source_type"": """ + sourceType + @""", ""source_size"": 0.05, ""source_angle"": 0.0093,
             ""follow_source"": true, ""ground"": 0, ""radius"": 0.4, ""height"": 0.9, ""max_stretch"": 4,
             ""canvas"": " + Canvas + @", ""falloff_power"": 1.5, ""fade_height"": 1.8, ""source_ramp"": " + sourceRamp + @",
@@ -220,7 +221,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 sun.type = LightType.Directional;
                 sun.transform.rotation = Quaternion.LookRotation(Vector3.down + Vector3.forward * 0.5f);
                 RenderSettings.sun = sun;
-                LogAssert.Expect(LogType.Warning, new Regex("source 'Nowhere' is not in the file: .*draws at its intensity"));
+                LogAssert.Expect(LogType.Warning, new Regex("source 'Nowhere': no one object of the model carries its id, so .*draws at its intensity"));
                 Wire(Record(source: "Nowhere"));
                 ShadowPlane plane = Component;
                 Assert.That(plane.SourceLight == null, "the format's rule, not the scene's sun");
@@ -240,46 +241,47 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
-        public void Names_resolve_exactly_else_by_their_leaf()
+        public void A_plane_whose_object_has_no_mesh_is_said_as_that_and_not_as_missing()
         {
-            Wire(Record(name: "rig:" + Plane, source: "rig:Lamp", contact: "rig:Crate_contact"));
-            Assert.That(Component, Is.Not.Null, "a namespaced plane name binds its leaf");
-            Assert.That(Component.source, Is.SameAs(_root.transform.Find("Lamp").GetComponent<Light>()));
-            Assert.That(Component.contact, Is.SameAs(_crate.Find("Crate_contact")));
-
-            // An exact name wins over a leaf.
-            var exact = Child(_root.transform, "rig:Lamp").gameObject.AddComponent<Light>();
-            Wire(Record(source: "rig:Lamp"));
-            Assert.That(Component.source, Is.SameAs(exact));
+            Object.DestroyImmediate(_renderer);
+            LogAssert.Expect(LogType.Warning, new Regex($"shadow plane '{Plane}': its object has no mesh here, so it is left out"));
+            Assert.That(Wire(Record()), Is.EqualTo(0));
         }
 
         [Test]
-        public void A_tied_name_stays_unbound_and_is_reported()
+        public void Each_copy_of_a_plane_casts_by_the_parts_nearest_to_it()
+        {
+            Transform set = Child(_root.transform, "set");
+            foreach (Transform part in new[] { _crate, _root.transform.Find("Lamp"), _renderer.transform }) part.SetParent(set, false);
+            Transform copy = Object.Instantiate(set, _root.transform);
+            Assert.That(Wire(Record()), Is.EqualTo(2), "one id on several objects: each is that object");
+            foreach (Transform each in new[] { set, copy })
+            {
+                ShadowPlane plane = each.Find(Plane).GetComponent<ShadowPlane>();
+                Assert.That((plane.target, plane.contact), Is.EqualTo((each.Find("Crate"), each.Find("Crate/Crate_contact"))));
+                Assert.That(plane.source.transform, Is.SameAs(each.Find("Lamp")));
+            }
+        }
+
+        [Test]
+        public void A_contact_two_objects_are_as_near_to_stays_unbound_and_is_said()
         {
             Child(Child(_root.transform, "other"), "Crate_contact");
-            LogAssert.Expect(LogType.Warning, new Regex("contact 'Crate_contact' matches several objects equally.*Crate/Crate_contact.*other/Crate_contact"));
-            Wire(Record());
-            Assert.That(Component, Is.Not.Null, "the plane is still made");
-            Assert.That(Component.contact == null, "a tie binds nothing");
-            Assert.That(Component.target == null, "...nor a target");
-
-            var twin = Child(_root.transform, "ns:" + Plane);
-            twin.gameObject.AddComponent<MeshFilter>().sharedMesh = _quad;
-            twin.gameObject.AddComponent<MeshRenderer>();
-            LogAssert.Expect(LogType.Warning, new Regex("shadow plane 'x:" + Plane + "' matches several objects equally"));
-            Assert.That(Wire(Record(name: "x:" + Plane)), Is.EqualTo(0), "two planes of one leaf: neither guessed");
+            LogAssert.Expect(LogType.Warning, new Regex("contact 'Crate_contact': no one object of the model carries its id, so .*several are as near"));
+            Assert.That(Wire(Record()), Is.EqualTo(1), "the plane is still made");
+            Assert.That((Component.contact == null, Component.target == null), Is.EqualTo((true, true)), "no guess, nor a target");
         }
 
         [Test]
-        public void A_v3_record_is_refused_with_its_fix_and_a_stale_plane_goes()
+        public void A_v4_record_is_refused_with_its_fix_and_a_stale_plane_goes()
         {
             var records = new PureRecordSource();
             Wire(Record(), records);
             Assert.That(Component, Is.Not.Null);
-            int wired = Wire(Record(version: 3), records);
+            int wired = Wire(Record(version: 4), records);
             Assert.That(wired, Is.EqualTo(0));
             Assert.That(Component == null, "the stale plane went");
-            Assert.That(records.Refusals.Single(), Does.Contain("shadows record v3").And.Contain("export the delivery again with pythontk 0.29.0 or later"));
+            Assert.That(records.Refusals.Single(), Does.Contain("shadows record v4").And.Contain("export the delivery again with pythontk 0.33.0 or later"));
         }
 
         [Test]
@@ -327,21 +329,42 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
             Assert.That(Component, Is.Not.Null);
         }
 
-        [Test]
-        public void A_horizon_maps_first_import_is_pinned()
+        /// <summary>The importer of a new image of that name, imported once.</summary>
+        static TextureImporter FirstImport(string stem)
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
-            string path = Folder + "/UnitytkTestOn_horizon.png";
+            string path = $"{Folder}/{stem}.png";
             var pixels = new Texture2D(4, 4);
             File.WriteAllBytes(path, pixels.EncodeToPNG());
             Object.DestroyImmediate(pixels);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
-            var on = (TextureImporter)AssetImporter.GetAtPath(path);
+            return (TextureImporter)AssetImporter.GetAtPath(path);
+        }
+
+        [TestCase("UnitytkTestOn_horizon")]
+        [TestCase("UnitytkTestOn_horizon_1")]  // a producer's second map of one name
+        [TestCase("UnitytkTestOn_atlas_Horizon_12")]
+        public void A_horizon_maps_first_import_is_pinned(string stem)
+        {
+            TextureImporter on = FirstImport(stem);
             Assert.That(on.sRGBTexture, Is.False, "a horizon map is data");
             Assert.That(on.filterMode, Is.EqualTo(FilterMode.Point));
             Assert.That(on.mipmapEnabled, Is.False);
             Assert.That(on.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
             Assert.That(ShadowPlaneImporter.PinHorizon(on, false), Is.False);
+        }
+
+        [TestCase("horizon")]
+        [TestCase("horizon_1")]
+        [TestCase("Sea_horizons")]
+        [TestCase("Sea_horizon_sky")]
+        [TestCase("Sea_horizon_1_sky")]
+        [TestCase("Sea_horizon_1b")]
+        public void A_texture_whose_name_only_holds_the_word_horizon_stays_an_ordinary_one(string stem)
+        {
+            TextureImporter ordinary = FirstImport(stem);
+            Assert.That((ordinary.sRGBTexture, ordinary.mipmapEnabled, ordinary.GetPlatformTextureSettings("Standalone").overridden),
+                        Is.EqualTo((true, true, false)), "as Unity imports a color image");
         }
 
         [Test]
@@ -423,7 +446,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
                 Assert.That(said, Has.Count.EqualTo(2));
                 Assert.That(said[1], Does.Contain($"'Plane_contact' hangs on '{Plane}', which holds no mesh but the shadow planes'"));
 
-                LogAssert.Expect(LogType.Warning, new Regex("contact 'Nowhere' is not in the file"));
+                LogAssert.Expect(LogType.Warning, new Regex("contact 'Nowhere': no one object of the model carries its id"));
                 Wire(Record(contact: "Nowhere"));
                 Assert.That(Component.target == null, "no contact: no target");
                 Assert.That(said, Has.Count.EqualTo(2), "an unbound contact is said as such alone");
@@ -542,6 +565,26 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         }
 
         [Test]
+        public void The_shared_material_rests_at_full_opacity_whatever_the_delivered_one_held([Values(false, true)] bool extractedBefore)
+        {
+            _material.color = new Color(0f, 0f, 0f, 0.25f);
+            // One extracted before the shader had an opacity draws with it already, the delivered color still in its file.
+            if (extractedBefore) _material.shader = Shader.Find(ShadowPlaneImporter.ShaderName);
+            Wire(Record());
+            Assert.That(_material.color, Is.EqualTo(Color.white), "its color's alpha dims the shadow: a fade's to write");
+        }
+
+        [Test]
+        public void An_opacity_a_person_gave_an_extracted_material_stays_as_its_model_comes_in_again()
+        {
+            Wire(Record());
+            var half = new Color(1f, 1f, 1f, 0.5f);
+            _material.color = half;  // extracted it is the person's, and the model wears it on each import after
+            Wire(Record());
+            Assert.That(_material.color, Is.EqualTo(half));
+        }
+
+        [Test]
         public void A_z_up_producers_canvas_keeps_its_sides()
         {
             // A Z-up producer's quad lies in its local XY: its record's 2D frame reaches Unity
@@ -584,7 +627,7 @@ namespace M3trik.Unitytk.ShadowPlane.Tests
         {
             var read = ReadsRecordAttribute.Read(new[] { typeof(ShadowPlaneImporter).Assembly });
             Assert.That(read[UnitytkRecords.Shadows], Is.EqualTo(ShadowRecord.CurrentVersion));
-            Assert.That(ShadowRecord.CurrentVersion, Is.EqualTo(4));
+            Assert.That(ShadowRecord.CurrentVersion, Is.EqualTo(5));
         }
     }
 }

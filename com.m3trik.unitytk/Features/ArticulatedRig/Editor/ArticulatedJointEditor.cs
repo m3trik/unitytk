@@ -10,26 +10,25 @@ namespace M3trik.Unitytk.ArticulatedRig
     /// handles, in its rest frame, for its anchor (a position handle for the point, a rotation
     /// handle for the axes) and its limits (an arc about the anchor's axis for each turn, from
     /// its min to its max -- a full circle where it is unbounded -- and a span along the axis
-    /// for each slide), each with the value it stands at; and its rig shown in the Scene view
-    /// while the inspector is open, posed from the values, through the one keeper of what rigs
-    /// show outside play mode (<see cref="ArticulatedRigPreview"/>), which gives the parts back
-    /// as the last of its rig's inspectors closes, before a scene is saved and wherever else it
-    /// does; and, where the part stands off where its rest and values pose it (a move the
-    /// preview yielded to), a way to make that its rest (Capture Rest From Transform).
+    /// for each slide), each with the value it stands at; and its rig drawn posed from the
+    /// values while the inspector is open, through the one keeper of what rigs show outside
+    /// play mode (<see cref="ArticulatedRigPreview"/>): its parts stay where the scene holds
+    /// them; and, where the part stands off where its rest and values pose it (the person moved
+    /// it, and it is drawn there), a way to make that its rest (Capture Rest From Transform).
     /// </summary>
     [CustomEditor(typeof(ArticulatedJoint))]
     [CanEditMultipleObjects]
     sealed class ArticulatedJointEditor : UnityEditor.Editor
     {
-        void OnEnable() => ArticulatedRigPreview.Open(RigsOf(targets));
+        void OnEnable() => ArticulatedRigPreview.Open(this);
 
-        void OnDisable() => ArticulatedRigPreview.Close(RigsOf(targets));
+        void OnDisable() => ArticulatedRigPreview.Close(this);
 
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
             DrawPropertiesExcluding(serializedObject, "m_Script");
-            if (serializedObject.ApplyModifiedProperties()) ArticulatedRigPreview.Show(RigsOf(targets));
+            if (serializedObject.ApplyModifiedProperties()) SceneView.RepaintAll();
             foreach (Object o in targets)
             {
                 if (!(o is ArticulatedJoint joint) || RigOf(joint) != null) continue;
@@ -37,9 +36,7 @@ namespace M3trik.Unitytk.ArticulatedRig
                                         "rig's Joints (Tools > unitytk > Articulated Rig > Add Joint).", MessageType.Warning);
                 break;
             }
-            var off = new List<ArticulatedJoint>();
-            foreach (Object o in targets)
-                if (o is ArticulatedJoint joint && RigOf(joint) != null && ArticulatedRigActions.RestDiffers(joint)) off.Add(joint);
+            List<ArticulatedJoint> off = FrameOverlay.AsDrawn(() => Off(targets));  // every joint read in one posing
             if (off.Count == 0) return;
             EditorGUILayout.HelpBox(off.Count == 1
                 ? $"'{off[0].name}' stands off where its rest and values pose it, so it moves there in play."
@@ -52,6 +49,15 @@ namespace M3trik.Unitytk.ArticulatedRig
                 });
         }
 
+        // The joints of targets whose parts stand off where their rests and values pose them.
+        static List<ArticulatedJoint> Off(Object[] targets)
+        {
+            var off = new List<ArticulatedJoint>();
+            foreach (Object o in targets)
+                if (o is ArticulatedJoint joint && ArticulatedRigActions.RestDiffers(joint)) off.Add(joint);
+            return off;
+        }
+
         /// <summary>The rig above <paramref name="joint"/> that lists it, or null.</summary>
         internal static ArticulatedRig RigOf(ArticulatedJoint joint)
         {
@@ -59,15 +65,6 @@ namespace M3trik.Unitytk.ArticulatedRig
             foreach (ArticulatedRig rig in joint.GetComponentsInParent<ArticulatedRig>(true))
                 if (rig.IndexOf(joint) >= 0) return rig;
             return null;
-        }
-
-        static IEnumerable<ArticulatedRig> RigsOf(Object[] objects)
-        {
-            foreach (Object o in objects)
-            {
-                ArticulatedRig rig = RigOf(o as ArticulatedJoint);
-                if (rig != null) yield return rig;
-            }
         }
 
         void OnSceneGUI()
@@ -91,14 +88,27 @@ namespace M3trik.Unitytk.ArticulatedRig
                     if (channel != null) Limit(joint, channel, point, axes, radius);
 
                 EditorGUI.BeginChangeCheck();
-                Vector3 moved = Handles.PositionHandle(point, axes);
-                Quaternion turned = Handles.RotationHandle(axes, point);
-                if (!EditorGUI.EndChangeCheck()) return;
-                serializedObject.Update();
-                serializedObject.FindProperty(nameof(ArticulatedJoint.anchorPosition)).vector3Value = moved;
-                serializedObject.FindProperty(nameof(ArticulatedJoint.anchorRotation)).quaternionValue = turned;
-                if (serializedObject.ApplyModifiedProperties() && rig != null) ArticulatedRigPreview.Show(new[] { rig });
+                Vector3 at = Handles.PositionHandle(point, axes);
+                Vector3? moved = EditorGUI.EndChangeCheck() ? at : (Vector3?)null;
+                EditorGUI.BeginChangeCheck();
+                Quaternion turn = Handles.RotationHandle(axes, point);
+                Quaternion? turned = EditorGUI.EndChangeCheck() ? turn : (Quaternion?)null;
+                if ((moved != null || turned != null) && Dragged(joint, moved, turned)) SceneView.RepaintAll();
             }
+        }
+
+        /// <summary>
+        /// A drag of <paramref name="joint"/>'s handles: its own anchor set, undoable; whether it changed. Null: its handle
+        /// was not the one dragged, and nothing is written (the turn shown is a unit one, the turn stored may not be). Not through
+        /// the inspector's <c>serializedObject</c>, which writes every selected joint, and which Unity refuses while
+        /// handles are drawn.
+        /// </summary>
+        internal static bool Dragged(ArticulatedJoint joint, Vector3? position, Quaternion? rotation)
+        {
+            var own = new SerializedObject(joint);
+            if (position != null) own.FindProperty(nameof(ArticulatedJoint.anchorPosition)).vector3Value = position.Value;
+            if (rotation != null) own.FindProperty(nameof(ArticulatedJoint.anchorRotation)).quaternionValue = rotation.Value;
+            return own.ApplyModifiedProperties();
         }
 
         // One channel's limits about (a turn) or along (a slide) its anchor axis, with its value.

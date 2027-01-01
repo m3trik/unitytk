@@ -554,12 +554,7 @@ namespace M3trik.Unitytk.Interaction
             _layers.Clear();
             _queued.Clear();
             if (_graph.IsValid()) _graph.Destroy();
-            foreach (AvatarMask mask in _masks.Values)
-                if (mask != null)
-                {
-                    if (Application.isPlaying) Destroy(mask);
-                    else DestroyImmediate(mask);
-                }
+            foreach (AvatarMask mask in _masks.Values) SceneObjects.Destroy(mask);
             _masks.Clear();
         }
 

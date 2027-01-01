@@ -85,6 +85,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
         static void OverAnInstance(Action<GameObject> body)
         {
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(Prefab());
+            IDisposable played = Stage.AsPlayed();
             try
             {
                 body(instance);
@@ -94,6 +95,7 @@ namespace M3trik.Unitytk.RenderEffects.Tests
                 // Edit Mode calls no OnDisable: each writer gives its renderers back and frees its twins.
                 foreach (RenderEffect effect in instance.GetComponentsInChildren<RenderEffect>(true)) effect.Release();
                 UnityEngine.Object.DestroyImmediate(instance);
+                played.Dispose();
             }
         }
 

@@ -61,6 +61,21 @@ class TestUnityCompileModel(UnityTkTestCase):
         with mock.patch.object(UnityCli, "editors", return_value={"6000.3.11f1": str(exe)}):
             self.assertEqual(UnityCompile._editor(str(exe)), (str(exe), "6000.3.11f1"), "the CLI's version")
 
+    def test_the_compiler_is_found_in_either_layout_an_editor_ships(self):
+        """Unity 6.7 moved it into one whole .NET SDK, and the compile stopped at a missing file."""
+        for runtime, compiler in (
+            ("NetCoreRuntime/dotnet.exe", "DotNetSdkRoslyn/csc.dll"),
+            ("DotNetSdk/dotnet.exe", "DotNetSdk/sdk/10.0.303/Roslyn/bincore/csc.dll"),
+        ):
+            with self.subTest(compiler):
+                data = Path(self.create_temp_dir())
+                with self.assertRaisesRegex(FileNotFoundError, "ships no compiler"):
+                    UnityCompile._compiler(data, "windows")
+                for name in (runtime, compiler):
+                    (data / name).parent.mkdir(parents=True, exist_ok=True)
+                    (data / name).write_bytes(b"")
+                self.assertEqual(UnityCompile._compiler(data, "windows"), (data / runtime, data / compiler))
+
     def test_assemblies_follow_what_they_reference_and_own_no_nested_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -118,7 +133,8 @@ class TestUnityCompileModel(UnityTkTestCase):
         root = Path(self.create_temp_dir())
         data = root / "Data"
         for rel in ("Managed/UnityEngine/UnityEngine.dll", "Managed/UnityEngine/UnityEditor.dll",
-                    "NetStandard/ref/2.1.0/netstandard.dll", "NetStandard/compat/2.1.0/shims/netfx/mscorlib.dll"):
+                    "NetStandard/ref/2.1.0/netstandard.dll", "NetStandard/compat/2.1.0/shims/netfx/mscorlib.dll",
+                    "NetCoreRuntime/dotnet.exe", "NetCoreRuntime/dotnet", "DotNetSdkRoslyn/csc.dll"):
             (data / rel).parent.mkdir(parents=True, exist_ok=True)
             (data / rel).write_bytes(b"")
         project = root / "Project"

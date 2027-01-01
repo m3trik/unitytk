@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 
 namespace M3trik.Unitytk.Manifests
 {
@@ -54,15 +53,7 @@ namespace M3trik.Unitytk.Manifests
 
         /// <summary>Its label: <see cref="Label"/>, else its name in words (<c>debug_tools</c> as <c>Debug Tools</c>).</summary>
         public string Title
-        {
-            get
-            {
-                if (!string.IsNullOrEmpty(Label)) return Label;
-                string[] words = (Name ?? "").Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
-                for (int i = 0; i < words.Length; i++) words[i] = char.ToUpper(words[i][0], CultureInfo.InvariantCulture) + words[i].Substring(1);
-                return string.Join(" ", words);
-            }
-        }
+            => !string.IsNullOrEmpty(Label) ? Label : SheetWords.InWords(Name);
 
         /// <summary>Whether <see cref="Switch"/> is a setting a person ticks on or off (a <see cref="bool"/>).</summary>
         /// <param name="settings">The kit's settings type.</param>

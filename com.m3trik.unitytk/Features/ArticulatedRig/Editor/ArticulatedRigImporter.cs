@@ -1,17 +1,16 @@
 // ----------------------------------------------------------------------------
 // The ArticulatedRig feature's import half: a delivery's ``articulation`` record
-// (articulation v2, published by the producers onto the shared ``data_export``
+// (articulation v3, published by the producers onto the shared ``data_export``
 // carrier) read through its generated shape (ArticulationRecord.g.cs) at the
 // version pythontk declares alone: another version -- a version 1 record, with
 // no anchors and lengths in the file's own units -- or a record that fails that
 // shape is refused with its fix (re-export the file), and nothing is wired.
 //
 // On import, each rig of the record becomes components BY REFERENCE: an
-// ArticulatedJoint on each joint's transform, found by name (RecordNames:
-// exact, else the namespace-stripped leaf; a rig's joints settled together; a
-// tie stays unbound and is reported, and leaves its rig out), and an
-// ArticulatedRig listing them and its grab parts (each found under its joint's
-// part), on the node its root joints hang under -- or, where roots hang under
+// ArticulatedJoint on each joint's transform, by the id it carries
+// (IRecordSource.Objects: one a rig's joint has none of is reported, and leaves
+// the rig out), and an
+// ArticulatedRig listing them and its grab parts, on the node its root joints hang under -- or, where roots hang under
 // different nodes, the nearest node above them all: each root's chain poses in
 // its own root's space, as every reader of the record does, so neither split
 // roots nor two rigs on one node are refused. The record is stated in glTF's
@@ -29,6 +28,7 @@
 // ----------------------------------------------------------------------------
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
@@ -75,7 +75,7 @@ namespace M3trik.Unitytk.ArticulatedRig
         const string Tag = "ArticulatedRig";
 
         /// <summary>Bump to reimport every model when what the import makes changes.</summary>
-        const uint VERSION = 4;
+        const uint VERSION = 5;
 
         /// <inheritdoc/>
         public override uint GetVersion() => VERSION;
@@ -123,7 +123,8 @@ namespace M3trik.Unitytk.ArticulatedRig
                                                   GltfFrame? frame = null)
         {
             var problems = new List<string>();
-            List<ArticulatedRig> wired = Place(root.transform, Read(json, records, assetPath), frame ?? GltfFrame.Default, null, problems, out _);
+            List<ArticulatedRig> wired = Place(root.transform, Read(json, records, assetPath), records.Objects(root.transform, assetPath),
+                                               frame ?? GltfFrame.Default, null, problems, out _);
             foreach (string problem in problems) ImportLog.Warning(assetPath, problem);
             // What the record does not fill is stale: the prefab matches the re-exported source.
             var filled = new HashSet<ArticulatedJoint>();
@@ -146,37 +147,35 @@ namespace M3trik.Unitytk.ArticulatedRig
         /// made or changed takes the pose its parts stand at; one that is what the record states is left alone.
         /// </summary>
         /// <param name="record">The record; null for none.</param>
+        /// <param name="objects">The model's objects by their ids (<see cref="IRecordSource.Objects"/>).</param>
         /// <param name="frame">The frame the model's importer landed it in.</param>
         /// <param name="ctx">An action's context; null for an import, which just makes them.</param>
         /// <param name="problems">Each thing left out, and what to do.</param>
         /// <param name="changed">Whether it changed anything (in a dry run, would).</param>
         /// <returns>The rigs; one a dry run only planned is not among them.</returns>
-        internal static List<ArticulatedRig> Place(Transform root, Shape.Payload record, GltfFrame frame, OpContext ctx,
-                                                   List<string> problems, out bool changed)
+        internal static List<ArticulatedRig> Place(Transform root, Shape.Payload record, RecordIds<Transform> objects, GltfFrame frame,
+                                                   OpContext ctx, List<string> problems, out bool changed)
         {
             var wired = new List<ArticulatedRig>();
             changed = false;
             if (record == null) return wired;
-            var nodes = new List<Transform>(root.GetComponentsInChildren<Transform>(true));
-            // Every rig's joints bind as one assignment (the format's name rule), so two rigs never take one node.
-            var entries = new List<RecordNames.Entry>();
-            foreach (Shape.Rig spec in record.rigs) entries.AddRange(spec.joints.ConvertAll(j => new RecordNames.Entry(j.name)));
-            RecordNames.Match<Transform>[] all = RecordNames.Resolve(nodes, entries, t => t.name, t => t.parent, root);
-            int at = 0;
             foreach (Shape.Rig spec in record.rigs)
             {
-                var matches = new RecordNames.Match<Transform>[spec.joints.Count];
-                Array.Copy(all, at, matches, 0, matches.Length);
-                at += matches.Length;
-                ArticulatedRig rig = PlaceRig(root, spec, matches, wired, frame, ctx, problems, ref changed);
-                if (rig != null) wired.Add(rig);
+                List<Transform> own = objects.Find(spec.joints[0].name_id);
+                if (own.Count == 0) own.Add(null);  // said as its first joint is
+                foreach (Transform first in own)
+                {
+                    ArticulatedRig rig = PlaceRig(objects, spec, first, wired, frame, ctx, problems, ref changed);
+                    if (rig != null) wired.Add(rig);
+                }
             }
             return wired;
         }
 
         const string Action = "the articulated rig its delivery states";
 
-        static ArticulatedRig PlaceRig(Transform root, Shape.Rig spec, RecordNames.Match<Transform>[] matches, List<ArticulatedRig> wired,
+        // The rig whose first joint's part is first: each other part the nearest to it.
+        static ArticulatedRig PlaceRig(RecordIds<Transform> objects, Shape.Rig spec, Transform first, List<ArticulatedRig> wired,
                                        GltfFrame frame, OpContext ctx, List<string> problems, ref bool changed)
         {
             try
@@ -190,15 +189,13 @@ namespace M3trik.Unitytk.ArticulatedRig
                 return null;
             }
             var names = spec.joints.ConvertAll(j => j.name);
-            bool bound = true;
-            for (int j = 0; j < matches.Length; j++)
+            Transform[] parts = spec.joints.Select(j => first == null ? null : objects.Find(j.name_id, first).FirstOrDefault()).ToArray();
+            int none = Array.IndexOf(parts, null);
+            if (none >= 0)
             {
-                if (matches[j].Outcome == RecordNames.Outcome.Bound) continue;
-                bound = false;
-                problems.Add(Unbound($"articulated rig '{spec.name}''s joint '{names[j]}'", matches[j], "the rig is left out"));
+                problems.Add(UnitytkRecords.Unmet($"articulated rig '{spec.name}''s joint '{names[none]}'", spec.joints[none].name_id, "the rig is left out"));
+                return null;
             }
-            if (!bound) return null;
-            var parts = Array.ConvertAll(matches, m => m.Item);
 
             // Each root's chain poses in its own space, the node its part hangs under; the rig
             // sits on the node those spaces share, or the nearest above them all.
@@ -244,13 +241,9 @@ namespace M3trik.Unitytk.ArticulatedRig
                                  "not have: it is not grabbable. Re-export the rig.");
                     continue;
                 }
-                var under = new List<Transform>(parts[j].GetComponentsInChildren<Transform>(true));
-                RecordNames.Match<Transform> match = RecordNames.Find(under, grab.node, t => t.name, t => t.parent, root);
-                if (match.Outcome == RecordNames.Outcome.Bound)
-                    grabs.Add(new ArticulatedRig.GrabPart { part = match.Item, joint = joints[j] });
-                else
-                    problems.Add(Unbound($"articulated rig '{spec.name}''s grab part '{grab.node}' (under '{parts[j].name}')",
-                                         match, "it is not grabbable"));
+                Transform part = objects.Find(grab.node_id, parts[j]).FirstOrDefault();
+                if (part != null) grabs.Add(new ArticulatedRig.GrabPart { part = part, joint = joints[j] });
+                else problems.Add(UnitytkRecords.Unmet($"articulated rig '{spec.name}''s grab part '{grab.node}'", grab.node_id, "it is not grabbable"));
             }
             ArticulatedRig rig = ctx.Give(home.gameObject, was, r =>
             {
@@ -288,9 +281,6 @@ namespace M3trik.Unitytk.ArticulatedRig
                 if (b == t || b.IsChildOf(t)) return t;
             return a.root;
         }
-
-        static string Unbound(string what, RecordNames.Match<Transform> match, string fallback)
-            => RecordNamesLog.Message(what, match.Outcome, match.Candidates, fallback);
 
         /// <summary>
         /// <paramref name="joint"/> filled from the record's <paramref name="spec"/>, in Unity's

@@ -111,11 +111,11 @@ namespace M3trik.Unitytk.AnimationAudio
                 throw new ArgumentOutOfRangeException(nameof(offset), offset,
                     $"the offset is a time within '{sound.name}', 0 to {length:F3} s");
             if (player.cues.Concat(player.added).Any(c => c.clip == clip && c.sound == sound && Mathf.Abs(c.time - time) < slack)) return false;
-            if (ctx != null && !ctx.ShouldChange(player, $"cue '{sound.name}' at {time:F3} s of clip '{clip.name}'")) return true;
-            player.added.Add(new AnimationCue { clip = clip, sound = sound, time = time, offset = offset, stop = stop ?? 0f });
-            player.Refresh();
-            ctx.Edited(player);
-            return true;
+            return ctx.Edit(player, p =>
+            {
+                p.added.Add(new AnimationCue { clip = clip, sound = sound, time = time, offset = offset, stop = stop ?? 0f });
+                p.Refresh();
+            }, $"cue '{sound.name}' at {time:F3} s of clip '{clip.name}'");
         }
 
         /// <summary>
@@ -174,31 +174,22 @@ namespace M3trik.Unitytk.AnimationAudio
             if (found != null)
             {
                 if (found.clip == sound && found.setSource && found.spatialBlend == spatialBlend && found.loop == loop) return found;
-                if (ctx != null && !ctx.ShouldChange(found, $"play '{sound.name}'")) return found;
-                found.clip = sound;
-                found.setSource = true;
-                found.spatialBlend = spatialBlend;
-                found.loop = loop;
-                ctx.Edited(found);
+                ctx.Edit(found, c =>
+                {
+                    c.clip = sound;
+                    c.setSource = true;
+                    c.spatialBlend = spatialBlend;
+                    c.loop = loop;
+                }, $"play '{sound.name}'");
                 return found;
             }
             var holder = new PlannedObject(owner);
-            string key = OpContextEdits.Key(new PlannedObject(cue, holder), typeof(SoundCue));
+            PlannedObject key = OpContextEdits.Key(new PlannedObject(cue, holder), typeof(SoundCue));
             if (ctx.Planned("create", key)) return null;
-            if (root == null && !ctx.Planned("create", holder.Path)
-                && (ctx == null || ctx.ShouldCreate(holder.Path, "hold the scene's sound cues")))  // a dry run goes on to plan the cue
-            {
-                root = new GameObject(owner);
-                ctx.Created(root);
-            }
+            if (root == null) root = ctx.Create(holder, "hold the scene's sound cues");  // a dry run goes on to plan the cue
             if (ctx != null && !ctx.ShouldCreate(key, $"play '{sound.name}' while it is switched on")) return null;
-            if (child == null)
-            {
-                child = new GameObject(cue).transform;
-                child.SetParent(root.transform, false);
-                ctx.Created(child.gameObject);
-            }
-            SoundCue made = ctx.AddComponent<SoundCue>(child.gameObject);  // it sets up its source itself, as it plays
+            GameObject node = child != null ? child.gameObject : ctx.Create(new PlannedObject(cue, root.transform));
+            SoundCue made = ctx.AddComponent<SoundCue>(node);  // it sets up its source itself, as it plays
             made.clip = sound;
             made.spatialBlend = spatialBlend;
             made.loop = loop;

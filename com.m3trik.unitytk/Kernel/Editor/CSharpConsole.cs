@@ -259,9 +259,17 @@ namespace M3trik.Unitytk.Kernel
         static string Csc(string rsp, string folder, out int exitCode)
         {
             string data = EditorApplication.applicationContentsPath;
-            bool windows = Application.platform == RuntimePlatform.WindowsEditor;
-            string dotnet = Path.Combine(data, "NetCoreRuntime", windows ? "dotnet.exe" : "dotnet");
+            string program = Application.platform == RuntimePlatform.WindowsEditor ? "dotnet.exe" : "dotnet";
+            string dotnet = Path.Combine(data, "NetCoreRuntime", program);
             string csc = Path.Combine(data, "DotNetSdkRoslyn", "csc.dll");
+            // Unity 6.7 ships one whole SDK in place of the two.
+            string sdks = Path.Combine(data, "DotNetSdk", "sdk");
+            if (!File.Exists(csc) && Directory.Exists(sdks))
+            {
+                dotnet = Path.Combine(data, "DotNetSdk", program);
+                csc = Directory.GetDirectories(sdks).Select(sdk => Path.Combine(sdk, "Roslyn", "bincore", "csc.dll"))
+                               .FirstOrDefault(File.Exists) ?? csc;
+            }
             if (!File.Exists(dotnet) || !File.Exists(csc))
                 throw new FileNotFoundException($"this editor ships no compiler at {csc} (on {dotnet})");
             var start = new ProcessStartInfo(dotnet, $"\"{csc}\" \"@{rsp}\"")

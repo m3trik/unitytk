@@ -73,7 +73,7 @@ its own: the model's next extraction goes into `<model>_Media/`, and no other
 model binds the unmarked file.
 
 One texture convention gets **defaults on first import only**: the shadow horizon
-map (`*_horizon`: linear, alpha kept as data, no mips, clamp, point, NPOT size kept,
+map (`*_horizon`, or `*_horizon_1` and so on: linear, alpha kept as data, no mips, clamp, point, NPOT size kept,
 uncompressed, RGBA32 on Standalone and Android, since the shader bit-tests its
 texels). These apply when the file has no `.meta` yet; afterwards the settings are
 yours, and a reimport never reverts an Inspector change. Textures are matched by

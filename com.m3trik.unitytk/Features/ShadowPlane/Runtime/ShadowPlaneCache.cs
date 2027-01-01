@@ -150,7 +150,10 @@ namespace M3trik.Unitytk.ShadowPlane
         /// <summary>March every staged plane now, in one command buffer. The
         /// render callbacks call it once a frame, before the first camera;
         /// <see cref="ShadowPlane.ApplyNow"/> calls it at once.</summary>
-        public static void Flush()
+        public static void Flush() => Flush(TexelsPerFrame);
+
+        /// <summary><see cref="Flush()"/> within <paramref name="budget"/> texels, the rest left for the next one.</summary>
+        internal static void Flush(int budget)
         {
             _frame++;
             _staged.RemoveAll(Gone);
@@ -171,7 +174,7 @@ namespace M3trik.Unitytk.ShadowPlane
             // start at the top it flips them, as a camera rendering into one does
             _cmd.SetGlobalVector(ID_ShadowCacheClip,
                 new Vector4(1f, SystemInfo.graphicsUVStartsAtTop ? -1f : 1f, 0f, 0f));
-            int budget = TexelsPerFrame, drawn = 0;
+            int drawn = 0;
             _deferred.Clear();
             foreach (var c in _staged)
             {

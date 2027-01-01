@@ -25,6 +25,14 @@ cancel of the call stops Unity's CLI and the editor it started.
 
 Editors come from Unity's own CLI (``UnityCli``); a license is the Hub's
 (signed in once there, or ``unity auth login``), never this tooling's.
+
+``--on MACHINE`` runs a call in an editor on another machine
+(``ptk.RemoteOperationHost``): the project goes there without the folders Unity
+makes again, with this checkout's package embedded in that copy (an embedded
+package stands over the manifest's line, which names a folder of this machine).
+The machine's settings name its editors, ``{release}`` for the version:
+``"unity": "D:/Unity/Hub/Editor/{release}/Editor/Unity.exe"``. Its first run
+of a project imports it, as any new copy's does; its ``Library`` is kept there.
 """
 
 import json
@@ -60,6 +68,10 @@ class _UnityHostInternal(UnityProject):
     #: Seconds a call may take, and a canceled one has before the editor is stopped.
     TIMEOUT = 1800.0
     GRACE = 30.0
+    #: What Unity makes again by itself in a project, so it never travels to another machine; and the lock it rewrites
+    #: for the package as it stands there, so it never comes back.
+    REMADE = ("/Library", "/Temp", "/Logs", "/obj", "/UserSettings")
+    LOCK = "/Packages/packages-lock.json"
     #: Where :meth:`UnityHost.install` has Unity get the package.
     SOURCES = ("local", "git")
 
@@ -177,6 +189,21 @@ class UnityHost(_UnityHostInternal):
             diagnose=cls.diagnose,
             timeout=cls.TIMEOUT,
             grace=cls.GRACE,
+            project=cls.remote_project,
+        )
+
+    @classmethod
+    def remote_project(cls, scenes: Sequence[str]) -> "ptk.RemoteProject":
+        """What a call on *scenes* needs on another machine: its project (the owned one when they name none), the
+        editor version it names, and this checkout's package where the project links it."""
+        project = cls.project_of(scenes) or cls.sandbox(cls.RELEASE_WAIT)
+        linked = cls.kernel_source(project) == "local"
+        return ptk.RemoteProject(
+            project,
+            skip=cls.REMADE,
+            stays=(cls.LOCK,),
+            beside={str(cls.package_dir()): f"Packages/{cls.PACKAGE}"} if linked else {},
+            release=cls.version(project) or "",
         )
 
     @classmethod

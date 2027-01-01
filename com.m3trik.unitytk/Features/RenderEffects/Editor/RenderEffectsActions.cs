@@ -63,7 +63,8 @@ namespace M3trik.Unitytk.RenderEffects
             if (record == null) return false;
             var parts = new AskedEffectParts(ctx);
             var problems = new List<string>();
-            List<EffectCurve> curves = DeliveredEffects.Place(root.transform, record, ModelTakes.Of(path, ctx, records), RenderPipelineHosts.Current,
+            List<EffectCurve> curves = DeliveredEffects.Place(root.transform, record, records.Objects(root.transform, path),
+                                                              ModelTakes.Of(path, ctx, records), RenderPipelineHosts.Current,
                                                               parts, problems);
             foreach (string problem in problems) PlacedRecords.RaiseOnce(ctx, UnplacedCode, $"'{path}': {problem}", location: path);
             bool changed = parts.Asked;
@@ -260,31 +261,26 @@ namespace M3trik.Unitytk.RenderEffects
                                              int pulseCount = EffectRecipeDefaults.PulseCount, float ease = 0f)
         {
             InScene(node);
-            Highlight existing = node.GetComponent<Highlight>();
-            string key = OpContextEdits.Key(node, typeof(Highlight));
-            if (existing != null || ctx.Planned("create", key)) return existing;
-            if (ctx != null && !ctx.ShouldCreate(key, pulse ? "add a pulsing highlight" : "add a steady glow"))
-                return null;
-            Highlight highlight = ctx.AddComponent<Highlight>(node);
-            highlight.intensity = Mathf.Clamp01(intensity);
-            highlight.halo = halo;
-            highlight.shape = shape;
-            if (halo) highlight.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
-            highlight.pulseFloor = Mathf.Clamp01(floor);
-            highlight.ringEdge = ringEdge;
-            highlight.ringSize = Mathf.Max(0f, ringSize);
-            highlight.neutral = neutral;
-            highlight.pulse = pulse;
-            highlight.pulseCount = Mathf.Max(-1, pulseCount);
-            highlight.ease = Mathf.Max(0f, ease);
-            if (color.HasValue)
+            return ctx.GetOrAdd<Highlight>(node, pulse ? "add a pulsing highlight" : "add a steady glow", highlight =>
             {
-                highlight.color = color.Value;
-                highlight.colorDim = Highlight.DimOf(color.Value);
-            }
-            highlight.enabled = startEnabled;
-            ctx.Edited(highlight);
-            return highlight;
+                highlight.intensity = Mathf.Clamp01(intensity);
+                highlight.halo = halo;
+                highlight.shape = shape;
+                if (halo) highlight.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+                highlight.pulseFloor = Mathf.Clamp01(floor);
+                highlight.ringEdge = ringEdge;
+                highlight.ringSize = Mathf.Max(0f, ringSize);
+                highlight.neutral = neutral;
+                highlight.pulse = pulse;
+                highlight.pulseCount = Mathf.Max(-1, pulseCount);
+                highlight.ease = Mathf.Max(0f, ease);
+                if (color.HasValue)
+                {
+                    highlight.color = color.Value;
+                    highlight.colorDim = Highlight.DimOf(color.Value);
+                }
+                highlight.enabled = startEnabled;
+            });
         }
 
         /// <summary>
@@ -299,10 +295,7 @@ namespace M3trik.Unitytk.RenderEffects
         {
             count = Mathf.Max(-1, count);
             if (glow == null || glow.pulseCount == count) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, PulsesSaid(count))) return true;
-            glow.pulseCount = count;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => g.pulseCount = count, PulsesSaid(count), glow);
         }
 
         // How a pulse count reads in a plan.
@@ -321,10 +314,7 @@ namespace M3trik.Unitytk.RenderEffects
         public static bool SetNeutral(Highlight glow, bool neutral, OpContext ctx = null)
         {
             if (glow == null || glow.neutral == neutral) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, neutral ? "draw its part neutral while it glows" : "glow over its part's own colors")) return true;
-            glow.neutral = neutral;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => g.neutral = neutral, neutral ? "draw its part neutral while it glows" : "glow over its part's own colors", glow);
         }
 
         /// <summary>
@@ -339,10 +329,7 @@ namespace M3trik.Unitytk.RenderEffects
         {
             size = Mathf.Max(0f, size);
             if (glow == null || Mathf.Approximately(glow.ringSize, size)) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, size > 0f ? $"its ring at least {size:0.###} m across" : "its ring hugging its part")) return true;
-            glow.ringSize = size;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => g.ringSize = size, size > 0f ? $"its ring at least {size:0.#####} m across" : "its ring hugging its part", glow);
         }
 
         /// <summary>
@@ -356,10 +343,7 @@ namespace M3trik.Unitytk.RenderEffects
         public static bool SetRingEdge(Highlight glow, bool edge, OpContext ctx = null)
         {
             if (glow == null || glow.ringEdge == edge) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, edge ? "line its ring with a dark edge" : "its ring without a dark edge")) return true;
-            glow.ringEdge = edge;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => g.ringEdge = edge, edge ? "line its ring with a dark edge" : "its ring without a dark edge", glow);
         }
 
         /// <summary>
@@ -374,10 +358,7 @@ namespace M3trik.Unitytk.RenderEffects
         {
             seconds = Mathf.Max(0f, seconds);
             if (glow == null || Mathf.Approximately(glow.ease, seconds)) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, $"fade in and out over {seconds:0.##} s")) return true;
-            glow.ease = seconds;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => g.ease = seconds, $"fade in and out over {seconds:0.#####} s", glow);
         }
 
         /// <summary>
@@ -391,10 +372,7 @@ namespace M3trik.Unitytk.RenderEffects
         public static bool SetPulse(Highlight glow, bool pulse, OpContext ctx = null)
         {
             if (glow == null || glow.pulse == pulse) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, pulse ? "pulse" : "glow steady")) return true;
-            glow.pulse = pulse;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => g.pulse = pulse, pulse ? "pulse" : "glow steady", glow);
         }
 
         /// <summary>
@@ -417,14 +395,14 @@ namespace M3trik.Unitytk.RenderEffects
             intensity = Mathf.Clamp01(intensity);
             if (glow == null || (glow.halo == halo && glow.shape == shape && Mathf.Approximately(glow.pulseFloor, floor)
                                  && Mathf.Approximately(glow.intensity, intensity) && (!halo || glow.outlineShader != null))) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, "mark its parts as its settings say")) return true;
-            glow.halo = halo;
-            glow.shape = shape;
-            if (halo && glow.outlineShader == null) glow.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
-            glow.pulseFloor = floor;
-            glow.intensity = intensity;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g =>
+            {
+                g.halo = halo;
+                g.shape = shape;
+                if (halo && g.outlineShader == null) g.outlineShader = Shader.Find(HighlightOutline.ShaderName);  // held, so a player build keeps it
+                g.pulseFloor = floor;
+                g.intensity = intensity;
+            }, "mark its parts as its settings say");
         }
 
         /// <summary>
@@ -461,7 +439,7 @@ namespace M3trik.Unitytk.RenderEffects
             string said = (halo ? shape == MarkShape.Auto ? "marked around" : shape == MarkShape.Ring ? "ringed" : "outlined" : "glowing itself")
                           + " #" + ColorUtility.ToHtmlStringRGB(color) + (ringSize > 0f ? $" at least {ringSize:0.###} m across" : "")
                           + (neutral ? " over a neutral base" : "") + (pulseCount >= 0 ? ", " + PulsesSaid(pulseCount) : "");
-            string key = $"{OpContextEdits.Key(node, typeof(HighlightLook))} {said}";
+            PlannedObject key = OpContextEdits.Key(node, typeof(HighlightLook), said);
             if (ctx.Planned("create", key)) return null;
             if (ctx != null && !ctx.ShouldCreate(key, $"look {said} when enabled")) return null;
             HighlightLook added = ctx.AddComponent<HighlightLook>(node);
@@ -490,11 +468,7 @@ namespace M3trik.Unitytk.RenderEffects
             if (glow == null) return false;
             Color dim = Highlight.DimOf(color);
             if (glow.color == color && glow.colorDim == dim) return false;
-            if (ctx != null && !ctx.ShouldChange(glow, "glow in its color")) return true;
-            glow.color = color;
-            glow.colorDim = dim;
-            ctx.Edited(glow);
-            return true;
+            return ctx.Edit(glow, g => (g.color, g.colorDim) = (color, dim), "glow in its color");
         }
 
         /// <summary>Have <paramref name="fade"/> take <paramref name="seconds"/> (<see cref="FadeTo.seconds"/>). One so already gets nothing.</summary>
@@ -506,10 +480,7 @@ namespace M3trik.Unitytk.RenderEffects
         {
             seconds = Mathf.Max(0f, seconds);
             if (fade == null || Mathf.Approximately(fade.seconds, seconds)) return false;
-            if (ctx != null && !ctx.ShouldChange(fade, "fade in its time")) return true;
-            fade.seconds = seconds;
-            ctx.Edited(fade);
-            return true;
+            return ctx.Edit(fade, f => f.seconds = seconds, "fade in its time");
         }
 
         /// <summary>
@@ -541,23 +512,15 @@ namespace M3trik.Unitytk.RenderEffects
             falloff = Mathf.Clamp01(falloff);
             bool shaped = Fade.IsShaped(rim, inside);
             var invariant = System.Globalization.CultureInfo.InvariantCulture;
-            string key = $"{OpContextEdits.Key(node, typeof(FadeTo))} {alpha.ToString(invariant)}";
-            if (shaped) key += $" rim {rim.ToString("0.###", invariant)} falloff {falloff.ToString("0.###", invariant)}{(inside ? "" : " nearest")}";
+            string which = alpha.ToString(invariant);
+            if (shaped) which += $" rim {rim.ToString("0.###", invariant)} falloff {falloff.ToString("0.###", invariant)}{(inside ? "" : " nearest")}";
             foreach (FadeTo fading in node.GetComponents<FadeTo>())
                 if (Mathf.Approximately(fading.alpha, alpha) && fading.Shaped == shaped
                     && (!shaped || (Mathf.Approximately(fading.rim, rim) && Mathf.Approximately(fading.falloff, falloff) && fading.inside == inside)))
                     return fading;
+            PlannedObject key = OpContextEdits.Key(node, typeof(FadeTo), which);
             if (ctx.Planned("create", key)) return null;
-            string fadeKey = OpContextEdits.Key(node, typeof(Fade));
-            if (node.GetComponent<Fade>() == null && !ctx.Planned("create", fadeKey))
-            {
-                if (ctx == null || ctx.ShouldCreate(fadeKey, "add a Fade"))
-                {
-                    Fade fade = ctx.AddComponent<Fade>(node);
-                    fade.alpha = alpha >= 1f ? 0f : 1f;  // hidden before a fade in; shown before a fade out or a ghost
-                    ctx.Edited(fade);
-                }
-            }
+            ctx.GetOrAdd<Fade>(node, "add a Fade", f => f.alpha = alpha >= 1f ? 0f : 1f);  // hidden before a fade in; shown before a fade out or a ghost
             string action = (alpha > 0f ? "fade it in when enabled" : "fade it out when enabled") + (shaped ? ShapedFade : "");
             if (ctx != null && !ctx.ShouldCreate(key, action)) return null;
             FadeTo added = ctx.AddComponent<FadeTo>(node);
@@ -589,11 +552,7 @@ namespace M3trik.Unitytk.RenderEffects
         public static EffectExempt Exempt(GameObject node, OpContext ctx = null)
         {
             InScene(node);
-            if (node.TryGetComponent(out EffectExempt existing)) return existing;
-            string key = OpContextEdits.Key(node, typeof(EffectExempt));
-            if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, ExemptAction)) return null;
-            return ctx.AddComponent<EffectExempt>(node);
+            return ctx.GetOrAdd<EffectExempt>(node, ExemptAction);
         }
 
         /// <summary>
@@ -642,7 +601,7 @@ namespace M3trik.Unitytk.RenderEffects
             foreach (EmissionStateSwitch existing in track.GetComponents<EmissionStateSwitch>())
                 if (string.Equals(existing.state, state, StringComparison.Ordinal) && Mathf.Approximately(existing.flash, flash)
                     && (flash <= 0f || Mathf.Approximately(existing.flashIntensity, flashIntensity))) return existing;
-            string key = $"{OpContextEdits.Key(track.gameObject, typeof(EmissionStateSwitch))} {StateKey(state, flash, flashIntensity)}";
+            PlannedObject key = OpContextEdits.Key(track.gameObject, typeof(EmissionStateSwitch), StateKey(state, flash, flashIntensity));
             if (ctx.Planned("create", key)) return null;
             if (ctx != null && !ctx.ShouldCreate(key, $"switch it to {Said(state, flash, flashIntensity)} when enabled")) return null;
             EmissionStateSwitch added = ctx.AddComponent<EmissionStateSwitch>(track.gameObject);
@@ -769,7 +728,7 @@ namespace M3trik.Unitytk.RenderEffects
             if (found != null) return found;
             if (Delivered(node, out DeliveredEffects.Emitter stated, said: true, ctx))
             {
-                if (!ctx.Planned("create", new PlannedObject(stated.track, stated.parent).Path)) Attach(node, ctx);
+                if (!ctx.Planned("create", new PlannedObject(stated.track, stated.parent))) Attach(node, ctx);
                 return TrackOf(node);
             }
             Material material = Emitting(node);
@@ -777,12 +736,8 @@ namespace M3trik.Unitytk.RenderEffects
                 throw new ArgumentException($"'{node.name}' wears no material that emits: give one an emission color or map", nameof(node));
             Transform root = node.transform.root;
             string name = TrackName(material.name);
-            string key = new PlannedObject(name, root).Path;
-            if (ctx.Planned("create", key)) return null;
-            if (ctx != null && !ctx.ShouldCreate(key, TrackAction)) return null;
-            var holder = new GameObject(name);
-            holder.transform.SetParent(root, false);
-            ctx.Created(holder);
+            GameObject holder = ctx.Create(new PlannedObject(name, root), TrackAction);
+            if (holder == null) return null;
             EmissionTrack track = ctx.AddComponent<EmissionTrack>(holder);
             IRenderPipelineHost host = RenderPipelineHosts.Current;
             track.material = material;
@@ -832,7 +787,7 @@ namespace M3trik.Unitytk.RenderEffects
             if (track == null) throw new ArgumentNullException(nameof(track), "name the planned track");
             flash = Mathf.Max(0f, flash);
             flashIntensity = flash > 0f ? Mathf.Max(0f, flashIntensity) : EmissionStateSwitch.DefaultFlashIntensity;
-            return ctx.PlanCreate($"{track.Path}/{nameof(EmissionStateSwitch)} {StateKey(state, flash, flashIntensity)}",
+            return ctx.PlanCreate(OpContextEdits.Key(track, typeof(EmissionStateSwitch), StateKey(state, flash, flashIntensity)),
                                   $"switch it to {Said(state, flash, flashIntensity)} when enabled");  // the key its live run asks by
         }
 
@@ -1075,11 +1030,12 @@ namespace M3trik.Unitytk.RenderEffects
         // Whether the dry run planned node a FadeTo that shapes its see-through (AddFadeTo's line, its shape said).
         static bool PlannedShaped(Transform node, OpContext ctx)
         {
-            string fadeTo = OpContextEdits.Key(node.gameObject, typeof(FadeTo)) + " ";
+            string fadeTo = OpContextEdits.Key(node.gameObject, typeof(FadeTo)).Path + " ";
             foreach (Core.Change change in ctx.Changes)
                 if (change.kind == "create" && change.action != null && change.action.EndsWith(ShapedFade, StringComparison.Ordinal)
-                    && change.target != null && change.target.StartsWith(fadeTo, StringComparison.Ordinal))
-                    return true;
+                    && change.target != null && change.target.StartsWith(fadeTo, StringComparison.Ordinal)
+                    && ctx.Planned("create", OpContextEdits.Key(node.gameObject, typeof(FadeTo), change.target.Substring(fadeTo.Length)), change.action))
+                    return true;  // node's own, not another's of its path
             return false;
         }
 

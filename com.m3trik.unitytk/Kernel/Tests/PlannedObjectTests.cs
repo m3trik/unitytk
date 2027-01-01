@@ -18,7 +18,7 @@ namespace M3trik.Unitytk.Kernel.Tests
         // What an action handed either does: a part on the object there, or the planned part on the stand-in.
         static void AddLight(GameObject node, OpContext ctx)
         {
-            string key = OpContextEdits.Key(node, typeof(Light));
+            PlannedObject key = OpContextEdits.Key(node, typeof(Light));
             if (node.GetComponent<Light>() != null || ctx.Planned("create", key)) return;
             if (ctx != null && !ctx.ShouldCreate(key, "light it")) return;
             ctx.AddComponent<Light>(node);

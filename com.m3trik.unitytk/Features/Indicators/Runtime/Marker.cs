@@ -133,12 +133,8 @@ namespace M3trik.Unitytk.Indicators
 
         void OnDestroy()
         {
-            foreach (Object made in new Object[] { _mesh, _material })
-            {
-                if (made == null) continue;
-                if (Application.isPlaying) Destroy(made);
-                else DestroyImmediate(made);
-            }
+            SceneObjects.Destroy(_mesh);
+            SceneObjects.Destroy(_material);
         }
 
         // A flat ring of radius 1 (scaled to the radius), its width a share of it, facing up, in its color (a plain

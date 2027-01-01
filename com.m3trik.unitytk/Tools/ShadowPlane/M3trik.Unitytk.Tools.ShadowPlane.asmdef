@@ -5,7 +5,8 @@
         "M3trik.Unitytk.Core",
         "M3trik.Unitytk.Kernel",
         "M3trik.Unitytk.ShadowPlane",
-        "M3trik.Unitytk.ShadowPlane.Editor"
+        "M3trik.Unitytk.ShadowPlane.Editor",
+        "M3trik.Unitytk.Tools.Menus"
     ],
     "includePlatforms": [
         "Editor"

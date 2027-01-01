@@ -323,7 +323,8 @@ class UnityEnvTest(unittest.TestCase):
         CLI on the selected editor's version: the license wall is the
         batch-license skip, any other failed creation (or a folder the CLI left
         empty) the project-creation skip, no editor the no-editor skip, and a
-        created project runs on.
+        created project runs on, holding what the CLI adds at its newest to the
+        version the package is tested with (``ProjectBuilder.HELD_PACKAGES``).
         Added: 2026-11-04"""
         from unitytk.project_builder import ProjectBuilder
         from unitytk.unity_cli import UnityCli
@@ -331,6 +332,7 @@ class UnityEnvTest(unittest.TestCase):
         def make(path, version=None, template=None, timeout=None):
             for name in ("Assets", "ProjectSettings"):
                 os.makedirs(os.path.join(path, name), exist_ok=True)
+            UnityProject.write_manifest(path, {"dependencies": dict.fromkeys(ProjectBuilder.HELD_PACKAGES, "99.0.0")})
             return path
 
         def case(outcome):
@@ -343,6 +345,7 @@ class UnityEnvTest(unittest.TestCase):
             class Case(unittest.TestCase):
                 def test_create(self):
                     UnityEnv.create_project(self, project)
+                    self.assertEqual(UnityProject.manifest(project)["dependencies"], ProjectBuilder.HELD_PACKAGES)
 
             with mock.patch.object(UnityCli, "create_project", side_effect=outcome) as made:
                 return _run_case(Case), made
@@ -579,9 +582,9 @@ class UnityEnvTest(unittest.TestCase):
     @unittest.skipUnless(
         os.name == "nt", "MAX_PATH is the Windows editor's limit; no Unity runs here"
     )
-    def test_every_suite_fits_a_urp_project_under_the_default_base(self):
-        """A plain ``run_tests.py --all`` builds its projects under the in-repo
-        base, where ``<run>\\urp\\UnityProject`` put the material suite's URP
+    def test_every_suite_fits_a_urp_project_under_this_machines_base(self):
+        """A plain ``run_tests.py --all`` builds its projects under the base this
+        machine names, else the in-repo one, where ``<run>\\urp\\UnityProject`` put the material suite's URP
         project at 107 characters: past the gate, so every URP suite failed at
         once (2026-10-19). Every suite's prefix, not only today's URP suites:
         any of them may add a ``"urp"`` project."""
@@ -612,7 +615,7 @@ class UnityEnvTest(unittest.TestCase):
         tag = "f" * (16 + 6 + 4)
         budget = UnityEnv.URP_ROOT_MAX
         for prefix in sorted(prefixes):
-            run = os.path.join(TempProjects.DEFAULT_BASE, f"{prefix}_{tag}")
+            run = os.path.join(TempProjects.base_for(os.environ), f"{prefix}_{tag}")
             for project in (TempProjects.project(run), TempProjects.project(run, "urp")):
                 with self.subTest(project=project):
                     self.assertLessEqual(len(project), budget, project)
@@ -624,6 +627,11 @@ class UnityEnvTest(unittest.TestCase):
         with mock.patch.object(UnityProject, "free_bytes", side_effect=AssertionError("probed")):
             self.assertEqual(TempProjects.base_for({}), TempProjects.DEFAULT_BASE)
             self.assertEqual(TempProjects.base_for({"UNITYTK_TEMP_PROJECTS": "D:/mine"}), "D:/mine")
+            import pythontk as ptk
+
+            large = {ptk.TempArtifacts.LARGE_ROOT_ENV_VAR: "D:/temp/ptk"}
+            self.assertEqual(TempProjects.base_for(large), os.path.join("D:/temp/ptk", "unity"))
+            self.assertEqual(TempProjects.base_for({**large, "UNITYTK_TEMP_PROJECTS": "D:/mine"}), "D:/mine")
 
 
 class SuiteOptionsTest(unittest.TestCase):
@@ -741,6 +749,9 @@ class SourceFilesTest(unittest.TestCase):
     copy of a package (an integration suite's ``Library``, git-ignored), which
     is someone else's code."""
 
+    @unittest.skipUnless(
+        os.path.exists(os.path.join(REPO_ROOT, ".git")), "a copy outside a repository (another machine's run) has no ignore rules"
+    )
     def test_a_file_git_ignores_is_no_source_and_the_packages_own_is(self):
         import pythontk as ptk
 

@@ -37,6 +37,14 @@ namespace M3trik.Unitytk.Kernel
     public static class MaterialWriter
     {
         /// <summary>
+        /// The lightmap flags of a material that shows its emission. Unity 6.7 split the realtime flag in two, and its
+        /// pipelines' validation of a material asset switches the emission keyword off without the new one, asked for
+        /// by name so the package compiles in the editors before it.
+        /// </summary>
+        public static readonly MaterialGlobalIlluminationFlags Emitting = MaterialGlobalIlluminationFlags.RealtimeEmissive
+            | (Enum.TryParse("RealtimeDirectEmission", out MaterialGlobalIlluminationFlags direct) ? direct : 0);
+
+        /// <summary>
         /// Write <paramref name="surface"/> onto <paramref name="material"/>, on the lit
         /// or unlit shader <paramref name="host"/>'s pipeline names. Returns false, the
         /// material untouched, where there is no host (a pipeline no door serves), the
@@ -186,7 +194,7 @@ namespace M3trik.Unitytk.Kernel
                 }
                 if (glowing && Has(twin, table.EmissionMap)) twin.SetTexture(table.EmissionMap, null);
                 SwitchEmission(twin, table, Has(twin, table.EmissionMap) && twin.GetTexture(table.EmissionMap) != null);
-                twin.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                twin.globalIlluminationFlags = Emitting;
                 if (!Has(twin, table.EmissionColor))
                     losses?.Add($"{shader} has no emission color a table names (the {host.Name} pipeline's, glTF's, UsdPreviewSurface's): an added glow or emission is not shown");
             }
@@ -371,6 +379,55 @@ namespace M3trik.Unitytk.Kernel
                    && material.GetTexture(table.EmissionMap) != null;
         }
 
+        /// <summary>
+        /// The hue <paramref name="material"/>'s emission map gives a light, linear RGB: the mean of the part of it the light
+        /// wears, its largest channel brought to 1 (a mostly dark map is no dimmer a light); white where no map is bound,
+        /// where that part is black, and where nothing draws (a run with no graphics device). Read off the graphics card, so
+        /// the map need not be readable: ask once and keep the answer.
+        /// </summary>
+        /// <param name="material">The light's material.</param>
+        /// <param name="patch">The part, in the light's own UVs (the material's tiling is applied here): one image may
+        /// color many lights, each its own part of it. The whole image is (0, 0, 1, 1).</param>
+        /// <param name="host">The render pipeline's host.</param>
+        public static Color EmissionHue(Material material, Rect patch, IRenderPipelineHost host)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || !EmissionMapped(material, host)) return Color.white;
+            RenderTexture before = RenderTexture.active;
+            RenderTexture level = null;
+            var one = new Texture2D(1, 1, TextureFormat.RGBAHalf, false, true) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                LitTable table = LitTable.Of(material, host);
+                Texture from = material.GetTexture(table.EmissionMap);
+                string placed = Has(material, table.BaseMap) ? table.BaseMap : table.EmissionMap;  // the base map's tiling is every map's
+                Vector2 tiling = material.GetTextureScale(placed), offset = material.GetTextureOffset(placed);
+                for (int size = 256; size >= 1; size /= 2)  // the part, then each the mean of four of the one before
+                {
+                    RenderTexture next = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+                    next.filterMode = FilterMode.Bilinear;
+                    if (level == null) Graphics.Blit(from, next, Vector2.Scale(patch.size, tiling), Vector2.Scale(patch.min, tiling) + offset);
+                    else
+                    {
+                        Graphics.Blit(from, next);
+                        RenderTexture.ReleaseTemporary(level);
+                    }
+                    from = level = next;
+                }
+                RenderTexture.active = level;
+                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                Color mean = one.GetPixel(0, 0);
+                float most = mean.maxColorComponent;
+                return most > 1e-4f ? new Color(mean.r / most, mean.g / most, mean.b / most, 1f) : Color.white;
+            }
+            finally
+            {
+                RenderTexture.active = before;
+                if (level != null) RenderTexture.ReleaseTemporary(level);
+                if (Application.isPlaying) UnityEngine.Object.Destroy(one);
+                else UnityEngine.Object.DestroyImmediate(one);
+            }
+        }
+
         static bool Opacity(Material twin, Material original, string property, float alpha, float neutral = 0f)
         {
             if (!Has(twin, property) || !Has(original, property)) return false;
@@ -490,14 +547,15 @@ namespace M3trik.Unitytk.Kernel
             Color emission = emits ? surface.emission : Color.black;
             emission.a = 1f;
             SetColor(material, table.EmissionColor, emission);
+            // Dark or not: what lights it later (a track's state, a clip) shows through it.
+            SetMap(material, table.EmissionMap, surface.emissionMap, mapped);
             if (!emits)
             {
                 EmissionOff(material, table);
                 return;
             }
-            SetMap(material, table.EmissionMap, surface.emissionMap, mapped);
             SwitchEmission(material, table, surface.emissionMap != null);
-            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            material.globalIlluminationFlags = Emitting;
         }
 
         // No emission, as a write and a twin state it: its keyword off and its lightmap flags EmissiveIsBlack alone,

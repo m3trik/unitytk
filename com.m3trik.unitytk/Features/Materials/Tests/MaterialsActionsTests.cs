@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using M3trik.Unitytk.Kernel;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -48,7 +49,7 @@ namespace M3trik.Unitytk.Materials.Tests
         }
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         static void Image(string name, Color32 texel)
         {

@@ -60,6 +60,16 @@ public static partial class UnitytkRecords
                    : "update the com.m3trik.unitytk version in the project's Packages/manifest.json to read it.");
     }
 
+    /// <summary>What a reader says of an object a record names that it does not find in the model, and what helps: another
+    /// export only where the file has none.</summary>
+    /// <param name="what">What the record points at, by its label (<c>shadow plane 'x''s contact 'y'</c>).</param>
+    /// <param name="id">The id the record states for it; empty where the export gave none.</param>
+    /// <param name="fallback">What the reader does instead (<c>it is left out</c>).</param>
+    public static string Unmet(string what, string id, string fallback)
+        => string.IsNullOrEmpty(id)
+            ? $"{what}: the file holds no object for it, so {fallback} -- {Again}, that object with it, from a current DCC exporter."
+            : $"{what}: no one object of the model carries its id, so {fallback} -- the import left it out, it was deleted, or several are as near.";
+
     /// <summary>
     /// The <paramref name="key"/> record <paramref name="json"/> holds, read
     /// through its declared shape by <paramref name="read"/> -- the record's

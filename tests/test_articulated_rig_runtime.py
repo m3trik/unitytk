@@ -3,8 +3,7 @@
 """Integration test: the articulated-rig runtime inside a real Unity (no DCC).
 
 The ArticulatedRig feature's Model part (``ArticulationModel.cs``) is a C# port
-of pythontk's ``ArticulationModel`` (articulation v2: an anchor frame on every
-joint); its components (``ArticulatedJoint`` on each part, ``ArticulatedRig``
+of pythontk's ``ArticulationModel`` (an anchor frame on every joint); its components (``ArticulatedJoint`` on each part, ``ArticulatedRig``
 on the rig's root) hold the rig in Unity's terms, which the importer fills
 from the record by reference. This suite holds the port to the reference and
 the components to their contract with one batch Unity run:
@@ -34,13 +33,13 @@ the components to their contract with one batch Unity run:
        ``LateUpdate`` (by reflection) -- the held and released pose must win
        over the clip, and ``ReturnToAnimation`` / ``resumeOnAnimatorChange``
        hand it back.
-    4. **Binding by name.** Hierarchies through the importer's own wiring:
-       exact, else namespace-stripped leaf; a grab part under its own joint;
-       a tie, or root joints under different nodes, left unbound and
-       reported, never guessed.
+    4. **Binding by id.** Hierarchies through the importer's own wiring:
+       a rig on each object of its first joint's id, the other joints and the
+       grab parts the nearest to their own; one several are as near to left
+       unbound and reported, never guessed.
     5. **Importer.** A hand-written ASCII FBX in a DCC's common convention
        (Y-up, right-handed, CENTIMETERS, joint orients as PreRotation, the
-       rotate order as RotationOrder) carrying a v2 record in METERS on
+       rotate order as RotationOrder) carrying the record in METERS on
        ``data_export``: the components land by reference, colliders go on the
        grab parts' meshes only, every imported joint's local is the record's
        pose mirrored -- Unity's FBX import frames the file in meters, so the
@@ -367,7 +366,7 @@ class AsciiFbx:
             w(
                 f'\t\t\tP: "Lcl Rotation", "Lcl Rotation", "", "A",{self._floats(n["r"])}'
             )
-            for key, value in n["user"].items():
+            for key, value in {"data_export_id": n["name"], **n["user"]}.items():
                 escaped = value.replace('"', "&quot;")
                 w(f'\t\t\tP: "{key}", "KString", "", "U", "{escaped}"')
             w("\t\t}")
@@ -412,6 +411,19 @@ def _random_state(model, rng, span_r=150.0, span_t=2.0, margin=0.1):
         pad = (hi - lo) * margin
         state.append(rng.uniform(lo + pad, hi - pad))
     return state
+
+
+def _payload(*rigs):
+    """The record of *rigs*, the id of each object they name its name."""
+    rigs = [
+        dict(
+            rig,
+            joints=[dict(j, name_id=j["name"]) for j in rig["joints"]],
+            grab=[dict(g, node_id=g["node"]) for g in rig["grab"]],
+        )
+        for rig in rigs
+    ]
+    return {"version": ptk.SceneRecords.ARTICULATION.version, "rigs": rigs}
 
 
 def _metres(rig, factor):
@@ -544,7 +556,7 @@ class FixtureScenario:
         for name in ("arm", "tree"):
             self.rigs[name] = _metres(doc["rigs"][name], 0.01)
         self.rigs["tree"]["grab"] = [{"node": "tip_geo", "joint": 3}]
-        self.payload = {"version": 2, "rigs": [self.rigs["arm"], self.rigs["tree"]]}
+        self.payload = _payload(self.rigs["arm"], self.rigs["tree"])
         rng = random.Random(FIXTURE_SEED)
         self.models = {n: ptk.ArticulationModel(r) for n, r in self.rigs.items()}
         self.states = {
@@ -639,11 +651,10 @@ class FixtureScenario:
 
 
 class BindingScenario:
-    """Hierarchies that put the importer's name binding to the test -- the rule
-    every reader of the delivery follows: a joint binds to the one node of its
-    name, exactly, else by namespace-stripped leaf, the rig's joints settled
-    together; a grab part to the one of its name UNDER its joint; a tie, or
-    root joints under different nodes, is left unbound and reported.
+    """Hierarchies that put the importer's binding to the test, each node's id its
+    name: a rig is each object that carries its first joint's id, every other
+    joint the nearest to it, a grab part the nearest to its joint; one that
+    several are as near to is left unbound and reported.
 
     A case is ``{"nodes": [[name, parent index or None], ...], "record"}``;
     ``None`` hangs a node off the model root.
@@ -659,14 +670,13 @@ class BindingScenario:
             self.nodes.append([name, parent])
             return len(self.nodes) - 1
 
-        def rig(self, rig, group, ns=""):
-            """*rig*'s joints under a group node, every name prefixed with
-            *ns*; returns joint index -> node index."""
+        def rig(self, rig, group):
+            """*rig*'s joints under a group node; joint index -> node index."""
             ids = {}
-            parent = self.add(ns + group)
+            parent = self.add(group)
             for index, joint in enumerate(rig["joints"]):
                 up = parent if joint["parent"] is None else ids[joint["parent"]]
-                ids[index] = self.add(ns + joint["name"], up)
+                ids[index] = self.add(joint["name"], up)
             return ids
 
     def __init__(self, doc):
@@ -679,22 +689,20 @@ class BindingScenario:
         t.add("cap_geo", ids[1])
         t.add("cap_geo", ids[3])
         self._case(t, tree, "repeated_part", ("cap_geo", 1), ("cap_geo", 3))
-        # A namespaced export of a rig the record names bare; one part
-        # namespaced on both sides, one only in the record.
+        # A copy of a joint elsewhere: the rig binds its own, the nearer.
         t = self.Tree()
-        ids = t.rig(arm, "arm_RIG", ns="lamp:")
-        t.add("lamp:head_geo", ids[4])
-        t.add("elbow_geo", ids[1])
-        self._case(t, arm, "namespaced", ("lamp:head_geo", 4), ("rig:elbow_geo", 1))
-        # A joint's exact name twice: the rig is refused, not bound to the first.
+        t.add("elbow", t.add("props"))
+        t.rig(arm, "arm_RIG")
+        self._case(t, arm, "stray_joint")
+        # Two as near to the first joint: the rig is left out, not bound to one.
+        t = self.Tree()
+        ids = t.rig(arm, "arm_RIG")
+        t.add("elbow", ids[0])
+        self._case(t, arm, "duplicate_joint")
+        # The rig and a copy of it: each is that rig.
         t = self.Tree()
         t.rig(arm, "arm_RIG")
-        t.add("elbow", t.add("props"))
-        self._case(t, arm, "duplicate_joint")
-        # Two namespaced instances of the rig: every bare name matches both.
-        t = self.Tree()
-        t.rig(arm, "arm_RIG", ns="A:")
-        t.rig(arm, "arm_RIG", ns="B:")
+        t.rig(arm, "copy_RIG")
         self._case(t, arm, "two_instances")
         # Two parts of one name under one joint: that part is not grabbable,
         # the rest of the rig binds.
@@ -704,15 +712,8 @@ class BindingScenario:
         t.add("head_geo", ids[4])
         t.add("elbow_geo", ids[1])
         self._case(t, arm, "ambiguous_part", ("head_geo", 4), ("elbow_geo", 1))
-        # Namesakes ahead of the real joints -- one differing only by case,
-        # one by namespace -- never steal an exact match.
-        t = self.Tree()
-        t.add("Elbow")
-        t.add("NS:base")
-        t.rig(arm, "arm_RIG")
-        self._case(t, arm, "exact_wins")
         # Two root joints under different nodes: each root's chain poses in its
-        # own root's space (articulation v2), so the rig imports, on the node
+        # own root's space, so the rig imports, on the node
         # above them both.
         split = json.loads(json.dumps(arm))
         split["joints"][1]["parent"] = None
@@ -731,7 +732,7 @@ class BindingScenario:
         record = dict(rig, grab=[{"node": n, "joint": j} for n, j in grab])
         self.cases[name] = {
             "nodes": tree.nodes,
-            "record": json.dumps({"version": 2, "rigs": [record]}),
+            "record": json.dumps(_payload(record)),
         }
 
 
@@ -1207,7 +1208,7 @@ public class ArticulatedRigVerifier
         UnityEngine.Object.DestroyImmediate(root.gameObject);
     }
 
-    // ---- 3a. binding by name, through the importer's own wiring -----------
+    // ---- 3a. binding by id, through the importer's own wiring -----------
     static string RelPath(Transform root, Transform t)
     {
         if (t == null) return null;
@@ -1877,7 +1878,7 @@ class TestArticulatedRigRuntime(unittest.TestCase):
             "a transform outside every grab part is refused",
         )
 
-    # ---- Step 4a: binding by name ----------------------------------------------
+    # ---- Step 4a: binding by id ----------------------------------------------
 
     def _binding(self, case):
         got = self._section("binding")
@@ -1885,8 +1886,8 @@ class TestArticulatedRigRuntime(unittest.TestCase):
         return got[case]
 
     @EnvSkip.unless(UnityEnv.available(), "no Unity editor found")
-    def test_09c_a_repeated_part_name_binds_under_its_own_joint(self):
-        """Two parts share a name under sibling joints: each grab entry takes
+    def test_09c_a_repeated_part_binds_under_its_own_joint(self):
+        """Two parts share an id under sibling joints: each grab entry takes
         the one under its own joint, and both are grabbable."""
         got = self._binding("repeated_part")
         self.assertEqual(got["rigs"], 1)
@@ -1897,37 +1898,29 @@ class TestArticulatedRigRuntime(unittest.TestCase):
         self.assertEqual(got["warnings"], [])
 
     @EnvSkip.unless(UnityEnv.available(), "no Unity editor found")
-    def test_09d_namespaced_names_bind_by_their_leaf(self):
-        """A namespaced export binds a record that names its joints bare, and
-        a grab part namespaced on either side binds by its leaf."""
-        got = self._binding("namespaced")
-        self.assertEqual(got["rigs"], 1)
-        chain = "lamp:arm_RIG/lamp:base/lamp:elbow"
-        self.assertEqual(got["joints"][1], chain)
-        self.assertEqual(
-            got["grabs"],
-            {
-                f"{chain}/lamp:collar/lamp:extend/lamp:head/lamp:head_geo": 4,
-                f"{chain}/elbow_geo": 1,
-            },
-        )
-        self.assertEqual(got["warnings"], [])
+    def test_09d_each_copy_of_a_rig_binds_its_own_joints(self):
+        """Every object of the first joint's id is the rig: a copy is one too, and
+        a joint's copy elsewhere is never taken."""
+        chain = ["arm_RIG/base"]
+        for name in ("elbow", "collar", "extend", "head"):
+            chain.append(f"{chain[-1]}/{name}")
+        for case, rigs in (("two_instances", 2), ("stray_joint", 1)):
+            got = self._binding(case)
+            self.assertEqual((got["rigs"], got["joints"], got["warnings"]), (rigs, chain, []), case)
 
     @EnvSkip.unless(UnityEnv.available(), "no Unity editor found")
     def test_09e_a_tie_stays_unbound_and_is_reported(self):
-        """A joint name that matches several transforms -- exactly, or by leaf
-        across two namespaced instances -- leaves the rig out; two parts of one
-        name under one joint leave that part ungrabbable while the rig binds.
-        Each is reported naming what tied, never guessed."""
+        """A joint two objects of its id are as near to leaves the rig out; two
+        parts under one joint leave that part ungrabbable while the rig binds.
+        Each is reported, never guessed."""
         for case, named, rigs in (
             ("duplicate_joint", "joint 'elbow'", 0),
-            ("two_instances", "joint 'base'", 0),
             ("ambiguous_part", "grab part 'head_geo'", 1),
         ):
             got = self._binding(case)
             self.assertEqual(got["rigs"], rigs, case)
             self.assertTrue(
-                any(named in w and "matches several" in w for w in got["warnings"]),
+                any(named in w and "no one object of the model carries its id" in w for w in got["warnings"]),
                 f"{case}: no report naming {named}: {got['warnings']}",
             )
         self.assertIsNone(self._binding("duplicate_joint")["joints"])
@@ -1943,17 +1936,6 @@ class TestArticulatedRigRuntime(unittest.TestCase):
         and nothing is reported."""
         got = self._binding("split_roots")
         self.assertEqual(got["rigs"], 1)
-        self.assertEqual(got["warnings"], [])
-
-    @EnvSkip.unless(UnityEnv.available(), "no Unity editor found")
-    def test_09f_an_exact_name_wins_over_its_namesakes(self):
-        """Transforms ahead of the joints that differ only by case
-        (``Elbow``) or namespace (``NS:base``) never take an exact match."""
-        got = self._binding("exact_wins")
-        chain = ["arm_RIG/base"]
-        for name in ("elbow", "collar", "extend", "head"):
-            chain.append(f"{chain[-1]}/{name}")
-        self.assertEqual(got["joints"], chain)
         self.assertEqual(got["warnings"], [])
 
     def _solve(self, state, joint, local, target, rotation):

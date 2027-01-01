@@ -6,25 +6,24 @@ namespace M3trik.Unitytk.ShadowPlane
     /// <summary>
     /// The inspector of a shadow plane: its fields; a word where it has no map to march;
     /// Scene-view handles for its radius (a ring on the ground round the contact) and its
-    /// ground (a height under the contact), both in the plane's space; and the plane shown
-    /// in the Scene view while the inspector is open, placed and faded from where its
-    /// source and contact stand, through the one keeper of what planes show outside play
-    /// mode (<see cref="ShadowPlanePreview"/>), which gives the placement back as the
-    /// inspector closes, before a scene is saved and wherever else it does.
+    /// ground (a height under the contact), both in the plane's space; and the plane drawn
+    /// placed and faded from where its source and contact stand while the inspector is open,
+    /// through the one keeper of what planes show outside play mode
+    /// (<see cref="ShadowPlanePreview"/>): its transform stays its scene's.
     /// </summary>
     [CustomEditor(typeof(ShadowPlane))]
     [CanEditMultipleObjects]
     sealed class ShadowPlaneEditor : UnityEditor.Editor
     {
-        void OnEnable() => ShadowPlanePreview.Show(targets);
+        void OnEnable() => ShadowPlanePreview.Open(this);
 
-        void OnDisable() => ShadowPlanePreview.End(targets);
+        void OnDisable() => ShadowPlanePreview.Close(this);
 
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
             DrawPropertiesExcluding(serializedObject, "m_Script");
-            if (serializedObject.ApplyModifiedProperties()) ShadowPlanePreview.Show(targets);
+            if (serializedObject.ApplyModifiedProperties()) SceneView.RepaintAll();
             foreach (Object o in targets)
             {
                 if (!(o is ShadowPlane plane) || plane.CanMarch) continue;
@@ -33,12 +32,12 @@ namespace M3trik.Unitytk.ShadowPlane
             }
             foreach (Object o in targets)
             {
-                if (!(o is ShadowPlane shown) || !ShadowPlanePreview.Showing(shown)) continue;
+                if (!(o is ShadowPlane shown) || !ShadowPlanePreview.Shows(shown)) continue;
                 EditorGUILayout.HelpBox(shown.Places
-                                            ? "Showing in the Scene view, placed from its source and contact: its transform " +
-                                              "as it was is back when this inspector closes, and before the scene is saved."
-                                            : "Showing in the Scene view, faded from its source and contact; its transform " +
-                                              "is its own (Follow Source is off, or its contact or source is missing).",
+                                            ? "Drawn as it plays, placed and faded from its source and contact: its own " +
+                                              "transform does not change, and is what the scene saves."
+                                            : "Drawn as it plays, faded from its source and contact, at its own transform " +
+                                              "(Follow Source is off, or its contact or source is missing).",
                                         MessageType.None);
                 break;
             }
@@ -68,13 +67,26 @@ namespace M3trik.Unitytk.ShadowPlane
                 EditorGUI.BeginChangeCheck();
                 Vector3 rim = Handles.Slider(center + Vector3.right * plane.radius, Vector3.right, size,
                                              Handles.DotHandleCap, 0f);
+                float? radius = EditorGUI.EndChangeCheck() ? rim.x - center.x : (float?)null;
+                EditorGUI.BeginChangeCheck();
                 Vector3 floor = Handles.Slider(center, Vector3.up, size * 1.5f, Handles.CubeHandleCap, 0f);
-                if (!EditorGUI.EndChangeCheck()) return;
-                serializedObject.Update();
-                serializedObject.FindProperty(nameof(ShadowPlane.radius)).floatValue = Mathf.Max(0f, rim.x - center.x);
-                serializedObject.FindProperty(nameof(ShadowPlane.ground)).floatValue = floor.y;
-                if (serializedObject.ApplyModifiedProperties()) ShadowPlanePreview.Show(targets);
+                float? ground = EditorGUI.EndChangeCheck() ? floor.y : (float?)null;
+                if ((radius != null || ground != null) && Dragged(plane, radius, ground)) SceneView.RepaintAll();
             }
+        }
+
+        /// <summary>
+        /// A drag of <paramref name="plane"/>'s handles: its own <paramref name="radius"/> and <paramref name="ground"/>
+        /// set, undoable; whether either changed. Null: its handle was not the one dragged, and nothing is written, as a
+        /// handle's place read back is rounded (an instance would override a value no one set). Not through the inspector's <c>serializedObject</c>, which writes
+        /// every selected plane, and which Unity refuses while handles are drawn.
+        /// </summary>
+        internal static bool Dragged(ShadowPlane plane, float? radius, float? ground)
+        {
+            var own = new SerializedObject(plane);
+            if (radius != null) own.FindProperty(nameof(ShadowPlane.radius)).floatValue = Mathf.Max(0f, radius.Value);
+            if (ground != null) own.FindProperty(nameof(ShadowPlane.ground)).floatValue = ground.Value;
+            return own.ApplyModifiedProperties();
         }
     }
 }

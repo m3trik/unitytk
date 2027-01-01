@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -31,15 +32,16 @@ namespace M3trik.Unitytk.RenderEffects
     /// ring does, its mask over all the part covers on screen (not only what shows), so standing off never draws it over a
     /// latch or a post before the part. That mask is the pixels every piece draws (<see cref="Own"/>: its own mesh drawn
     /// again, on the GPU, which reads nothing of it, so whether its import kept Read/Write does not matter; a skinned
-    /// piece's pose, a batched one's share of its batch), and each silhouette piece's region with its openings (an exactly
-    /// outlined piece's convex hull, made once per mesh; the box another is outlined round), so no piece's outline shows
+    /// piece's pose, a batched one's share of its batch), and each silhouette piece's region with its openings (its mesh's
+    /// convex hull, made once per mesh; the box a piece with none is outlined round), so no piece's outline shows
     /// through the part's openings (walked: a line along a locker bin's edge through the openings of a door's leaf, masked
     /// by its triangles alone), and no other piece masks more than it draws (walked: a column of solenoids along an open
     /// leaf's edge, each masked by its box, which reached past the leaf's silhouette at an angle, hid the leaf's outline
     /// along its long sides). A silhouette piece is outlined round that region, as it masks it, so nothing it masks hides
     /// its own outline (walked: an open leaf whose own mesh held more than its slab lost both long sides' outline under its
-    /// own box); where the region reaches past its triangles (a pocket or a handle in an unreadable leaf, seen at an angle),
-    /// the outline stands off them by as much. <c>CommandBuffer.DrawRenderer</c>, the usual way to draw a renderer again as it draws, was
+    /// own box); where the region reaches past its triangles (beside a pocket or a handle modeled in a leaf, seen at an
+    /// angle), the outline stands off them by as much.
+    /// <c>CommandBuffer.DrawRenderer</c>, the usual way to draw a renderer again as it draws, was
     /// weighed and not adopted: it runs in a camera's command buffer on the Built-in pipeline and in a renderer feature's
     /// pass on URP (its door), one each, where these draws go into either pipeline's queue as they are. And its push is the
     /// miter's reach across the line of sight, so a straight edge
@@ -47,17 +49,22 @@ namespace M3trik.Unitytk.RenderEffects
     /// every target Unity makes with a 24-bit depth has (URP's always). Every renderer of a part takes part, whatever its
     /// kind (walked: a door with two small skinned plugs among its 49 renderers was once sent back to its ring, past the
     /// frame): one that draws a shape its mesh is not (a skinned renderer, its bones' pose; a statically batched one, a
-    /// combined mesh; another kind), or whose mesh is not readable, is outlined round its bounds' box as it draws now
-    /// (<see cref="OwnMesh"/>) where it is the part's silhouette (<see cref="Silhouette"/>), and round what it draws
-    /// anywhere else (<see cref="Own"/>), so a fitting standing past the part's edge carries the outline round it. A known
+    /// combined mesh; another kind) is outlined round its bounds' box as it draws now (<see cref="OwnMesh"/>), and one
+    /// whose mesh is not readable round its hull (<see cref="Hull"/>), where it is the part's silhouette
+    /// (<see cref="Silhouette"/>), and either round what it draws anywhere else (<see cref="Own"/>), so a fitting standing
+    /// past the part's edge carries the outline round it. A known
     /// limit, accepted: in a headset the frame's band lies under the lens's edge, where the part's edges in view carry the
     /// mark.</para>
     /// <para>The outline normals are made once per mesh, cached here: each vertex's is the angle-weighted average of the
     /// faces at its position, as long as its corner's miter (a cube's corner, the square root of 3), so every face moves
     /// out alike; turned into the world by the object's rotation alone, which keeps a box's corners' miters at any scale.
-    /// A mesh imported without Read/Write is never read, in the editor as in a player (a build cannot, and the editor shows
-    /// what a build draws): it is outlined round its own box, pushed out from the box's center over its half size, which is
-    /// a box's corners' miter (exact on a door's leaf, a panel); an opening through it is not outlined.</para>
+    /// A mesh imported without Read/Write has no copy a script can read, in the editor as in a player (the editor shows what
+    /// a build draws): where it is the part's silhouette it is outlined round its convex hull, its corners read back once
+    /// from the GPU, beside the frames (<see cref="ReadBack"/>), so an opening through it is not outlined. Nothing is made
+    /// at import or saved for it: a hull stored beside each model was weighed, and would need a table found by mesh in every
+    /// build and every model imported again. Until they are back, and where the device gives none, it is outlined round its
+    /// own box, pushed out from the box's center over its half size, which is a box's corners' miter (exact on a door's
+    /// leaf, a panel).</para>
     /// <para>The shader is kept in a player build by the scenes that reference it: a marking <see cref="Highlight"/> holds
     /// it (<see cref="Highlight.outlineShader"/>), as an effect holds its twins.</para>
     /// </remarks>
@@ -86,8 +93,8 @@ namespace M3trik.Unitytk.RenderEffects
 
         /// <summary>
         /// When a piece outlined only approximately (a skinned or batched renderer; an unreadable mesh) is outlined round
-        /// its box: where it is the part's silhouette, as the largest piece on screen always is; another, where its box on
-        /// screen covers at least this share of the largest's and reaches past it (a second leaf of a double door). Any
+        /// its box or its hull: where it is the part's silhouette, as the largest piece on screen always is; another, where
+        /// its box on screen covers at least this share of the largest's and reaches past it (a second leaf of a double door). Any
         /// other masks only the pixels it draws and is outlined round them (<see cref="Own"/>), never round its box, which
         /// would stray past or into the part's outline (walked: a blob by a door's hardware, a line across its open leaf,
         /// a U through its opening where a baffle as long as the leaf but a few centimeters across stood inside it, which a
@@ -111,7 +118,9 @@ namespace M3trik.Unitytk.RenderEffects
         readonly float _pixels;
         readonly MaterialPropertyBlock _props = new MaterialPropertyBlock();
         readonly Dictionary<Mesh, Mesh> _outlined = new Dictionary<Mesh, Mesh>();  // each mesh's copy with its outline normals; null where unreadable
-        readonly Dictionary<Mesh, Mesh> _hulls = new Dictionary<Mesh, Mesh>();  // each mesh's convex hull; null where unreadable or flat
+        readonly Dictionary<Mesh, Mesh> _hulls = new Dictionary<Mesh, Mesh>();  // each mesh's convex hull; null where flat, or never read
+        // The hull's corners of each mesh whose data is on its way back from the GPU.
+        readonly Dictionary<Mesh, Task<List<Vector3>>> _reading = new Dictionary<Mesh, Task<List<Vector3>>>();
         readonly List<Vector3> _vertices = new List<Vector3>();
         readonly List<Vector3> _normals = new List<Vector3>();
         readonly List<int> _triangles = new List<int>();
@@ -187,7 +196,7 @@ namespace M3trik.Unitytk.RenderEffects
         /// together) for <paramref name="camera"/>, in <paramref name="color"/> (linear, its alpha the opacity), each
         /// renderer as strongly as it shows (<see cref="Fade.AlphaAt"/>). Before any outline, every piece masks the pixels it
         /// draws (<see cref="Own"/>), and each piece that is the part's silhouette (<see cref="Silhouette"/>) its region too
-        /// (<see cref="Hull"/> where its mesh is read, else its box), so the outline is the part's outer silhouette alone. A
+        /// (<see cref="Hull"/> where it draws its own mesh, else its box), so the outline is the part's outer silhouette alone. A
         /// silhouette piece is outlined round its region, so nothing it masks hides its outline; any other round what it
         /// draws (read exactly, its triangles along their outline normals; else its own geometry out from its box's center),
         /// so no kind of renderer leaves a part unmarked or breaks its outline, and none strays. Call <see cref="Ready"/>
@@ -232,9 +241,20 @@ namespace M3trik.Unitytk.RenderEffects
                     Render(_hull, camera, layer, silhouette ? region : outlined, 0, at);
                     continue;
                 }
-                // Outlined round a box, where it is the silhouette, as it masks it: an unreadable mesh's own (placed by its
-                // transform), else its bounds as it draws now (a skinned part posed, a batched one where it stands). Its pixels
-                // are what it draws, and where it is no silhouette its outline is round them.
+                // Its pixels are what it draws, and where it is no silhouette its outline is round them. Where it is, it is
+                // outlined round the region it masks: an unreadable mesh's hull, as a read one's.
+                Mesh around = silhouette && source != null ? Hull(source) : null;
+                if (around != null)
+                {
+                    Matrix4x4 at = renderer.localToWorldMatrix;
+                    Own(camera, renderer, layer, outlined: false, ref posed);
+                    Render(_mask, camera, layer, around, 0, at);
+                    Render(_clear, camera, layer, around, 0, at);
+                    Render(_hull, camera, layer, around, 0, at);
+                    continue;
+                }
+                // Else a box: an unreadable mesh's own (placed by its transform), or its bounds as it draws now (a skinned part
+                // posed, a batched one where it stands).
                 Matrix4x4 boxAt;
                 if (source != null)
                 {
@@ -391,26 +411,83 @@ namespace M3trik.Unitytk.RenderEffects
         /// <summary>
         /// <paramref name="source"/>'s convex hull, with its own outline normals, made once and kept: the region an exactly
         /// outlined piece masks where it is the part's silhouette, so an opening through it (a door's window, a bin's mouth)
-        /// is its inside, never outlined, and a round part stays round. Null where its data is not readable, or it spans no
-        /// volume (flat).
+        /// is its inside, never outlined, and a round part stays round. Null where it spans no volume (flat), or its corners
+        /// are not back from the GPU yet, or never come (<see cref="ReadBack"/>).
         /// </summary>
         internal Mesh Hull(Mesh source)
         {
             if (_hulls.TryGetValue(source, out Mesh made)) return made;
-            made = null;
+            List<Vector3> corners;
             if (source.isReadable)
             {
                 source.GetVertices(_vertices);
-                made = ConvexHull(Supports(_vertices));
-                if (made != null) made.name = source.name + " (Hull)";
+                corners = Supports(_vertices.ToArray());
             }
+            else
+            {
+                if (!_reading.TryGetValue(source, out Task<List<Vector3>> reading)) _reading.Add(source, reading = ReadBack(source));
+                if (!reading.IsCompleted) return null;
+                _reading.Remove(source);
+                corners = reading.Result;
+            }
+            made = ConvexHull(corners);
+            if (made != null) made.name = source.name + " (Hull)";
             _hulls[source] = made;
             return made;
         }
 
-        // The directions a hull is measured along: a Fibonacci sphere, even all round, close enough that a round part's hull
-        // stands off it by well under the outline's width.
-        static readonly Vector3[] Directions = Sphere(192);
+        /// <summary>Whether a mesh's corners are still on their way back from the GPU, its piece outlined round its box.</summary>
+        internal bool Reading => _reading.Count > 0;
+
+        /// <summary>
+        /// The hull's corners of <paramref name="source"/>, a mesh imported without Read/Write, from the vertex buffer it is
+        /// drawn from: the one copy a build keeps. Never waited for: the GPU hands it over a frame or two later, and it is
+        /// measured on a worker thread, where a leaf of tens of thousands of vertices would hold a frame up. None where the
+        /// device gives none, the positions are packed (Player Settings' Vertex Compression), or what comes back is not the
+        /// mesh's (its box another).
+        /// </summary>
+        static Task<List<Vector3>> ReadBack(Mesh source)
+        {
+            int stream = source.GetVertexAttributeStream(VertexAttribute.Position);
+            GraphicsBuffer buffer = SystemInfo.supportsAsyncGPUReadback && stream >= 0
+                                    && source.GetVertexAttributeDimension(VertexAttribute.Position) == 3
+                                    && source.GetVertexAttributeFormat(VertexAttribute.Position) == VertexAttributeFormat.Float32
+                ? source.GetVertexBuffer(stream) : null;
+            if (buffer == null) return Task.FromResult(new List<Vector3>());
+            int stride = buffer.stride / sizeof(float), first = source.GetVertexAttributeOffset(VertexAttribute.Position) / sizeof(float);
+            Bounds box = source.bounds;
+            var landed = new TaskCompletionSource<float[]>();
+            AsyncGPUReadback.Request(buffer, read =>
+            {
+                landed.SetResult(read.hasError ? Array.Empty<float>() : read.GetData<float>().ToArray());
+                buffer.Dispose();
+            });
+            return landed.Task.ContinueWith(read => Supports(Corners(read.Result, stride, first, box)), TaskScheduler.Default);
+        }
+
+        // The positions in a vertex buffer's data, stride floats a vertex, the first at first; none where their box is not box.
+        static Vector3[] Corners(float[] data, int stride, int first, Bounds box)
+        {
+            var corners = new Vector3[data.Length / stride];
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            for (int i = 0, at = first; i < corners.Length; i++, at += stride)
+            {
+                corners[i] = new Vector3(data[at], data[at + 1], data[at + 2]);
+                low = Vector3.Min(low, corners[i]);
+                high = Vector3.Max(high, corners[i]);
+            }
+            float off = (low - box.min).magnitude + (high - box.max).magnitude;
+            return off <= 1e-3f * box.size.magnitude ? corners : Array.Empty<Vector3>();
+        }
+
+        // The directions a hull is first measured along: a Fibonacci sphere, even all round.
+        static readonly Vector3[] Directions = Sphere(96);
+
+        // How far a corner may stand out of its mesh's hull, a share of the mesh's size: a millimeter on a door's leaf.
+        const float Short = 5e-4f;
+
+        // The corners past which a hull is measured no closer: a round part's, whose every pass finds more.
+        const int ManyCorners = 512;
 
         static Vector3[] Sphere(int count)
         {
@@ -424,35 +501,61 @@ namespace M3trik.Unitytk.RenderEffects
             return ways;
         }
 
-        // The points of vertices furthest along each direction, each once: the hull's corners, a few hundred at most.
-        static List<Vector3> Supports(List<Vector3> vertices)
+        // The corners of vertices' hull, each once: the points furthest along each direction, then, while one stands out of the
+        // hull these make (Short), along each of its faces. A blunt corner, which no direction met, is found there: a leaf's
+        // beside a pocket modeled in it, 6 mm short of it before.
+        static List<Vector3> Supports(Vector3[] vertices)
         {
             var found = new List<Vector3>();
-            if (vertices.Count == 0) return found;
-            for (int d = 0; d < Directions.Length; d++)
+            if (vertices.Length == 0) return found;
+            Vector3 low = vertices[0], high = vertices[0];
+            foreach (Vector3 way in Directions)
             {
-                int best = 0;
-                float far = float.MinValue;
-                for (int i = 0; i < vertices.Count; i++)
+                Vector3 corner = Furthest(vertices, way);
+                low = Vector3.Min(low, corner);
+                high = Vector3.Max(high, corner);
+                if (!found.Contains(corner)) found.Add(corner);
+            }
+            float least = Short * (high - low).magnitude;
+            for (int pass = 0; pass < 3 && found.Count <= ManyCorners; pass++)
+            {
+                List<(int a, int b, int c)> faces = Faces(found);
+                if (faces == null) break;  // flat
+                int before = found.Count;
+                foreach (var f in faces)
                 {
-                    float along = Vector3.Dot(vertices[i], Directions[d]);
-                    if (along > far)
-                    {
-                        far = along;
-                        best = i;
-                    }
+                    Vector3 on = found[f.a], way = Vector3.Cross(found[f.b] - on, found[f.c] - on);
+                    float length = way.magnitude;
+                    if (length <= 0f) continue;
+                    way /= length;
+                    Vector3 corner = Furthest(vertices, way);
+                    if (Vector3.Dot(corner - on, way) > least && !found.Contains(corner)) found.Add(corner);
                 }
-                if (!found.Contains(vertices[best])) found.Add(vertices[best]);
+                if (found.Count == before) break;
             }
             return found;
         }
 
-        /// <summary>
-        /// The convex hull of <paramref name="points"/>, a closed mesh facing out, its normals its outline normals; null
-        /// where they span no volume. Grown a point at a time: each point outside it replaces the faces it sees with faces
-        /// from the edge of what it sees.
-        /// </summary>
-        internal static Mesh ConvexHull(List<Vector3> points)
+        // The vertex furthest along way. Its loop calls nothing, as a door's leaf holds tens of thousands of vertices.
+        static Vector3 Furthest(Vector3[] vertices, Vector3 way)
+        {
+            float x = way.x, y = way.y, z = way.z, far = float.MinValue;
+            int best = 0;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                float along = vertices[i].x * x + vertices[i].y * y + vertices[i].z * z;
+                if (along > far)
+                {
+                    far = along;
+                    best = i;
+                }
+            }
+            return vertices[best];
+        }
+
+        // The faces of points' convex hull, facing out; null where they span no volume. Grown a point at a time: each point
+        // outside it replaces the faces it sees with faces from the edge of what it sees.
+        static List<(int a, int b, int c)> Faces(List<Vector3> points)
         {
             int n = points.Count;
             if (n < 4) return null;
@@ -524,6 +627,17 @@ namespace M3trik.Unitytk.RenderEffects
                 foreach (var (u, v) in edges)
                     if (!edges.Contains((v, u))) faces.Add((u, v, p));
             }
+            return faces;
+        }
+
+        /// <summary>
+        /// The convex hull of <paramref name="points"/>, a closed mesh facing out, its normals its outline normals; null
+        /// where they span no volume.
+        /// </summary>
+        internal static Mesh ConvexHull(List<Vector3> points)
+        {
+            List<(int a, int b, int c)> faces = Faces(points);
+            if (faces == null) return null;
             var index = new Dictionary<int, int>();
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
@@ -661,6 +775,7 @@ namespace M3trik.Unitytk.RenderEffects
             foreach (Mesh made in _hulls.Values)
                 if (made != null) Object.DestroyImmediate(made);
             _hulls.Clear();
+            _reading.Clear();  // one still on its way lets go of its buffer as it lands
             foreach (Mesh made in _poses)
                 if (made != null) Object.DestroyImmediate(made);
             _poses.Clear();

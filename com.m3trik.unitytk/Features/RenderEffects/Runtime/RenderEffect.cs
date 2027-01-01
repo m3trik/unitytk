@@ -52,9 +52,9 @@ namespace M3trik.Unitytk.RenderEffects
         /// Told of each effect an <see cref="Apply"/> outside play mode leaves writing: there
         /// Unity sends it no OnDisable, OnDestroy or LateUpdate, so nothing of its own gives
         /// its renderers back. The editor half's keeper sets it as it loads (after every
-        /// domain reload) and gives them back before a save, a reload, a scene's close or
-        /// play mode, and when the effect goes; null in a player, where every effect plays
-        /// itself.
+        /// domain reload), has the values on the renderers only while a camera draws, and lets
+        /// the effect go before a reload or play mode, and when it goes; null in a player,
+        /// where every effect plays itself.
         /// </summary>
         internal static Action<RenderEffect> editModeKeeper;
 
@@ -62,10 +62,10 @@ namespace M3trik.Unitytk.RenderEffects
         /// Put the current values on the renderers now instead of at the end of the frame:
         /// for a script that sets a value and needs it on screen this frame, and for code
         /// that runs outside the player loop. Cheap when nothing changed. In the editor
-        /// outside play mode it previews: the renderers are given back when the effect is
-        /// removed, disabled or deactivated, and before a scene is saved or closed, scripts
-        /// reload or play mode starts; an effect in a prefab or model asset shows nothing
-        /// (open the prefab in Prefab Mode, or place it in a scene).
+        /// outside play mode it previews: every camera draws the values as they are then,
+        /// until the effect is removed, disabled or deactivated, scripts reload or play mode
+        /// starts, and the renderers themselves keep their materials as authored; an effect in
+        /// a prefab or model asset shows nothing (open the prefab in Prefab Mode, or place it in a scene).
         /// </summary>
         public void Apply() => Show();
 

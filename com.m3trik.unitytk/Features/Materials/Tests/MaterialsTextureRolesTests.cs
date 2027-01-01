@@ -1,6 +1,7 @@
 using System.IO;
 using M3trik.Unitytk.Contracts;
 using M3trik.Unitytk.Core;
+using M3trik.Unitytk.Testing;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -29,7 +30,7 @@ namespace M3trik.Unitytk.Materials.Tests
         }
 
         [TearDown]
-        public void TearDown() => AssetDatabase.DeleteAsset(Folder);
+        public void TearDown() => TestAssets.Delete(Folder);
 
         /// <summary>The materials of the model name these maps, as an import notes them.</summary>
         static void Name(params (string file, bool normal)[] maps)

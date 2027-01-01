@@ -155,7 +155,7 @@ namespace M3trik.Unitytk.Lightmaps.Tests
             // The record's meters, the FBX's X mirrored as Unity's import mirrors it.
             AssertNear(probe.transform.localPosition, new Vector3(-0.4f, 1f, -0.3f), "at the capture point");
             Assert.That(probe.boxProjection, Is.True, "projected onto the room it was captured in");
-            AssertNear(probe.size, new Vector3(4.5f, 3f, 4.2f), "the record's box");
+            AssertNear(probe.size, new Vector3(4.5f, 3f, 4.2f) * 1.0025f, "the record's box");
             AssertNear(probe.center, new Vector3(0.65f, 0.5f, 0.4f), "its center, from the probe");
 
             var cube = probe.customBakedTexture as Cubemap;

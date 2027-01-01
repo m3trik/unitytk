@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace M3trik.Unitytk.Core
@@ -50,6 +51,8 @@ namespace M3trik.Unitytk.Core
         readonly HashSet<string> _own = new HashSet<string>(StringComparer.Ordinal);  // the records the scene's own carrier states
         readonly HashSet<string> _atRoot = new HashSet<string>(StringComparer.Ordinal);
         readonly List<(string material, double[] factor, double strength)> _strengths = new List<(string, double[], double)>();
+        readonly List<(string id, string[] path)> _carrying = new List<(string, string[])>();  // each object with an id, by its names from the root down
+        readonly HashSet<string> _tops = new HashSet<string>(StringComparer.Ordinal);  // the first of those names, its carriers' too: one, where one node stands over all
         bool _carried;
 
         DeliveryFile(Func<Stream> open) => _open = open;
@@ -168,6 +171,32 @@ namespace M3trik.Unitytk.Core
         /// <param name="text">A value a carrier of the file holds.</param>
         public bool AtRoot(string text) => !_carried || (text != null && _atRoot.Contains(text));
 
+        /// <summary>
+        /// The objects of a model an importer that hands no object's properties on made of this file, each with the id it
+        /// carries in it: the one node that stands where the file's object does, named as it and as each above it is. What
+        /// stands over the file's own objects is the importer's (its root, the file's one node renamed or kept, a scene's), as
+        /// many nodes over each: as many as let the most ids be found, whatever they are named.
+        /// </summary>
+        /// <param name="nodes">The model's nodes, its root among them.</param>
+        /// <param name="nameOf">A node's name.</param>
+        /// <param name="parentOf">A node's parent, null at the top.</param>
+        public List<(T node, string id)> Objects<T>(IEnumerable<T> nodes, Func<T, string> nameOf, Func<T, T> parentOf) where T : class
+        {
+            string Under(IEnumerable<string> names, int over) => string.Join("\n", names.Skip(over));
+            var all = new List<(T node, List<string> names)>();
+            foreach (T node in nodes)
+            {
+                var names = new List<string>();
+                for (T at = node; at != null; at = parentOf(at)) names.Insert(0, nameOf(at));
+                all.Add((node, names));
+            }
+            ILookup<string, string> held = _carrying.ToLookup(h => Under(h.path, _tops.Count == 1 ? 1 : 0), h => h.id);
+            return Enumerable.Range(0, all.Max(a => a.names.Count) + 1).Select(over =>
+                (from standing in all.Where(a => a.names.Count >= over).GroupBy(a => Under(a.names, over), a => a.node)
+                 where standing.Count() == 1 && held[standing.Key].Distinct().Count() == 1  // of two of one place, neither
+                 select (standing.First(), held[standing.Key].First())).ToList()).OrderByDescending(found => found.Count).First();
+        }
+
         // -- the carriers ------------------------------------------------------------------
 
         /// <summary>
@@ -204,9 +233,16 @@ namespace M3trik.Unitytk.Core
         // nodes. RecordNames.Leaf sets a namespace aside and keeps a path whole, so it comes after this.
         static string NodeName(string name) => name == null ? "" : name.Substring(name.LastIndexOf('|') + 1);
 
-        // One value of a node, in file order: kept by the precedence.
-        void Keep(string node, bool rootLevel, string key, string text)
+        // One value of the node at a path, in file order: the id it carries, those of a USD skeleton's joints, or a carrier's
+        // record, kept by the precedence.
+        void Keep(string[] path, bool rootLevel, string key, string text)
         {
+            _tops.Add(path[0]);
+            if (key == UnitytkRecords.ObjectId) _carrying.Add((text, path));
+            if (key == UnitytkRecords.JointIds && Json.Parse(text, false) is Dictionary<string, object> joints)
+                foreach (var joint in joints)
+                    if (joint.Value is string at) _carrying.Add((joint.Key, path.Concat(at.Split('/')).ToArray()));
+            string node = path[path.Length - 1];
             if (string.IsNullOrWhiteSpace(text) || !IsCarrier(node)) return;
             _carried = true;
             bool own = IsSceneCarrier(node, rootLevel);
@@ -252,16 +288,25 @@ namespace M3trik.Unitytk.Core
 
         // -- an FBX ------------------------------------------------------------------------
 
-        // Its carriers' user properties and its media objects' content, then who stands under whom: the walk ends with the
+        // The names from the top down to the one at a key, its own last.
+        static string[] PathOf<TKey>(TKey at, Func<TKey, string> nameOf, Dictionary<TKey, TKey> parents)
+        {
+            var path = new List<string>();
+            var met = new HashSet<TKey>();
+            for (bool above = true; above && met.Add(at); above = parents.TryGetValue(at, out at)) path.Insert(0, nameOf(at) ?? "");
+            return path.ToArray();
+        }
+
+        // Its objects' user properties and its media objects' content, then who stands under whom: the walk ends with the
         // Connections. A file cut short after its Objects still carries its records, each own-named carrier then at the root.
         void ReadFbx(Stream stream)
         {
             var file = new FbxRecords.Source(stream);
             bool wide = file.UInt32(FbxRecords.MAGIC.Length) >= 7500, objects = false;
             long pos = FbxRecords.MAGIC.Length + 4;
-            var rows = new List<(long id, string node, string key, string text)>();
-            var models = new HashSet<long>();
-            var nested = new HashSet<long>();
+            var rows = new List<(long id, string key, string text)>();
+            var models = new Dictionary<long, string>();
+            var parents = new Dictionary<long, long>();
             try
             {
                 while (FbxRecords.Next(file, ref pos, wide, file.Length, out FbxRecords.Head section))
@@ -281,8 +326,8 @@ namespace M3trik.Unitytk.Core
                         {
                             List<object> wired = FbxRecords.Scalars(file, row);
                             if (wired.Count >= 3 && Text(wired[0]) == "OO" && wired[1] is long child && wired[2] is long parent
-                                && models.Contains(parent))
-                                nested.Add(child);
+                                && models.ContainsKey(parent))
+                                parents[child] = parent;
                         }
                         break;
                     }
@@ -291,18 +336,17 @@ namespace M3trik.Unitytk.Core
             catch (FormatException) when (objects)
             {
             }
-            foreach (var (id, node, key, text) in rows) Keep(node, !nested.Contains(id), key, text);
+            foreach (var (id, key, text) in rows) Keep(PathOf(id, m => models[m], parents), !parents.ContainsKey(id), key, text);
         }
 
         static void FbxModel(FbxRecords.Source file, FbxRecords.Head model, bool wide,
-                             List<(long, string, string, string)> rows, HashSet<long> models)
+                             List<(long, string, string)> rows, Dictionary<long, string> models)
         {
             List<object> head = FbxRecords.Scalars(file, model);
             long id = head.Count > 0 && head[0] is long stated ? stated : 0;
-            models.Add(id);
-            string name = head.Count > 1 ? FbxName(Text(head[1])) : null;
-            if (!IsCarrier(name)) return;
-            foreach (var (key, text) in FbxProperties(file, model, wide)) rows.Add((id, name, key, text));
+            string name = models[id] = head.Count > 1 ? FbxName(Text(head[1])) : null;
+            foreach (var (key, text) in FbxProperties(file, model, wide))
+                if (key == UnitytkRecords.ObjectId || IsCarrier(name)) rows.Add((id, key, text));
         }
 
         // A media object's bytes, where they lie: its Content, the raw property that holds the file. The file's name is a
@@ -373,14 +417,19 @@ namespace M3trik.Unitytk.Core
             if (json == null || !(Json.Parse(json.TrimEnd('\0', ' '), false) is Dictionary<string, object> gltf))
                 throw new FormatException("a GLB with no glTF document");
             List<object> nodes = List(gltf, "nodes");
-            HashSet<int> root = GlbRoot(gltf, nodes);
+            var parents = new Dictionary<int, int>();
+            for (int i = 0; i < nodes.Count; i++)
+                if (nodes[i] is Dictionary<string, object> above)
+                    foreach (int child in Indices(above, "children")) parents[child] = i;
+            string NameOf(int i) => nodes[i] is Dictionary<string, object> named && named.TryGetValue("name", out object stated) ? stated as string : null;
+            HashSet<int> root = GlbRoot(gltf, nodes, parents);
             for (int i = 0; i < nodes.Count; i++)
             {
                 if (!(nodes[i] is Dictionary<string, object> node) || !(node.TryGetValue("extras", out object held) && held is Dictionary<string, object> extras))
                     continue;
-                string name = node.TryGetValue("name", out object stated) ? stated as string : null;
+                string[] path = PathOf(i, NameOf, parents);
                 foreach (var pair in extras)
-                    Keep(name, root.Contains(i), pair.Key,
+                    Keep(path, root.Contains(i), pair.Key,
                          pair.Value is string text ? text : pair.Value is Dictionary<string, object> ? Json.Write(pair.Value) : null);
             }
             foreach (object each in List(gltf, "materials"))
@@ -403,19 +452,12 @@ namespace M3trik.Unitytk.Core
 
         // The nodes at the root of the document's hierarchy: its scenes' roots (every node no node parents, where it states
         // no scene), a converter's root standing for its children.
-        static HashSet<int> GlbRoot(Dictionary<string, object> gltf, List<object> nodes)
+        static HashSet<int> GlbRoot(Dictionary<string, object> gltf, List<object> nodes, Dictionary<int, int> parents)
         {
             var roots = new List<int>();
             foreach (object scene in List(gltf, "scenes"))
                 if (scene is Dictionary<string, object> stated) roots.AddRange(Indices(stated, "nodes"));
-            if (roots.Count == 0)
-            {
-                var children = new HashSet<int>();
-                foreach (object node in nodes)
-                    if (node is Dictionary<string, object> stated) children.UnionWith(Indices(stated, "children"));
-                for (int i = 0; i < nodes.Count; i++)
-                    if (!children.Contains(i)) roots.Add(i);
-            }
+            if (roots.Count == 0) roots.AddRange(Enumerable.Range(0, nodes.Count).Where(i => !parents.ContainsKey(i)));
             var level = new HashSet<int>();
             foreach (int i in roots)
             {
@@ -487,7 +529,7 @@ namespace M3trik.Unitytk.Core
             }
             if (layer == null) throw new FormatException("a USDZ with no root layer");
             foreach (UsdaText.Property property in UsdaText.UserProperties(layer))
-                Keep(property.prim, property.rootLevel, property.name, property.text);
+                Keep(property.path, property.rootLevel, property.name, property.text);
         }
 
         // -- bytes -------------------------------------------------------------------------

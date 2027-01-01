@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using M3trik.Unitytk.Contracts;
+using M3trik.Unitytk.Core;
 using M3trik.Unitytk.Kernel;
 using UnityEngine;
 
@@ -39,6 +40,9 @@ namespace M3trik.Unitytk.Carrier
 
         /// <inheritdoc/>
         public string Record(string assetPath, string key) => CarrierFile.Record(assetPath, key);
+
+        /// <inheritdoc/>
+        public RecordIds<Transform> Objects(Transform root, string assetPath) => CarrierImport.Objects(root, assetPath);
 
         /// <inheritdoc/>
         public bool RequestEmbeddedFiles(string assetPath, IEnumerable<string> names, Func<string, bool> holds = null)

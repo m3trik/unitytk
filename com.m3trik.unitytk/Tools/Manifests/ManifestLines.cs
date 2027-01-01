@@ -244,17 +244,8 @@ namespace M3trik.Unitytk.Tools.Manifests
             if (mark != null && !string.IsNullOrEmpty(mark.Family) && !string.IsNullOrEmpty(mark.Variant))
                 return (Named(mark.Family).word, mark.Variant);
             // A part of a block (an old sheet's row, or one its block made): its block, then the part in words.
-            if (mark != null && !string.IsNullOrEmpty(mark.Of)) return (Title(mark.Of), Words(behavior));
-            return (Title(behavior), "");
-        }
-
-        // A name in words, each capitalized: press_hold as Press Hold.
-        static string Title(string behavior)
-        {
-            var words = behavior.Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
-            for (int i = 0; i < words.Length; i++)
-                words[i] = char.ToUpper(words[i][0], CultureInfo.InvariantCulture) + words[i].Substring(1);
-            return string.Join(" ", words);
+            if (mark != null && !string.IsNullOrEmpty(mark.Of)) return (SheetWords.InWords(mark.Of), Words(behavior));
+            return (SheetWords.InWords(behavior), "");
         }
 
         /// <summary>The lines of <paramref name="plan"/>, marked by <paramref name="assessed"/> where there is one.</summary>

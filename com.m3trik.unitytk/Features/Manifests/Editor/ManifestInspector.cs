@@ -5,6 +5,7 @@ using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 
 [assembly: InternalsVisibleTo("M3trik.Unitytk.Manifests.Tests")]
+[assembly: InternalsVisibleTo("M3trik.Unitytk.Tools.Manifests")]
 
 namespace M3trik.Unitytk.Manifests
 {

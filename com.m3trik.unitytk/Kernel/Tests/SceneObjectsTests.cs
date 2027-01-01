@@ -24,5 +24,15 @@ namespace M3trik.Unitytk.Kernel.Tests
             var on = new GameObject("On").AddComponent<Camera>();
             Assert.That(SceneObjects.FirstEnabled<Camera>(), Is.SameAs(on));
         }
+
+        [Test]
+        public void What_a_part_made_goes_at_once_outside_play_mode()
+        {
+            var made = new Mesh();
+            SceneObjects.Destroy(made);
+            Assert.That(made == null, "gone now: nothing else frees it there");
+            SceneObjects.Destroy(made);  // gone already, or never made: nothing to do
+            SceneObjects.Destroy(null);
+        }
     }
 }
